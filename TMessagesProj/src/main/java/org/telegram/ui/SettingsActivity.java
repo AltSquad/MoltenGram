@@ -658,6 +658,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         updateActionBarVisible(false, true);
     }
     private void updateActionBarVisible(boolean force, boolean animated) {
+        if (simpleActionBar == null) return;
         final boolean visible;
         if (searchItem.isSearchFieldVisible2()) {
             visible = true;
@@ -701,7 +702,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     }
 
     private void setActionBarVisibilityFactor(float factor) {
-        simpleActionBar.setTitlesAlpha(factor);
+        if (simpleActionBar != null) {
+            simpleActionBar.setTitlesAlpha(factor);
+        }
         if (actionBarFadeView != null) {
             actionBarFadeView.setAlpha(factor);
         }
@@ -1399,7 +1402,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     @Override
     public boolean onBackPressed(boolean invoked) {
-        if (simpleActionBar.isSearchFieldVisible()) {
+        if (simpleActionBar != null && simpleActionBar.isSearchFieldVisible()) {
             if (invoked) simpleActionBar.closeSearchField();
             return false;
         }
@@ -2107,7 +2110,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private boolean leftButtonIsBack = true;
 
     private void checkUi_menuItems() {
-        if (!hasMainTabs) {
+        if (!hasMainTabs || simpleActionBar == null) {
             return;
         }
         // the main tab has no back: the left button is the QR code, turning into back while the search is open
