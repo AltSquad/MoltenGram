@@ -69,7 +69,7 @@ jobs:
           path: |
             TMessagesProj/.cxx
             TMessagesProj/build/intermediates/cxx
-          key: cxx-ndk29-${{ hashFiles('TMessagesProj/jni/**', 'TMessagesProj/build.gradle') }}
+          key: cxx-ndk29-${{ hashFiles('TMessagesProj/jni/CMakeLists.txt', 'TMessagesProj/jni/*.c', 'TMessagesProj/jni/*.cpp', 'TMessagesProj/jni/*.h', 'TMessagesProj/build.gradle') }}
           restore-keys: |
             cxx-ndk29-
       - name: Set up Gradle
