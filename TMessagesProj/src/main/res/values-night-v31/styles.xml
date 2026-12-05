@@ -10,8 +10,9 @@
         <item name="android:colorPrimaryDark">#1c242e</item>
         <item name="android:colorPrimary">@android:color/system_accent1_200</item>
         <item name="android:colorAccent">@android:color/system_accent1_200</item>
+        <item name="colorAccent">@android:color/system_accent1_200</item>
         <item name="android:colorControlActivated">@android:color/system_accent1_200</item>
-        <item name="android:textColorLink">@android:color/system_accent1_200</item>
+        <item name="android:textColorLink">#64b5f6</item>
         <item name="android:navigationBarColor">#000000</item>
         <item name="android:forceDarkAllowed">false</item>
         <item name="android:windowSplashScreenAnimationDuration">@integer/splash_screen_duration</item>
