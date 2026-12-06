@@ -11,6 +11,7 @@ void *xdl_dsym_prefix(void *handle, const char *prefix, size_t *symbol_size) {
   xdl_ensure_symtab_loaded(self);
   if (NULL == self->symtab) return NULL;
 
+  ElfW(Sym) *fallback_match = NULL;
   for (size_t i = 0; i < self->symtab_cnt; i++) {
     ElfW(Sym) *sym = self->symtab + i;
 
@@ -18,8 +19,12 @@ void *xdl_dsym_prefix(void *handle, const char *prefix, size_t *symbol_size) {
     if (sym->st_name >= self->strtab_sz) continue;
     if (!xdl_util_starts_with(self->strtab + sym->st_name, prefix)) continue;
 
-    return xdl_resolve_symbol_address(self, sym, symbol_size);
+    if (STT_NOTYPE != ELF_ST_TYPE(sym->st_info)) {
+      return xdl_resolve_symbol_address(self, sym, symbol_size);
+    }
+    if (NULL == fallback_match) fallback_match = sym;
   }
 
-  return NULL;
+  if (NULL == fallback_match) return NULL;
+  return xdl_resolve_symbol_address(self, fallback_match, symbol_size);
 }

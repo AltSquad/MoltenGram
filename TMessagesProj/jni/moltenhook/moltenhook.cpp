@@ -1,6 +1,6 @@
 /*
  * MoltenHook — open-source JNI bridge over LSPlant v2 + ShadowHook + xDL.
- * Replaces the closed-source hook-core native runtime with zero package/class blacklists.
+ * Open-source hook-core native runtime with zero package/class blacklists.
  */
 
 #include "exterahook.h"
