@@ -106,6 +106,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
     private int disableNumberRoundingRow;
     private int formatTimeWithSecondsRow;
     private int inAppVibrationRow;
+    private int hapticsIntensityRow;
     private int filterZalgoRow;
     private int allowScreenshotsRow;
     private int generalDividerRow;
@@ -200,6 +201,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
         disableNumberRoundingRow = addRow("disableNumberRounding");
         formatTimeWithSecondsRow = addRow("formatTimeWithSeconds");
         inAppVibrationRow = addRow("inAppVibration");
+        hapticsIntensityRow = addRow("hapticsIntensity", "MoltenHapticsIntensity");
         filterZalgoRow = addRow("filterZalgo");
         allowScreenshotsRow = addRow("allowScreenshots");
         generalDividerRow = addRow();
@@ -368,6 +370,25 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
 
         if (position == maxAccountCountRow) {
             showMaxAccountCountDialog();
+            return;
+        }
+        if (position == hapticsIntensityRow) {
+            CharSequence[] options = {
+                    getString(R.string.MoltenHapticsOff),
+                    getString(R.string.MoltenHapticsSubtle),
+                    getString(R.string.MoltenHapticsBalanced),
+                    getString(R.string.MoltenHapticsExpressive)
+            };
+            PopupBuilder builder = new PopupBuilder(view);
+            builder.setItems(new ArrayList<>(Arrays.asList(options)), (index, text) -> {
+                app.exteraless.haptics.MoltenHaptics.setIntensity(index);
+                app.exteraless.haptics.MoltenHaptics.perform(view, app.exteraless.haptics.MoltenHaptics.CONFIRM);
+                if (listAdapter != null) {
+                    listAdapter.notifyItemChanged(hapticsIntensityRow);
+                }
+                return Unit.INSTANCE;
+            });
+            builder.show();
             return;
         }
 
@@ -1520,6 +1541,24 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
                     if (position == maxAccountCountRow) {
                         cell.setTextAndValue(getString(R.string.OEGeneralMaxAccountCount),
                                 String.valueOf(UserConfig.getMaxAccountCount()), true);
+                    } else if (position == hapticsIntensityRow) {
+                        int intensity = app.exteraless.haptics.MoltenHaptics.getIntensity();
+                        String value;
+                        switch (intensity) {
+                            case app.exteraless.haptics.MoltenHaptics.INTENSITY_OFF:
+                                value = getString(R.string.MoltenHapticsOff);
+                                break;
+                            case app.exteraless.haptics.MoltenHaptics.INTENSITY_SUBTLE:
+                                value = getString(R.string.MoltenHapticsSubtle);
+                                break;
+                            case app.exteraless.haptics.MoltenHaptics.INTENSITY_EXPRESSIVE:
+                                value = getString(R.string.MoltenHapticsExpressive);
+                                break;
+                            default:
+                                value = getString(R.string.MoltenHapticsBalanced);
+                                break;
+                        }
+                        cell.setTextAndValue(getString(R.string.MoltenHapticsIntensity), value, true);
                     } else if (position == translatorRow) {
                         cell.setText(getString(R.string.TranslatorSettings), true);
                     } else if (position == botPrivacyAccountRow) {
@@ -1653,7 +1692,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
                 return TYPE_SETTINGS;
             } else if (position == mapProviderRow || position == mapPreviewRow
                     || position == pushStatusRow || position == batteryOptimizationRow
-                    || position == maxAccountCountRow
+                    || position == maxAccountCountRow || position == hapticsIntensityRow
                     || position == savePathRow || position == defaultProfileTabRow
                     || position == showIdAndDcRow || position == lastfmRow || position == moltenBadgesModeRow || position == moltenBadgesSyncRow) {
                 return TYPE_SETTINGS;
