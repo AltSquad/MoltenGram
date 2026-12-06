@@ -1,114 +1,122 @@
 <div align="center">
 
-<!-- Hero Header Banner -->
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/hero-dark-v2.svg?v=1325">
-  <img src="assets/hero-light-v2.svg?v=1325" width="100%" alt="MoltenGram — Material 3 Expressive Telegram Client">
-</picture>
+<img src="assets/logo.png" width="128" alt="MoltenGram">
 
-<!-- Social & Communities Link Strip -->
-<picture><source media="(prefers-color-scheme: dark)" srcset="assets/social-l-dark-v2.svg?v=1322"><img src="assets/social-l-light-v2.svg?v=1322" width="32.930%" alt=""></picture><a href="https://t.me/MoltenGram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/social-1-dark-v2.svg?v=1322"><img src="assets/social-1-light-v2.svg?v=1322" width="18.122%" alt="Telegram Channel"></picture></a><a href="https://github.com/MoltenSt4r/MoltenGram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/social-2-dark-v2.svg?v=1322"><img src="assets/social-2-light-v2.svg?v=1322" width="16.014%" alt="GitHub Repository"></picture></a><picture><source media="(prefers-color-scheme: dark)" srcset="assets/social-r-dark-v2.svg?v=1322"><img src="assets/social-r-light-v2.svg?v=1322" width="32.930%" alt=""></picture>
+# MoltenGram
 
-<!-- Action Buttons -->
-<p align="center">
-  <a href="https://moltenstar.space"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/button-1-dark.svg?v=1322"><img src="assets/button-1-light.svg?v=1322" height="42" alt="Official Website"></picture></a>
-  &nbsp;&nbsp;
-  <a href="https://github.com/MoltenSt4r"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/button-2-dark.svg?v=1322"><img src="assets/button-2-light.svg?v=1322" height="42" alt="All Repositories"></picture></a>
-</p>
+Open-source Telegram client for Android with Material 3 Expressive UI and Python plugins.
 
-<!-- Key Features Card -->
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/about-dark-v2.svg?v=1322">
-  <img src="assets/about-light-v2.svg?v=1322" width="100%" alt="MoltenGram Key Features">
-</picture>
-
-<br>
-
-<!-- Rounded Material 3 Pill Action Strip -->
-<p align="center">
-  <a href="https://moltenstar.space/download/release"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/pill-release-dark.svg?v=1322"><img src="assets/pill-release-light.svg?v=1322" height="40" alt="Download Release APK"></picture></a>
-  &nbsp;
-  <a href="https://moltenst4r.github.io/MoltenGram/fdroid/repo"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/pill-fdroid-dark.svg?v=1322"><img src="assets/pill-fdroid-light.svg?v=1322" height="40" alt="F-Droid Repository"></picture></a>
-  &nbsp;
-  <a href="https://t.me/MoltenGram"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/pill-tg-dark.svg?v=1322"><img src="assets/pill-tg-light.svg?v=1322" height="40" alt="Telegram @MoltenGram"></picture></a>
-  &nbsp;
-  <a href="https://t.me/MoltenGramBot"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/pill-support-dark.svg?v=1322"><img src="assets/pill-support-light.svg?v=1322" height="40" alt="Support @MoltenGramBot"></picture></a>
-</p>
-
-<br>
-
-<!-- What's New in v13.2.3 «Affogato» Card -->
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/whatsnew-dark.svg?v=1322">
-  <img src="assets/whatsnew-light.svg?v=1322" width="100%" alt="What's New in v13.2.3 Affogato">
-</picture>
-
-<br>
-
-<!-- Download & Channels Card -->
-<a href="https://moltenstar.space/download/release">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/download-dark.svg?v=1322">
-    <img src="assets/download-light.svg?v=1322" width="100%" alt="Download and Channels">
-  </picture>
-</a>
-
-<br>
-
-<!-- Tech Stack & Build Card -->
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/stack-dark.svg?v=1322">
-  <img src="assets/stack-light.svg?v=1322" width="100%" alt="MoltenGram Tech Stack">
-</picture>
-
-<br>
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/build-dark.svg?v=1322">
-  <img src="assets/build-light.svg?v=1322" width="100%" alt="Architecture and Build Stack">
-</picture>
-
-<details>
-<summary><b>🛠️ Build from Source &amp; F-Droid Fingerprint</b></summary>
-
-```bash
-git clone --recursive https://github.com/MoltenSt4r/MoltenGram.git
-cd MoltenGram
-echo "sdk.dir=/path/to/Android/Sdk" > local.properties
-./gradlew assembleRelease
-```
-
-**F-Droid Repo:** `https://moltenst4r.github.io/MoltenGram/fdroid/repo`  
-**SHA-256 Fingerprint:** `4B4EFFEE9D4CCBCB75DC3BF2E2A21655F2F35747B2D95FCF836E186FCE9D5030`
-
-</details>
-
-<details>
-<summary><b>🎨 Third-Party Icon Licenses</b></summary>
-
-Built-in icon packs and standalone UI icons are rebuilt from official open-source repositories:
-
-- [Solar Icon Set](https://github.com/480-Design/Solar-Icon-Set) by **480 Design** — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (converted from SVG to Android VectorDrawable)
-- [Remix Icon](https://github.com/Remix-Design/RemixIcon) by **Remix-Design** — [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0)
-- [Material Icons / Symbols](https://github.com/google/material-design-icons) — [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0)
-- [Simple Icons](https://github.com/simple-icons/simple-icons) — [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
-
-</details>
-
-<br>
-
-<!-- Credits & License Card -->
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/credit-dark.svg?v=1322">
-  <img src="assets/credit-light.svg?v=1322" height="18" alt="MoltenGram FOSS Telegram Client">
-</picture>
-
-<br>
-
-<!-- Footer Wave -->
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/wave-dark-v2.svg?v=1322">
-  <img src="assets/wave-light-v2.svg?v=1322" width="100%" alt="">
-</picture>
+[![Website](https://img.shields.io/badge/Website-moltenstar.space-6750A4)](https://moltenstar.space)
+[![Telegram](https://img.shields.io/badge/Channel-@MoltenGram-2CA5E0?logo=telegram&logoColor=white)](https://t.me/MoltenGram)
+[![Releases](https://img.shields.io/github/v/release/AltSquad/MoltenGram?include_prereleases&label=Release)](https://github.com/AltSquad/MoltenGram/releases)
+[![License](https://img.shields.io/badge/License-GPL--3.0-orange)](LICENSE)
 
 </div>
+
+## About
+
+MoltenGram is a fork of [NagramX](https://github.com/risin42/NagramX) and [exteraless](https://github.com/exteraless/exteraless), based on Telegram for Android 13.4.4. It brings Material 3 Expressive styling, optional AGSL Liquid Glass shaders, and a permission-gated Python plugin engine compatible with exteraGram plugins.
+
+- **Package name:** `com.moltengram.app`
+- **Requirements:** Android 7.0+ (`minSdk 24`), 64-bit ABIs (`arm64-v8a`, `x86_64`)
+
+## What's inside
+
+**Plugins**
+
+- Compatible with exteraGram plugins (`.plugin`, `.elyx` / `.eaf` archives, DEX, and Java method hooks via `com.exteragram.*` compatibility shims)
+- Permission model: network, storage, messages, intents, preferences, hooks, and native libraries are granted explicitly per plugin
+- Built-in Plugin Store, activity log, crash protection with safe mode, and backup/restore for plugins and settings
+- Python 3.11 runtime powered by Chaquopy
+
+**Client**
+
+- Material 3 Expressive interface, Monet themes, 32 app icons, and built-in icon packs (Default, Solar, Remix, Halloween)
+- Optional hardware-accelerated AGSL Liquid Glass effects on Android 13+
+- Material 3 media player with synchronized lyrics, queue, and customizable cover art
+- Built-in Tor proxy, offline voice transcription via Vosk, and UnifiedPush support
+- Ghost mode, deleted/edited message history, and custom AI assistant endpoints
+- Built-in GitHub OTA updater with channel switching (Release, Beta, Canary)
+
+## Downloads
+
+| Channel | Link | Notes |
+| --- | --- | --- |
+| Release | [moltenstar.space](https://moltenstar.space) / [GitHub Releases](https://github.com/AltSquad/MoltenGram/releases) | Stable builds |
+| Beta | [beta.moltenstar.space](https://beta.moltenstar.space) | Pre-release builds from `beta` |
+| Canary | [canary.moltenstar.space](https://canary.moltenstar.space) | Nightly builds from `canary` |
+
+Support & bug reports: [@MoltenGramBot](https://t.me/MoltenGramBot) · [GitHub Issues](https://github.com/AltSquad/MoltenGram/issues)
+
+## Building
+
+### Requirements
+
+- JDK 21
+- Android SDK (`compileSdk 37`), NDK `29.0.14206865`, and CMake
+- Python 3.11 (for Chaquopy)
+
+### Steps
+
+1. Clone the repository with submodules:
+
+   ```bash
+   git clone --recursive --shallow-submodules https://github.com/AltSquad/MoltenGram.git
+   cd MoltenGram
+   ```
+
+   If cloned without `--recursive`:
+
+   ```bash
+   git submodule update --init --recursive --depth=1
+   ```
+
+2. Obtain `TELEGRAM_APP_ID` and `TELEGRAM_APP_HASH` from [my.telegram.org](https://my.telegram.org/auth) and create `local.properties` in the project root:
+
+   ```properties
+   sdk.dir=/path/to/Android/Sdk
+   TELEGRAM_APP_ID=123456
+   TELEGRAM_APP_HASH=your_app_hash
+   ```
+
+   If your system `python3` is not 3.11, point Chaquopy to it:
+
+   ```properties
+   CHAQUOPY_BUILD_PYTHON=/usr/bin/python3.11
+   ```
+
+3. *(Optional)* For signed release builds, place your keystore at `TMessagesProj/release.keystore` and add signing keys (plus optional `MAPS_API_KEY` / `GLYPH_API_KEY`) to `local.properties`:
+
+   ```properties
+   KEYSTORE_PASS=your_keystore_password
+   ALIAS_NAME=your_key_alias
+   ALIAS_PASS=your_key_password
+   ```
+
+4. Build:
+
+   ```bash
+   ./gradlew :TMessagesProj:assembleDebug
+   ```
+
+   Use `assembleRelease` for release builds. To speed up local builds, target a single ABI with `NATIVE_TARGET=arm64-v8a` (or `x86_64`; pass `universal` for a fat APK with both).
+
+## Third-Party Icon Licenses
+
+Built-in icon packs and standalone UI icons are built from open-source icon sets:
+
+- [Solar Icon Set](https://github.com/480-Design/Solar-Icon-Set) by **480 Design** — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+- [Remix Icon](https://github.com/Remix-Design/RemixIcon) by **Remix-Design** — [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0)
+- [Simple Icons](https://github.com/simple-icons/simple-icons) — [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+
+## Thanks
+
+- [Telegram for Android](https://github.com/DrKLO/Telegram)
+- [NagramX](https://github.com/risin42/NagramX)
+- [exteraless](https://github.com/exteraless/exteraless)
+- [exteraGram](https://github.com/exteraSquad/exteraGram)
+- [Nekogram](https://gitlab.com/Nekogram/Nekogram)
+
+## License
+
+[GNU General Public License v3.0](LICENSE)
