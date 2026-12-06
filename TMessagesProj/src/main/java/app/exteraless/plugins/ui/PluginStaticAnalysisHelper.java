@@ -4,23 +4,30 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
 import android.content.Context;
+import android.graphics.Color;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
+import android.graphics.Typeface;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
+import android.text.TextUtils;
 import android.text.style.ForegroundColorSpan;
-import android.text.style.TypefaceSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
+import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.graphics.ColorUtils;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -29,19 +36,24 @@ import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
-import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.RadialProgressView;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import app.exteraless.plugins.PythonPluginsEngine;
 
 /**
- * Builds the inline static analysis summary card for {@link PluginInstallBottomSheet}
- * and the detailed findings dialog using {@code extera_utils.static_analyzer}.
+ * Builds the inline static analysis summary card (with category chips) for
+ * {@link PluginInstallBottomSheet} and the expandable MD3 report {@link BottomSheet}
+ * powered by the open-source {@code extera_utils.static_analyzer}.
  */
 public final class PluginStaticAnalysisHelper {
 
@@ -68,20 +80,31 @@ public final class PluginStaticAnalysisHelper {
         public final int severity;
         public final String category;
         public final String titleRu;
+        public final String descRu;
         public final String titleEn;
+        public final String descEn;
         public final List<Evidence> evidence;
 
-        Finding(String id, int severity, String category, String titleRu, String titleEn, List<Evidence> evidence) {
+        Finding(String id, int severity, String category,
+                String titleRu, String descRu,
+                String titleEn, String descEn,
+                List<Evidence> evidence) {
             this.id = id;
             this.severity = severity;
             this.category = category;
             this.titleRu = titleRu;
+            this.descRu = descRu;
             this.titleEn = titleEn;
+            this.descEn = descEn;
             this.evidence = evidence;
         }
 
         public String localizedTitle() {
             return isRussian() ? titleRu : titleEn;
+        }
+
+        public String localizedDesc() {
+            return isRussian() ? descRu : descEn;
         }
     }
 
@@ -93,6 +116,14 @@ public final class PluginStaticAnalysisHelper {
             this.maxSeverity = maxSeverity;
             this.findings = findings;
         }
+
+        public int countSeverity(int severity) {
+            int n = 0;
+            for (Finding f : findings) {
+                if (f.severity == severity) n++;
+            }
+            return n;
+        }
     }
 
     private PluginStaticAnalysisHelper() {}
@@ -101,26 +132,38 @@ public final class PluginStaticAnalysisHelper {
     public static View createAnalysisCard(Context context, Theme.ResourcesProvider resourcesProvider,
                                           File pluginFile, int cardBgColor, int primaryTextColor, int secondaryTextColor) {
         LinearLayout card = new LinearLayout(context);
-        card.setOrientation(LinearLayout.HORIZONTAL);
-        card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(dp(14), dp(12), dp(14), dp(12));
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(12), dp(12), dp(12), dp(12));
         card.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), cardBgColor,
                 Theme.blendOver(cardBgColor, Theme.multAlpha(primaryTextColor, 0.08f))));
 
+        // Top summary row: [iconBox] [title + subtitle] [>]
+        LinearLayout topRow = new LinearLayout(context);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
+        topRow.setGravity(Gravity.CENTER_VERTICAL);
+
         FrameLayout iconBox = new FrameLayout(context);
-        iconBox.setBackground(Theme.createRoundRectDrawable(dp(10), Theme.multAlpha(primaryTextColor, 0.12f)));
+        int runningColor = Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider);
+        iconBox.setBackground(Theme.createRoundRectDrawable(dp(10), Theme.multAlpha(runningColor, 0.14f)));
+
+        RadialProgressView progressView = new RadialProgressView(context, resourcesProvider);
+        progressView.setSize(dp(18));
+        progressView.setStrokeWidth(2.2f);
+        progressView.setProgressColor(runningColor);
+        iconBox.addView(progressView, LayoutHelper.createFrame(22, 22, Gravity.CENTER));
+
         ImageView iconView = new ImageView(context);
-        iconView.setScaleType(ImageView.ScaleType.CENTER);
-        iconView.setImageResource(R.drawable.msg_info);
-        iconView.setColorFilter(new PorterDuffColorFilter(secondaryTextColor, PorterDuff.Mode.SRC_IN));
-        iconBox.addView(iconView, LayoutHelper.createFrame(22, 22, Gravity.CENTER));
-        card.addView(iconBox, LayoutHelper.createLinear(38, 38, Gravity.CENTER_VERTICAL, 0, 0, 12, 0));
+        iconView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        iconView.setVisibility(View.GONE);
+        iconBox.addView(iconView, LayoutHelper.createFrame(20, 20, Gravity.CENTER));
+
+        topRow.addView(iconBox, LayoutHelper.createLinear(40, 40, Gravity.CENTER_VERTICAL, 0, 0, 12, 0));
 
         LinearLayout textCol = new LinearLayout(context);
         textCol.setOrientation(LinearLayout.VERTICAL);
 
         TextView titleView = new TextView(context);
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         titleView.setTypeface(AndroidUtilities.bold());
         titleView.setTextColor(primaryTextColor);
         titleView.setText(getString(R.string.PluginsStaticAnalysisRunning));
@@ -132,51 +175,369 @@ public final class PluginStaticAnalysisHelper {
         subView.setText(getString(R.string.PluginsStaticAnalysisTitle));
         textCol.addView(subView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 0));
 
-        card.addView(textCol, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
+        topRow.addView(textCol, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
 
         ImageView arrowView = new ImageView(context);
-        arrowView.setImageResource(R.drawable.arrow_more);
+        arrowView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        arrowView.setImageResource(R.drawable.ic_chevron_right_black_18dp);
         arrowView.setColorFilter(new PorterDuffColorFilter(secondaryTextColor, PorterDuff.Mode.SRC_IN));
         arrowView.setVisibility(View.GONE);
-        card.addView(arrowView, LayoutHelper.createLinear(20, 20, Gravity.CENTER_VERTICAL, 8, 0, 0, 0));
+        topRow.addView(arrowView, LayoutHelper.createLinear(20, 20, Gravity.CENTER_VERTICAL, 8, 0, 2, 0));
+
+        card.addView(topRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+        // Category chips wrap grid (populated once report finishes)
+        FlowLayout chipsFlow = new FlowLayout(context, dp(8), dp(8));
+        chipsFlow.setVisibility(View.GONE);
+        card.addView(chipsFlow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 12, 0, 0));
 
         Utilities.globalQueue.postRunnable(() -> {
             Report report = runAnalysis(pluginFile);
             AndroidUtilities.runOnUIThread(() -> {
+                progressView.setVisibility(View.GONE);
+                iconView.setVisibility(View.VISIBLE);
+
                 if (report == null) {
+                    int warnColor = severityColor(SEVERITY_DANGER, resourcesProvider);
+                    iconBox.setBackground(Theme.createRoundRectDrawable(dp(10), Theme.multAlpha(warnColor, 0.16f)));
+                    iconView.setImageResource(R.drawable.msg_info_filled);
+                    iconView.setColorFilter(new PorterDuffColorFilter(warnColor, PorterDuff.Mode.SRC_IN));
                     titleView.setText(getString(R.string.PluginsStaticAnalysisUnavailable));
                     subView.setText(getString(R.string.PluginsStaticAnalysisTitle));
                     return;
                 }
-                int accent = severityColor(report.maxSeverity);
+
+                boolean hasThreats = report.maxSeverity >= SEVERITY_DANGER;
+                boolean hasWarnings = report.maxSeverity == SEVERITY_CAUTION;
+                int accent = report.findings.isEmpty() || report.maxSeverity <= SEVERITY_INFO
+                        ? safeColor(resourcesProvider)
+                        : severityColor(report.maxSeverity, resourcesProvider);
+
                 iconBox.setBackground(Theme.createRoundRectDrawable(dp(10), Theme.multAlpha(accent, 0.16f)));
-                iconView.setImageResource(report.maxSeverity >= SEVERITY_DANGER
-                        ? R.drawable.msg_warning
-                        : (report.maxSeverity <= SEVERITY_INFO ? R.drawable.msg_select : R.drawable.msg_info));
+                iconView.setImageResource(report.findings.isEmpty() || report.maxSeverity <= SEVERITY_INFO
+                        ? R.drawable.outline_shield_check
+                        : R.drawable.msg_info_filled);
                 iconView.setColorFilter(new PorterDuffColorFilter(accent, PorterDuff.Mode.SRC_IN));
 
-                if (report.maxSeverity <= SEVERITY_NONE || report.findings.isEmpty()) {
-                    titleView.setText(getString(R.string.PluginsStaticAnalysisClean));
-                    subView.setText(getString(R.string.PluginsStaticAnalysisCleanDesc));
-                } else if (report.maxSeverity == SEVERITY_INFO || report.maxSeverity == SEVERITY_CAUTION) {
+                if (hasThreats) {
+                    titleView.setText(getString(R.string.PluginsStaticAnalysisThreats));
+                    subView.setText(buildThreatCountSubtitle(report, resourcesProvider, primaryTextColor));
+                } else if (hasWarnings) {
                     titleView.setText(getString(R.string.PluginsStaticAnalysisWarnings));
                     subView.setText(getString(R.string.PluginsStaticAnalysisNoDanger));
-                } else if (report.maxSeverity == SEVERITY_DANGER) {
-                    titleView.setText(getString(R.string.PluginsStaticAnalysisDanger));
-                    subView.setText(getString(R.string.PluginsStaticAnalysisTapDetails));
                 } else {
-                    titleView.setText(getString(R.string.PluginsStaticAnalysisCritical));
-                    subView.setText(getString(R.string.PluginsStaticAnalysisTapDetails));
+                    titleView.setText(getString(R.string.PluginsStaticAnalysisClean));
+                    subView.setText(getString(R.string.PluginsStaticAnalysisCleanDesc));
                 }
 
+                // Populate wrapped category chips sorted by highest severity per category
                 if (!report.findings.isEmpty()) {
+                    Map<String, Integer> catMaxSev = new LinkedHashMap<>();
+                    for (Finding f : report.findings) {
+                        String cat = normalizeCategory(f.category);
+                        Integer prev = catMaxSev.get(cat);
+                        if (prev == null || f.severity > prev) {
+                            catMaxSev.put(cat, f.severity);
+                        }
+                    }
+                    List<Map.Entry<String, Integer>> entries = new ArrayList<>(catMaxSev.entrySet());
+                    Collections.sort(entries, (a, b) -> Integer.compare(b.getValue(), a.getValue()));
+
+                    chipsFlow.removeAllViews();
+                    for (Map.Entry<String, Integer> entry : entries) {
+                        chipsFlow.addView(createCategoryChip(context, resourcesProvider, entry.getKey(), entry.getValue()));
+                    }
+                    chipsFlow.setVisibility(View.VISIBLE);
+
                     arrowView.setVisibility(View.VISIBLE);
-                    card.setOnClickListener(v -> showDetailsDialog(context, resourcesProvider, report));
+                    card.setOnClickListener(v -> showReportSheet(context, resourcesProvider, report, cardBgColor, primaryTextColor, secondaryTextColor));
                 }
             });
         });
 
         return card;
+    }
+
+    private static View createCategoryChip(Context context, Theme.ResourcesProvider resourcesProvider, String category, int maxSeverity) {
+        int chipColor = maxSeverity <= SEVERITY_INFO
+                ? severityColor(SEVERITY_CAUTION, resourcesProvider)
+                : severityColor(maxSeverity, resourcesProvider);
+
+        LinearLayout chip = new LinearLayout(context);
+        chip.setOrientation(LinearLayout.HORIZONTAL);
+        chip.setGravity(Gravity.CENTER_VERTICAL);
+        chip.setPadding(dp(10), 0, dp(10), 0);
+        chip.setMinimumHeight(dp(32));
+        chip.setBackground(Theme.createRoundRectDrawable(dp(10), Theme.multAlpha(chipColor, 0.14f)));
+
+        ImageView iv = new ImageView(context);
+        iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        iv.setImageResource(categoryIcon(category));
+        iv.setColorFilter(new PorterDuffColorFilter(chipColor, PorterDuff.Mode.SRC_IN));
+        chip.addView(iv, LayoutHelper.createLinear(16, 16, Gravity.CENTER_VERTICAL, 0, 0, 6, 0));
+
+        TextView tv = new TextView(context);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+        tv.setTypeface(AndroidUtilities.bold());
+        tv.setTextColor(chipColor);
+        tv.setSingleLine(true);
+        tv.setText(categoryLabel(category));
+        chip.addView(tv, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL));
+
+        return chip;
+    }
+
+    private static CharSequence buildThreatCountSubtitle(Report report, Theme.ResourcesProvider resourcesProvider, int primaryTextColor) {
+        SpannableStringBuilder sb = new SpannableStringBuilder();
+        int crit = report.countSeverity(SEVERITY_CRITICAL);
+        int dang = report.countSeverity(SEVERITY_DANGER);
+        if (crit > 0) {
+            appendCountSegment(sb, crit, true, primaryTextColor);
+        }
+        if (dang > 0) {
+            if (sb.length() > 0) sb.append(", ");
+            appendCountSegment(sb, dang, false, primaryTextColor);
+        }
+        if (sb.length() == 0) {
+            sb.append(getString(R.string.PluginsStaticAnalysisTapDetails));
+        }
+        return sb;
+    }
+
+    private static void appendCountSegment(SpannableStringBuilder sb, int count, boolean critical, int numColor) {
+        int start = sb.length();
+        String num = String.valueOf(count);
+        sb.append(num);
+        sb.setSpan(new ForegroundColorSpan(numColor), start, start + num.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        sb.append(" ");
+        if (isRussian()) {
+            sb.append(formatRuThreatWord(count, critical));
+        } else {
+            sb.append(critical ? "critical" : "dangerous");
+        }
+    }
+
+    private static String formatRuThreatWord(int count, boolean critical) {
+        int mod100 = count % 100;
+        int mod10 = count % 10;
+        if (mod100 >= 11 && mod100 <= 14) {
+            return critical ? "критических" : "опасных";
+        }
+        if (mod10 == 1) {
+            return critical ? "критическая" : "опасная";
+        }
+        if (mod10 >= 2 && mod10 <= 4) {
+            return critical ? "критические" : "опасные";
+        }
+        return critical ? "критических" : "опасных";
+    }
+
+    private static void showReportSheet(Context context, Theme.ResourcesProvider resourcesProvider,
+                                        Report report, int cardBgColor, int primaryTextColor, int secondaryTextColor) {
+        int sheetBg = Theme.getColor(Theme.key_windowBackgroundGray, resourcesProvider);
+        if (sheetBg == 0) {
+            sheetBg = Theme.getColor(Theme.key_dialogBackground, resourcesProvider);
+        }
+
+        BottomSheet sheet = new BottomSheet(context, false, resourcesProvider);
+        sheet.setBackgroundColor(sheetBg);
+        sheet.fixNavigationBar(sheetBg);
+
+        LinearLayout root = new LinearLayout(context);
+        root.setOrientation(LinearLayout.VERTICAL);
+
+        // Drag handle
+        View handle = new View(context);
+        handle.setBackground(Theme.createRoundRectDrawable(dp(2), Theme.multAlpha(primaryTextColor, 0.22f)));
+        root.addView(handle, LayoutHelper.createLinear(36, 4, Gravity.CENTER_HORIZONTAL, 0, 10, 0, 6));
+
+        ScrollView scroll = new ScrollView(context);
+        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        scroll.setVerticalScrollBarEnabled(false);
+
+        LinearLayout body = new LinearLayout(context);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(16), dp(4), dp(16), dp(20));
+
+        int[] severityOrder = {SEVERITY_CRITICAL, SEVERITY_DANGER, SEVERITY_CAUTION, SEVERITY_INFO};
+        int headerColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlueHeader, resourcesProvider);
+        if (headerColor == 0) headerColor = primaryTextColor;
+
+        for (int sev : severityOrder) {
+            List<Finding> group = new ArrayList<>();
+            for (Finding f : report.findings) {
+                if (f.severity == sev) group.add(f);
+            }
+            if (group.isEmpty()) continue;
+
+            TextView sectionHeader = new TextView(context);
+            sectionHeader.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+            sectionHeader.setTypeface(AndroidUtilities.bold());
+            sectionHeader.setTextColor(headerColor);
+            sectionHeader.setText(severitySectionTitle(sev));
+            body.addView(sectionHeader, LayoutHelper.createLinear(
+                    LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 6, 14, 6, 8));
+
+            LinearLayout groupCard = new LinearLayout(context);
+            groupCard.setOrientation(LinearLayout.VERTICAL);
+            groupCard.setBackground(Theme.createRoundRectDrawable(dp(16), cardBgColor));
+
+            int dividerColor = Theme.multAlpha(primaryTextColor, 0.08f);
+            for (int i = 0; i < group.size(); i++) {
+                if (i > 0) {
+                    View div = new View(context);
+                    div.setBackgroundColor(dividerColor);
+                    groupCard.addView(div, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 1, 14, 0, 14, 0));
+                }
+                groupCard.addView(createFindingRow(context, resourcesProvider, group.get(i),
+                        cardBgColor, primaryTextColor, secondaryTextColor),
+                        LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+            }
+
+            body.addView(groupCard, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        }
+
+        // Bottom disclaimer
+        TextView disclaimer = new TextView(context);
+        disclaimer.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
+        disclaimer.setTextColor(secondaryTextColor);
+        disclaimer.setLineSpacing(dp(2), 1f);
+        disclaimer.setText(getString(R.string.PluginsStaticAnalysisDisclaimer));
+        body.addView(disclaimer, LayoutHelper.createLinear(
+                LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 6, 16, 6, 4));
+
+        scroll.addView(body, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        root.addView(scroll, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+        sheet.setCustomView(root);
+        sheet.show();
+    }
+
+    private static View createFindingRow(Context context, Theme.ResourcesProvider resourcesProvider,
+                                         Finding finding, int cardBgColor, int primaryTextColor, int secondaryTextColor) {
+        LinearLayout rowContainer = new LinearLayout(context);
+        rowContainer.setOrientation(LinearLayout.VERTICAL);
+
+        int accent = finding.severity <= SEVERITY_INFO
+                ? Theme.getColor(Theme.key_windowBackgroundWhiteGrayIcon, resourcesProvider)
+                : severityColor(finding.severity, resourcesProvider);
+        if (finding.severity == SEVERITY_INFO) {
+            accent = severityColor(SEVERITY_INFO, resourcesProvider);
+        }
+
+        LinearLayout header = new LinearLayout(context);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(12), dp(12), dp(12), dp(12));
+
+        FrameLayout iconBox = new FrameLayout(context);
+        iconBox.setBackground(Theme.createRoundRectDrawable(dp(10), Theme.multAlpha(accent, 0.16f)));
+        ImageView iconView = new ImageView(context);
+        iconView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        iconView.setImageResource(categoryIcon(normalizeCategory(finding.category)));
+        iconView.setColorFilter(new PorterDuffColorFilter(accent, PorterDuff.Mode.SRC_IN));
+        iconBox.addView(iconView, LayoutHelper.createFrame(20, 20, Gravity.CENTER));
+        header.addView(iconBox, LayoutHelper.createLinear(38, 38, Gravity.CENTER_VERTICAL, 0, 0, 12, 0));
+
+        LinearLayout textCol = new LinearLayout(context);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+
+        TextView titleView = new TextView(context);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15.5f);
+        titleView.setTypeface(AndroidUtilities.bold());
+        titleView.setTextColor(primaryTextColor);
+        titleView.setText(finding.localizedTitle());
+        textCol.addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+        String desc = finding.localizedDesc();
+        if (desc != null && !desc.isEmpty()) {
+            TextView descView = new TextView(context);
+            descView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            descView.setTextColor(secondaryTextColor);
+            descView.setLineSpacing(dp(1.5f), 1f);
+            descView.setText(desc);
+            textCol.addView(descView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 0));
+        }
+
+        header.addView(textCol, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
+
+        boolean hasEvidence = finding.evidence != null && !finding.evidence.isEmpty();
+        ImageView chevron = null;
+        if (hasEvidence) {
+            chevron = new ImageView(context);
+            chevron.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            chevron.setImageResource(R.drawable.arrow_more);
+            chevron.setColorFilter(new PorterDuffColorFilter(secondaryTextColor, PorterDuff.Mode.SRC_IN));
+            header.addView(chevron, LayoutHelper.createLinear(18, 18, Gravity.CENTER_VERTICAL, 8, 0, 2, 0));
+        }
+
+        rowContainer.addView(header, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+        if (hasEvidence) {
+            LinearLayout evBox = new LinearLayout(context);
+            evBox.setOrientation(LinearLayout.VERTICAL);
+            evBox.setPadding(dp(12), dp(2), dp(12), dp(12));
+            evBox.setVisibility(View.GONE);
+
+            int codeBg = Theme.multAlpha(primaryTextColor, 0.06f);
+            for (int i = 0; i < finding.evidence.size(); i++) {
+                Evidence e = finding.evidence.get(i);
+                LinearLayout lineCard = new LinearLayout(context);
+                lineCard.setOrientation(LinearLayout.VERTICAL);
+                lineCard.setPadding(dp(10), dp(7), dp(10), dp(7));
+                lineCard.setBackground(Theme.createRoundRectDrawable(dp(8), codeBg));
+
+                String loc = e.line > 0 ? (e.file + ":" + e.line) : e.file;
+                if (loc != null && !loc.isEmpty()) {
+                    TextView locTv = new TextView(context);
+                    locTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
+                    locTv.setTypeface(AndroidUtilities.bold());
+                    locTv.setTextColor(accent);
+                    locTv.setSingleLine(true);
+                    locTv.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+                    locTv.setText(loc);
+                    lineCard.addView(locTv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+                }
+
+                if (e.excerpt != null && !e.excerpt.isEmpty()) {
+                    TextView codeTv = new TextView(context);
+                    codeTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+                    codeTv.setTypeface(Typeface.MONOSPACE);
+                    codeTv.setTextColor(primaryTextColor);
+                    codeTv.setText(e.excerpt);
+                    lineCard.addView(codeTv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 0));
+                }
+
+                final String copyPayload = (loc != null && !loc.isEmpty() ? loc + "\n" : "") + (e.excerpt != null ? e.excerpt : "");
+                lineCard.setOnClickListener(v -> {
+                    if (AndroidUtilities.addToClipboard(copyPayload)) {
+                        Toast.makeText(context, getString(R.string.TextCopied), Toast.LENGTH_SHORT).show();
+                    }
+                });
+
+                evBox.addView(lineCard, LayoutHelper.createLinear(
+                        LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, i == 0 ? 0 : 6, 0, 0));
+            }
+
+            rowContainer.addView(evBox, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+            final ImageView finalChevron = chevron;
+            header.setBackground(Theme.createSimpleSelectorRoundRectDrawable(0, Color.TRANSPARENT,
+                    Theme.multAlpha(primaryTextColor, 0.06f)));
+            header.setOnClickListener(v -> {
+                boolean expanding = evBox.getVisibility() != View.VISIBLE;
+                evBox.setVisibility(expanding ? View.VISIBLE : View.GONE);
+                if (finalChevron != null) {
+                    finalChevron.animate()
+                            .rotation(expanding ? 180f : 0f)
+                            .setDuration(200)
+                            .setInterpolator(new DecelerateInterpolator())
+                            .start();
+                }
+            });
+        }
+
+        return rowContainer;
     }
 
     @Nullable
@@ -213,9 +574,11 @@ public final class PluginStaticAnalysisHelper {
                     list.add(new Finding(
                             item.optString("id", ""),
                             item.optInt("severity", SEVERITY_INFO),
-                            item.optString("category", ""),
+                            item.optString("category", "other"),
                             item.optString("title_ru", item.optString("id", "")),
+                            item.optString("desc_ru", ""),
                             item.optString("title_en", item.optString("id", "")),
+                            item.optString("desc_en", ""),
                             evList
                     ));
                 }
@@ -227,72 +590,109 @@ public final class PluginStaticAnalysisHelper {
         }
     }
 
-    private static void showDetailsDialog(Context context, Theme.ResourcesProvider resourcesProvider, Report report) {
-        ScrollView scroll = new ScrollView(context);
-        LinearLayout body = new LinearLayout(context);
-        body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(dp(22), dp(8), dp(22), dp(8));
-
-        SpannableStringBuilder sb = new SpannableStringBuilder();
-        for (int i = 0; i < report.findings.size(); i++) {
-            Finding f = report.findings.get(i);
-            if (i > 0) {
-                sb.append("\n\n");
-            }
-            String badge = "[" + severityLabel(f.severity) + "] ";
-            int start = sb.length();
-            sb.append(badge);
-            sb.setSpan(new ForegroundColorSpan(severityColor(f.severity)), start, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            sb.append(f.localizedTitle());
-
-            for (Evidence e : f.evidence) {
-                sb.append("\n  ");
-                int evStart = sb.length();
-                sb.append(e.file);
-                if (e.line > 0) {
-                    sb.append(":").append(String.valueOf(e.line));
-                }
-                if (e.excerpt != null && !e.excerpt.isEmpty()) {
-                    sb.append(" — ").append(e.excerpt);
-                }
-                sb.setSpan(new TypefaceSpan("monospace"), evStart, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                sb.setSpan(new ForegroundColorSpan(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider)),
-                        evStart, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            }
-        }
-
-        TextView textView = new TextView(context);
-        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
-        textView.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, resourcesProvider));
-        textView.setText(sb);
-        textView.setTextIsSelectable(true);
-        body.addView(textView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-        scroll.addView(body);
-
-        AlertDialog.Builder builder = new AlertDialog.Builder(context, resourcesProvider);
-        builder.setTitle(getString(R.string.PluginsStaticAnalysisTitle));
-        builder.setView(scroll);
-        builder.setPositiveButton(getString(R.string.OK), null);
-        builder.show();
-    }
-
-    private static int severityColor(int severity) {
-        switch (severity) {
-            case SEVERITY_CRITICAL: return 0xFFE53935;
-            case SEVERITY_DANGER:   return 0xFFFB8C00;
-            case SEVERITY_CAUTION:  return 0xFFFBC02D;
-            default:                return 0xFF43A047;
+    private static String normalizeCategory(String cat) {
+        if (cat == null || cat.isEmpty()) return "other";
+        switch (cat) {
+            case "device":
+            case "system":
+            case "privacy":
+                return "device";
+            case "app":
+            case "code":
+            case "stealth":
+            case "messages":
+            case "files":
+            case "network":
+            case "security":
+            case "payments":
+                return cat;
+            default:
+                return "other";
         }
     }
 
-    private static String severityLabel(int severity) {
-        boolean ru = isRussian();
-        switch (severity) {
-            case SEVERITY_CRITICAL: return ru ? "КРИТИЧНО" : "CRITICAL";
-            case SEVERITY_DANGER:   return ru ? "ОПАСНО" : "DANGER";
-            case SEVERITY_CAUTION:  return ru ? "ВНИМАНИЕ" : "CAUTION";
-            default:                return ru ? "ИНФО" : "INFO";
+    @DrawableRes
+    private static int categoryIcon(String cat) {
+        switch (cat) {
+            case "device":   return R.drawable.menu_devices;
+            case "app":      return R.drawable.device_phone_android;
+            case "code":     return R.drawable.iv_code;
+            case "stealth":  return R.drawable.msg_spoiler_off;
+            case "messages": return R.drawable.msg_msgbubble;
+            case "files":    return R.drawable.baseline_insert_drive_file_16;
+            case "network":  return R.drawable.msg_link2;
+            case "security": return R.drawable.msg_secret;
+            case "payments": return R.drawable.menu_stars_gift;
+            default:         return R.drawable.msg_info_filled;
         }
+    }
+
+    private static String categoryLabel(String cat) {
+        switch (cat) {
+            case "device":   return getString(R.string.PluginsAnalysisCatDevice);
+            case "app":      return getString(R.string.PluginsAnalysisCatApp);
+            case "code":     return getString(R.string.PluginsAnalysisCatCode);
+            case "stealth":  return getString(R.string.PluginsAnalysisCatStealth);
+            case "messages": return getString(R.string.PluginsAnalysisCatMessages);
+            case "files":    return getString(R.string.PluginsAnalysisCatFiles);
+            case "network":  return getString(R.string.PluginsAnalysisCatNetwork);
+            case "security": return getString(R.string.PluginsAnalysisCatSecurity);
+            case "payments": return getString(R.string.PluginsAnalysisCatPayments);
+            default:         return getString(R.string.PluginsAnalysisCatOther);
+        }
+    }
+
+    private static String severitySectionTitle(int severity) {
+        switch (severity) {
+            case SEVERITY_CRITICAL: return getString(R.string.PluginsAnalysisSecCritical);
+            case SEVERITY_DANGER:   return getString(R.string.PluginsAnalysisSecDanger);
+            case SEVERITY_CAUTION:  return getString(R.string.PluginsAnalysisSecCaution);
+            default:                return getString(R.string.PluginsAnalysisSecOther);
+        }
+    }
+
+    private static int safeColor(Theme.ResourcesProvider resourcesProvider) {
+        return Theme.getColor(Theme.key_windowBackgroundWhiteGreenText, resourcesProvider);
+    }
+
+    private static int severityColor(int severity, Theme.ResourcesProvider resourcesProvider) {
+        int red = Theme.getColor(Theme.key_text_RedRegular, resourcesProvider);
+        int green = Theme.getColor(Theme.key_windowBackgroundWhiteGreenText, resourcesProvider);
+        switch (severity) {
+            case SEVERITY_CRITICAL:
+                return red;
+            case SEVERITY_DANGER:
+                return ensureReadable(blendHue(red, green, 0.25f), resourcesProvider);
+            case SEVERITY_CAUTION:
+                return ensureReadable(blendHue(red, green, 0.38f), resourcesProvider);
+            default:
+                return Theme.getColor(Theme.key_windowBackgroundWhiteGrayIcon, resourcesProvider);
+        }
+    }
+
+    private static int blendHue(int from, int to, float ratio) {
+        float[] a = new float[3];
+        float[] b = new float[3];
+        float[] out = new float[3];
+        ColorUtils.colorToHSL(from, a);
+        ColorUtils.colorToHSL(to, b);
+        ColorUtils.blendHSL(a, b, ratio, out);
+        return ColorUtils.HSLToColor(out);
+    }
+
+    private static int ensureReadable(int color, Theme.ResourcesProvider resourcesProvider) {
+        int bg = ColorUtils.setAlphaComponent(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider), 255);
+        if (ColorUtils.calculateLuminance(bg) <= 0.5) {
+            return color;
+        }
+        float[] hsl = new float[3];
+        ColorUtils.colorToHSL(color, hsl);
+        int result = color;
+        while (ColorUtils.calculateContrast(result, bg) < 3.0 && hsl[2] > 0.05f) {
+            hsl[2] -= 0.02f;
+            result = ColorUtils.HSLToColor(hsl);
+        }
+        return result;
     }
 
     private static boolean isRussian() {
@@ -301,6 +701,79 @@ public final class PluginStaticAnalysisHelper {
             return "ru".equalsIgnoreCase(lang) || "uk".equalsIgnoreCase(lang) || "be".equalsIgnoreCase(lang);
         } catch (Throwable ignored) {
             return false;
+        }
+    }
+
+    /** Lightweight wrapping layout for category chips inside the summary card. */
+    private static final class FlowLayout extends ViewGroup {
+        private final int hGap;
+        private final int vGap;
+
+        FlowLayout(Context context, int hGap, int vGap) {
+            super(context);
+            this.hGap = hGap;
+            this.vGap = vGap;
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            int maxWidth = MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED
+                    ? Integer.MAX_VALUE
+                    : MeasureSpec.getSize(widthMeasureSpec) - getPaddingLeft() - getPaddingRight();
+
+            int curX = 0;
+            int curY = 0;
+            int rowHeight = 0;
+            int maxUsedWidth = 0;
+
+            for (int i = 0; i < getChildCount(); i++) {
+                View child = getChildAt(i);
+                if (child.getVisibility() == GONE) continue;
+                child.measure(
+                        MeasureSpec.makeMeasureSpec(maxWidth, MeasureSpec.AT_MOST),
+                        MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+                int cw = child.getMeasuredWidth();
+                int ch = child.getMeasuredHeight();
+                if (curX > 0 && curX + cw > maxWidth) {
+                    curY += rowHeight + vGap;
+                    curX = 0;
+                    rowHeight = 0;
+                }
+                curX += cw;
+                if (curX > maxUsedWidth) maxUsedWidth = curX;
+                curX += hGap;
+                if (ch > rowHeight) rowHeight = ch;
+            }
+
+            int totalHeight = curY + rowHeight + getPaddingTop() + getPaddingBottom();
+            int resolvedWidth = MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY
+                    ? MeasureSpec.getSize(widthMeasureSpec)
+                    : maxUsedWidth + getPaddingLeft() + getPaddingRight();
+            setMeasuredDimension(resolvedWidth, resolveSize(totalHeight, heightMeasureSpec));
+        }
+
+        @Override
+        protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            int maxWidth = (r - l) - getPaddingLeft() - getPaddingRight();
+            int startX = getPaddingLeft();
+            int curX = 0;
+            int curY = getPaddingTop();
+            int rowHeight = 0;
+
+            for (int i = 0; i < getChildCount(); i++) {
+                View child = getChildAt(i);
+                if (child.getVisibility() == GONE) continue;
+                int cw = child.getMeasuredWidth();
+                int ch = child.getMeasuredHeight();
+                if (curX > 0 && curX + cw > maxWidth) {
+                    curY += rowHeight + vGap;
+                    curX = 0;
+                    rowHeight = 0;
+                }
+                child.layout(startX + curX, curY, startX + curX + cw, curY + ch);
+                curX += cw + hGap;
+                if (ch > rowHeight) rowHeight = ch;
+            }
         }
     }
 }

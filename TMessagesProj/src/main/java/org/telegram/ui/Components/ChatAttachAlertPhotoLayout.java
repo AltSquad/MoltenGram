@@ -4975,9 +4975,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                         cell.setAlpha(1f);
                     }
                     cell.setUnderColor(parentAlert.getSheetBackgroundColor());
-                    cell.getImageView().setTag(position);
-                    cell.setTag(position);
-                    bindCellOutline(cell, position);
+                    cell.getImageView().setTag(photoIndex);
+                    cell.setTag(photoIndex);
+                    bindCellOutline(cell, photoIndex);
                     break;
                 }
                 case 1: {

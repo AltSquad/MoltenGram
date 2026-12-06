@@ -1,8 +1,9 @@
 """Open-source static security analyzer for MoltenGram plugins.
 
 Scans single .plugin/.py files and .elyx/.eaf/.zip archives using Python's AST,
-embedded-DEX inspection, and obfuscation heuristics to produce a structured
-severity report (info / caution / danger / critical) with file/line evidence.
+embedded-DEX string/symbol inspection, and obfuscation heuristics to produce a
+structured severity report (info / caution / danger / critical) with categories,
+localized titles & descriptions, and file/line evidence.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ SEVERITY_DANGER = 2
 SEVERITY_CRITICAL = 3
 
 _ARCHIVE_EXTS = (".elyx", ".eaf", ".zip")
-_MAX_EVIDENCE_PER_RULE = 5
+_MAX_EVIDENCE_PER_RULE = 6
 _MAX_EXCERPT_LEN = 120
 
 _SENSITIVE_SECURITY_TOKENS = (
@@ -51,19 +52,45 @@ _SENSITIVE_PAYMENT_TOKENS = (
 _LOGIN_CODE_RE = re.compile(r"\b777000\b|login[_\s]?code|auth[_\s]?code", re.IGNORECASE)
 _SESSION_PATH_RE = re.compile(r"tgnet\.dat|cache4\.db|shared_prefs|userconfing|mainconfig", re.IGNORECASE)
 _APK_INSTALL_RE = re.compile(
-    r"ACTION_INSTALL_PACKAGE|PackageInstaller|application/vnd\.android\.package-archive",
+    r"ACTION_INSTALL_PACKAGE|PackageInstaller|REQUEST_INSTALL_PACKAGES|application/vnd\.android\.package-archive",
     re.IGNORECASE,
 )
+_APP_TAMPER_RE = re.compile(
+    r"PluginsController|PluginsEngine|PluginManager|PythonPluginsEngine|setAccessible\s*\(\s*True\s*\)|"
+    r"getDeclaredField|getDeclaredMethod|DexPathList|dexElements",
+)
 _CLIPBOARD_RE = re.compile(r"ClipboardManager|getPrimaryClip|CLIPBOARD_SERVICE")
+_PERSONAL_DATA_RE = re.compile(
+    r"ContactsContract|ContactsController|get_contacts_controller|LocationManager|getLastKnownLocation|"
+    r"Settings\$Secure|Settings\.Secure|ANDROID_ID|TelephonyManager|AccountManager|ContentResolver",
+)
+_NOTIF_RE = re.compile(
+    r"NotificationListenerService|NotificationManager|StatusBarNotification|NotificationCompat|"
+    r"NotificationsController|ActiveNotifications|getActiveNotifications",
+)
+_BACKGROUND_RE = re.compile(
+    r"BroadcastReceiver|registerReceiver|JobScheduler|WorkManager|AlarmManager|"
+    r"ForegroundService|MediaSession|MediaBrowserService|IntentFilter",
+)
+_OTHER_APPS_RE = re.compile(
+    r"PackageManager|getLaunchIntentForPackage|queryIntentActivities|startActivity|sendBroadcast|"
+    r"IntentsManager|ACTION_VIEW|ACTION_SEND|AudioManager|MediaController",
+)
+_FILE_IO_RE = re.compile(
+    r"FileInputStream|FileOutputStream|FileWriter|FileReader|RandomAccessFile|Environment\.getExternalStorage",
+)
+_PACKED_RE = re.compile(
+    r"base64\.b64decode|zlib\.decompress|gzip\.decompress|lzma\.decompress|bz2\.decompress|marshal\.loads",
+)
 _URL_RE = re.compile(r"https?://[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]+")
-_DEX_LOAD_RE = re.compile(r"DexClassLoader|InMemoryDexClassLoader|PathClassLoader|defineClass")
+_DEX_LOAD_RE = re.compile(r"DexClassLoader|InMemoryDexClassLoader|PathClassLoader|defineClass|System\.loadLibrary|System\.load\b")
 
 _NETWORK_MODULES = {
     "requests", "urllib", "urllib3", "http", "httpx", "aiohttp", "socket", "ssl", "websockets",
 }
 _HOOK_NAMES = {
     "hook_method", "hook_all_methods", "hook_all_constructors", "XposedBridge",
-    "java_subclass", "generate_proxy_class", "joverride",
+    "java_subclass", "generate_proxy_class", "joverride", "unhook_method",
 }
 _SEND_MSG_NAMES = {
     "send_message", "sendMessage", "forwardMessages", "send_request",
@@ -71,124 +98,197 @@ _SEND_MSG_NAMES = {
 _READ_MSG_NAMES = {
     "get_messages_controller", "MessagesController", "getMessages", "loadMessages",
 }
-_CONTACTS_NAMES = {
-    "ContactsController", "get_contacts_controller", "getContacts",
-}
 _INTENT_NAMES = {
     "Intent", "startActivity", "sendBroadcast", "IntentsManager",
 }
 _BG_MODULES = {"threading", "concurrent", "asyncio", "sched"}
 _EXEC_NAMES = {"exec", "eval", "compile", "__import__"}
 
-
-_RULE_META: Dict[str, Tuple[int, str, str, str]] = {
+# rule_id -> (severity, category, title_ru, desc_ru, title_en, desc_en)
+_RULE_META: Dict[str, Tuple[int, str, str, str, str, str]] = {
     "account_security": (
         SEVERITY_CRITICAL,
         "security",
-        "Изменение безопасности аккаунта или сессий",
-        "Account security or session tampering",
+        "Безопасность аккаунта",
+        "Меняет пароль, телефон или активные сессии",
+        "Account security",
+        "Modifies password, phone number, or active sessions",
     ),
     "stars_and_gifts": (
         SEVERITY_CRITICAL,
         "payments",
-        "Операции со звёздами или подарками",
-        "Telegram Stars or gift transactions",
+        "Звёзды и подарки",
+        "Может тратить звёзды или передавать подарки",
+        "Stars and gifts",
+        "Can spend Telegram Stars or transfer gifts",
     ),
     "login_codes": (
         SEVERITY_CRITICAL,
         "security",
-        "Доступ к кодам входа (777000)",
-        "Access to login verification codes",
+        "Коды входа",
+        "Ищет коды подтверждения Telegram (777000)",
+        "Login codes",
+        "Looks for Telegram login verification codes",
     ),
     "session_exfil": (
         SEVERITY_CRITICAL,
         "security",
-        "Чтение данных сессии/приложения с выходом в сеть",
-        "Reads app/session storage alongside network access",
+        "Утечка данных сессии",
+        "Читает файлы сессии и имеет доступ к сети",
+        "Session data access",
+        "Reads session storage alongside network access",
     ),
     "remote_exec": (
         SEVERITY_CRITICAL,
         "code",
-        "Динамическое выполнение кода при наличии сети",
-        "Dynamic code execution combined with network access",
+        "Выполнение кода из сети",
+        "Запускает динамический код при наличии сети",
+        "Remote code execution",
+        "Executes dynamic code with network access",
     ),
-    "obfuscation": (
+    "app_tampering": (
         SEVERITY_DANGER,
-        "code",
-        "Обфускация или скомпилированный байткод",
-        "Obfuscated code or compiled bytecode",
-    ),
-    "embedded_dex": (
-        SEVERITY_DANGER,
-        "code",
-        "Вшитый DEX или динамическая загрузка классов",
-        "Embedded DEX or dynamic class loading",
+        "app",
+        "Вмешательство в приложение",
+        "Меняет работу приложения или других плагинов",
+        "App tampering",
+        "Modifies the app or other plugins",
     ),
     "install_apk": (
         SEVERITY_DANGER,
-        "system",
-        "Попытка установки приложений (APK)",
-        "Attempts to install Android packages (APK)",
+        "device",
+        "Установка приложений",
+        "Может устанавливать другие приложения",
+        "App installation",
+        "Can install other applications",
     ),
     "clipboard_network": (
         SEVERITY_DANGER,
-        "privacy",
-        "Чтение буфера обмена при наличии сети",
-        "Clipboard access combined with network access",
+        "device",
+        "Буфер обмена и сеть",
+        "Читает буфер обмена при наличии доступа к сети",
+        "Clipboard with network",
+        "Reads clipboard alongside network access",
     ),
     "messages_network": (
         SEVERITY_DANGER,
-        "privacy",
-        "Чтение сообщений при наличии внешней сети",
+        "messages",
+        "Сообщения и сеть",
+        "Читает переписки при наличии доступа к сети",
+        "Messages with network",
         "Reads messages alongside external network access",
     ),
     "mass_send": (
         SEVERITY_DANGER,
         "messages",
-        "Отправка сообщений внутри цикла",
+        "Массовая отправка",
+        "Отправляет или пересылает сообщения в цикле",
+        "Mass messaging",
         "Sends or forwards messages inside a loop",
     ),
-    "java_hooks": (
-        SEVERITY_CAUTION,
-        "app",
-        "Перехват и изменение методов приложения (хуки)",
-        "Hooks or modifies app Java methods",
+    "obfuscation": (
+        SEVERITY_DANGER,
+        "stealth",
+        "Обфускация кода",
+        "Скрывает логику через обфускацию или байткод",
+        "Obfuscated code",
+        "Hides logic via obfuscation or compiled bytecode",
     ),
-    "network_access": (
+    "background": (
         SEVERITY_CAUTION,
-        "network",
-        "Сетевые запросы в интернет",
-        "Makes external network requests",
-    ),
-    "dynamic_code": (
-        SEVERITY_CAUTION,
-        "code",
-        "Динамическое выполнение кода (eval / exec)",
-        "Dynamic code execution (eval / exec)",
+        "device",
+        "Работа в фоне",
+        "Работает в фоне или реагирует на системные события",
+        "Background activity",
+        "Runs in the background or reacts to system events",
     ),
     "file_access": (
         SEVERITY_CAUTION,
         "files",
-        "Чтение и запись файлов на устройстве",
-        "Reads or writes device files",
+        "Работа с файлами",
+        "Читает и записывает файлы",
+        "File access",
+        "Reads and writes files",
     ),
-    "contacts_access": (
+    "unreadable_parts": (
         SEVERITY_CAUTION,
-        "privacy",
-        "Доступ к списку контактов",
-        "Accesses contacts list",
+        "stealth",
+        "Нечитаемые части",
+        "Содержит части, которые не удалось прочитать",
+        "Unreadable parts",
+        "Contains parts that could not be inspected",
     ),
-    "intents": (
-        SEVERITY_INFO,
-        "app",
-        "Запуск сторонних экранов или приложений (Intents)",
-        "Launches external screens or apps (Intents)",
+    "other_apps": (
+        SEVERITY_CAUTION,
+        "device",
+        "Другие приложения",
+        "Открывает другие приложения или передаёт им данные",
+        "Other apps",
+        "Opens other apps or exchanges data with them",
     ),
-    "background": (
-        SEVERITY_INFO,
+    "java_hooks": (
+        SEVERITY_CAUTION,
         "app",
-        "Фоновые потоки или отложенные задачи",
-        "Runs background threads or scheduled tasks",
+        "Хуки методов",
+        "Меняет работу приложения через хуки",
+        "Method hooks",
+        "Modifies app behavior via hooks",
+    ),
+    "compiled_code": (
+        SEVERITY_CAUTION,
+        "code",
+        "Скомпилированный код",
+        "Загружает дополнительный скомпилированный код",
+        "Compiled code",
+        "Loads additional compiled code",
+    ),
+    "notifications": (
+        SEVERITY_CAUTION,
+        "messages",
+        "Уведомления",
+        "Читает уведомления приложения",
+        "Notifications",
+        "Reads or interacts with app notifications",
+    ),
+    "personal_data": (
+        SEVERITY_CAUTION,
+        "device",
+        "Личные данные",
+        "Получает доступ к личным данным устройства",
+        "Personal data",
+        "Accesses personal data on the device",
+    ),
+    "network_access": (
+        SEVERITY_CAUTION,
+        "network",
+        "Сетевые запросы",
+        "Подключается к внешним серверам в интернете",
+        "Network access",
+        "Connects to external servers over the internet",
+    ),
+    "dynamic_code": (
+        SEVERITY_CAUTION,
+        "code",
+        "Динамический код",
+        "Выполняет код на лету через eval или exec",
+        "Dynamic code",
+        "Executes code dynamically via eval or exec",
+    ),
+    "packed_code": (
+        SEVERITY_INFO,
+        "code",
+        "Упакованный код",
+        "Содержит упакованный код",
+        "Packed code",
+        "Contains packed or encoded code",
+    ),
+    "read_messages": (
+        SEVERITY_INFO,
+        "messages",
+        "Чтение сообщений",
+        "Читает сообщения или список чатов",
+        "Reads messages",
+        "Reads messages or chat lists",
     ),
 }
 
@@ -207,9 +307,14 @@ def _add_ev(bucket: Dict[str, List[Dict[str, Any]]], rule_id: str, fname: str, l
     if len(arr) >= _MAX_EVIDENCE_PER_RULE:
         return
     for item in arr:
-        if item["file"] == fname and item["line"] == line:
+        if item["file"] == fname and item["line"] == line and item["excerpt"] == excerpt:
             return
     arr.append({"file": fname, "line": line, "excerpt": excerpt})
+
+
+def _mark_flag_only(bucket: Dict[str, List[Dict[str, Any]]], rule_id: str) -> None:
+    """Marks a finding present even without line-level evidence (e.g. unreadable parts)."""
+    bucket.setdefault(rule_id, [])
 
 
 def _call_name(node: ast.AST) -> str:
@@ -218,6 +323,63 @@ def _call_name(node: ast.AST) -> str:
     if isinstance(node, ast.Attribute):
         return node.attr
     return ""
+
+
+def _scan_dex_bytes(dex_label: str, raw: bytes, ev: Dict[str, List[Dict[str, Any]]], flags: Dict[str, Any]) -> None:
+    """Inspects string & type pools inside a DEX binary for Android/Telegram APIs."""
+    try:
+        strings = capability_scan._dex_strings(raw)
+    except Exception:
+        _mark_flag_only(ev, "unreadable_parts")
+        return
+
+    for s in strings:
+        if not s or len(s) > 220:
+            continue
+        if _APK_INSTALL_RE.search(s):
+            _add_ev(ev, "install_apk", dex_label, 0, s[:_MAX_EXCERPT_LEN])
+        if _APP_TAMPER_RE.search(s):
+            _add_ev(ev, "app_tampering", dex_label, 0, s[:_MAX_EXCERPT_LEN])
+        if _BACKGROUND_RE.search(s):
+            _add_ev(ev, "background", dex_label, 0, s[:_MAX_EXCERPT_LEN])
+        if _OTHER_APPS_RE.search(s):
+            _add_ev(ev, "other_apps", dex_label, 0, s[:_MAX_EXCERPT_LEN])
+        if _NOTIF_RE.search(s):
+            _add_ev(ev, "notifications", dex_label, 0, s[:_MAX_EXCERPT_LEN])
+        if _PERSONAL_DATA_RE.search(s):
+            _add_ev(ev, "personal_data", dex_label, 0, s[:_MAX_EXCERPT_LEN])
+        if _CLIPBOARD_RE.search(s):
+            flags.setdefault("clipboard_ev", []).append((dex_label, 0, s[:_MAX_EXCERPT_LEN]))
+            _add_ev(ev, "personal_data", dex_label, 0, s[:_MAX_EXCERPT_LEN])
+        if _FILE_IO_RE.search(s):
+            _add_ev(ev, "file_access", dex_label, 0, s[:_MAX_EXCERPT_LEN])
+        if "XposedBridge" in s or "hookMethod" in s or "XC_MethodHook" in s:
+            _add_ev(ev, "java_hooks", dex_label, 0, s[:_MAX_EXCERPT_LEN])
+        if _DEX_LOAD_RE.search(s):
+            _add_ev(ev, "compiled_code", dex_label, 0, s[:_MAX_EXCERPT_LEN])
+        if "HttpURLConnection" in s or "OkHttpClient" in s or _URL_RE.search(s):
+            flags["has_network"] = True
+            _add_ev(ev, "network_access", dex_label, 0, s[:_MAX_EXCERPT_LEN])
+
+
+def _extract_embedded_dex(source: str) -> Tuple[List[bytes], bool]:
+    """Extracts embedded DEX payloads from base64/zlib blocks or string literals."""
+    payloads: List[bytes] = []
+    had_unreadable = False
+    for block in capability_scan._DEX_BLOCK.finditer(source):
+        try:
+            raw = capability_scan._decode_dex_block(block.group(1))
+            if raw is not None:
+                payloads.append(raw)
+            else:
+                had_unreadable = True
+        except Exception:
+            had_unreadable = True
+    for literal in capability_scan._DEX_LITERAL.finditer(source):
+        raw = capability_scan._decode_dex_literal(literal.group(2))
+        if raw is not None:
+            payloads.append(raw)
+    return payloads, had_unreadable
 
 
 def _scan_python_text(fname: str, source: str, ev: Dict[str, List[Dict[str, Any]]], flags: Dict[str, Any]) -> None:
@@ -242,27 +404,49 @@ def _scan_python_text(fname: str, source: str, ev: Dict[str, List[Dict[str, Any]
             flags.setdefault("session_ev", []).append((fname, idx, _excerpt(lines, idx)))
         if _APK_INSTALL_RE.search(raw_line):
             _add_ev(ev, "install_apk", fname, idx, _excerpt(lines, idx))
+        if _APP_TAMPER_RE.search(raw_line):
+            _add_ev(ev, "app_tampering", fname, idx, _excerpt(lines, idx))
         if _CLIPBOARD_RE.search(raw_line):
             flags.setdefault("clipboard_ev", []).append((fname, idx, _excerpt(lines, idx)))
+            _add_ev(ev, "personal_data", fname, idx, _excerpt(lines, idx))
+        if _PERSONAL_DATA_RE.search(raw_line):
+            _add_ev(ev, "personal_data", fname, idx, _excerpt(lines, idx))
+        if _NOTIF_RE.search(raw_line):
+            _add_ev(ev, "notifications", fname, idx, _excerpt(lines, idx))
+        if _BACKGROUND_RE.search(raw_line):
+            _add_ev(ev, "background", fname, idx, _excerpt(lines, idx))
+        if _OTHER_APPS_RE.search(raw_line):
+            _add_ev(ev, "other_apps", fname, idx, _excerpt(lines, idx))
+        if _FILE_IO_RE.search(raw_line):
+            _add_ev(ev, "file_access", fname, idx, _excerpt(lines, idx))
         if _DEX_LOAD_RE.search(raw_line):
-            _add_ev(ev, "embedded_dex", fname, idx, _excerpt(lines, idx))
+            _add_ev(ev, "compiled_code", fname, idx, _excerpt(lines, idx))
+        if _PACKED_RE.search(raw_line):
+            _add_ev(ev, "packed_code", fname, idx, _excerpt(lines, idx))
         m_url = _URL_RE.search(raw_line)
         if m_url:
             flags["has_network"] = True
             _add_ev(ev, "network_access", fname, idx, m_url.group(0)[:_MAX_EXCERPT_LEN])
 
-    # Obfuscation & embedded DEX via existing capability_scan helpers
+    # Obfuscation & embedded DEX inspection
     obf = capability_scan._detect_obfuscation(source)
     if obf:
         _add_ev(ev, "obfuscation", fname, 1, ", ".join(obf[:3]))
-    dex_caps = capability_scan._scan_embedded_dex(source)
-    if dex_caps:
-        _add_ev(ev, "embedded_dex", fname, 1, "Embedded DEX payload detected")
+
+    dex_payloads, had_unreadable = _extract_embedded_dex(source)
+    if had_unreadable:
+        _mark_flag_only(ev, "unreadable_parts")
+    for idx_dex, raw_dex in enumerate(dex_payloads, start=1):
+        label = f"{fname}:dex#{idx_dex}"
+        _add_ev(ev, "compiled_code", label, 0, f"Embedded DEX ({len(raw_dex)} bytes)")
+        _add_ev(ev, "packed_code", fname, 0, f"Embedded DEX payload ({len(raw_dex)} bytes)")
+        _scan_dex_bytes(label, raw_dex, ev, flags)
 
     # AST analysis
     try:
         tree = ast.parse(source)
     except SyntaxError:
+        _mark_flag_only(ev, "unreadable_parts")
         return
 
     class _Visitor(ast.NodeVisitor):
@@ -315,10 +499,8 @@ def _scan_python_text(fname: str, source: str, ev: Dict[str, List[Dict[str, Any]
                 _add_ev(ev, "mass_send", fname, ln, ex)
             if name in _READ_MSG_NAMES:
                 flags.setdefault("read_msg_ev", []).append((fname, ln, ex))
-            if name in _CONTACTS_NAMES:
-                _add_ev(ev, "contacts_access", fname, ln, ex)
             if name in _INTENT_NAMES:
-                _add_ev(ev, "intents", fname, ln, ex)
+                _add_ev(ev, "other_apps", fname, ln, ex)
             if name == "open" and len(node.args) >= 1:
                 _add_ev(ev, "file_access", fname, ln, ex)
             self.generic_visit(node)
@@ -328,10 +510,8 @@ def _scan_python_text(fname: str, source: str, ev: Dict[str, List[Dict[str, Any]
                 _add_ev(ev, "java_hooks", fname, node.lineno, _excerpt(lines, node.lineno))
             elif node.id in _READ_MSG_NAMES:
                 flags.setdefault("read_msg_ev", []).append((fname, node.lineno, _excerpt(lines, node.lineno)))
-            elif node.id in _CONTACTS_NAMES:
-                _add_ev(ev, "contacts_access", fname, node.lineno, _excerpt(lines, node.lineno))
             elif node.id in _INTENT_NAMES:
-                _add_ev(ev, "intents", fname, node.lineno, _excerpt(lines, node.lineno))
+                _add_ev(ev, "other_apps", fname, node.lineno, _excerpt(lines, node.lineno))
             self.generic_visit(node)
 
     _Visitor().visit(tree)
@@ -354,26 +534,32 @@ def analyze(path: str) -> Dict[str, Any]:
                     name = info.filename
                     raw = zf.read(info)
                     if capability_scan._is_bytecode(name, raw):
-                        _add_ev(ev, "obfuscation", name, 1, "Compiled Python bytecode (.pyc)")
+                        _add_ev(ev, "obfuscation", name, 0, "Compiled Python bytecode (.pyc)")
+                        _mark_flag_only(ev, "unreadable_parts")
                     elif name.lower().endswith(".dex"):
-                        _add_ev(ev, "embedded_dex", name, 1, f"DEX binary ({len(raw)} bytes)")
+                        _add_ev(ev, "compiled_code", name, 0, f"DEX binary ({len(raw)} bytes)")
+                        _scan_dex_bytes(name, raw, ev, flags)
+                    elif name.lower().endswith((".so", ".jar")):
+                        _add_ev(ev, "compiled_code", name, 0, f"Native/JVM binary ({len(raw)} bytes)")
+                        _mark_flag_only(ev, "unreadable_parts")
                     elif name.lower().endswith((".py", ".plugin")):
                         text = raw.decode("utf-8", errors="replace")
                         _scan_python_text(name, text, ev, flags)
         except Exception:
-            _add_ev(ev, "obfuscation", os.path.basename(path), 1, "Unreadable archive")
+            _mark_flag_only(ev, "unreadable_parts")
     else:
         try:
             with open(path, "rb") as f:
                 raw = f.read()
             fname = os.path.basename(path)
             if capability_scan._is_bytecode(fname, raw):
-                _add_ev(ev, "obfuscation", fname, 1, "Compiled Python bytecode (.pyc)")
+                _add_ev(ev, "obfuscation", fname, 0, "Compiled Python bytecode (.pyc)")
+                _mark_flag_only(ev, "unreadable_parts")
             else:
                 text = raw.decode("utf-8", errors="replace")
                 _scan_python_text(fname, text, ev, flags)
         except Exception:
-            pass
+            _mark_flag_only(ev, "unreadable_parts")
 
     # Cross-signal risk escalations
     has_net = bool(flags.get("has_network"))
@@ -394,14 +580,19 @@ def analyze(path: str) -> Dict[str, Any]:
             _add_ev(ev, "clipboard_network", fname, ln, ex)
         for fname, ln, ex in flags.get("read_msg_ev", []):
             _add_ev(ev, "messages_network", fname, ln, ex)
+    else:
+        for fname, ln, ex in flags.get("read_msg_ev", []):
+            _add_ev(ev, "read_messages", fname, ln, ex)
 
     findings: List[Dict[str, Any]] = []
     max_sev = SEVERITY_NONE
     for rule_id, evidence in ev.items():
         meta = _RULE_META.get(rule_id)
-        if not meta or not evidence:
+        if not meta:
             continue
-        sev, cat, title_ru, title_en = meta
+        if not evidence and rule_id != "unreadable_parts":
+            continue
+        sev, cat, title_ru, desc_ru, title_en, desc_en = meta
         if sev > max_sev:
             max_sev = sev
         findings.append({
@@ -409,7 +600,9 @@ def analyze(path: str) -> Dict[str, Any]:
             "severity": sev,
             "category": cat,
             "title_ru": title_ru,
+            "desc_ru": desc_ru,
             "title_en": title_en,
+            "desc_en": desc_en,
             "evidence": evidence,
         })
 

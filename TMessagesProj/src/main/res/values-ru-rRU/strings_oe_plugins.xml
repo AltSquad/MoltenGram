@@ -387,4 +387,20 @@
 Разрешить этот запрос?</string>
     <string name="PluginsConfirmSensitiveAllow">Разрешить</string>
     <string name="PluginsConfirmSensitiveDeny">Отклонить</string>
+      <string name="PluginsStaticAnalysisThreats">Обнаружены угрозы</string>
+      <string name="PluginsStaticAnalysisDisclaimer">Статический анализ не видит код, который плагин загружает или расшифровывает во время работы.</string>
+      <string name="PluginsAnalysisSecCritical">Критично</string>
+      <string name="PluginsAnalysisSecDanger">Опасно</string>
+      <string name="PluginsAnalysisSecCaution">Требует внимания</string>
+      <string name="PluginsAnalysisSecOther">Прочее</string>
+      <string name="PluginsAnalysisCatDevice">Устройство</string>
+      <string name="PluginsAnalysisCatApp">Приложение</string>
+      <string name="PluginsAnalysisCatCode">Код</string>
+      <string name="PluginsAnalysisCatStealth">Скрытность</string>
+      <string name="PluginsAnalysisCatMessages">Сообщения</string>
+      <string name="PluginsAnalysisCatFiles">Файлы</string>
+      <string name="PluginsAnalysisCatNetwork">Сеть</string>
+      <string name="PluginsAnalysisCatSecurity">Безопасность</string>
+      <string name="PluginsAnalysisCatPayments">Платежи</string>
+      <string name="PluginsAnalysisCatOther">Прочее</string>
 </resources>
