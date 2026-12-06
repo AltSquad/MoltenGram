@@ -51,6 +51,12 @@ object MonetUtils {
     @Volatile
     private var lastContrastLevel = Int.MIN_VALUE
 
+    @Volatile
+    private var lastCustomSeed = 0
+
+    @Volatile
+    private var lastTrueAmoled = false
+
     init {
         CONST_COLORS["mBlack"] = 0xFF000000.toInt()
         CONST_COLORS["black"] = 0xFF000000.toInt()
@@ -89,6 +95,8 @@ object MonetUtils {
         lastSystemSignature = 0L
         lastPaletteStyle = Int.MIN_VALUE
         lastContrastLevel = Int.MIN_VALUE
+        lastCustomSeed = 0
+        lastTrueAmoled = false
         RESOLVED_CACHE.clear()
     }
 
@@ -101,12 +109,21 @@ object MonetUtils {
             val sig = (a.toLong() shl 32) or (n.toLong() and 0xFFFFFFFFL)
             val paletteStyle = app.exteraless.appearance.AppearanceConfig.monetPaletteStyle()
             val contrastLevel = app.exteraless.appearance.AppearanceConfig.monetContrastLevel()
-            if (sig != lastSystemSignature || paletteStyle != lastPaletteStyle || contrastLevel != lastContrastLevel) {
+            val customSeed = tw.nekomimi.nekogram.helpers.MonetHelper.getCustomSeedColor()
+            val trueAmoled = tw.nekomimi.nekogram.helpers.MonetHelper.isTrueAmoledEnabled()
+            if (sig != lastSystemSignature
+                || paletteStyle != lastPaletteStyle
+                || contrastLevel != lastContrastLevel
+                || customSeed != lastCustomSeed
+                || trueAmoled != lastTrueAmoled
+            ) {
                 harmonizeContextColor = 0
                 RESOLVED_CACHE.clear()
                 lastSystemSignature = sig
                 lastPaletteStyle = paletteStyle
                 lastContrastLevel = contrastLevel
+                lastCustomSeed = customSeed
+                lastTrueAmoled = trueAmoled
             }
         } catch (_: Throwable) {
         }
@@ -207,11 +224,26 @@ object MonetUtils {
     private fun shouldUseDynamicScheme(paletteStyle: Int): Boolean =
         paletteStyle != app.exteraless.appearance.AppearanceConfig.MONET_PALETTE_FOLLOW_THEME ||
             app.exteraless.appearance.AppearanceConfig.monetContrastLevel() !=
-            app.exteraless.appearance.AppearanceConfig.MONET_CONTRAST_STANDARD
+            app.exteraless.appearance.AppearanceConfig.MONET_CONTRAST_STANDARD ||
+            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                tw.nekomimi.nekogram.helpers.MonetHelper.hasCustomSeedColor())
+
+    private fun isMd3SurfaceRoleKey(colorKey: String): Boolean =
+        colorKey.startsWith("surfaceContainer") ||
+            colorKey.startsWith("surface_container") ||
+            colorKey == "surfaceDim" || colorKey == "surface_dim" ||
+            colorKey == "surfaceBright" || colorKey == "surface_bright" ||
+            colorKey == "background" || colorKey == "surface"
 
     private fun resolveRawColor(colorKey: String): Int? {
         CONST_COLORS[colorKey]?.let { return it }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (isMd3SurfaceRoleKey(colorKey)) {
+                val roleColor = tw.nekomimi.nekogram.helpers.MonetHelper.getColorOrNull(colorKey)
+                if (roleColor != null) {
+                    return roleColor
+                }
+            }
             val paletteStyle = app.exteraless.appearance.AppearanceConfig.monetPaletteStyle()
             if (shouldUseDynamicScheme(paletteStyle)) {
                 val dynamicColor = tw.nekomimi.nekogram.helpers.MonetHelper.resolvePaletteColor(colorKey, paletteStyle)
@@ -241,6 +273,75 @@ object MonetUtils {
             }
         }
         return CONST_COLORS[colorKey]
+    }
+
+    @JvmStatic
+    fun isEffectiveAmoled(isDark: Boolean): Boolean {
+        if (!isDark) return false
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            tw.nekomimi.nekogram.helpers.MonetHelper.isEffectiveAmoled(true)
+        } else {
+            app.exteraless.appearance.AppearanceConfig.isCurrentThemeAmoled()
+        }
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    @ColorInt
+    fun getSurfaceContainerLowest(isDark: Boolean, isAmoled: Boolean = isEffectiveAmoled(isDark)): Int {
+        if (isDark && isAmoled) return 0xFF000000.toInt()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            return tw.nekomimi.nekogram.helpers.MonetHelper.resolveSurfaceRole("surface_container_lowest", isDark, false)
+        }
+        return if (isDark) 0xFF0E0E0E.toInt() else 0xFFFFFFFF.toInt()
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    @ColorInt
+    fun getSurfaceContainerLow(isDark: Boolean, isAmoled: Boolean = isEffectiveAmoled(isDark)): Int {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            return tw.nekomimi.nekogram.helpers.MonetHelper.resolveSurfaceRole("surface_container_low", isDark, isAmoled)
+        }
+        return if (isDark) (if (isAmoled) 0xFF0A0A0A.toInt() else 0xFF161616.toInt()) else 0xFFF7F7F7.toInt()
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    @ColorInt
+    fun getSurfaceContainer(isDark: Boolean, isAmoled: Boolean = isEffectiveAmoled(isDark)): Int {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            return tw.nekomimi.nekogram.helpers.MonetHelper.resolveSurfaceRole("surface_container", isDark, isAmoled)
+        }
+        return if (isDark) (if (isAmoled) 0xFF121212.toInt() else 0xFF1C1C1C.toInt()) else 0xFFF2F2F2.toInt()
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    @ColorInt
+    fun getSurfaceContainerHigh(isDark: Boolean, isAmoled: Boolean = isEffectiveAmoled(isDark)): Int {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            return tw.nekomimi.nekogram.helpers.MonetHelper.resolveSurfaceRole("surface_container_high", isDark, isAmoled)
+        }
+        return if (isDark) (if (isAmoled) 0xFF1A1A1A.toInt() else 0xFF242424.toInt()) else 0xFFECECEC.toInt()
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    @ColorInt
+    fun getSurfaceContainerHighest(isDark: Boolean, isAmoled: Boolean = isEffectiveAmoled(isDark)): Int {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            return tw.nekomimi.nekogram.helpers.MonetHelper.resolveSurfaceRole("surface_container_highest", isDark, isAmoled)
+        }
+        return if (isDark) (if (isAmoled) 0xFF222222.toInt() else 0xFF2C2C2C.toInt()) else 0xFFE6E6E6.toInt()
+    }
+
+    @JvmStatic
+    fun refreshLiveTheme() {
+        invalidateCache()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            tw.nekomimi.nekogram.helpers.MonetHelper.refreshLiveTheme()
+        }
     }
 
     @JvmStatic

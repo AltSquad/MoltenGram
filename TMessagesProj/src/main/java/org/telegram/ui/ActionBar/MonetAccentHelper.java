@@ -53,6 +53,13 @@ public final class MonetAccentHelper {
         return requiresPatternReload;
     }
 
+    public static void refreshActiveTheme() {
+        Theme.ThemeInfo active = Theme.getActiveTheme();
+        if (active != null) {
+            refresh(active);
+        }
+    }
+
     public static boolean isMonetAccent(@Nullable Theme.ThemeAccent accent) {
         if (accent == null) {
             return false;
@@ -231,16 +238,17 @@ public final class MonetAccentHelper {
             return;
         }
         if ("Monet Light".equals(themeInfo.name)) {
-            themeInfo.setPreviewBackgroundColor(MonetUtils.getColor("n1_10"));
-            themeInfo.setPreviewInColor(MonetUtils.getColor("n1_50"));
+            themeInfo.setPreviewBackgroundColor(MonetUtils.getSurfaceContainerLowest(false, false));
+            themeInfo.setPreviewInColor(MonetUtils.getSurfaceContainer(false, false));
             themeInfo.setPreviewOutColor(MonetUtils.getColor("a1_600"));
         } else if ("Monet Dark".equals(themeInfo.name)) {
-            themeInfo.setPreviewBackgroundColor(MonetUtils.getColor("n1_900"));
-            themeInfo.setPreviewInColor(MonetUtils.getColor("n1_800"));
+            boolean amoled = MonetUtils.isEffectiveAmoled(true);
+            themeInfo.setPreviewBackgroundColor(amoled ? Color.BLACK : MonetUtils.getSurfaceContainerLowest(true, false));
+            themeInfo.setPreviewInColor(MonetUtils.getSurfaceContainerHigh(true, amoled));
             themeInfo.setPreviewOutColor(MonetUtils.getColor("a1_200"));
         } else if ("Monet AMOLED".equals(themeInfo.name) || "Monet Black".equals(themeInfo.name)) {
-            themeInfo.setPreviewBackgroundColor(MonetUtils.getColor("mBlack"));
-            themeInfo.setPreviewInColor(MonetUtils.getColor("n1_800"));
+            themeInfo.setPreviewBackgroundColor(Color.BLACK);
+            themeInfo.setPreviewInColor(MonetUtils.getSurfaceContainerHigh(true, true));
             themeInfo.setPreviewOutColor(MonetUtils.getColor("a1_200"));
         }
     }

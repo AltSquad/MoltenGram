@@ -6,11 +6,13 @@ import static org.telegram.ui.Components.Switch.SWITCH_STYLE_MD3;
 import android.app.WallpaperColors;
 import android.app.WallpaperManager;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.os.Build;
 import android.util.SparseIntArray;
 
+import androidx.annotation.ColorInt;
 import androidx.annotation.RequiresApi;
 import androidx.core.graphics.ColorUtils;
 
@@ -19,10 +21,12 @@ import com.google.android.material.color.utilities.Blend;
 import com.google.android.material.color.utilities.DynamicScheme;
 import com.google.android.material.color.utilities.Hct;
 
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
+import org.telegram.ui.ActionBar.MonetAccentHelper;
 import org.telegram.ui.ActionBar.Theme;
 
 import java.util.Arrays;
@@ -37,6 +41,13 @@ import xyz.nextalone.nagram.NaConfig;
 
 @RequiresApi(api = Build.VERSION_CODES.S)
 public class MonetHelper {
+    public static final String PREFS_NAME = "molten_monet_prefs";
+    public static final String KEY_CUSTOM_SEED = "monet_custom_seed";
+    public static final String KEY_TRUE_AMOLED = "monet_true_amoled";
+
+    private static volatile Integer cachedCustomSeed;
+    private static volatile Boolean cachedTrueAmoled;
+
     private static final float DARK_NAME_SOFTEN_RATIO = 0.22f;
     private static final HashMap<String, Integer> ids = new HashMap<>() {{
         put("a1_0", android.R.color.system_accent1_0);
@@ -296,6 +307,232 @@ public class MonetHelper {
         put("on_tertiary_fixed_variant", "a3:30");
     }};
 
+    private static final HashMap<String, String> camelCaseRoleAliases = new HashMap<>() {{
+        put("surfaceContainerLowest", "surface_container_lowest");
+        put("surfaceContainerLow", "surface_container_low");
+        put("surfaceContainer", "surface_container");
+        put("surfaceContainerHigh", "surface_container_high");
+        put("surfaceContainerHighest", "surface_container_highest");
+        put("surfaceDim", "surface_dim");
+        put("surfaceBright", "surface_bright");
+        put("surfaceVariant", "surface_variant");
+        put("onSurface", "on_surface");
+        put("onSurfaceVariant", "on_surface_variant");
+        put("primaryContainer", "primary_container");
+        put("onPrimaryContainer", "on_primary_container");
+        put("secondaryContainer", "secondary_container");
+        put("onSecondaryContainer", "on_secondary_container");
+        put("tertiaryContainer", "tertiary_container");
+        put("onTertiaryContainer", "on_tertiary_container");
+        put("outlineVariant", "outline_variant");
+    }};
+
+    private static String normalizeRoleToken(String token) {
+        if (token == null || token.isEmpty()) {
+            return token;
+        }
+        String alias = camelCaseRoleAliases.get(token);
+        if (alias != null) {
+            return alias;
+        }
+        if (token.endsWith("_light")) {
+            String base = token.substring(0, token.length() - 6);
+            String mapped = camelCaseRoleAliases.get(base);
+            if (mapped != null) {
+                return mapped + "_light";
+            }
+        } else if (token.endsWith("_dark")) {
+            String base = token.substring(0, token.length() - 5);
+            String mapped = camelCaseRoleAliases.get(base);
+            if (mapped != null) {
+                return mapped + "_dark";
+            }
+        }
+        return token;
+    }
+
+    @ColorInt
+    public static int getCustomSeedColor() {
+        Integer cached = cachedCustomSeed;
+        if (cached != null) {
+            return cached;
+        }
+        int seed = 0;
+        Context context = ApplicationLoader.applicationContext;
+        if (context != null) {
+            try {
+                SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                seed = prefs.getInt(KEY_CUSTOM_SEED, 0);
+            } catch (Throwable ignore) {
+            }
+        }
+        cachedCustomSeed = seed;
+        return seed;
+    }
+
+    public static boolean hasCustomSeedColor() {
+        return (getCustomSeedColor() & 0xffffff) != 0;
+    }
+
+    public static void setCustomSeedColor(@ColorInt int color) {
+        int normalized = (color & 0xffffff) != 0 ? (color | 0xff000000) : 0;
+        cachedCustomSeed = normalized;
+        Context context = ApplicationLoader.applicationContext;
+        if (context != null) {
+            try {
+                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                        .edit()
+                        .putInt(KEY_CUSTOM_SEED, normalized)
+                        .apply();
+            } catch (Throwable ignore) {
+            }
+        }
+        refreshLiveTheme();
+    }
+
+    public static void clearCustomSeedColor() {
+        setCustomSeedColor(0);
+    }
+
+    public static boolean isTrueAmoledEnabled() {
+        Boolean cached = cachedTrueAmoled;
+        if (cached != null) {
+            return cached;
+        }
+        boolean enabled = false;
+        Context context = ApplicationLoader.applicationContext;
+        if (context != null) {
+            try {
+                SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                enabled = prefs.getBoolean(KEY_TRUE_AMOLED, false);
+            } catch (Throwable ignore) {
+            }
+        }
+        cachedTrueAmoled = enabled;
+        return enabled;
+    }
+
+    public static void setTrueAmoledEnabled(boolean enabled) {
+        cachedTrueAmoled = enabled;
+        Context context = ApplicationLoader.applicationContext;
+        if (context != null) {
+            try {
+                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                        .edit()
+                        .putBoolean(KEY_TRUE_AMOLED, enabled)
+                        .apply();
+            } catch (Throwable ignore) {
+            }
+        }
+        refreshLiveTheme();
+    }
+
+    public static boolean isEffectiveAmoled(boolean dark) {
+        return dark && (isTrueAmoledEnabled() || AppearanceConfig.isCurrentThemeAmoled());
+    }
+
+    public static void setContrastLevel(int level) {
+        AppearanceConfig.monetContrastLevel.setConfigInt(level);
+        refreshLiveTheme();
+    }
+
+    /**
+     * Immediately invalidates Monet caches and refreshes the active theme on the UI thread
+     * without requiring an app restart.
+     */
+    public static void refreshLiveTheme() {
+        invalidateCache();
+        AndroidUtilities.runOnUIThread(() -> {
+            try {
+                Theme.refreshMonetColors();
+                Theme.ThemeInfo activeTheme = Theme.getActiveTheme();
+                if (activeTheme != null) {
+                    MonetAccentHelper.refresh(activeTheme);
+                    if (activeTheme.isMonet() || Theme.isCurrentAccentMonet()) {
+                        boolean isNight = Theme.isCurrentThemeNight();
+                        Theme.applyTheme(activeTheme, isNight);
+                        NotificationCenter.getGlobalInstance().postNotificationName(
+                                NotificationCenter.needSetDayNightTheme, activeTheme, isNight, null, -1
+                        );
+                    }
+                }
+            } catch (Throwable e) {
+                FileLog.e(e);
+            }
+        });
+    }
+
+    @ColorInt
+    public static int getSurfaceContainerLowest(boolean dark) {
+        return resolveSurfaceRole("surface_container_lowest", dark, isEffectiveAmoled(dark));
+    }
+
+    @ColorInt
+    public static int getSurfaceContainerLow(boolean dark) {
+        return resolveSurfaceRole("surface_container_low", dark, isEffectiveAmoled(dark));
+    }
+
+    @ColorInt
+    public static int getSurfaceContainer(boolean dark) {
+        return resolveSurfaceRole("surface_container", dark, isEffectiveAmoled(dark));
+    }
+
+    @ColorInt
+    public static int getSurfaceContainerHigh(boolean dark) {
+        return resolveSurfaceRole("surface_container_high", dark, isEffectiveAmoled(dark));
+    }
+
+    @ColorInt
+    public static int getSurfaceContainerHighest(boolean dark) {
+        return resolveSurfaceRole("surface_container_highest", dark, isEffectiveAmoled(dark));
+    }
+
+    @ColorInt
+    public static int resolveSurfaceRole(String role, boolean dark, boolean amoled) {
+        String normalized = normalizeRoleToken(role);
+        if (dark && amoled) {
+            Integer amoledColor = resolveAmoledSurfaceOverride(normalized);
+            if (amoledColor != null) {
+                return amoledColor;
+            }
+        }
+        String suffixed = normalized + (dark ? "_dark" : "_light");
+        Integer resolved = getColorOrNull(suffixed);
+        if (resolved != null && resolved != 0) {
+            return resolved;
+        }
+        String descriptor = dark ? darkRoles.get(normalized) : lightRoles.get(normalized);
+        if (descriptor != null) {
+            Integer toneColor = resolveRoleTone(descriptor);
+            if (toneColor != null) {
+                return toneColor;
+            }
+        }
+        return dark ? 0xff121212 : 0xfff8f8f8;
+    }
+
+    private static Integer resolveAmoledSurfaceOverride(String role) {
+        switch (role) {
+            case "background":
+            case "surface":
+            case "surface_dim":
+            case "surface_container_lowest":
+                return 0xff000000;
+            case "surface_container_low":
+                return resolveRoleTone("n1:6");
+            case "surface_container":
+                return resolveRoleTone("n1:10");
+            case "surface_container_high":
+                return resolveRoleTone("n1:15");
+            case "surface_container_highest":
+                return resolveRoleTone("n1:20");
+            case "surface_bright":
+                return resolveRoleTone("n1:22");
+            default:
+                return null;
+        }
+    }
+
     private static final Pattern MODIFIER_PATTERN = Pattern.compile("^([^(]+)\\(([^)]+)\\)?$");
     private static final HashMap<String, Integer> tokenCache = new HashMap<>();
     private static final Object schemeLock = new Object();
@@ -332,6 +569,7 @@ public class MonetHelper {
             }
 
             if (isDirectMonetUtilsToken(rawColor)
+                    && !hasCustomSeedColor()
                     && AppearanceConfig.monetPaletteStyle() == AppearanceConfig.MONET_PALETTE_FOLLOW_THEME
                     && AppearanceConfig.monetContrastLevel() == AppearanceConfig.MONET_CONTRAST_STANDARD) {
                 Integer direct = MonetUtils.getColorOrNull(rawColor);
@@ -375,7 +613,7 @@ public class MonetHelper {
                 }
             }
 
-            Integer resolved = resolveToken(rawColor);
+            Integer resolved = resolveToken(normalizeRoleToken(rawColor));
             if (resolved == null) {
                 return null;
             }
@@ -461,6 +699,10 @@ public class MonetHelper {
     }
 
     public static int getSystemMonetSeed() {
+        int customSeed = getCustomSeedColor();
+        if ((customSeed & 0xffffff) != 0) {
+            return customSeed | 0xff000000;
+        }
         Context context = ApplicationLoader.applicationContext;
         if (context != null) {
             try {
@@ -516,17 +758,19 @@ public class MonetHelper {
         if (token == null || token.isEmpty()) {
             return null;
         }
+        String normalizedToken = normalizeRoleToken(token);
         int effectiveStyle = paletteStyle;
         if (effectiveStyle == AppearanceConfig.MONET_PALETTE_FOLLOW_THEME) {
-            if (AppearanceConfig.monetContrastLevel() == AppearanceConfig.MONET_CONTRAST_STANDARD) {
+            if (AppearanceConfig.monetContrastLevel() == AppearanceConfig.MONET_CONTRAST_STANDARD
+                    && !hasCustomSeedColor()) {
                 return null;
             }
             effectiveStyle = AppearanceConfig.MONET_PALETTE_TONAL_SPOT;
         }
         boolean dark;
-        if (token.endsWith("_light")) {
+        if (normalizedToken.endsWith("_light")) {
             dark = false;
-        } else if (token.endsWith("_dark")) {
+        } else if (normalizedToken.endsWith("_dark")) {
             dark = true;
         } else {
             dark = isCurrentThemeDarkSafe();
@@ -535,8 +779,8 @@ public class MonetHelper {
         if (scheme == null) {
             return null;
         }
-        boolean isAmoled = dark && AppearanceConfig.isCurrentThemeAmoled();
-        return AppearanceConfig.resolveSchemeToken(scheme, token, isAmoled);
+        boolean isAmoled = isEffectiveAmoled(dark);
+        return AppearanceConfig.resolveSchemeToken(scheme, normalizedToken, isAmoled);
     }
 
     public static Integer resolveFallbackShade(String shadeKey) {
@@ -563,18 +807,21 @@ public class MonetHelper {
     }
 
     private static Integer resolveToken(String token) {
+        String normalized = normalizeRoleToken(token);
         int paletteStyle = AppearanceConfig.monetPaletteStyle();
         int contrastLevel = AppearanceConfig.monetContrastLevel();
+        int customSeed = getCustomSeedColor();
         boolean dark = isCurrentThemeDarkSafe();
-        boolean amoled = dark && AppearanceConfig.isCurrentThemeAmoled();
-        String cacheKey = paletteStyle + ":" + contrastLevel + (dark ? ":d" : ":l") + (amoled ? "a:" : ":") + token;
+        boolean amoled = isEffectiveAmoled(dark);
+        String cacheKey = paletteStyle + ":" + contrastLevel + ":" + customSeed
+                + (dark ? ":d" : ":l") + (amoled ? "a:" : ":") + normalized;
         synchronized (tokenCache) {
             Integer cached = tokenCache.get(cacheKey);
             if (cached != null) {
                 return cached;
             }
         }
-        Integer resolved = computeToken(token, paletteStyle);
+        Integer resolved = computeToken(normalized, paletteStyle);
         if (resolved != null) {
             synchronized (tokenCache) {
                 tokenCache.put(cacheKey, resolved);
@@ -590,7 +837,8 @@ public class MonetHelper {
         }
 
         if (paletteStyle != AppearanceConfig.MONET_PALETTE_FOLLOW_THEME
-                || AppearanceConfig.monetContrastLevel() != AppearanceConfig.MONET_CONTRAST_STANDARD) {
+                || AppearanceConfig.monetContrastLevel() != AppearanceConfig.MONET_CONTRAST_STANDARD
+                || hasCustomSeedColor()) {
             Integer schemeColor = resolvePaletteColor(token, paletteStyle);
             if (schemeColor != null) {
                 return schemeColor;
@@ -685,6 +933,12 @@ public class MonetHelper {
         String role = token.endsWith("_" + mode)
                 ? token.substring(0, token.length() - mode.length() - 1)
                 : token;
+        if ("dark".equals(mode) && isEffectiveAmoled(true)) {
+            Integer amoledOverride = resolveAmoledSurfaceOverride(role);
+            if (amoledOverride != null) {
+                return amoledOverride;
+            }
+        }
         String tone = "light".equals(mode) ? lightRoles.get(role) : darkRoles.get(role);
         if (tone == null) {
             return null;

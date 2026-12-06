@@ -46,12 +46,10 @@ object NativeExitCollector {
             ApplicationExitInfo.REASON_ANR -> describeAnr(exit)
             else -> return null
         }
-        val report = "MoltenGram ${BuildConfig.VERSION_NAME} (${BuildConfig.BUILD_COMMIT_ID})\n" +
-            "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\n" +
-            "${Build.MANUFACTURER} ${Build.MODEL}\n" +
-            "Exited ${Instant.ofEpochMilli(exit.timestamp)}, importance ${exit.importance}, pss ${exit.pss}K, rss ${exit.rss}K\n\n" +
-            details
-        return if (report.length > MAX_LENGTH) report.substring(0, MAX_LENGTH) else report
+        val exitLine = "Exited ${Instant.ofEpochMilli(exit.timestamp)}, importance ${exit.importance}, pss ${exit.pss}K, rss ${exit.rss}K"
+        val rawReport = CrashLog.buildMetadataHeader(null, exitLine) + "\n" + details
+        val sanitized = CrashSanitizer.sanitize(rawReport) ?: rawReport
+        return if (sanitized.length > MAX_LENGTH) sanitized.substring(0, MAX_LENGTH) else sanitized
     }
 
     @RequiresApi(Build.VERSION_CODES.R)
