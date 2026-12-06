@@ -148,7 +148,7 @@
     <string name="OEChatsHdrPhotos">HDR photos</string>
     <string name="OEChatsHdrPhotosInfo">Show HDR photos at full brightness. Turn this off if photos look dark.</string>
     <string name="SendLockedCustomEmojiAsSticker">Premium Emoji as Stickers</string>
-    <string name="SendLockedCustomEmojiAsStickerInfo">Without Premium, premium emoji are sent as regular stickers. Only WebP and WebM emoji are supported.</string>
+    <string name="SendLockedCustomEmojiAsStickerInfo">Without Premium, premium emoji are sent as regular stickers. All emoji types (WebP, WebM, and animated TGS) are supported with on-the-fly conversion.</string>
     <string name="SendCustomEmojiWithoutPremium">Custom emoji without Premium</string>
     <string name="SendCustomEmojiWithoutPremiumInfo">Send premium emoji via deep links (tg://emoji?id=...). Rendered as animated emoji by MoltenGram and exteragram clients.</string>
 
@@ -199,8 +199,8 @@
     <string name="OEChatsInlineMathCurrency">Currencies via @calcmulabot</string>
     <string name="OEChatsInlineMathCurrencyInfo">Expressions with currencies like “10 usd to rub =” are sent to @calcmulabot to get the rate.</string>
     <string name="OEChatsInlineMathAnnouncement">Result: %1$s</string>
-    <string name="OELocalPremiumInfo">Premium emoji are sent as links that exteraless and other clients that support this show as the real emoji. Other Premium features work only on this device.</string>
-    <string name="OELocalPremiumEmojiHint">You don\'t have **Telegram Premium**, so this emoji is sent as a link: only users of **exteraless** and clients that support this will see it.</string>
+    <string name="OELocalPremiumInfo">Premium emoji are sent as links that MoltenGram and other clients that support this show as the real emoji. Other Premium features work only on this device.</string>
+    <string name="OELocalPremiumEmojiHint">You don\'t have **Telegram Premium**, so this emoji is sent as a link: only users of **MoltenGram** and clients that support this will see it.</string>
     <string name="OEChatsStripTracking">Remove tracking from links</string>
     <string name="OEChatsStripTrackingOnOpen">When opening links</string>
     <string name="OEChatsStripTrackingOnPaste">When pasting links</string>

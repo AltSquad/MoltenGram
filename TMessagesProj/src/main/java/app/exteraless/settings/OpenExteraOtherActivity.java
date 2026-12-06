@@ -73,6 +73,7 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
 
     private int experimentalHeaderRow;
     private int localPremiumRow;
+    private int lockedEmojiAsStickerRow;
     private int unlimitedPinnedDialogsRow;
     private int voiceEnhancementsRow;
     private int enhancedVideoBitrateRow;
@@ -134,6 +135,7 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
 
         experimentalHeaderRow = addRow("experimentalHeader");
         localPremiumRow = addRow("localPremium");
+        lockedEmojiAsStickerRow = addRow(NaConfig.INSTANCE.getSendLockedCustomEmojiAsSticker().getKey());
         unlimitedPinnedDialogsRow = -1;
         voiceEnhancementsRow = -1;
         enhancedVideoBitrateRow = -1;
@@ -192,6 +194,8 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
             toggleCheck(view, NekoConfig.localPremium);
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.mainUserInfoChanged);
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
+        } else if (position == lockedEmojiAsStickerRow) {
+            toggleCheck(view, NaConfig.INSTANCE.getSendLockedCustomEmojiAsSticker());
         } else if (position == unlimitedPinnedDialogsRow) {
             toggleCheck(view, NekoConfig.unlimitedPinnedDialogs);
         } else if (position == voiceEnhancementsRow) {
@@ -489,6 +493,10 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
                     if (position == localPremiumRow) {
                             cell.setTextAndValueAndCheck(getString(R.string.localPremium),
                                     getString(R.string.OELocalPremiumInfo), NekoConfig.localPremium.Bool(), true, true);
+                        } else if (position == lockedEmojiAsStickerRow) {
+                            cell.setTextAndValueAndCheck(getString(R.string.SendLockedCustomEmojiAsSticker),
+                                    getString(R.string.SendLockedCustomEmojiAsStickerInfo),
+                                    NaConfig.INSTANCE.getSendLockedCustomEmojiAsSticker().Bool(), true, true);
                         } else if (position == unlimitedPinnedDialogsRow) {
                             cell.setTextAndValueAndCheck(getString(R.string.UnlimitedPinnedDialogs),
                                     getString(R.string.UnlimitedPinnedDialogsAbout),

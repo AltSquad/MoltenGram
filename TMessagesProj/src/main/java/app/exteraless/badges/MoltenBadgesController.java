@@ -134,7 +134,7 @@ public final class MoltenBadgesController {
     public static int getDisplayMode() {
         GeneralConfig.init();
         int mode = GeneralConfig.moltenBadgesDisplayMode.Int();
-        if (mode < DISPLAY_MODE_AFTER_NAME || mode > DISPLAY_MODE_BOTH) {
+        if (mode < DISPLAY_MODE_AFTER_NAME || mode > DISPLAY_MODE_BEFORE_NAME) {
             return DISPLAY_MODE_AFTER_NAME;
         }
         return mode;

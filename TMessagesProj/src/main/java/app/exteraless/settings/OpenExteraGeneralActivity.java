@@ -249,11 +249,10 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
         moltenBadgesEnabledRow = addRow("moltenBadgesEnabled");
         if (GeneralConfig.moltenBadgesEnabled.Bool()) {
             moltenBadgesModeRow = addRow("moltenBadgesMode");
-            moltenBadgesSyncRow = addRow("moltenBadgesSync");
         } else {
             moltenBadgesModeRow = -1;
-            moltenBadgesSyncRow = -1;
         }
+        moltenBadgesSyncRow = -1;
         profileDividerRow = addRow();
 
         // 7. Chat List & Archive
@@ -485,7 +484,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
         }
 
         if (position == moltenBadgesModeRow) {
-            String[] modes = new String[]{"После имени", "До имени", "Оба"};
+            String[] modes = new String[]{"После имени", "До имени"};
             AlertDialog.Builder b = new AlertDialog.Builder(getParentActivity(), getResourceProvider());
             b.setTitle("Позиция бейджа");
             b.setItems(modes, (d, which) -> {
@@ -497,19 +496,6 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
             });
             b.setNegativeButton(getString(R.string.Cancel), null);
             showDialog(b.create());
-            return;
-        }
-
-        if (position == moltenBadgesSyncRow) {
-            app.exteraless.badges.MoltenBadgesController.forceSync(() -> {
-                int count = app.exteraless.badges.MoltenBadgesController.getLoadedCount();
-                if (listAdapter != null && moltenBadgesSyncRow >= 0) {
-                    listAdapter.notifyItemChanged(moltenBadgesSyncRow);
-                }
-                BulletinFactory.of(OpenExteraGeneralActivity.this)
-                        .createSimpleBulletin(R.raw.contact_check, "Реестр бейджей обновлён (" + count + ")")
-                        .show();
-            });
             return;
         }
 
@@ -1610,12 +1596,10 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
                                 TextUtils.isEmpty(nick) ? getString(R.string.OEGeneralLastFmNotSet) : nick,
                                 true);
                     } else if (position == moltenBadgesModeRow) {
-                        String[] modes = new String[]{"После имени", "До имени", "Оба"};
+                        String[] modes = new String[]{"После имени", "До имени"};
                         int cur = app.exteraless.badges.MoltenBadgesController.getDisplayMode();
-                        cell.setTextAndValue("Позиция бейджа", modes[cur], true);
-                    } else if (position == moltenBadgesSyncRow) {
-                        int count = app.exteraless.badges.MoltenBadgesController.getLoadedCount();
-                        cell.setTextAndValue("Обновить реестр бейджей", "В базе: " + count, false);
+                        if (cur < 0 || cur >= modes.length) cur = 0;
+                        cell.setTextAndValue("Позиция бейджа", modes[cur], false);
                     }
                     break;
                 }
@@ -1680,7 +1664,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
                     || position == pushStatusRow || position == batteryOptimizationRow
                     || position == maxAccountCountRow
                     || position == savePathRow || position == defaultProfileTabRow
-                    || position == showIdAndDcRow || position == lastfmRow || position == moltenBadgesModeRow || position == moltenBadgesSyncRow) {
+                    || position == showIdAndDcRow || position == lastfmRow || position == moltenBadgesModeRow) {
                 return TYPE_SETTINGS;
             }
             return TYPE_CHECK;

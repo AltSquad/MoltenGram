@@ -3619,6 +3619,15 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         user = MessagesController.getInstance(currentAccount).getUser(user.id);
                         Long userStatusDocId = user != null ? UserObject.getEmojiStatusDocumentId(user) : null;
                         long moltenUserDocId = user != null ? app.exteraless.badges.MoltenBadgesController.getEmojiStatusBadgeId(user.id) : 0L;
+                        boolean isRealPremium = user != null && MessagesController.getInstance(currentAccount).isPremiumUser(user);
+                        boolean shouldDrawPremium = user != null && drawScam != DRAW_SCAM_SPAM
+                                && (isRealPremium || (userStatusDocId != null && userStatusDocId != 0)
+                                    || DialogObject.getEmojiStatusDocumentId(user.emoji_status) != 0 || moltenUserDocId != 0L)
+                                && UserConfig.getInstance(currentAccount).clientUserId != user.id && user.id != 0;
+                        if (shouldDrawPremium != drawPremium) {
+                            drawPremium = shouldDrawPremium;
+                            continueUpdate = true;
+                        }
                         if (user != null && userStatusDocId != null && userStatusDocId != 0) {
                             nameLayoutEllipsizeByGradient = true;
                             emojiStatus.set(userStatusDocId, animated);
@@ -3631,9 +3640,12 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                             nameLayoutEllipsizeByGradient = true;
                             emojiStatus.set(moltenUserDocId, animated);
                             emojiStatus.setParticles(true, animated);
-                        } else {
+                        } else if (shouldDrawPremium) {
                             nameLayoutEllipsizeByGradient = true;
                             emojiStatus.set(PremiumGradient.getInstance().premiumStarDrawableMini, animated);
+                            emojiStatus.setParticles(false, animated);
+                        } else {
+                            emojiStatus.set((Drawable) null, animated);
                             emojiStatus.setParticles(false, animated);
                         }
                         dialogBotVerificationIcon = DialogObject.getBotVerificationIcon(user);
@@ -3642,6 +3654,12 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     if (chat != null) {
                         chat = MessagesController.getInstance(currentAccount).getChat(chat.id);
                         long moltenChatDocId = chat != null ? app.exteraless.badges.MoltenBadgesController.getEmojiStatusBadgeId(chat.id) : 0L;
+                        boolean shouldDrawChatPremium = chat != null
+                                && (DialogObject.getEmojiStatusDocumentId(chat.emoji_status) != 0 || moltenChatDocId != 0L);
+                        if (shouldDrawChatPremium != drawPremium) {
+                            drawPremium = shouldDrawChatPremium;
+                            continueUpdate = true;
+                        }
                         if (chat != null && DialogObject.getEmojiStatusDocumentId(chat.emoji_status) != 0)  {
                             nameLayoutEllipsizeByGradient = true;
                             emojiStatus.set(DialogObject.getEmojiStatusDocumentId(chat.emoji_status), animated);
@@ -3651,8 +3669,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                             emojiStatus.set(moltenChatDocId, animated);
                             emojiStatus.setParticles(true, animated);
                         } else {
-                            nameLayoutEllipsizeByGradient = true;
-                            emojiStatus.set(PremiumGradient.getInstance().premiumStarDrawableMini, animated);
+                            emojiStatus.set((Drawable) null, animated);
                             emojiStatus.setParticles(false, animated);
                         }
                         dialogBotVerificationIcon = DialogObject.getBotVerificationIcon(chat);

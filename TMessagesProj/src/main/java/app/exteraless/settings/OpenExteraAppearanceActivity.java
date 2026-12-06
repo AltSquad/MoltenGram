@@ -232,8 +232,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
     @Override
     protected List<CollapsibleGroup> collapsibleGroups() {
         return Arrays.asList(
-                new CollapsibleGroup(() -> md3Expanded, expanded -> md3Expanded = expanded),
-                new CollapsibleGroup(() -> iosExpanded, expanded -> iosExpanded = expanded));
+                new CollapsibleGroup(() -> md3Expanded, expanded -> md3Expanded = expanded));
     }
 
     @Override
@@ -312,13 +311,9 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
             md3LoadingRow = md3SliderRow = md3ChatHeaderRow = md3ListItemsRow = md3ProfileActionsRow = -1;
             md3PlayerRow = md3MiniPlayerRow = md3QrScannerRow = md3DictationRow = mediaGroupCarouselRow = -1;
         }
-        iosGroupRow = addRow("iosStyles");
+        iosGroupRow = -1;
         iosNavBarRow = -1; // Managed via navBarStyleRow to avoid duplicate toggle
-        if (iosExpanded) {
-            iosChatHeaderRow = addRow("iosChatHeader");
-        } else {
-            iosChatHeaderRow = -1;
-        }
+        iosChatHeaderRow = addRow("iosChatHeader");
         gooeyAvatarRow = addRow("gooeyAvatar");
         customThemesRow = addRow("customThemes");
         appearanceDividerRow = addRow();
@@ -1099,11 +1094,10 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
             return;
         } else if (position == iosChatHeaderRow) {
             boolean enabled = AppearanceConfig.iosChatHeader.toggleConfigBool();
-            if (view instanceof org.telegram.ui.Cells.CheckBoxCell) {
+            if (view instanceof TextCheckCell) {
+                ((TextCheckCell) view).setChecked(enabled);
+            } else if (view instanceof org.telegram.ui.Cells.CheckBoxCell) {
                 ((org.telegram.ui.Cells.CheckBoxCell) view).setChecked(enabled, true);
-            }
-            if (listAdapter != null && iosGroupRow >= 0) {
-                listAdapter.notifyItemChanged(iosGroupRow);
             }
             rebuildAll();
             return;
@@ -2060,7 +2054,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                     || position == md3QrScannerRow
                     || position == md3DictationRow
                     || position == mediaGroupCarouselRow
-                    || position == iosNavBarRow || position == iosChatHeaderRow
+                    || position == iosNavBarRow
                     || position == hideAiEditorRow
                     || position == hideAiSummaryRow || position == hideAiIvRow
                     || position == hideAccountsSectionRow
