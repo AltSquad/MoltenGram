@@ -530,6 +530,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
             item = GeneralConfig.allowScreenshots;
         } else if (position == moltenBadgesEnabledRow) {
             item = GeneralConfig.moltenBadgesEnabled;
+            inverted = true;
         } else if (position == uploadBoostRow) {
             item = NekoConfig.uploadBoost;
         } else if (position == keepDownloadsOnChatLeaveRow) {
@@ -1457,8 +1458,8 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
                         cell.setTextAndCheck("Разрешить скриншоты везде",
                                 GeneralConfig.allowScreenshots.Bool(), false);
                     } else if (position == moltenBadgesEnabledRow) {
-                        cell.setTextAndCheck("Бейджи MoltenGram",
-                                GeneralConfig.moltenBadgesEnabled.Bool(),
+                        cell.setTextAndCheck("Отключить бейджи MoltenGram",
+                                !GeneralConfig.moltenBadgesEnabled.Bool(),
                                 GeneralConfig.moltenBadgesEnabled.Bool());
                     } else if (position == uploadBoostRow) {
                         cell.setTextAndCheck(getString(R.string.OEGeneralUploadBoost),

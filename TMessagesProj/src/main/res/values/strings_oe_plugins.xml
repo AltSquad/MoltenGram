@@ -61,6 +61,9 @@
     <string name="PluginsTrusted">Trusted Plugins</string>
     <string name="PluginsPoweredBy">Powered by Chaquopy.</string>
     <string name="PluginsEmptyHint">You can find plugins in **Plugin Store**.</string>
+    <string name="PluginsEmptyTitle">No plugins yet</string>
+    <string name="PluginsEmptySubtitle">Browse plugins in the store or open any .plugin file to install.</string>
+    <string name="PluginsEmptyOpenStore">Open Store</string>
     <string name="PluginsNotFound">No plugins found</string>
     <string name="EnablePluginsEngine">Enable Plugins Engine</string>
     <string name="RestartRequired">Restart the app to apply</string>

@@ -153,6 +153,7 @@ public class PluginsActivity extends BaseFragment {
 
         refreshPlugins(false);
         emptyCell = new PluginsEmptyCell(context, getCurrentAccount());
+        emptyCell.setOnStoreClick(this::openPluginStore);
         listView = new UniversalRecyclerView(this, this::fillItems, this::onItemClick,
                 this::onItemLongClick) {
             @Override
@@ -433,15 +434,12 @@ public class PluginsActivity extends BaseFragment {
 
         List<Plugin> visible = visiblePlugins();
         if (visible.isEmpty()) {
-            CharSequence hint = TextUtils.isEmpty(searchQuery)
-                    ? AndroidUtilities.replaceSingleTag(
-                            getString(R.string.PluginsEmptyHint),
-                            Theme.key_windowBackgroundWhiteBlueText,
-                            AndroidUtilities.REPLACING_TAG_TYPE_LINK,
-                            this::openPluginStore,
-                            getResourceProvider())
-                    : getString(R.string.PluginsNotFound);
-            emptyCell.setState(engineEnabled, hint, listView != null);
+            boolean isSearching = !TextUtils.isEmpty(searchQuery);
+            CharSequence title = isSearching ? null : getString(R.string.PluginsEmptyTitle);
+            CharSequence hint = isSearching
+                    ? getString(R.string.PluginsNotFound)
+                    : getString(R.string.PluginsEmptySubtitle);
+            emptyCell.setState(engineEnabled, title, hint, !isSearching, listView != null);
             items.add(PluginUiItem.fullscreen(emptyCell, dp(74), true));
             return;
         }

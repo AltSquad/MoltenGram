@@ -2,12 +2,15 @@ package app.exteraless.badges;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
 import android.text.TextUtils;
 import android.util.LongSparseArray;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.ui.Components.TypefaceSpan;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessagesController;
@@ -232,26 +235,82 @@ public final class MoltenBadgesController {
     }
 
     public static String formatDescription(BadgeInfo info, String entityName, boolean isChat) {
+        return formatDescriptionSpannable(info, entityName, isChat).toString();
+    }
+
+    public static CharSequence formatDescriptionSpannable(BadgeInfo info, String entityName, boolean isChat) {
         if (info == null) return "";
         String safeName = entityName == null ? "" : entityName.trim();
-        String base;
+        String subject = TextUtils.isEmpty(safeName) ? (isChat ? "Ресурс" : "Пользователь") : safeName;
+        String suffix = resolveDescriptionSuffix(info, isChat);
+        SpannableStringBuilder sb = new SpannableStringBuilder();
+        sb.append(subject);
+        sb.setSpan(new TypefaceSpan(AndroidUtilities.bold()), 0, subject.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        sb.append(" ");
+        sb.append(suffix);
+        return sb;
+    }
+
+    private static String resolveDescriptionSuffix(BadgeInfo info, boolean isChat) {
         if (!TextUtils.isEmpty(info.text)) {
-            base = info.text.replace("{name}", TextUtils.isEmpty(safeName) ? (isChat ? "Канал" : "Пользователь") : safeName);
-        } else {
-            String roleTitle = !TextUtils.isEmpty(info.role) ? roleToTitle.get(info.role.toUpperCase(Locale.US)) : null;
-            if (!TextUtils.isEmpty(roleTitle)) {
-                base = TextUtils.isEmpty(safeName) ? roleTitle : (safeName + " — " + roleTitle);
-            } else {
-                base = TextUtils.isEmpty(safeName) ? "Подтверждённый аккаунт MoltenGram" : (safeName + " — подтверждённый аккаунт MoltenGram");
+            String raw = info.text.trim();
+            String tail = raw;
+            if (tail.startsWith("{name}")) {
+                tail = tail.substring("{name}".length()).trim();
+            }
+            // Strip leading dashes/em-dashes (e.g. "{name} — официальный канал MoltenGram")
+            while (tail.startsWith("—") || tail.startsWith("–") || tail.startsWith("-") || tail.startsWith(":")) {
+                tail = tail.substring(1).trim();
+            }
+            // Also strip trailing period for normalization
+            String normalized = tail.endsWith(".") ? tail.substring(0, tail.length() - 1).trim() : tail;
+            String lower = normalized.toLowerCase(Locale.ROOT);
+            if (lower.equals("официальный канал moltengram")) {
+                return "является официальным ресурсом MoltenGram.";
+            } else if (lower.equals("официальный ресурс moltengram")) {
+                return "является официальным ресурсом MoltenGram.";
+            } else if (lower.equals("официальный чат moltengram")) {
+                return "является официальным чатом MoltenGram.";
+            } else if (lower.equals("официальный бот moltengram")) {
+                return "является официальным ботом MoltenGram.";
+            } else if (lower.equals("разработчик moltengram")) {
+                return "является разработчиком MoltenGram.";
+            } else if (lower.equals("разработчик плагинов moltengram")) {
+                return "является разработчиком плагинов MoltenGram.";
+            } else if (lower.equals("дизайнер moltengram")) {
+                return "является дизайнером MoltenGram.";
+            } else if (lower.equals("поддерживает moltengram") || lower.equals("спонсор moltengram")) {
+                return "поддерживает MoltenGram.";
+            } else if (!TextUtils.isEmpty(normalized)) {
+                return normalized + ".";
             }
         }
-        if (info.number > 0) {
-            String suffix = "#" + info.number;
-            if (!base.contains(suffix)) {
-                base = base + " (" + suffix + ")";
+        String role = info.role == null ? "" : info.role.toUpperCase(Locale.US);
+        switch (role) {
+            case "OFFICIAL":
+                return "является официальным ресурсом MoltenGram.";
+            case "DEVELOPER":
+                return "является разработчиком MoltenGram.";
+            case "SUPPORTER":
+                return "поддерживает MoltenGram.";
+            case "DESIGNER":
+                return "является дизайнером MoltenGram.";
+            case "PLUGIN_DEV":
+                return "является разработчиком плагинов MoltenGram.";
+            case "VERIFIED":
+                return "подтверждён в MoltenGram.";
+            default: {
+                String roleTitle = !TextUtils.isEmpty(role) ? roleToTitle.get(role) : null;
+                if (!TextUtils.isEmpty(roleTitle)) {
+                    String t = roleTitle.trim();
+                    if (t.endsWith(".")) t = t.substring(0, t.length() - 1).trim();
+                    return "является участником MoltenGram (" + t + ").";
+                }
+                return isChat
+                        ? "является официальным ресурсом MoltenGram."
+                        : "подтверждён в MoltenGram.";
             }
         }
-        return base;
     }
 
     public static void showBadgeInfoDialog(BaseFragment fragment, long rawEntityId, String entityName, boolean isChat) {

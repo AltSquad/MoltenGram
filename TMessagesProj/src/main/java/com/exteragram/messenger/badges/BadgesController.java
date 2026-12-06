@@ -210,7 +210,7 @@ public final class BadgesController {
         app.exteraless.badges.MoltenBadgesController.BadgeInfo info =
                 app.exteraless.badges.MoltenBadgesController.getBadge(id);
         CharSequence text = info != null
-                ? app.exteraless.badges.MoltenBadgesController.formatDescription(info, name, isChat)
+                ? app.exteraless.badges.MoltenBadgesController.formatDescriptionSpannable(info, name, isChat)
                 : formatBadgeText(badge, name);
         BulletinFactory factory = containerLayout != null
                 ? BulletinFactory.of(containerLayout, resourcesProvider)
@@ -219,21 +219,12 @@ public final class BadgesController {
             return;
         }
         TLRPC.Document doc = AnimatedEmojiDrawable.findDocument(account, badge.getDocumentId());
-        Runnable openRegistry = () -> {
-            android.content.Context ctx = fragment != null ? fragment.getParentActivity() : null;
-            if (ctx == null && containerLayout != null) {
-                ctx = containerLayout.getContext();
-            }
-            if (ctx != null) {
-                org.telegram.messenger.browser.Browser.openUrl(ctx, app.exteraless.badges.MoltenBadgesController.REGISTRY_HTML_URL);
-            }
-        };
         if (doc != null) {
-            factory.createEmojiBulletin(doc, text, "Реестр", openRegistry)
+            factory.createEmojiBulletin(doc, text)
                     .wrapContent()
                     .show();
         } else {
-            factory.createEmojiBulletin(badge.getDocumentId(), text.toString(), "AltSquad/MoltenGram-Badges")
+            factory.createEmojiBulletin(badge.getDocumentId(), text.toString(), "")
                     .wrapContent()
                     .show();
         }
