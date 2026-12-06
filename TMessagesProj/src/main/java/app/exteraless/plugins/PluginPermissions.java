@@ -184,6 +184,9 @@ public final class PluginPermissions {
      * её наличие отличает установленный при модели плагин от старого.
      */
     public static void setGranted(String pluginId, Collection<String> perms) {
+        if (PluginSinkGate.refuseFromPlugin("PluginPermissions.setGranted", false)) {
+            return;
+        }
         SharedPreferences p = prefs();
         if (p == null || pluginId == null) {
             return;
@@ -198,6 +201,9 @@ public final class PluginPermissions {
     }
 
     public static void grant(String pluginId, String perm) {
+        if (PluginSinkGate.refuseFromPlugin("PluginPermissions.grant", false)) {
+            return;
+        }
         if (!isKnown(perm)) {
             return;
         }
@@ -208,6 +214,9 @@ public final class PluginPermissions {
     }
 
     public static void revoke(String pluginId, String perm) {
+        if (PluginSinkGate.refuseFromPlugin("PluginPermissions.revoke", false)) {
+            return;
+        }
         if (UI.equals(perm)) {
             return; // ui не отзывается
         }
@@ -219,6 +228,9 @@ public final class PluginPermissions {
 
     /** Стереть запись (вызывается при удалении плагина). */
     public static void clear(String pluginId) {
+        if (PluginSinkGate.refuseFromPlugin("PluginPermissions.clear", false)) {
+            return;
+        }
         SharedPreferences p = prefs();
         if (p == null || pluginId == null) {
             return;

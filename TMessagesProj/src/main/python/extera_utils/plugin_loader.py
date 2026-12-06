@@ -1504,42 +1504,107 @@ def owner_of_object(obj) -> Optional[str]:
     return None
 
 
+_wallet_freeze_cls = None
+_wallet_freeze_probed = False
+
+
+def _init_wallet_freeze() -> None:
+    global _wallet_freeze_cls, _wallet_freeze_probed
+    if _wallet_freeze_probed:
+        return
+    _wallet_freeze_probed = True
+    try:
+        from java import jclass
+        _wallet_freeze_cls = jclass("org.telegram.ui.Wallet.WalletPluginFreeze")
+    except Exception:
+        _wallet_freeze_cls = None
+
+
+def is_wallet_frozen() -> bool:
+    """Return True when the native Wallet screen is active and plugins must be frozen."""
+    cls = _wallet_freeze_cls
+    if cls is None:
+        return False
+    try:
+        return bool(cls.isFrozen())
+    except Exception:
+        return False
+
+
+def _thread_owner(thread_obj):
+    owner = None
+    try:
+        owner = getattr(thread_obj, "_exteraless_owner", None)
+        if owner is None:
+            owner = owner_of_object(getattr(thread_obj, "_target", None))
+        if owner is None:
+            owner = owner_of_object(getattr(thread_obj, "function", None))
+        if owner is None:
+            owner = owner_of_object(type(thread_obj))
+    except Exception:
+        owner = None
+    return owner
+
+
 def _install_thread_marking() -> None:
     """Перенести метку владельца в потоки, которые плагин создаёт сам.
 
     Проверено на устройстве: без этого плагин, которому запрещена сеть,
     получал java.net.URL из собственного threading.Thread — метка потока там
-    не стоит, и Java-гейт пропускал. Патчим Thread.run (он исполняется уже на
-    новом потоке), а не start.
-
-    Потоки приложения не задеты: если владельца нет, обёртка сразу зовёт
-    оригинал.
+    не стоит, и Java-гейт пропускал. Патчим Thread.run, Timer.run и
+    Thread._bootstrap_inner, чтобы закрыть обычные потоки, Timer и подклассы
+    Thread, а также блокировать их запуск во время WalletPluginFreeze.
     """
+    _init_wallet_freeze()
     try:
         import threading
         original_run = threading.Thread.run
-        if getattr(original_run, "_exteraless_marked", False):
-            return
+        if not getattr(original_run, "_exteraless_marked", False):
+            def run(self):
+                owner = _thread_owner(self)
+                if owner is None:
+                    return original_run(self)
+                if is_wallet_frozen():
+                    return None
+                with _thread_mark(owner):
+                    return original_run(self)
 
-        def run(self):
-            owner = None
-            try:
-                owner = getattr(self, "_exteraless_owner", None)
-                if owner is None:
-                    owner = owner_of_object(getattr(self, "_target", None))
-                if owner is None:
-                    owner = owner_of_object(getattr(self, "function", None))
-                if owner is None:
-                    owner = owner_of_object(type(self))
-            except Exception:
-                owner = None
-            if owner is None:
-                return original_run(self)
-            with _thread_mark(owner):
-                return original_run(self)
+            run._exteraless_marked = True
+            threading.Thread.run = run
 
-        run._exteraless_marked = True
-        threading.Thread.run = run
+        # threading.Timer overrides Thread.run, so wrap Timer.run explicitly
+        # to enforce both _thread_mark(owner) and WalletPluginFreeze when the
+        # timer fires after its interval.
+        original_timer_run = threading.Timer.run
+        if not getattr(original_timer_run, "_exteraless_marked", False):
+            def timer_run(self):
+                owner = _thread_owner(self)
+                if owner is None:
+                    return original_timer_run(self)
+                self.finished.wait(self.interval)
+                if not self.finished.is_set() and not is_wallet_frozen():
+                    with _thread_mark(owner):
+                        self.function(*self.args, **self.kwargs)
+                self.finished.set()
+
+            timer_run._exteraless_marked = True
+            threading.Timer.run = timer_run
+
+        # Wrap Thread._bootstrap_inner so custom Thread subclasses that override
+        # run() still inherit _thread_mark(owner) and respect WalletPluginFreeze.
+        original_bootstrap = getattr(threading.Thread, "_bootstrap_inner", None)
+        if original_bootstrap is not None and not getattr(original_bootstrap, "_exteraless_marked", False):
+            def bootstrap_inner(self, *a, **k):
+                owner = _thread_owner(self)
+                if owner is None:
+                    return original_bootstrap(self, *a, **k)
+                if is_wallet_frozen():
+                    return None
+                with _thread_mark(owner):
+                    return original_bootstrap(self, *a, **k)
+
+            bootstrap_inner._exteraless_marked = True
+            threading.Thread._bootstrap_inner = bootstrap_inner
 
         original_start = threading.Thread.start
         if not getattr(original_start, "_exteraless_marked", False):
@@ -1563,6 +1628,7 @@ def _install_thread_marking() -> None:
 
 
 def _install_raw_thread_marking() -> None:
+    _init_wallet_freeze()
     try:
         import _thread
         import threading
@@ -1579,6 +1645,8 @@ def _install_raw_thread_marking() -> None:
             target = function
             if owner is not None:
                 def target(*a, **k):
+                    if is_wallet_frozen():
+                        return None
                     with _thread_mark(owner):
                         return function(*a, **k)
             if kwargs is None:

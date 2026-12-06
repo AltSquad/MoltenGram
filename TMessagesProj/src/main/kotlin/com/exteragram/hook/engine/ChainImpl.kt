@@ -28,12 +28,23 @@ internal class ChainImpl(
     private var proceeded = false
     private var lastResult: Any? = null
     private var lastThrowable: Throwable? = null
+    private var cachedArgs: List<Any?>? = null
 
     override val target: HookTarget get() = record.target
 
     override val member: Member get() = record.member
 
-    override val args: List<Any?> get() = Collections.unmodifiableList(callArgs.asList())
+    override val args: List<Any?>
+        get() {
+            cachedArgs?.let { return it }
+            val list = if (callArgs.isEmpty()) {
+                Collections.emptyList()
+            } else {
+                Collections.unmodifiableList(callArgs.asList())
+            }
+            cachedArgs = list
+            return list
+        }
 
     override fun arg(index: Int): Any? = callArgs[index]
 
@@ -46,7 +57,12 @@ internal class ChainImpl(
         try {
             val next = index + 1
             val result = if (next < entries.size) {
-                ChainImpl(record, entries, next, thisObject, args.copyOf(), caller).run()
+                val nextArgs = when {
+                    args === callArgs -> callArgs
+                    args.isEmpty() -> HookRecord.EMPTY_ARGS
+                    else -> args.copyOf()
+                }
+                ChainImpl(record, entries, next, thisObject, nextArgs, caller).run()
             } else {
                 record.proceedTerminal(thisObject, args)
             }

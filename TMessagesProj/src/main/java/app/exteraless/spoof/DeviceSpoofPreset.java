@@ -3,6 +3,8 @@ package app.exteraless.spoof;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.util.Locale;
+
 /**
  * Data model for a device spoofing preset.
  */
@@ -29,27 +31,29 @@ public class DeviceSpoofPreset {
     }
 
     public String getFormattedDeviceModel() {
-        if (model == null) {
-            return manufacturer != null ? manufacturer : "Android unknown";
+        String cleanModel = model != null ? model.trim() : "";
+        String cleanManufacturer = manufacturer != null ? manufacturer.trim() : "";
+        if (cleanModel.isEmpty()) {
+            return !cleanManufacturer.isEmpty() ? cleanManufacturer : "Android unknown";
         }
-        if (manufacturer != null && !manufacturer.isEmpty()) {
-            if (model.toLowerCase().startsWith(manufacturer.toLowerCase())) {
-                return model;
+        if (!cleanManufacturer.isEmpty()) {
+            if (cleanModel.toLowerCase(Locale.ROOT).startsWith(cleanManufacturer.toLowerCase(Locale.ROOT))) {
+                return cleanModel;
             }
-            return manufacturer + " " + model;
+            return cleanManufacturer + " " + cleanModel;
         }
-        return model;
+        return cleanModel;
     }
 
     public JSONObject toJson() {
         JSONObject json = new JSONObject();
         try {
-            json.put("id", id);
-            json.put("title", title);
-            json.put("manufacturer", manufacturer);
-            json.put("model", model);
-            json.put("systemVersion", systemVersion);
-            json.put("group", group);
+            json.put("id", id != null ? id : "");
+            json.put("title", title != null ? title : "");
+            json.put("manufacturer", manufacturer != null ? manufacturer : "");
+            json.put("model", model != null ? model : "");
+            json.put("systemVersion", systemVersion != null ? systemVersion : "");
+            json.put("group", group != null ? group : "Custom");
             json.put("isCustom", isCustom);
         } catch (JSONException ignore) {
         }
@@ -61,12 +65,12 @@ public class DeviceSpoofPreset {
             return null;
         }
         DeviceSpoofPreset preset = new DeviceSpoofPreset();
-        preset.id = json.optString("id", "");
-        preset.title = json.optString("title", "");
-        preset.manufacturer = json.optString("manufacturer", "");
-        preset.model = json.optString("model", "");
-        preset.systemVersion = json.optString("systemVersion", "SDK 35");
-        preset.group = json.optString("group", "Custom");
+        preset.id = json.optString("id", "").trim();
+        preset.title = json.optString("title", "").trim();
+        preset.manufacturer = json.optString("manufacturer", "").trim();
+        preset.model = json.optString("model", "").trim();
+        preset.systemVersion = json.optString("systemVersion", "SDK 35").trim();
+        preset.group = json.optString("group", "Custom").trim();
         preset.isCustom = json.optBoolean("isCustom", true);
         return preset;
     }

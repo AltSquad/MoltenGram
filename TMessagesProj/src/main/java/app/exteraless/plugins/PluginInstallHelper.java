@@ -196,24 +196,61 @@ public final class PluginInstallHelper {
         return true;
     }
 
+    private static final long MAX_INCOMING_PLUGIN_BYTES = 64L * 1024 * 1024;
+
     private static File copyToCache(Activity activity, Uri uri, String ext) {
-        File target = new File(activity.getCacheDir(), "plugin_incoming" + ext);
+        if (ext == null || ext.contains("/") || ext.contains("\\") || ext.contains("..")) {
+            return null;
+        }
+        File cacheDir = activity.getCacheDir();
+        File target = new File(cacheDir, "plugin_incoming" + ext);
+        try {
+            String canonicalCache = cacheDir.getCanonicalPath() + File.separator;
+            if (!target.getCanonicalPath().startsWith(canonicalCache)) {
+                return null;
+            }
+        } catch (Throwable t) {
+            return null;
+        }
         // file:// ContentResolver не открывает — интент из файлового менеджера
         // приходил именно так и упирался в «не удалось прочитать файл».
-        // Такой путь читаем напрямую, если он доступен процессу.
+        // Такой путь читаем напрямую, если он доступен процессу и не указывает
+        // в приватный каталог данных приложения.
         if ("file".equals(uri.getScheme()) && uri.getPath() != null) {
             File direct = new File(uri.getPath());
-            if (direct.canRead()) {
+            try {
+                String canonicalDirect = direct.getCanonicalPath();
+                String dataDir = activity.getApplicationInfo() != null
+                        ? activity.getApplicationInfo().dataDir : null;
+                if (dataDir != null) {
+                    String canonicalDataDir = new File(dataDir).getCanonicalPath();
+                    if (canonicalDirect.equals(canonicalDataDir)
+                            || canonicalDirect.startsWith(canonicalDataDir + File.separator)) {
+                        FileLog.w("PluginInstallHelper: blocked file:// URI into app private dataDir");
+                        return null;
+                    }
+                }
+            } catch (Throwable t) {
+                return null;
+            }
+            if (direct.isFile() && direct.canRead()) {
                 try (InputStream in = new java.io.FileInputStream(direct);
                      FileOutputStream out = new FileOutputStream(target)) {
                     byte[] buffer = new byte[8192];
                     int read;
+                    long total = 0;
                     while ((read = in.read(buffer)) > 0) {
+                        total += read;
+                        if (total > MAX_INCOMING_PLUGIN_BYTES) {
+                            target.delete();
+                            return null;
+                        }
                         out.write(buffer, 0, read);
                     }
                     return target;
                 } catch (Throwable t) {
                     FileLog.e("PluginInstallHelper: cannot read " + direct, t);
+                    target.delete();
                     return null;
                 }
             }
@@ -225,12 +262,19 @@ public final class PluginInstallHelper {
             }
             byte[] buffer = new byte[8192];
             int read;
+            long total = 0;
             while ((read = in.read(buffer)) > 0) {
+                total += read;
+                if (total > MAX_INCOMING_PLUGIN_BYTES) {
+                    target.delete();
+                    return null;
+                }
                 out.write(buffer, 0, read);
             }
             return target;
         } catch (Throwable t) {
             FileLog.e("PluginInstallHelper: cannot read " + uri, t);
+            target.delete();
             return null;
         }
     }

@@ -278,6 +278,9 @@ def run_on_queue(fn, queue_name: str = PLUGINS_QUEUE, delay: int = 0, *,
     owner = plugin_frame_owner()
 
     def _run():
+        is_frozen = getattr(_module, "is_wallet_frozen", None)
+        if callable(is_frozen) and is_frozen():
+            return
         with java_runtime_mark(owner):
             if account is None:
                 fn()

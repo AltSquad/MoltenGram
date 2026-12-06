@@ -84,6 +84,7 @@ public final class PluginSinkGate {
             "app.exteraless.plugins.files.FilesControllerJava",
             "app.exteraless.plugins.intents.IntentsDispatcher",
             "app.exteraless.plugins.menus.MenusController",
+            "org.telegram.ui.Wallet.WalletPluginFreeze",
     };
 
     /**
@@ -1049,11 +1050,19 @@ public final class PluginSinkGate {
         return hookAll(com.chaquo.python.PyInvocationHandler.class, "invoke", new XC_MethodHook() {
             @Override
             public void beforeHookedMethod(MethodHookParam param) {
+                if (org.telegram.ui.Wallet.WalletPluginFreeze.isFrozen()) {
+                    param.setObjectExtra("walletFrozen", Boolean.TRUE);
+                    param.setResult(zeroValueFor(proxiedMethod(param)));
+                    return;
+                }
                 PluginRuntime.enterPython();
             }
 
             @Override
             public void afterHookedMethod(MethodHookParam param) {
+                if (Boolean.TRUE.equals(param.getObjectExtra("walletFrozen"))) {
+                    return;
+                }
                 PluginRuntime.exitPython();
                 Throwable error = param.getThrowable();
                 if (error == null) {
@@ -1082,11 +1091,13 @@ public final class PluginSinkGate {
         }
         count += hookPathSink(java.io.File.class, "delete", "delete a file", p -> p.thisObject);
         count += hookPathSink(java.io.File.class, "renameTo", "rename a file", p -> p.thisObject);
+        count += hookPathSink(java.io.File.class, "renameTo", "rename a file", p -> arg(p, 0));
         Class<?> os = classForName("android.system.Os");
         if (os != null) {
             count += hookPathSink(os, "open", "open a file", p -> arg(p, 0));
             count += hookPathSink(os, "remove", "delete a file", p -> arg(p, 0));
             count += hookPathSink(os, "rename", "rename a file", p -> arg(p, 0));
+            count += hookPathSink(os, "rename", "rename a file", p -> arg(p, 1));
             count += hookDeny(os, "execv", "replace the process image", "process");
             count += hookDeny(os, "execve", "replace the process image", "process");
         }
@@ -1309,6 +1320,10 @@ public final class PluginSinkGate {
     }
 
     public static boolean allowDatabaseAccess() {
+        if (org.telegram.ui.Wallet.WalletPluginFreeze.isFrozen()
+                && (PluginRuntime.isInPlugin() || calledFromNative())) {
+            return false;
+        }
         if (!sandboxInstalled || (!PluginRuntime.isInPlugin() && !calledFromNative())) {
             return true;
         }
@@ -1338,7 +1353,7 @@ public final class PluginSinkGate {
         if (!PluginRuntime.isInPlugin() && !calledFromNative()) {
             return null;
         }
-        String pluginId = enterCheck();
+        String pluginId = enterCheck(true, false);
         if (pluginId != null) {
             leaveCheck();
         }
@@ -1349,6 +1364,9 @@ public final class PluginSinkGate {
         String pluginId = callingPlugin();
         if (pluginId == null || pluginId.equals(targetPluginId)) {
             return false;
+        }
+        if (org.telegram.ui.Wallet.WalletPluginFreeze.isFrozen()) {
+            return true;
         }
         if (PluginPermissions.has(pluginId, PluginPermissions.HOOKS)) {
             return false;
@@ -1363,6 +1381,9 @@ public final class PluginSinkGate {
         if (pluginId == null) {
             return false;
         }
+        if (org.telegram.ui.Wallet.WalletPluginFreeze.isFrozen()) {
+            return true;
+        }
         if (allowTrusted && PluginPermissions.has(pluginId, PluginPermissions.HOOKS)) {
             return false;
         }
@@ -1373,10 +1394,14 @@ public final class PluginSinkGate {
 
     /** id плагина, если проверять надо; null — приложение или мы уже внутри проверки. */
     private static String enterCheck() {
-        return enterCheck(true);
+        return enterCheck(true, true);
     }
 
     private static String enterCheck(boolean probeNative) {
+        return enterCheck(probeNative, true);
+    }
+
+    private static String enterCheck(boolean probeNative, boolean enforceWalletFreeze) {
         if (!PluginRuntime.isInPlugin() && !(probeNative && calledFromNative())) {
             return null;
         }
@@ -1399,7 +1424,14 @@ public final class PluginSinkGate {
                 }
                 throw new SecurityException("cannot identify the active Python plugin");
             }
+            if (enforceWalletFreeze && org.telegram.ui.Wallet.WalletPluginFreeze.isFrozen()) {
+                INSIDE.remove();
+                throw new SecurityException("plugin access blocked while Wallet is active");
+            }
             return pluginId;
+        } catch (SecurityException se) {
+            INSIDE.remove();
+            throw se;
         } catch (Throwable t) {
             INSIDE.remove();
             throw new SecurityException("plugin caller verification failed", t);

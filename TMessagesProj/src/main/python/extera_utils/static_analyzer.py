@@ -26,6 +26,8 @@ SEVERITY_CRITICAL = 3
 _ARCHIVE_EXTS = (".elyx", ".eaf", ".zip")
 _MAX_EVIDENCE_PER_RULE = 6
 _MAX_EXCERPT_LEN = 120
+_MAX_MEMBER_BYTES = 16 * 1024 * 1024
+_MAX_ARCHIVE_BYTES = 48 * 1024 * 1024
 
 _SENSITIVE_SECURITY_TOKENS = (
     "TL_account_deleteAccount",
@@ -56,7 +58,17 @@ _APK_INSTALL_RE = re.compile(
     re.IGNORECASE,
 )
 _APP_TAMPER_RE = re.compile(
-    r"PluginsController|PluginsEngine|PluginManager|PythonPluginsEngine|DexPathList|dexElements",
+    r"PluginsController|PluginsEngine|PluginManager|PythonPluginsEngine|DexPathList|dexElements|"
+    r"PluginPermissions|PluginTrustLevel|PluginSinkGate|SignedGrantPreferences|PluginGrantStore|"
+    r"WalletPluginFreeze|dev_server",
+)
+_SHELL_EXEC_RE = re.compile(
+    r"Runtime\.getRuntime|ProcessBuilder|Os\.execve?|subprocess\.(Popen|run|call|check_output|check_call)|"
+    r"os\.(system|popen|execv|execve|execl|execle|spawnv|spawnl)",
+)
+_JAVA_NET_RE = re.compile(
+    r"java\.net\.(URL|Socket|HttpURLConnection|DatagramSocket|ServerSocket)|"
+    r"okhttp3\.|OkHttpClient|HttpURLConnection|javax\.net\.ssl|SocketChannel",
 )
 _REFLECTION_RE = re.compile(
     r"setAccessible\s*\(\s*True\s*\)|getDeclaredField|getDeclaredMethod",
@@ -82,7 +94,8 @@ _FILE_IO_RE = re.compile(
     r"FileInputStream|FileOutputStream|FileWriter|FileReader|RandomAccessFile|Environment\.getExternalStorage",
 )
 _PACKED_RE = re.compile(
-    r"base64\.b64decode|zlib\.decompress|gzip\.decompress|lzma\.decompress|bz2\.decompress|marshal\.loads",
+    r"base64\.b64decode|zlib\.decompress|gzip\.decompress|lzma\.decompress|bz2\.decompress|"
+    r"marshal\.loads|pickle\.loads|codecs\.decode|bytes\.fromhex",
 )
 _URL_RE = re.compile(r"https?://[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]+")
 _DEX_LOAD_RE = re.compile(r"DexClassLoader|InMemoryDexClassLoader|PathClassLoader|defineClass|System\.loadLibrary|System\.load\b")
@@ -90,6 +103,8 @@ _DEX_LOAD_RE = re.compile(r"DexClassLoader|InMemoryDexClassLoader|PathClassLoade
 _NETWORK_MODULES = {
     "requests", "urllib", "urllib3", "http", "httpx", "aiohttp", "socket", "ssl", "websockets",
 }
+_SHELL_MODULES = {"subprocess", "pty"}
+_NATIVE_MODULES = {"ctypes", "_ctypes", "cffi"}
 _HOOK_NAMES = {
     "hook_method", "hook_all_methods", "hook_all_constructors", "XposedBridge",
     "java_subclass", "generate_proxy_class", "joverride", "unhook_method",
@@ -104,7 +119,7 @@ _INTENT_NAMES = {
     "Intent", "startActivity", "sendBroadcast", "IntentsManager",
 }
 _BG_MODULES = {"threading", "concurrent", "asyncio", "sched"}
-_EXEC_NAMES = {"exec", "eval", "compile", "__import__"}
+_EXEC_NAMES = {"exec", "eval", "compile", "__import__", "import_module"}
 
 # rule_id -> (severity, category, title_ru, desc_ru, title_en, desc_en)
 _RULE_META: Dict[str, Tuple[int, str, str, str, str, str]] = {
@@ -147,6 +162,22 @@ _RULE_META: Dict[str, Tuple[int, str, str, str, str, str]] = {
         "Запускает динамический код при наличии сети",
         "Remote code execution",
         "Executes dynamic code with network access",
+    ),
+    "shell_exec": (
+        SEVERITY_CRITICAL,
+        "code",
+        "Запуск системных команд",
+        "Запускает внешние процессы или shell-команды",
+        "Shell command execution",
+        "Spawns external processes or shell commands",
+    ),
+    "native_ffi": (
+        SEVERITY_DANGER,
+        "code",
+        "Нативный код (FFI)",
+        "Загружает нативные библиотеки через ctypes или cffi",
+        "Native FFI access",
+        "Loads native libraries via ctypes or cffi",
     ),
     "app_tampering": (
         SEVERITY_DANGER,
@@ -335,6 +366,43 @@ def _call_name(node: ast.AST) -> str:
     return ""
 
 
+def _const_str(node: ast.AST, depth: int = 0) -> Optional[str]:
+    """Fold simple constant string expressions (e.g. 'TL_account_' + 'deleteAccount')."""
+    if depth > 8:
+        return None
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left = _const_str(node.left, depth + 1)
+        right = _const_str(node.right, depth + 1)
+        if left is not None and right is not None and len(left) + len(right) <= 256:
+            return left + right
+    return None
+
+
+def _scan_text_signals(text: str, fname: str, ln: int, excerpt: str,
+                       ev: Dict[str, List[Dict[str, Any]]], flags: Dict[str, Any]) -> None:
+    for tok in _SENSITIVE_SECURITY_TOKENS:
+        if tok in text:
+            _add_ev(ev, "account_security", fname, ln, excerpt)
+            break
+    for tok in _SENSITIVE_PAYMENT_TOKENS:
+        if tok in text:
+            _add_ev(ev, "stars_and_gifts", fname, ln, excerpt)
+            break
+    if _LOGIN_CODE_RE.search(text):
+        _add_ev(ev, "login_codes", fname, ln, excerpt)
+    if _SESSION_PATH_RE.search(text):
+        flags.setdefault("session_ev", []).append((fname, ln, excerpt))
+    if _SHELL_EXEC_RE.search(text):
+        _add_ev(ev, "shell_exec", fname, ln, excerpt)
+    if _APP_TAMPER_RE.search(text):
+        _add_ev(ev, "app_tampering", fname, ln, excerpt)
+    if _JAVA_NET_RE.search(text):
+        flags["has_network"] = True
+        _add_ev(ev, "network_access", fname, ln, excerpt)
+
+
 def _scan_dex_bytes(dex_label: str, raw: bytes, ev: Dict[str, List[Dict[str, Any]]], flags: Dict[str, Any]) -> None:
     """Inspects string & type pools inside a DEX binary for Android/Telegram APIs."""
     try:
@@ -346,30 +414,30 @@ def _scan_dex_bytes(dex_label: str, raw: bytes, ev: Dict[str, List[Dict[str, Any
     for s in strings:
         if not s or len(s) > 220:
             continue
+        excerpt = s[:_MAX_EXCERPT_LEN]
+        _scan_text_signals(s, dex_label, 0, excerpt, ev, flags)
         if _APK_INSTALL_RE.search(s):
-            _add_ev(ev, "install_apk", dex_label, 0, s[:_MAX_EXCERPT_LEN])
-        if _APP_TAMPER_RE.search(s):
-            _add_ev(ev, "app_tampering", dex_label, 0, s[:_MAX_EXCERPT_LEN])
+            _add_ev(ev, "install_apk", dex_label, 0, excerpt)
         if _BACKGROUND_RE.search(s):
-            _add_ev(ev, "background", dex_label, 0, s[:_MAX_EXCERPT_LEN])
+            _add_ev(ev, "background", dex_label, 0, excerpt)
         if _OTHER_APPS_RE.search(s):
-            _add_ev(ev, "other_apps", dex_label, 0, s[:_MAX_EXCERPT_LEN])
+            _add_ev(ev, "other_apps", dex_label, 0, excerpt)
         if _NOTIF_RE.search(s):
-            _add_ev(ev, "notifications", dex_label, 0, s[:_MAX_EXCERPT_LEN])
+            _add_ev(ev, "notifications", dex_label, 0, excerpt)
         if _PERSONAL_DATA_RE.search(s):
-            _add_ev(ev, "personal_data", dex_label, 0, s[:_MAX_EXCERPT_LEN])
+            _add_ev(ev, "personal_data", dex_label, 0, excerpt)
         if _CLIPBOARD_RE.search(s):
-            flags.setdefault("clipboard_ev", []).append((dex_label, 0, s[:_MAX_EXCERPT_LEN]))
-            _add_ev(ev, "personal_data", dex_label, 0, s[:_MAX_EXCERPT_LEN])
+            flags.setdefault("clipboard_ev", []).append((dex_label, 0, excerpt))
+            _add_ev(ev, "personal_data", dex_label, 0, excerpt)
         if _FILE_IO_RE.search(s):
-            _add_ev(ev, "file_access", dex_label, 0, s[:_MAX_EXCERPT_LEN])
+            _add_ev(ev, "file_access", dex_label, 0, excerpt)
         if "XposedBridge" in s or "hookMethod" in s or "XC_MethodHook" in s:
-            _add_ev(ev, "java_hooks", dex_label, 0, s[:_MAX_EXCERPT_LEN])
+            _add_ev(ev, "java_hooks", dex_label, 0, excerpt)
         if _DEX_LOAD_RE.search(s):
-            _add_ev(ev, "compiled_code", dex_label, 0, s[:_MAX_EXCERPT_LEN])
-        if "HttpURLConnection" in s or "OkHttpClient" in s or _URL_RE.search(s):
+            _add_ev(ev, "compiled_code", dex_label, 0, excerpt)
+        if _URL_RE.search(s):
             flags["has_network"] = True
-            _add_ev(ev, "network_access", dex_label, 0, s[:_MAX_EXCERPT_LEN])
+            _add_ev(ev, "network_access", dex_label, 0, excerpt)
 
 
 def _extract_embedded_dex(source: str) -> Tuple[List[bytes], bool]:
@@ -416,6 +484,11 @@ def _scan_python_text(fname: str, source: str, ev: Dict[str, List[Dict[str, Any]
             _add_ev(ev, "install_apk", fname, idx, _excerpt(lines, idx))
         if _APP_TAMPER_RE.search(raw_line):
             _add_ev(ev, "app_tampering", fname, idx, _excerpt(lines, idx))
+        if _SHELL_EXEC_RE.search(raw_line):
+            _add_ev(ev, "shell_exec", fname, idx, _excerpt(lines, idx))
+        if _JAVA_NET_RE.search(raw_line):
+            flags["has_network"] = True
+            _add_ev(ev, "network_access", fname, idx, _excerpt(lines, idx))
         if _REFLECTION_RE.search(raw_line):
             _add_ev(ev, "java_reflection", fname, idx, _excerpt(lines, idx))
         if _CLIPBOARD_RE.search(raw_line):
@@ -488,6 +561,10 @@ def _scan_python_text(fname: str, source: str, ev: Dict[str, List[Dict[str, Any]
                     _add_ev(ev, "network_access", fname, node.lineno, _excerpt(lines, node.lineno))
                 elif root in _BG_MODULES:
                     _add_ev(ev, "background", fname, node.lineno, _excerpt(lines, node.lineno))
+                elif root in _SHELL_MODULES:
+                    _add_ev(ev, "shell_exec", fname, node.lineno, _excerpt(lines, node.lineno))
+                elif root in _NATIVE_MODULES:
+                    _add_ev(ev, "native_ffi", fname, node.lineno, _excerpt(lines, node.lineno))
             self.generic_visit(node)
 
         def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
@@ -497,6 +574,17 @@ def _scan_python_text(fname: str, source: str, ev: Dict[str, List[Dict[str, Any]
                 _add_ev(ev, "network_access", fname, node.lineno, _excerpt(lines, node.lineno))
             elif root in _BG_MODULES:
                 _add_ev(ev, "background", fname, node.lineno, _excerpt(lines, node.lineno))
+            elif root in _SHELL_MODULES:
+                _add_ev(ev, "shell_exec", fname, node.lineno, _excerpt(lines, node.lineno))
+            elif root in _NATIVE_MODULES:
+                _add_ev(ev, "native_ffi", fname, node.lineno, _excerpt(lines, node.lineno))
+            self.generic_visit(node)
+
+        def visit_BinOp(self, node: ast.BinOp) -> None:
+            folded = _const_str(node)
+            if folded:
+                ln = getattr(node, "lineno", 1)
+                _scan_text_signals(folded, fname, ln, _excerpt(lines, ln), ev, flags)
             self.generic_visit(node)
 
         def visit_Call(self, node: ast.Call) -> None:
@@ -505,6 +593,25 @@ def _scan_python_text(fname: str, source: str, ev: Dict[str, List[Dict[str, Any]
             ex = _excerpt(lines, ln)
             if name in _EXEC_NAMES:
                 flags.setdefault("exec_ev", []).append((fname, ln, ex))
+                if name in ("__import__", "import_module") and node.args:
+                    mod = _const_str(node.args[0])
+                    if mod:
+                        root = mod.split(".")[0]
+                        if root in _NETWORK_MODULES:
+                            flags["has_network"] = True
+                            _add_ev(ev, "network_access", fname, ln, ex)
+                        elif root in _SHELL_MODULES:
+                            _add_ev(ev, "shell_exec", fname, ln, ex)
+                        elif root in _NATIVE_MODULES:
+                            _add_ev(ev, "native_ffi", fname, ln, ex)
+            if name == "getattr" and len(node.args) >= 2:
+                attr = _const_str(node.args[1])
+                if attr in _EXEC_NAMES:
+                    flags.setdefault("exec_ev", []).append((fname, ln, ex))
+                elif attr in ("system", "popen", "Popen", "execv", "execve"):
+                    _add_ev(ev, "shell_exec", fname, ln, ex)
+                elif attr in _HOOK_NAMES:
+                    _add_ev(ev, "java_hooks", fname, ln, ex)
             if name in _HOOK_NAMES:
                 _add_ev(ev, "java_hooks", fname, ln, ex)
             if name in _SEND_MSG_NAMES and self.loop_depth > 0:
@@ -539,12 +646,29 @@ def analyze(path: str) -> Dict[str, Any]:
     lower = path.lower()
     if lower.endswith(_ARCHIVE_EXTS) or zipfile.is_zipfile(path):
         try:
+            total_read = 0
             with zipfile.ZipFile(path, "r") as zf:
                 for info in zf.infolist():
                     if info.is_dir():
                         continue
                     name = info.filename
-                    raw = zf.read(info)
+                    norm = name.replace("\\", "/")
+                    if norm.startswith("/") or ".." in norm.split("/") or "\x00" in name:
+                        _add_ev(ev, "app_tampering", name, 0, f"Path traversal archive entry: {name}")
+                        _mark_flag_only(ev, "unreadable_parts")
+                        continue
+                    if info.file_size > _MAX_MEMBER_BYTES or total_read + info.file_size > _MAX_ARCHIVE_BYTES:
+                        _mark_flag_only(ev, "unreadable_parts")
+                        continue
+                    with zf.open(info, "r") as member_fp:
+                        raw = member_fp.read(_MAX_MEMBER_BYTES + 1)
+                    if len(raw) > _MAX_MEMBER_BYTES:
+                        _mark_flag_only(ev, "unreadable_parts")
+                        continue
+                    total_read += len(raw)
+                    if total_read > _MAX_ARCHIVE_BYTES:
+                        _mark_flag_only(ev, "unreadable_parts")
+                        break
                     if capability_scan._is_bytecode(name, raw):
                         _add_ev(ev, "obfuscation", name, 0, "Compiled Python bytecode (.pyc)")
                         _mark_flag_only(ev, "unreadable_parts")

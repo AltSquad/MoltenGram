@@ -9,6 +9,8 @@ import com.chaquo.python.Python;
 import com.chaquo.python.android.AndroidPlatform;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.BuildConfig;
+import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.FileLog;
 import org.telegram.ui.Components.UItem;
 
@@ -162,8 +164,8 @@ public class PythonPluginsEngine extends com.exteragram.messenger.plugins.Python
                 loader = Python.getInstance().getModule("extera_utils.plugin_loader");
                 started = true;
                 AndroidUtilities.runOnUIThread(PythonThreadState::pinCurrentThread);
-                // Dev-сервер (порт 42690) — только в developer mode; реализован в plugin_loader.
-                if (PluginsController.getInstance().isDeveloperMode()) {
+                // Dev-сервер (порт 42690) — только в debug-сборке и developer mode; реализован в plugin_loader.
+                if ((BuildConfig.DEBUG || BuildVars.DEBUG_VERSION) && PluginsController.getInstance().isDeveloperMode()) {
                     try {
                         loader.callAttr("start_dev_server");
                     } catch (Throwable t) {

@@ -604,6 +604,14 @@ def _check(event, args, loader, plugin_id=_OWNER_UNSET):
     if plugin_id is None:
         return  # код SDK или приложения — гейтить нечего
 
+    # Wallet freeze overrides all permissions and unsafe mode so background
+    # threads/timers cannot inspect files, network, or runtime while Wallet is open.
+    is_frozen = getattr(loader, "is_wallet_frozen", None)
+    if callable(is_frozen) and is_frozen():
+        _record(plugin_id, event, "wallet_frozen", False)
+        raise _denial(PermissionError(
+            f"plugin {plugin_id!r} blocked while Wallet is active ({event})"))
+
     if loader.unsafe_mode():
         return
 

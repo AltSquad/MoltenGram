@@ -7,8 +7,12 @@ import android.text.TextUtils;
 
 import org.json.JSONArray;
 import org.json.JSONException;
+import org.json.JSONObject;
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.FileLog;
+import org.telegram.messenger.NativeLoader;
 import org.telegram.messenger.UserConfig;
+import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 
 import java.util.ArrayList;
@@ -29,12 +33,20 @@ public class DeviceSpoofManager {
     private static final String KEY_CUSTOM_PRESETS = "custom_presets_json";
 
     public static final String PRESET_MOLTENSTAR = "moltenstar_moltengram";
+    public static final int MAX_TITLE_LENGTH = 80;
+    public static final int MAX_FIELD_LENGTH = 64;
+    private static final int MAX_CUSTOM_PRESETS = 100;
+    private static final long RECONNECT_DEBOUNCE_MS = 400L;
 
     private static volatile DeviceSpoofManager instance;
 
-    private SharedPreferences preferences;
+    private final Object lock = new Object();
+    private volatile SharedPreferences preferences;
     private final List<DeviceSpoofPreset> builtInPresets = new ArrayList<>();
     private final List<DeviceSpoofPreset> customPresets = new ArrayList<>();
+    private boolean customPresetsLoaded = false;
+
+    private final Runnable applyConnectionsRunnable = this::applyToAllConnectionsInternal;
 
     public static DeviceSpoofManager getInstance() {
         DeviceSpoofManager localInstance = instance;
@@ -50,24 +62,89 @@ public class DeviceSpoofManager {
     }
 
     private SharedPreferences getPreferences() {
-        if (preferences != null) {
-            return preferences;
+        SharedPreferences prefs = preferences;
+        if (prefs != null) {
+            return prefs;
         }
-        Context context = ApplicationLoader.applicationContext;
-        if (context != null) {
-            preferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-            return preferences;
+        synchronized (lock) {
+            if (preferences != null) {
+                return preferences;
+            }
+            Context context = ApplicationLoader.applicationContext;
+            if (context != null) {
+                preferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                return preferences;
+            }
+            return null;
         }
-        return null;
     }
 
     private DeviceSpoofManager() {
-        getPreferences();
-        initBuiltInPresets();
-        loadCustomPresets();
+        synchronized (lock) {
+            getPreferences();
+            initBuiltInPresetsLocked();
+            loadCustomPresetsLocked();
+        }
     }
 
-    private void initBuiltInPresets() {
+    public static String sanitizeField(String value, int maxLength) {
+        if (value == null) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder(Math.min(value.length(), maxLength));
+        boolean prevSpace = false;
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            // Reject NUL, ASCII control characters, DEL, and Unicode control/format chars.
+            if (c < 0x20 || c == 0x7F || Character.isISOControl(c) || Character.getType(c) == Character.FORMAT) {
+                if (c == '\t' || c == '\r' || c == '\n') {
+                    if (!prevSpace && sb.length() > 0) {
+                        sb.append(' ');
+                        prevSpace = true;
+                    }
+                }
+                continue;
+            }
+            if (Character.isWhitespace(c)) {
+                if (!prevSpace && sb.length() > 0) {
+                    sb.append(' ');
+                    prevSpace = true;
+                }
+                continue;
+            }
+            sb.append(c);
+            prevSpace = false;
+            if (sb.length() >= maxLength) {
+                break;
+            }
+        }
+        int end = sb.length();
+        while (end > 0 && sb.charAt(end - 1) == ' ') {
+            end--;
+        }
+        return sb.substring(0, end);
+    }
+
+    private static String defaultHardwareModel() {
+        String mfr = sanitizeField(Build.MANUFACTURER, MAX_FIELD_LENGTH);
+        String mdl = sanitizeField(Build.MODEL, MAX_FIELD_LENGTH);
+        if (!mfr.isEmpty() && !mdl.isEmpty()) {
+            return mfr + " " + mdl;
+        }
+        if (!mdl.isEmpty()) {
+            return mdl;
+        }
+        if (!mfr.isEmpty()) {
+            return mfr;
+        }
+        return "Android unknown";
+    }
+
+    private static String defaultSystemVersion() {
+        return "SDK " + Build.VERSION.SDK_INT;
+    }
+
+    private void initBuiltInPresetsLocked() {
         builtInPresets.clear();
 
         // 1. Futuristic Flagship: MoltenStar / MoltenGram branding
@@ -137,29 +214,49 @@ public class DeviceSpoofManager {
         builtInPresets.add(new DeviceSpoofPreset("nothing_cmf_phone_1", "Nothing CMF Phone 1", "Nothing", "CMF Phone 1", "SDK 34", "Nothing", false));
     }
 
-    private void loadCustomPresets() {
+    private void loadCustomPresetsLocked() {
         customPresets.clear();
         SharedPreferences prefs = getPreferences();
         if (prefs == null) {
             return;
         }
+        customPresetsLoaded = true;
         String jsonStr = prefs.getString(KEY_CUSTOM_PRESETS, null);
         if (TextUtils.isEmpty(jsonStr)) {
             return;
         }
         try {
             JSONArray array = new JSONArray(jsonStr);
-            for (int i = 0; i < array.length(); i++) {
-                DeviceSpoofPreset preset = DeviceSpoofPreset.fromJson(array.getJSONObject(i));
-                if (preset != null && !TextUtils.isEmpty(preset.id)) {
-                    customPresets.add(preset);
+            int limit = Math.min(array.length(), MAX_CUSTOM_PRESETS);
+            for (int i = 0; i < limit; i++) {
+                JSONObject obj = array.optJSONObject(i);
+                DeviceSpoofPreset preset = DeviceSpoofPreset.fromJson(obj);
+                if (preset == null) {
+                    continue;
                 }
+                preset.id = sanitizeField(preset.id, MAX_FIELD_LENGTH);
+                preset.title = sanitizeField(preset.title, MAX_TITLE_LENGTH);
+                preset.manufacturer = sanitizeField(preset.manufacturer, MAX_FIELD_LENGTH);
+                preset.model = sanitizeField(preset.model, MAX_FIELD_LENGTH);
+                preset.systemVersion = sanitizeField(preset.systemVersion, MAX_FIELD_LENGTH);
+                if (TextUtils.isEmpty(preset.id) || TextUtils.isEmpty(preset.model)) {
+                    continue;
+                }
+                if (TextUtils.isEmpty(preset.title)) {
+                    preset.title = preset.getFormattedDeviceModel();
+                }
+                if (TextUtils.isEmpty(preset.systemVersion)) {
+                    preset.systemVersion = defaultSystemVersion();
+                }
+                preset.group = "Custom";
+                preset.isCustom = true;
+                customPresets.add(preset);
             }
         } catch (JSONException ignore) {
         }
     }
 
-    private void saveCustomPresets() {
+    private void saveCustomPresetsLocked() {
         SharedPreferences prefs = getPreferences();
         if (prefs == null) {
             return;
@@ -192,30 +289,55 @@ public class DeviceSpoofManager {
         if (prefs == null) {
             return PRESET_MOLTENSTAR;
         }
-        return prefs.getString(KEY_SELECTED_ID, PRESET_MOLTENSTAR);
+        String id = prefs.getString(KEY_SELECTED_ID, PRESET_MOLTENSTAR);
+        return TextUtils.isEmpty(id) ? PRESET_MOLTENSTAR : id;
     }
 
     public void setSelectedPresetId(String id) {
+        String cleanId = sanitizeField(id, MAX_FIELD_LENGTH);
+        if (TextUtils.isEmpty(cleanId)) {
+            cleanId = PRESET_MOLTENSTAR;
+        }
         SharedPreferences prefs = getPreferences();
         if (prefs != null) {
-            prefs.edit().putString(KEY_SELECTED_ID, id).apply();
+            prefs.edit().putString(KEY_SELECTED_ID, cleanId).apply();
+        }
+        applyToAllConnections();
+    }
+
+    public void selectPresetAndEnable(String id) {
+        String cleanId = sanitizeField(id, MAX_FIELD_LENGTH);
+        if (TextUtils.isEmpty(cleanId)) {
+            cleanId = PRESET_MOLTENSTAR;
+        }
+        SharedPreferences prefs = getPreferences();
+        if (prefs != null) {
+            prefs.edit()
+                    .putString(KEY_SELECTED_ID, cleanId)
+                    .putBoolean(KEY_ENABLED, true)
+                    .apply();
         }
         applyToAllConnections();
     }
 
     public DeviceSpoofPreset getActivePreset() {
         String activeId = getSelectedPresetId();
-        for (DeviceSpoofPreset p : customPresets) {
-            if (p.id.equals(activeId)) {
-                return p;
+        synchronized (lock) {
+            if (!customPresetsLoaded) {
+                loadCustomPresetsLocked();
             }
-        }
-        for (DeviceSpoofPreset p : builtInPresets) {
-            if (p.id.equals(activeId)) {
-                return p;
+            for (DeviceSpoofPreset p : customPresets) {
+                if (activeId.equals(p.id)) {
+                    return p;
+                }
             }
+            for (DeviceSpoofPreset p : builtInPresets) {
+                if (activeId.equals(p.id)) {
+                    return p;
+                }
+            }
+            return !builtInPresets.isEmpty() ? builtInPresets.get(0) : null;
         }
-        return !builtInPresets.isEmpty() ? builtInPresets.get(0) : null;
     }
 
     public DeviceSpoofPreset getCurrentPreset() {
@@ -223,73 +345,124 @@ public class DeviceSpoofManager {
     }
 
     public List<DeviceSpoofPreset> getBuiltInPresets() {
-        if (builtInPresets.isEmpty()) {
-            initBuiltInPresets();
+        synchronized (lock) {
+            if (builtInPresets.isEmpty()) {
+                initBuiltInPresetsLocked();
+            }
+            return Collections.unmodifiableList(new ArrayList<>(builtInPresets));
         }
-        return Collections.unmodifiableList(builtInPresets);
     }
 
     public List<DeviceSpoofPreset> getCustomPresets() {
-        if (customPresets.isEmpty()) {
-            loadCustomPresets();
+        synchronized (lock) {
+            if (!customPresetsLoaded) {
+                loadCustomPresetsLocked();
+            }
+            return Collections.unmodifiableList(new ArrayList<>(customPresets));
         }
-        return Collections.unmodifiableList(customPresets);
     }
 
     public List<DeviceSpoofPreset> getAllPresets() {
-        List<DeviceSpoofPreset> all = new ArrayList<>();
-        all.addAll(builtInPresets);
-        all.addAll(customPresets);
-        return all;
+        synchronized (lock) {
+            if (builtInPresets.isEmpty()) {
+                initBuiltInPresetsLocked();
+            }
+            if (!customPresetsLoaded) {
+                loadCustomPresetsLocked();
+            }
+            List<DeviceSpoofPreset> all = new ArrayList<>(builtInPresets.size() + customPresets.size());
+            all.addAll(builtInPresets);
+            all.addAll(customPresets);
+            return all;
+        }
     }
 
     public DeviceSpoofPreset addCustomPreset(String title, String manufacturer, String model, String systemVersion) {
+        String cleanModel = sanitizeField(model, MAX_FIELD_LENGTH);
+        if (TextUtils.isEmpty(cleanModel)) {
+            return null;
+        }
+        String cleanManufacturer = sanitizeField(manufacturer, MAX_FIELD_LENGTH);
+        String cleanTitle = sanitizeField(title, MAX_TITLE_LENGTH);
+        if (TextUtils.isEmpty(cleanTitle)) {
+            cleanTitle = (!cleanManufacturer.isEmpty() ? cleanManufacturer + " " : "") + cleanModel;
+        }
+        String cleanSdk = sanitizeField(systemVersion, MAX_FIELD_LENGTH);
+        if (TextUtils.isEmpty(cleanSdk)) {
+            cleanSdk = defaultSystemVersion();
+        }
         String id = "custom_" + UUID.randomUUID().toString().substring(0, 8);
-        if (TextUtils.isEmpty(title)) {
-            title = (manufacturer != null ? manufacturer : "") + " " + (model != null ? model : "Device");
+        DeviceSpoofPreset preset = new DeviceSpoofPreset(id, cleanTitle, cleanManufacturer, cleanModel, cleanSdk, "Custom", true);
+        synchronized (lock) {
+            if (!customPresetsLoaded) {
+                loadCustomPresetsLocked();
+            }
+            if (customPresets.size() >= MAX_CUSTOM_PRESETS) {
+                return null;
+            }
+            customPresets.add(preset);
+            saveCustomPresetsLocked();
         }
-        if (TextUtils.isEmpty(systemVersion)) {
-            systemVersion = "SDK " + Build.VERSION.SDK_INT;
-        }
-        DeviceSpoofPreset preset = new DeviceSpoofPreset(id, title.trim(), manufacturer != null ? manufacturer.trim() : "", model != null ? model.trim() : "", systemVersion.trim(), "Custom", true);
-        customPresets.add(preset);
-        saveCustomPresets();
         return preset;
     }
 
     public boolean updateCustomPreset(String id, String title, String manufacturer, String model, String systemVersion) {
-        for (DeviceSpoofPreset preset : customPresets) {
-            if (preset.id.equals(id)) {
-                if (!TextUtils.isEmpty(title)) {
-                    preset.title = title.trim();
+        if (TextUtils.isEmpty(id)) {
+            return false;
+        }
+        String cleanModel = sanitizeField(model, MAX_FIELD_LENGTH);
+        if (TextUtils.isEmpty(cleanModel)) {
+            return false;
+        }
+        String cleanManufacturer = sanitizeField(manufacturer, MAX_FIELD_LENGTH);
+        String cleanTitle = sanitizeField(title, MAX_TITLE_LENGTH);
+        String cleanSdk = sanitizeField(systemVersion, MAX_FIELD_LENGTH);
+
+        boolean updated = false;
+        synchronized (lock) {
+            if (!customPresetsLoaded) {
+                loadCustomPresetsLocked();
+            }
+            for (DeviceSpoofPreset preset : customPresets) {
+                if (id.equals(preset.id)) {
+                    preset.title = !cleanTitle.isEmpty() ? cleanTitle : ((!cleanManufacturer.isEmpty() ? cleanManufacturer + " " : "") + cleanModel);
+                    preset.manufacturer = cleanManufacturer;
+                    preset.model = cleanModel;
+                    preset.systemVersion = !cleanSdk.isEmpty() ? cleanSdk : defaultSystemVersion();
+                    saveCustomPresetsLocked();
+                    updated = true;
+                    break;
                 }
-                preset.manufacturer = manufacturer != null ? manufacturer.trim() : "";
-                preset.model = model != null ? model.trim() : "";
-                if (!TextUtils.isEmpty(systemVersion)) {
-                    preset.systemVersion = systemVersion.trim();
-                }
-                saveCustomPresets();
-                if (id.equals(getSelectedPresetId())) {
-                    applyToAllConnections();
-                }
-                return true;
             }
         }
-        return false;
+        if (updated && id.equals(getSelectedPresetId())) {
+            applyToAllConnections();
+        }
+        return updated;
     }
 
     public boolean deleteCustomPreset(String id) {
-        for (int i = 0; i < customPresets.size(); i++) {
-            if (customPresets.get(i).id.equals(id)) {
-                customPresets.remove(i);
-                saveCustomPresets();
-                if (id.equals(getSelectedPresetId())) {
-                    setSelectedPresetId(PRESET_MOLTENSTAR);
+        if (TextUtils.isEmpty(id)) {
+            return false;
+        }
+        boolean removed = false;
+        synchronized (lock) {
+            if (!customPresetsLoaded) {
+                loadCustomPresetsLocked();
+            }
+            for (int i = 0; i < customPresets.size(); i++) {
+                if (id.equals(customPresets.get(i).id)) {
+                    customPresets.remove(i);
+                    saveCustomPresetsLocked();
+                    removed = true;
+                    break;
                 }
-                return true;
             }
         }
-        return false;
+        if (removed && id.equals(getSelectedPresetId())) {
+            setSelectedPresetId(PRESET_MOLTENSTAR);
+        }
+        return removed;
     }
 
     /**
@@ -298,13 +471,16 @@ public class DeviceSpoofManager {
      */
     public String getDeviceModel() {
         if (!isSpoofingEnabled()) {
-            return Build.MANUFACTURER + " " + Build.MODEL;
+            return defaultHardwareModel();
         }
         DeviceSpoofPreset preset = getActivePreset();
         if (preset != null) {
-            return preset.getFormattedDeviceModel();
+            String formatted = sanitizeField(preset.getFormattedDeviceModel(), MAX_FIELD_LENGTH);
+            if (!formatted.isEmpty()) {
+                return formatted;
+            }
         }
-        return Build.MANUFACTURER + " " + Build.MODEL;
+        return defaultHardwareModel();
     }
 
     /**
@@ -313,13 +489,16 @@ public class DeviceSpoofManager {
      */
     public String getSystemVersion() {
         if (!isSpoofingEnabled()) {
-            return "SDK " + Build.VERSION.SDK_INT;
+            return defaultSystemVersion();
         }
         DeviceSpoofPreset preset = getActivePreset();
-        if (preset != null && !TextUtils.isEmpty(preset.systemVersion)) {
-            return preset.systemVersion;
+        if (preset != null) {
+            String ver = sanitizeField(preset.systemVersion, MAX_FIELD_LENGTH);
+            if (!ver.isEmpty()) {
+                return ver;
+            }
         }
-        return "SDK " + Build.VERSION.SDK_INT;
+        return defaultSystemVersion();
     }
 
     /**
@@ -327,26 +506,50 @@ public class DeviceSpoofManager {
      */
     public String getManufacturer() {
         if (!isSpoofingEnabled()) {
-            return Build.MANUFACTURER;
+            String mfr = sanitizeField(Build.MANUFACTURER, MAX_FIELD_LENGTH);
+            return !mfr.isEmpty() ? mfr : "Android";
         }
         DeviceSpoofPreset preset = getActivePreset();
-        if (preset != null && !TextUtils.isEmpty(preset.manufacturer)) {
-            return preset.manufacturer;
+        if (preset != null) {
+            String mfr = sanitizeField(preset.manufacturer, MAX_FIELD_LENGTH);
+            if (!mfr.isEmpty()) {
+                return mfr;
+            }
         }
-        return Build.MANUFACTURER;
+        String mfr = sanitizeField(Build.MANUFACTURER, MAX_FIELD_LENGTH);
+        return !mfr.isEmpty() ? mfr : "Android";
     }
 
     /**
-     * Propagates updated device spoofing parameters to all active MTProto ConnectionsManager instances.
+     * Debounces and propagates updated device spoofing parameters to all active MTProto
+     * ConnectionsManager instances on a serialized background queue.
      */
     public void applyToAllConnections() {
+        if (ApplicationLoader.applicationContext == null || !NativeLoader.loaded()) {
+            return;
+        }
+        if (Utilities.stageQueue != null) {
+            Utilities.stageQueue.cancelRunnable(applyConnectionsRunnable);
+            Utilities.stageQueue.postRunnable(applyConnectionsRunnable, RECONNECT_DEBOUNCE_MS);
+        }
+    }
+
+    private void applyToAllConnectionsInternal() {
+        if (ApplicationLoader.applicationContext == null || !NativeLoader.loaded()) {
+            return;
+        }
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
             try {
+                UserConfig userConfig = UserConfig.getInstance(a);
+                if (userConfig == null || !userConfig.isClientActivated()) {
+                    continue;
+                }
                 ConnectionsManager cm = ConnectionsManager.getInstance(a);
                 if (cm != null) {
                     cm.updateDeviceModel();
                 }
-            } catch (Throwable ignore) {
+            } catch (Throwable t) {
+                FileLog.e("DeviceSpoofManager: failed to update account " + a, t);
             }
         }
     }

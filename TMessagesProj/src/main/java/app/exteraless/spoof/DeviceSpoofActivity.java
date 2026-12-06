@@ -7,6 +7,7 @@ import android.content.Context;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.drawable.Drawable;
+import android.text.InputFilter;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -96,6 +97,7 @@ public class DeviceSpoofActivity extends BaseNekoSettingsActivity {
     private boolean pixelExpanded = false;
     private boolean customExpanded = true;
     private boolean initializedExpandedState = false;
+    private boolean pendingNotify = false;
 
     @Override
     protected String getKey() {
@@ -127,8 +129,15 @@ public class DeviceSpoofActivity extends BaseNekoSettingsActivity {
     }
 
     private void copySettingsDeepLink() {
+        if (getMessagesController() == null) {
+            return;
+        }
+        String linkPrefix = getMessagesController().linkPrefix;
+        if (TextUtils.isEmpty(linkPrefix)) {
+            linkPrefix = "t.me";
+        }
         String link = String.format(Locale.US, "https://%s/%s",
-                getMessagesController().linkPrefix,
+                linkPrefix,
                 SettingsHelper.linkPathFor(getKey()));
         AndroidUtilities.addToClipboard(link);
         BulletinFactory.of(this).createCopyLinkBulletin().show();
@@ -229,8 +238,18 @@ public class DeviceSpoofActivity extends BaseNekoSettingsActivity {
     }
 
     private void safeNotifyDataSetChanged() {
+        if (pendingNotify) {
+            return;
+        }
+        pendingNotify = true;
         AndroidUtilities.runOnUIThread(() -> {
-            if (listView == null || listAdapter == null) return;
+            pendingNotify = false;
+            if (isFinished || getParentActivity() == null || listView == null || listAdapter == null) {
+                return;
+            }
+            if (!listView.isAttachedToWindow()) {
+                return;
+            }
             if (listView.isComputingLayout() || listView.isAnimating() || listView.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) {
                 listView.post(this::safeNotifyDataSetChanged);
                 return;
@@ -239,7 +258,9 @@ public class DeviceSpoofActivity extends BaseNekoSettingsActivity {
                 updateRows();
                 listAdapter.notifyDataSetChanged();
             } catch (Throwable t) {
-                listView.post(this::safeNotifyDataSetChanged);
+                if (listView != null && listView.isAttachedToWindow() && !isFinished) {
+                    listView.post(this::safeNotifyDataSetChanged);
+                }
             }
         });
     }
@@ -251,9 +272,6 @@ public class DeviceSpoofActivity extends BaseNekoSettingsActivity {
             manager.setSpoofingEnabled(next);
             if (view instanceof TextCheckCell) {
                 ((TextCheckCell) view).setChecked(next);
-            }
-            if (currentStatusRow != -1 && listAdapter != null && listView != null && !listView.isComputingLayout()) {
-                listAdapter.notifyItemChanged(currentStatusRow);
             }
             safeNotifyDataSetChanged();
             BulletinFactory.of(this).createSimpleBulletin(
@@ -270,21 +288,18 @@ public class DeviceSpoofActivity extends BaseNekoSettingsActivity {
 
         if (position == nothingHeaderRow) {
             nothingExpanded = !nothingExpanded;
-            updateRows();
             safeNotifyDataSetChanged();
             return;
         }
 
         if (position == pixelHeaderRow) {
             pixelExpanded = !pixelExpanded;
-            updateRows();
             safeNotifyDataSetChanged();
             return;
         }
 
         if (position == customHeaderRow) {
             customExpanded = !customExpanded;
-            updateRows();
             safeNotifyDataSetChanged();
             return;
         }
@@ -299,21 +314,21 @@ public class DeviceSpoofActivity extends BaseNekoSettingsActivity {
             return;
         }
 
-        for (int i = 0; i < nothingRows.size(); i++) {
+        for (int i = 0; i < nothingRows.size() && i < nothingPresets.size(); i++) {
             if (position == nothingRows.get(i)) {
                 selectPreset(nothingPresets.get(i));
                 return;
             }
         }
 
-        for (int i = 0; i < pixelRows.size(); i++) {
+        for (int i = 0; i < pixelRows.size() && i < pixelPresets.size(); i++) {
             if (position == pixelRows.get(i)) {
                 selectPreset(pixelPresets.get(i));
                 return;
             }
         }
 
-        for (int i = 0; i < customRows.size(); i++) {
+        for (int i = 0; i < customRows.size() && i < currentCustomPresets.size(); i++) {
             if (position == customRows.get(i)) {
                 selectPreset(currentCustomPresets.get(i));
                 return;
@@ -323,19 +338,19 @@ public class DeviceSpoofActivity extends BaseNekoSettingsActivity {
 
     @Override
     protected boolean onItemLongClick(View view, int position, float x, float y) {
-        for (int i = 0; i < customRows.size(); i++) {
+        for (int i = 0; i < customRows.size() && i < currentCustomPresets.size(); i++) {
             if (position == customRows.get(i)) {
                 showCustomPresetOptionsDialog(currentCustomPresets.get(i));
                 return true;
             }
         }
-        for (int i = 0; i < nothingRows.size(); i++) {
+        for (int i = 0; i < nothingRows.size() && i < nothingPresets.size(); i++) {
             if (position == nothingRows.get(i)) {
                 showClonePresetDialog(nothingPresets.get(i));
                 return true;
             }
         }
-        for (int i = 0; i < pixelRows.size(); i++) {
+        for (int i = 0; i < pixelRows.size() && i < pixelPresets.size(); i++) {
             if (position == pixelRows.get(i)) {
                 showClonePresetDialog(pixelPresets.get(i));
                 return true;
@@ -402,7 +417,9 @@ public class DeviceSpoofActivity extends BaseNekoSettingsActivity {
         AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
         builder.setTitle(LocaleController.getString(R.string.DeviceSpoofing));
         builder.setItems(names, (dialog, which) -> {
-            selectPreset(all.get(which));
+            if (which >= 0 && which < all.size()) {
+                selectPreset(all.get(which));
+            }
         });
         builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
         showDialog(builder.create());
@@ -423,7 +440,7 @@ public class DeviceSpoofActivity extends BaseNekoSettingsActivity {
     }
 
     private void selectPreset(DeviceSpoofPreset preset) {
-        if (preset == null) return;
+        if (preset == null || TextUtils.isEmpty(preset.id)) return;
         if ("Nothing".equalsIgnoreCase(preset.group)) {
             nothingExpanded = true;
         } else if ("Google Pixel".equalsIgnoreCase(preset.group)) {
@@ -431,11 +448,7 @@ public class DeviceSpoofActivity extends BaseNekoSettingsActivity {
         } else if (preset.isCustom) {
             customExpanded = true;
         }
-        manager.setSelectedPresetId(preset.id);
-        if (!manager.isSpoofingEnabled()) {
-            manager.setSpoofingEnabled(true);
-        }
-        updateRows();
+        manager.selectPresetAndEnable(preset.id);
         safeNotifyDataSetChanged();
         BulletinFactory.of(this).createSimpleBulletin(
                 R.drawable.msg2_devices,
@@ -494,10 +507,10 @@ public class DeviceSpoofActivity extends BaseNekoSettingsActivity {
         container.setOrientation(LinearLayout.VERTICAL);
         container.setPadding(dp(24), dp(12), dp(24), dp(8));
 
-        EditText titleInput = createStyledEditText(context, LocaleController.getString(R.string.DeviceSpoofingCustomTitle));
-        EditText mfrInput = createStyledEditText(context, LocaleController.getString(R.string.DeviceSpoofingCustomManufacturer));
-        EditText modelInput = createStyledEditText(context, LocaleController.getString(R.string.DeviceSpoofingCustomModel));
-        EditText sdkInput = createStyledEditText(context, LocaleController.getString(R.string.DeviceSpoofingCustomSdk));
+        EditText titleInput = createStyledEditText(context, LocaleController.getString(R.string.DeviceSpoofingCustomTitle), DeviceSpoofManager.MAX_TITLE_LENGTH);
+        EditText mfrInput = createStyledEditText(context, LocaleController.getString(R.string.DeviceSpoofingCustomManufacturer), DeviceSpoofManager.MAX_FIELD_LENGTH);
+        EditText modelInput = createStyledEditText(context, LocaleController.getString(R.string.DeviceSpoofingCustomModel), DeviceSpoofManager.MAX_FIELD_LENGTH);
+        EditText sdkInput = createStyledEditText(context, LocaleController.getString(R.string.DeviceSpoofingCustomSdk), DeviceSpoofManager.MAX_FIELD_LENGTH);
 
         if (existing != null) {
             titleInput.setText(existing.title);
@@ -515,10 +528,10 @@ public class DeviceSpoofActivity extends BaseNekoSettingsActivity {
 
         builder.setView(container);
         builder.setPositiveButton(LocaleController.getString(R.string.Save), (dialog, which) -> {
-            String title = titleInput.getText().toString().trim();
-            String mfr = mfrInput.getText().toString().trim();
-            String model = modelInput.getText().toString().trim();
-            String sdk = sdkInput.getText().toString().trim();
+            String title = DeviceSpoofManager.sanitizeField(titleInput.getText().toString(), DeviceSpoofManager.MAX_TITLE_LENGTH);
+            String mfr = DeviceSpoofManager.sanitizeField(mfrInput.getText().toString(), DeviceSpoofManager.MAX_FIELD_LENGTH);
+            String model = DeviceSpoofManager.sanitizeField(modelInput.getText().toString(), DeviceSpoofManager.MAX_FIELD_LENGTH);
+            String sdk = DeviceSpoofManager.sanitizeField(sdkInput.getText().toString(), DeviceSpoofManager.MAX_FIELD_LENGTH);
 
             if (TextUtils.isEmpty(model)) {
                 return;
@@ -534,7 +547,9 @@ public class DeviceSpoofActivity extends BaseNekoSettingsActivity {
                 manager.updateCustomPreset(existing.id, title, mfr, model, sdk);
             } else {
                 DeviceSpoofPreset created = manager.addCustomPreset(title, mfr, model, sdk);
-                selectPreset(created);
+                if (created != null) {
+                    selectPreset(created);
+                }
             }
             safeNotifyDataSetChanged();
         });
@@ -542,12 +557,14 @@ public class DeviceSpoofActivity extends BaseNekoSettingsActivity {
         showDialog(builder.create());
     }
 
-    private EditText createStyledEditText(Context context, String hint) {
+    private EditText createStyledEditText(Context context, String hint, int maxLength) {
         EditText editText = new EditText(context);
         editText.setHint(hint);
         editText.setHintTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteHintText));
         editText.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
         editText.setTextSize(16);
+        editText.setSingleLine(true);
+        editText.setFilters(new InputFilter[]{new InputFilter.LengthFilter(maxLength)});
         editText.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         editText.setBackground(Theme.createEditTextDrawable(context, false));
         return editText;
@@ -673,7 +690,7 @@ public class DeviceSpoofActivity extends BaseNekoSettingsActivity {
                                 false
                         );
                     } else {
-                        for (int i = 0; i < nothingRows.size(); i++) {
+                        for (int i = 0; i < nothingRows.size() && i < nothingPresets.size(); i++) {
                             if (position == nothingRows.get(i)) {
                                 DeviceSpoofPreset p = nothingPresets.get(i);
                                 cell.setTextAndValueAndCheck(
@@ -686,7 +703,7 @@ public class DeviceSpoofActivity extends BaseNekoSettingsActivity {
                                 return;
                             }
                         }
-                        for (int i = 0; i < pixelRows.size(); i++) {
+                        for (int i = 0; i < pixelRows.size() && i < pixelPresets.size(); i++) {
                             if (position == pixelRows.get(i)) {
                                 DeviceSpoofPreset p = pixelPresets.get(i);
                                 cell.setTextAndValueAndCheck(
@@ -699,7 +716,7 @@ public class DeviceSpoofActivity extends BaseNekoSettingsActivity {
                                 return;
                             }
                         }
-                        for (int i = 0; i < customRows.size(); i++) {
+                        for (int i = 0; i < customRows.size() && i < currentCustomPresets.size(); i++) {
                             if (position == customRows.get(i)) {
                                 DeviceSpoofPreset p = currentCustomPresets.get(i);
                                 cell.setTextAndValueAndCheck(

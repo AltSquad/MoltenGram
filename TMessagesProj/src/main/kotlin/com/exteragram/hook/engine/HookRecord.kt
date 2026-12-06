@@ -128,8 +128,14 @@ internal class HookRecord(
     }
 
     fun dispatch(rawArgs: Array<Any?>): Any? {
-        val thisObject = if (isStatic) null else rawArgs[0]
-        val args = if (isStatic) rawArgs else rawArgs.copyOfRange(1, rawArgs.size)
+        if (isStatic) {
+            return run(null, if (rawArgs.isEmpty()) EMPTY_ARGS else rawArgs)
+        }
+        val thisObject = if (rawArgs.isNotEmpty()) rawArgs[0] else null
+        val args = when {
+            rawArgs.size <= 1 -> EMPTY_ARGS
+            else -> rawArgs.copyOfRange(1, rawArgs.size)
+        }
         return run(thisObject, args)
     }
 
@@ -288,6 +294,7 @@ internal class HookRecord(
         private const val ACCELERATION_IDLE = 0
         private const val ACCELERATION_BUILDING = 1
         private const val ACCELERATION_DONE = 2
+        internal val EMPTY_ARGS = emptyArray<Any?>()
         private val EMPTY = emptyArray<Entry>()
         private val ORDER = compareByDescending<Entry> { it.priority }.thenBy { it.sequence }
 

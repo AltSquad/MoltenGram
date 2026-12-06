@@ -108,6 +108,9 @@ public final class PluginTrustLevel {
      * самое, что и получит плагин.
      */
     public static void setLevel(String pluginId, int level) {
+        if (PluginSinkGate.refuseFromPlugin("PluginTrustLevel.setLevel", false)) {
+            return;
+        }
         SharedPreferences p = prefs();
         if (p == null || pluginId == null) {
             return;
@@ -154,6 +157,9 @@ public final class PluginTrustLevel {
 
     /** Забыть уровень (удаление плагина). */
     public static void clear(String pluginId) {
+        if (PluginSinkGate.refuseFromPlugin("PluginTrustLevel.clear", false)) {
+            return;
+        }
         SharedPreferences p = prefs();
         if (p != null && pluginId != null) {
             p.edit().remove(prefsKey(pluginId)).apply();
