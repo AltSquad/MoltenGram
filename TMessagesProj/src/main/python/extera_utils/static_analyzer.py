@@ -56,8 +56,10 @@ _APK_INSTALL_RE = re.compile(
     re.IGNORECASE,
 )
 _APP_TAMPER_RE = re.compile(
-    r"PluginsController|PluginsEngine|PluginManager|PythonPluginsEngine|setAccessible\s*\(\s*True\s*\)|"
-    r"getDeclaredField|getDeclaredMethod|DexPathList|dexElements",
+    r"PluginsController|PluginsEngine|PluginManager|PythonPluginsEngine|DexPathList|dexElements",
+)
+_REFLECTION_RE = re.compile(
+    r"setAccessible\s*\(\s*True\s*\)|getDeclaredField|getDeclaredMethod",
 )
 _CLIPBOARD_RE = re.compile(r"ClipboardManager|getPrimaryClip|CLIPBOARD_SERVICE")
 _PERSONAL_DATA_RE = re.compile(
@@ -234,6 +236,14 @@ _RULE_META: Dict[str, Tuple[int, str, str, str, str, str]] = {
         "Method hooks",
         "Modifies app behavior via hooks",
     ),
+    "java_reflection": (
+        SEVERITY_CAUTION,
+        "app",
+        "Рефлексия Java",
+        "Обращается к скрытым полям и методам классов",
+        "Java reflection",
+        "Accesses internal fields or methods via reflection",
+    ),
     "compiled_code": (
         SEVERITY_CAUTION,
         "code",
@@ -406,6 +416,8 @@ def _scan_python_text(fname: str, source: str, ev: Dict[str, List[Dict[str, Any]
             _add_ev(ev, "install_apk", fname, idx, _excerpt(lines, idx))
         if _APP_TAMPER_RE.search(raw_line):
             _add_ev(ev, "app_tampering", fname, idx, _excerpt(lines, idx))
+        if _REFLECTION_RE.search(raw_line):
+            _add_ev(ev, "java_reflection", fname, idx, _excerpt(lines, idx))
         if _CLIPBOARD_RE.search(raw_line):
             flags.setdefault("clipboard_ev", []).append((fname, idx, _excerpt(lines, idx)))
             _add_ev(ev, "personal_data", fname, idx, _excerpt(lines, idx))
@@ -595,6 +607,7 @@ def analyze(path: str) -> Dict[str, Any]:
         sev, cat, title_ru, desc_ru, title_en, desc_en = meta
         if sev > max_sev:
             max_sev = sev
+        evidence_sorted = sorted(evidence, key=lambda item: (item["file"], item["line"]))
         findings.append({
             "id": rule_id,
             "severity": sev,
@@ -603,7 +616,7 @@ def analyze(path: str) -> Dict[str, Any]:
             "desc_ru": desc_ru,
             "title_en": title_en,
             "desc_en": desc_en,
-            "evidence": evidence,
+            "evidence": evidence_sorted,
         })
 
     findings.sort(key=lambda item: (-item["severity"], item["id"]))

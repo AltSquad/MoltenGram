@@ -372,7 +372,7 @@ Source:
     <string name="PluginRequiredUpdate">Update</string>
     <string name="PluginRequiredInstalled">Installed</string>
     <string name="PluginsStaticAnalysisTitle">Static analysis</string>
-    <string name="PluginsStaticAnalysisToggleInfo">Inspect plugin code before installation using the built-in open-source analyzer instead of AI review.</string>
+    <string name="PluginsStaticAnalysisToggleInfo">Inspect plugin code before installation and show what it can do.</string>
     <string name="PluginsStaticAnalysisRunning">Analyzing plugin code…</string>
     <string name="PluginsStaticAnalysisUnavailable">Static analysis unavailable</string>
     <string name="PluginsStaticAnalysisClean">No issues found</string>

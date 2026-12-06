@@ -367,7 +367,7 @@
     <string name="PluginsExportLogs">Выгрузить логи плагинов</string>
     <string name="PluginsClearLogs">Очистить логи плагинов</string>
     <string name="PluginsStaticAnalysisTitle">Статический анализ</string>
-    <string name="PluginsStaticAnalysisToggleInfo">Проверять код плагина перед установкой встроенным открытым анализатором вместо проверки ИИ.</string>
+    <string name="PluginsStaticAnalysisToggleInfo">Проверять код плагина перед установкой и показывать, что он умеет.</string>
     <string name="PluginsStaticAnalysisRunning">Анализ кода плагина…</string>
     <string name="PluginsStaticAnalysisUnavailable">Статический анализ недоступен</string>
     <string name="PluginsStaticAnalysisClean">Проблем не найдено</string>

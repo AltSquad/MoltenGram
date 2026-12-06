@@ -161,7 +161,7 @@ public class PluginInstallBottomSheet extends com.exteragram.messenger.plugins.u
             chips.addView(source, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 36, 0, 0, 8, 0));
         }
         boolean useStaticAnalysis = PluginsController.getInstance().isStaticAnalysisEnabled();
-        if (!useStaticAnalysis && PluginAiReview.canReview(file)) {
+        if (PluginAiReview.canReview(file)) {
             TextView review = createChip(context, R.drawable.input_ai_star, getString(R.string.PluginsAiReview));
             review.setOnClickListener(v -> {
                 if (!AiController.canUseAI() && !PluginAiReview.isCached(file)) {
