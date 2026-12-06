@@ -53,6 +53,8 @@
     <string name="PluginsCompatibilityMode">Compatibility Mode</string>
     <string name="PluginsCompatibilityModeInfo">Prevents plugin hook failures by disabling ART Profile Saver.</string>
     <string name="PluginsPythonSdk">Python SDK</string>
+    <string name="PluginsSdkAutoUpdate">Auto-update Python SDK</string>
+    <string name="PluginsSdkAutoUpdateInfo">Automatically check and install Python SDK updates in the background</string>
     <string name="PluginsPythonSdkInfo">The SDK is bundled with the app, so there is nothing to download or update.</string>
     <string name="PluginsLinks">Links</string>
     <string name="PluginsDocumentation">Documentation</string>
@@ -369,4 +371,25 @@ Source:
     <string name="PluginRequiredDownload">Download</string>
     <string name="PluginRequiredUpdate">Update</string>
     <string name="PluginRequiredInstalled">Installed</string>
+    <string name="PluginsStaticAnalysisTitle">Static analysis</string>
+    <string name="PluginsStaticAnalysisToggleInfo">Inspect plugin code before installation using the built-in open-source analyzer instead of AI review.</string>
+    <string name="PluginsStaticAnalysisRunning">Analyzing plugin code…</string>
+    <string name="PluginsStaticAnalysisUnavailable">Static analysis unavailable</string>
+    <string name="PluginsStaticAnalysisClean">No issues found</string>
+    <string name="PluginsStaticAnalysisCleanDesc">Static analysis found no suspicious behavior</string>
+    <string name="PluginsStaticAnalysisWarnings">Warnings found</string>
+    <string name="PluginsStaticAnalysisNoDanger">No critical or dangerous issues found</string>
+    <string name="PluginsStaticAnalysisDanger">Dangerous actions detected</string>
+    <string name="PluginsStaticAnalysisCritical">Critical risks detected</string>
+    <string name="PluginsStaticAnalysisTapDetails">Tap to inspect matched lines</string>
+    <string name="PluginsConfirmSensitiveToggle">Confirm sensitive actions</string>
+    <string name="PluginsConfirmSensitiveToggleInfo">Plugins cannot spend Stars, transfer gifts, or change account security without your confirmation.</string>
+    <string name="PluginsConfirmSensitiveTitle">Confirm sensitive action</string>
+    <string name="PluginsConfirmSensitiveMessage">Plugin "%1$s" wants to perform a sensitive action:
+
+%2$s
+
+Allow this request?</string>
+    <string name="PluginsConfirmSensitiveAllow">Allow</string>
+    <string name="PluginsConfirmSensitiveDeny">Deny</string>
 </resources>

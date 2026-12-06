@@ -6,6 +6,7 @@ import android.graphics.Typeface;
 import android.os.Build;
 import android.text.TextUtils;
 
+import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -17,14 +18,20 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.RandomAccessFile;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
 
 import tw.nekomimi.nekogram.NekoConfig;
 
 /**
- * Manages custom local TTF/OTF fonts and the bundled Google Sans Flex variable font (OFL-1.1),
- * with independent configuration for Body text, Headers/Titles, and Monospace/Code.
+ * Manages custom local TTF/OTF fonts (static and OpenType variable fonts with fvar axes)
+ * independently for Headers/Titles, Body text, and Monospace/Code, while keeping toggles
+ * mutually exclusive with system fonts and Ndot headers.
  */
 public final class CustomFontManager {
 
@@ -32,33 +39,48 @@ public final class CustomFontManager {
     public static final int SLOT_HEADER = 1;
     public static final int SLOT_MONO = 2;
 
-    private static final String ASSET_GSF = "fonts/google_sans_flex.ttf";
-
-    // Pref keys
     private static final String KEY_BODY_PATH = "OECustomFontBodyPath";
     private static final String KEY_BODY_NAME = "OECustomFontBodyName";
+    private static final String KEY_BODY_ENABLED = "OECustomFontBodyEnabled";
+
     private static final String KEY_HEADER_PATH = "OECustomFontHeaderPath";
     private static final String KEY_HEADER_NAME = "OECustomFontHeaderName";
+    private static final String KEY_HEADER_ENABLED = "OECustomFontHeaderEnabled";
+
     private static final String KEY_MONO_PATH = "OECustomFontMonoPath";
     private static final String KEY_MONO_NAME = "OECustomFontMonoName";
+    private static final String KEY_MONO_ENABLED = "OECustomFontMonoEnabled";
 
-    private static final String KEY_GSF_BODY = "OEGoogleSansFlexBody";
-    private static final String KEY_GSF_BODY_WGHT = "OEGoogleSansFlexBodyWght";
-    private static final String KEY_GSF_BODY_ROND = "OEGoogleSansFlexBodyRond";
-    private static final String KEY_GSF_BODY_WDTH = "OEGoogleSansFlexBodyWdth";
-    private static final String KEY_GSF_BODY_OPSZ = "OEGoogleSansFlexBodyOpsz";
-    private static final String KEY_GSF_BODY_SLNT = "OEGoogleSansFlexBodySlnt";
-    private static final String KEY_GSF_BODY_GRAD = "OEGoogleSansFlexBodyGrad";
-
-    private static final String KEY_GSF_HEADER = "OEGoogleSansFlexHeader";
-    private static final String KEY_GSF_HEADER_WGHT = "OEGoogleSansFlexHeaderWght";
-    private static final String KEY_GSF_HEADER_ROND = "OEGoogleSansFlexHeaderRond";
-    private static final String KEY_GSF_HEADER_WDTH = "OEGoogleSansFlexHeaderWdth";
-    private static final String KEY_GSF_HEADER_OPSZ = "OEGoogleSansFlexHeaderOpsz";
-    private static final String KEY_GSF_HEADER_SLNT = "OEGoogleSansFlexHeaderSlnt";
-    private static final String KEY_GSF_HEADER_GRAD = "OEGoogleSansFlexHeaderGrad";
+    private static final String KEY_AXIS_PREFIX = "OECustomFontAxis_";
 
     private static final ConcurrentHashMap<String, Typeface> CACHE = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, List<FontAxis>> AXIS_CACHE = new ConcurrentHashMap<>();
+
+    public static final class FontAxis {
+        @NonNull public final String tag;
+        public final float minValue;
+        public final float defaultValue;
+        public final float maxValue;
+
+        public FontAxis(@NonNull String tag, float minValue, float defaultValue, float maxValue) {
+            this.tag = tag;
+            this.minValue = minValue;
+            this.defaultValue = defaultValue;
+            this.maxValue = maxValue;
+        }
+
+        public int minInt() {
+            return Math.round(minValue);
+        }
+
+        public int defaultInt() {
+            return Math.round(defaultValue);
+        }
+
+        public int maxInt() {
+            return Math.round(maxValue);
+        }
+    }
 
     private CustomFontManager() {}
 
@@ -70,159 +92,220 @@ public final class CustomFontManager {
         CACHE.clear();
     }
 
-    // ---- Custom font file getters/setters ----
+    private static String pathKey(int slot) {
+        return slot == SLOT_HEADER ? KEY_HEADER_PATH : slot == SLOT_MONO ? KEY_MONO_PATH : KEY_BODY_PATH;
+    }
+
+    private static String nameKey(int slot) {
+        return slot == SLOT_HEADER ? KEY_HEADER_NAME : slot == SLOT_MONO ? KEY_MONO_NAME : KEY_BODY_NAME;
+    }
+
+    private static String enabledKey(int slot) {
+        return slot == SLOT_HEADER ? KEY_HEADER_ENABLED : slot == SLOT_MONO ? KEY_MONO_ENABLED : KEY_BODY_ENABLED;
+    }
+
+    private static String axisKey(int slot, String tag) {
+        return KEY_AXIS_PREFIX + slot + "_" + tag;
+    }
+
+    // ---- Custom font file & enabled state ----
 
     public static String getCustomFontPath(int slot) {
-        String key = slot == SLOT_HEADER ? KEY_HEADER_PATH : slot == SLOT_MONO ? KEY_MONO_PATH : KEY_BODY_PATH;
-        return prefs().getString(key, "");
+        return prefs().getString(pathKey(slot), "");
     }
 
     public static String getCustomFontName(int slot) {
-        String key = slot == SLOT_HEADER ? KEY_HEADER_NAME : slot == SLOT_MONO ? KEY_MONO_NAME : KEY_BODY_NAME;
-        return prefs().getString(key, "");
+        return prefs().getString(nameKey(slot), "");
     }
 
-    public static boolean hasCustomFont(int slot) {
+    public static boolean hasCustomFontFile(int slot) {
         String path = getCustomFontPath(slot);
         return !TextUtils.isEmpty(path) && new File(path).isFile();
     }
 
+    public static boolean isCustomFontEnabled(int slot) {
+        if (!hasCustomFontFile(slot)) {
+            return false;
+        }
+        return prefs().getBoolean(enabledKey(slot), true);
+    }
+
+    public static void setCustomFontEnabled(int slot, boolean enabled) {
+        prefs().edit().putBoolean(enabledKey(slot), enabled).apply();
+        if (enabled) {
+            resolveConflictsForSlot(slot);
+        }
+        clearCache();
+    }
+
+    /**
+     * Returns true when a custom font is both present and active for the given slot.
+     */
+    public static boolean hasCustomFont(int slot) {
+        return isCustomFontEnabled(slot);
+    }
+
     public static boolean hasCustomBodyOrGsf() {
-        return hasCustomFont(SLOT_BODY) || isGsfBodyEnabled();
+        return hasCustomFont(SLOT_BODY);
     }
 
     public static boolean hasCustomHeaderOrGsf() {
-        return hasCustomFont(SLOT_HEADER) || isGsfHeaderEnabled();
+        return hasCustomFont(SLOT_HEADER);
     }
 
-    // ---- Google Sans Flex Body getters/setters ----
-
-    public static boolean isGsfBodyEnabled() {
-        return prefs().getBoolean(KEY_GSF_BODY, false);
+    /**
+     * Ensures mutually exclusive font toggles never fight each other:
+     * - Enabling System Fonts disables active custom Body font.
+     * - Enabling Ndot Headers disables active custom Header font.
+     * - Enabling/importing custom Body font disables System Fonts.
+     * - Enabling/importing custom Header font disables Ndot Headers.
+     */
+    private static void resolveConflictsForSlot(int slot) {
+        if (slot == SLOT_BODY && NekoConfig.typeface.Bool()) {
+            NekoConfig.typeface.setConfigBool(false);
+        } else if (slot == SLOT_HEADER && AppearanceConfig.ndotFontHeaders()) {
+            AppearanceConfig.ndotFontHeaders.setConfigBool(false);
+        }
     }
 
-    public static void setGsfBodyEnabled(boolean enabled) {
-        prefs().edit().putBoolean(KEY_GSF_BODY, enabled).apply();
+    public static void setUseSystemFonts(boolean enabled) {
+        if (NekoConfig.typeface.Bool() != enabled) {
+            NekoConfig.typeface.setConfigBool(enabled);
+        }
+        if (enabled && isCustomFontEnabled(SLOT_BODY)) {
+            prefs().edit().putBoolean(enabledKey(SLOT_BODY), false).apply();
+        }
         clearCache();
     }
 
-    public static int getGsfBodyWeight() {
-        return prefs().getInt(KEY_GSF_BODY_WGHT, 400);
-    }
-
-    public static void setGsfBodyWeight(int val) {
-        prefs().edit().putInt(KEY_GSF_BODY_WGHT, clamp(val, 100, 900)).apply();
+    public static void setNdotFontHeaders(boolean enabled) {
+        if (AppearanceConfig.ndotFontHeaders() != enabled) {
+            AppearanceConfig.ndotFontHeaders.setConfigBool(enabled);
+        }
+        if (enabled && isCustomFontEnabled(SLOT_HEADER)) {
+            prefs().edit().putBoolean(enabledKey(SLOT_HEADER), false).apply();
+        }
         clearCache();
     }
 
-    public static int getGsfBodyRoundness() {
-        return prefs().getInt(KEY_GSF_BODY_ROND, 0);
+    // ---- Generic OpenType fvar axis inspection & preferences ----
+
+    @NonNull
+    public static List<FontAxis> getVariableAxes(int slot) {
+        if (!hasCustomFontFile(slot)) {
+            return Collections.emptyList();
+        }
+        File f = new File(getCustomFontPath(slot));
+        return parseVariableAxes(f);
     }
 
-    public static void setGsfBodyRoundness(int val) {
-        prefs().edit().putInt(KEY_GSF_BODY_ROND, clamp(val, 0, 100)).apply();
+    @NonNull
+    public static List<FontAxis> parseVariableAxes(@Nullable File fontFile) {
+        if (fontFile == null || !fontFile.isFile()) {
+            return Collections.emptyList();
+        }
+        String cacheKey = fontFile.getAbsolutePath() + ":" + fontFile.lastModified() + ":" + fontFile.length();
+        List<FontAxis> cached = AXIS_CACHE.get(cacheKey);
+        if (cached != null) {
+            return cached;
+        }
+        List<FontAxis> result = readFvarAxes(fontFile);
+        AXIS_CACHE.put(cacheKey, result);
+        return result;
+    }
+
+    @NonNull
+    private static List<FontAxis> readFvarAxes(File fontFile) {
+        try (RandomAccessFile raf = new RandomAccessFile(fontFile, "r")) {
+            long fileLen = raf.length();
+            if (fileLen < 12) {
+                return Collections.emptyList();
+            }
+            int sfntVersion = raf.readInt();
+            // 0x00010000 (TrueType), 'OTTO' (CFF), 'true'
+            if (sfntVersion != 0x00010000 && sfntVersion != 0x4F54544F && sfntVersion != 0x74727565) {
+                return Collections.emptyList();
+            }
+            int numTables = raf.readUnsignedShort();
+            raf.skipBytes(6); // searchRange, entrySelector, rangeShift
+
+            long fvarOffset = -1;
+            long fvarLength = 0;
+            byte[] tagBuf = new byte[4];
+            for (int i = 0; i < numTables; i++) {
+                if (raf.getFilePointer() + 16 > fileLen) {
+                    break;
+                }
+                raf.readFully(tagBuf);
+                raf.skipBytes(4); // checksum
+                long offset = raf.readInt() & 0xFFFFFFFFL;
+                long length = raf.readInt() & 0xFFFFFFFFL;
+                if (tagBuf[0] == 'f' && tagBuf[1] == 'v' && tagBuf[2] == 'a' && tagBuf[3] == 'r') {
+                    fvarOffset = offset;
+                    fvarLength = length;
+                    break;
+                }
+            }
+            if (fvarOffset < 0 || fvarLength < 16 || fvarOffset + fvarLength > fileLen) {
+                return Collections.emptyList();
+            }
+
+            raf.seek(fvarOffset);
+            int majorVersion = raf.readUnsignedShort();
+            raf.readUnsignedShort(); // minorVersion
+            int axesArrayOffset = raf.readUnsignedShort();
+            raf.readUnsignedShort(); // reserved
+            int axisCount = raf.readUnsignedShort();
+            int axisSize = raf.readUnsignedShort();
+            if (majorVersion != 1 || axisCount <= 0 || axisSize < 20) {
+                return Collections.emptyList();
+            }
+
+            long arrayStart = fvarOffset + axesArrayOffset;
+            List<FontAxis> axes = new ArrayList<>(Math.min(axisCount, 16));
+            for (int i = 0; i < axisCount && i < 16; i++) {
+                long recordPos = arrayStart + (long) i * axisSize;
+                if (recordPos + 20 > fileLen) {
+                    break;
+                }
+                raf.seek(recordPos);
+                raf.readFully(tagBuf);
+                String tag = new String(tagBuf, StandardCharsets.US_ASCII);
+                float minVal = raf.readInt() / 65536.0f;
+                float defVal = raf.readInt() / 65536.0f;
+                float maxVal = raf.readInt() / 65536.0f;
+                // Skip degenerate axes where min >= max
+                if (Math.round(maxVal) > Math.round(minVal)) {
+                    axes.add(new FontAxis(tag, minVal, defVal, maxVal));
+                }
+            }
+            return Collections.unmodifiableList(axes);
+        } catch (Throwable t) {
+            FileLog.e("CustomFontManager: readFvarAxes failed for " + fontFile.getName(), t);
+            return Collections.emptyList();
+        }
+    }
+
+    public static int getAxisValue(int slot, @NonNull FontAxis axis) {
+        int raw = prefs().getInt(axisKey(slot, axis.tag), axis.defaultInt());
+        return clamp(raw, axis.minInt(), axis.maxInt());
+    }
+
+    public static void setAxisValue(int slot, @NonNull String tag, int value) {
+        prefs().edit().putInt(axisKey(slot, tag), value).apply();
         clearCache();
     }
 
-    public static int getGsfBodyWidth() {
-        return prefs().getInt(KEY_GSF_BODY_WDTH, 100);
-    }
-
-    public static void setGsfBodyWidth(int val) {
-        prefs().edit().putInt(KEY_GSF_BODY_WDTH, clamp(val, 50, 150)).apply();
-        clearCache();
-    }
-
-    public static int getGsfBodyOpticalSize() {
-        return prefs().getInt(KEY_GSF_BODY_OPSZ, 18);
-    }
-
-    public static void setGsfBodyOpticalSize(int val) {
-        prefs().edit().putInt(KEY_GSF_BODY_OPSZ, clamp(val, 8, 72)).apply();
-        clearCache();
-    }
-
-    public static int getGsfBodySlant() {
-        return prefs().getInt(KEY_GSF_BODY_SLNT, 0);
-    }
-
-    public static void setGsfBodySlant(int val) {
-        prefs().edit().putInt(KEY_GSF_BODY_SLNT, clamp(val, -10, 0)).apply();
-        clearCache();
-    }
-
-    public static int getGsfBodyGrade() {
-        return prefs().getInt(KEY_GSF_BODY_GRAD, 0);
-    }
-
-    public static void setGsfBodyGrade(int val) {
-        prefs().edit().putInt(KEY_GSF_BODY_GRAD, clamp(val, 0, 100)).apply();
-        clearCache();
-    }
-
-    // ---- Google Sans Flex Header getters/setters ----
-
-    public static boolean isGsfHeaderEnabled() {
-        return prefs().getBoolean(KEY_GSF_HEADER, false);
-    }
-
-    public static void setGsfHeaderEnabled(boolean enabled) {
-        prefs().edit().putBoolean(KEY_GSF_HEADER, enabled).apply();
-        clearCache();
-    }
-
-    public static int getGsfHeaderWeight() {
-        return prefs().getInt(KEY_GSF_HEADER_WGHT, 600);
-    }
-
-    public static void setGsfHeaderWeight(int val) {
-        prefs().edit().putInt(KEY_GSF_HEADER_WGHT, clamp(val, 100, 900)).apply();
-        clearCache();
-    }
-
-    public static int getGsfHeaderRoundness() {
-        return prefs().getInt(KEY_GSF_HEADER_ROND, 50);
-    }
-
-    public static void setGsfHeaderRoundness(int val) {
-        prefs().edit().putInt(KEY_GSF_HEADER_ROND, clamp(val, 0, 100)).apply();
-        clearCache();
-    }
-
-    public static int getGsfHeaderWidth() {
-        return prefs().getInt(KEY_GSF_HEADER_WDTH, 100);
-    }
-
-    public static void setGsfHeaderWidth(int val) {
-        prefs().edit().putInt(KEY_GSF_HEADER_WDTH, clamp(val, 50, 150)).apply();
-        clearCache();
-    }
-
-    public static int getGsfHeaderOpticalSize() {
-        return prefs().getInt(KEY_GSF_HEADER_OPSZ, 24);
-    }
-
-    public static void setGsfHeaderOpticalSize(int val) {
-        prefs().edit().putInt(KEY_GSF_HEADER_OPSZ, clamp(val, 8, 72)).apply();
-        clearCache();
-    }
-
-    public static int getGsfHeaderSlant() {
-        return prefs().getInt(KEY_GSF_HEADER_SLNT, 0);
-    }
-
-    public static void setGsfHeaderSlant(int val) {
-        prefs().edit().putInt(KEY_GSF_HEADER_SLNT, clamp(val, -10, 0)).apply();
-        clearCache();
-    }
-
-    public static int getGsfHeaderGrade() {
-        return prefs().getInt(KEY_GSF_HEADER_GRAD, 0);
-    }
-
-    public static void setGsfHeaderGrade(int val) {
-        prefs().edit().putInt(KEY_GSF_HEADER_GRAD, clamp(val, 0, 100)).apply();
-        clearCache();
+    public static void clearAxes(int slot) {
+        SharedPreferences p = prefs();
+        String prefix = KEY_AXIS_PREFIX + slot + "_";
+        SharedPreferences.Editor editor = p.edit();
+        for (String k : p.getAll().keySet()) {
+            if (k.startsWith(prefix)) {
+                editor.remove(k);
+            }
+        }
+        editor.apply();
     }
 
     // ---- Import & Reset ----
@@ -251,18 +334,19 @@ public final class CustomFontManager {
                     out.write(buf, 0, len);
                 }
             }
-            // Validate font can actually be loaded by Android
             Typeface test = Typeface.createFromFile(dest);
             if (test == null) {
                 dest.delete();
                 return "Invalid font file";
             }
-            String pathKey = slot == SLOT_HEADER ? KEY_HEADER_PATH : slot == SLOT_MONO ? KEY_MONO_PATH : KEY_BODY_PATH;
-            String nameKey = slot == SLOT_HEADER ? KEY_HEADER_NAME : slot == SLOT_MONO ? KEY_MONO_NAME : KEY_BODY_NAME;
+            clearAxes(slot);
+            AXIS_CACHE.clear();
             prefs().edit()
-                    .putString(pathKey, dest.getAbsolutePath())
-                    .putString(nameKey, source.getName())
+                    .putString(pathKey(slot), dest.getAbsolutePath())
+                    .putString(nameKey(slot), source.getName())
+                    .putBoolean(enabledKey(slot), true)
                     .apply();
+            resolveConflictsForSlot(slot);
             clearCache();
             return null;
         } catch (Throwable t) {
@@ -278,9 +362,13 @@ public final class CustomFontManager {
                 new File(path).delete();
             } catch (Throwable ignore) {}
         }
-        String pathKey = slot == SLOT_HEADER ? KEY_HEADER_PATH : slot == SLOT_MONO ? KEY_MONO_PATH : KEY_BODY_PATH;
-        String nameKey = slot == SLOT_HEADER ? KEY_HEADER_NAME : slot == SLOT_MONO ? KEY_MONO_NAME : KEY_BODY_NAME;
-        prefs().edit().remove(pathKey).remove(nameKey).apply();
+        clearAxes(slot);
+        AXIS_CACHE.clear();
+        prefs().edit()
+                .remove(pathKey(slot))
+                .remove(nameKey(slot))
+                .remove(enabledKey(slot))
+                .apply();
         clearCache();
     }
 
@@ -288,12 +376,12 @@ public final class CustomFontManager {
         clearCustomFont(SLOT_BODY);
         clearCustomFont(SLOT_HEADER);
         clearCustomFont(SLOT_MONO);
-        prefs().edit()
-                .remove(KEY_GSF_BODY).remove(KEY_GSF_BODY_WGHT).remove(KEY_GSF_BODY_ROND)
-                .remove(KEY_GSF_BODY_WDTH).remove(KEY_GSF_BODY_OPSZ).remove(KEY_GSF_BODY_SLNT).remove(KEY_GSF_BODY_GRAD)
-                .remove(KEY_GSF_HEADER).remove(KEY_GSF_HEADER_WGHT).remove(KEY_GSF_HEADER_ROND)
-                .remove(KEY_GSF_HEADER_WDTH).remove(KEY_GSF_HEADER_OPSZ).remove(KEY_GSF_HEADER_SLNT).remove(KEY_GSF_HEADER_GRAD)
-                .apply();
+        if (NekoConfig.typeface.Bool()) {
+            NekoConfig.typeface.setConfigBool(false);
+        }
+        if (AppearanceConfig.ndotFontHeaders()) {
+            AppearanceConfig.ndotFontHeaders.setConfigBool(false);
+        }
         clearCache();
     }
 
@@ -306,7 +394,7 @@ public final class CustomFontManager {
         }
         if (AndroidUtilities.TYPEFACE_ROBOTO_MONO.equals(assetPath)) {
             if (hasCustomFont(SLOT_MONO)) {
-                return loadCustomFile(getCustomFontPath(SLOT_MONO), 400, false);
+                return loadCustomFile(SLOT_MONO, getCustomFontPath(SLOT_MONO), 0, false, -1);
             }
             return null;
         }
@@ -318,6 +406,10 @@ public final class CustomFontManager {
                 || AndroidUtilities.TYPEFACE_ROBOTO_EXTRA_BOLD.equals(assetPath)
                 || AndroidUtilities.TYPEFACE_RCONDENSED_BOLD.equals(assetPath);
         if (!isBodyFont) {
+            return null;
+        }
+
+        if (!hasCustomFont(SLOT_BODY)) {
             return null;
         }
 
@@ -339,51 +431,71 @@ public final class CustomFontManager {
             widthOverride = 85;
         }
 
-        if (hasCustomFont(SLOT_BODY)) {
-            return loadCustomFile(getCustomFontPath(SLOT_BODY), clamp(400 + weightDelta, 100, 900), italic);
-        }
-
-        if (isGsfBodyEnabled()) {
-            int wght = clamp(getGsfBodyWeight() + weightDelta, 100, 1000);
-            int rond = getGsfBodyRoundness();
-            int wdth = widthOverride > 0 ? widthOverride : getGsfBodyWidth();
-            int opsz = getGsfBodyOpticalSize();
-            int slnt = italic ? -10 : getGsfBodySlant();
-            return buildGoogleSansFlex(wght, rond, getGsfBodyGrade(), wdth, opsz, slnt);
-        }
-
-        return null;
+        return loadCustomFile(SLOT_BODY, getCustomFontPath(SLOT_BODY), weightDelta, italic, widthOverride);
     }
 
     @Nullable
     public static Typeface resolveHeaderTypeface() {
         if (hasCustomFont(SLOT_HEADER)) {
-            return loadCustomFile(getCustomFontPath(SLOT_HEADER), 600, false);
-        }
-        if (isGsfHeaderEnabled()) {
-            return buildGoogleSansFlex(
-                    getGsfHeaderWeight(),
-                    getGsfHeaderRoundness(),
-                    getGsfHeaderGrade(),
-                    getGsfHeaderWidth(),
-                    getGsfHeaderOpticalSize(),
-                    getGsfHeaderSlant()
-            );
+            return loadCustomFile(SLOT_HEADER, getCustomFontPath(SLOT_HEADER), 0, false, -1);
         }
         return null;
     }
 
     @Nullable
-    private static Typeface loadCustomFile(String path, int weight, boolean italic) {
-        String key = "file|" + path + "|" + weight + "|" + (italic ? 1 : 0);
-        Typeface cached = CACHE.get(key);
-        if (cached != null) {
-            return cached;
-        }
+    private static Typeface loadCustomFile(int slot, String path, int weightDelta, boolean italic, int widthOverride) {
         try {
             File f = new File(path);
             if (!f.isFile()) {
                 return null;
+            }
+            List<FontAxis> axes = parseVariableAxes(f);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !axes.isEmpty()) {
+                StringBuilder varBuilder = new StringBuilder();
+                boolean hasItalicAxis = false;
+                for (int i = 0; i < axes.size(); i++) {
+                    FontAxis axis = axes.get(i);
+                    int val = getAxisValue(slot, axis);
+                    if ("wght".equals(axis.tag) && weightDelta != 0) {
+                        val = clamp(val + weightDelta, axis.minInt(), axis.maxInt());
+                    } else if ("wdth".equals(axis.tag) && widthOverride > 0) {
+                        val = clamp(widthOverride, axis.minInt(), axis.maxInt());
+                    } else if ("slnt".equals(axis.tag) && italic) {
+                        val = axis.minInt();
+                        hasItalicAxis = true;
+                    } else if ("ital".equals(axis.tag) && italic) {
+                        val = axis.maxInt();
+                        hasItalicAxis = true;
+                    }
+                    if (i > 0) {
+                        varBuilder.append(", ");
+                    }
+                    varBuilder.append('\'').append(axis.tag).append("' ").append(val);
+                }
+                String variation = varBuilder.toString();
+                String key = "var|" + path + "|" + variation + "|" + (italic && !hasItalicAxis ? 1 : 0);
+                Typeface cached = CACHE.get(key);
+                if (cached != null) {
+                    return cached;
+                }
+                Typeface tf = new Typeface.Builder(f)
+                        .setFontVariationSettings(variation)
+                        .build();
+                if (tf != null && italic && !hasItalicAxis) {
+                    tf = Typeface.create(tf, Typeface.ITALIC);
+                }
+                if (tf != null) {
+                    CACHE.put(key, tf);
+                }
+                return tf;
+            }
+
+            int baseWeight = slot == SLOT_HEADER ? 600 : 400;
+            int weight = clamp(baseWeight + weightDelta, 100, 900);
+            String key = "file|" + path + "|" + weight + "|" + (italic ? 1 : 0);
+            Typeface cached = CACHE.get(key);
+            if (cached != null) {
+                return cached;
             }
             Typeface base;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -406,42 +518,6 @@ public final class CustomFontManager {
             return base;
         } catch (Throwable t) {
             FileLog.e("CustomFontManager: loadCustomFile failed for " + path, t);
-            return null;
-        }
-    }
-
-    @Nullable
-    public static Typeface buildGoogleSansFlex(int wght, int rond, int grad, int wdth, int opsz, int slnt) {
-        String key = "gsf|" + wght + "|" + rond + "|" + grad + "|" + wdth + "|" + opsz + "|" + slnt;
-        Typeface cached = CACHE.get(key);
-        if (cached != null) {
-            return cached;
-        }
-        try {
-            Typeface tf;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                String variation = String.format(
-                        Locale.US,
-                        "'wght' %d, 'ROND' %d, 'GRAD' %d, 'wdth' %d, 'opsz' %d, 'slnt' %d",
-                        clamp(wght, 1, 1000),
-                        clamp(rond, 0, 100),
-                        clamp(grad, 0, 100),
-                        clamp(wdth, 25, 151),
-                        clamp(opsz, 6, 144),
-                        clamp(slnt, -10, 0)
-                );
-                tf = new Typeface.Builder(ApplicationLoader.applicationContext.getAssets(), ASSET_GSF)
-                        .setFontVariationSettings(variation)
-                        .build();
-            } else {
-                tf = Typeface.createFromAsset(ApplicationLoader.applicationContext.getAssets(), ASSET_GSF);
-            }
-            if (tf != null) {
-                CACHE.put(key, tf);
-            }
-            return tf;
-        } catch (Throwable t) {
-            FileLog.e("CustomFontManager: buildGoogleSansFlex failed", t);
             return null;
         }
     }

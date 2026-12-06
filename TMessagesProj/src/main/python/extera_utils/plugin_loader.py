@@ -4003,6 +4003,14 @@ def scan_capabilities_json(path: str) -> str:
         return json.dumps({"error": str(e)}, ensure_ascii=False)
 
 
+
+def analyze_plugin_json(path: str) -> str:
+    try:
+        from extera_utils import static_analyzer
+        return static_analyzer.analyze_json(path)
+    except Exception:
+        return "{}"
+
 def get_audit_journal_json(plugin_id: Optional[str] = None, limit: int = 100) -> str:
     """Последние наблюдения audit-гейта (для экрана «Что делал плагин»)."""
     try:

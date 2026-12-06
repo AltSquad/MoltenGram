@@ -435,9 +435,14 @@ def send_request(request, fn, account=None) -> int:
     # ровно то, что закрывает "network" (PLUGINS-SECURITY.md, набор разрешений).
     _require("network", "send_request")
     resolved = _resolve_account(account, "send_request")
-    if _is_request_delegate(fn):
-        return int(get_connections_manager(resolved).sendRequest(request, fn))
     services = _plugin_services()
+    if _is_request_delegate(fn):
+        if services is not None:
+            try:
+                return int(services.sendRequest(resolved, request, fn))
+            except Exception:
+                pass
+        return int(get_connections_manager(resolved).sendRequest(request, fn))
     if services is not None:
         def _run(response, error):
             from android_utils import safe_call

@@ -391,6 +391,23 @@ public final class PluginServices {
         }
     }
 
+    
+    public static int sendRequest(int account, TLObject request, RequestDelegate delegate) {
+        final String owner = resolveOwnerPluginId();
+        final int[] reqIdHolder = new int[]{0};
+        boolean deferred = SensitiveActionGuard.interceptIfNeeded(owner, request, allowed -> {
+            if (allowed) {
+                reqIdHolder[0] = ConnectionsManager.getInstance(account).sendRequest(request, delegate);
+            } else if (delegate != null) {
+                org.telegram.tgnet.TLRPC.TL_error err = new org.telegram.tgnet.TLRPC.TL_error();
+                err.code = 403;
+                err.text = "PLUGIN_ACTION_DENIED_BY_USER";
+                delegate.run(null, err);
+            }
+        });
+        return deferred ? 0 : reqIdHolder[0];
+    }
+
     public static int sendRequest(int account, TLObject request, PyObject callback) {
         final String owner = resolveOwnerPluginId();
         final AtomicBoolean unloaded = tokenFor(owner);
@@ -412,7 +429,18 @@ public final class PluginServices {
                 }
             });
         };
-        return ConnectionsManager.getInstance(account).sendRequest(request, delegate);
+        final int[] reqIdHolder = new int[]{0};
+        boolean deferred = SensitiveActionGuard.interceptIfNeeded(owner, request, allowed -> {
+            if (allowed) {
+                reqIdHolder[0] = ConnectionsManager.getInstance(account).sendRequest(request, delegate);
+            } else {
+                org.telegram.tgnet.TLRPC.TL_error err = new org.telegram.tgnet.TLRPC.TL_error();
+                err.code = 403;
+                err.text = "PLUGIN_ACTION_DENIED_BY_USER";
+                delegate.run(null, err);
+            }
+        });
+        return deferred ? 0 : reqIdHolder[0];
     }
 
     public static void runOnUiThread(PyObject callback, long delay) {

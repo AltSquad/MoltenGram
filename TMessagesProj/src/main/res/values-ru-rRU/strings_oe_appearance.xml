@@ -447,8 +447,8 @@
     <string name="OEAppearanceMonetContrastMedium">Средняя</string>
     <string name="OEAppearanceMonetContrastHigh">Высокая</string>
     <string name="CustomFontsAxisGrade">Насыщенность (GRAD)</string>
-    <string name="CustomFontsTitle">Шрифты и Google Sans Flex</string>
-    <string name="CustomFontsInfo">Свои .ttf/.otf шрифты и вариативный Google Sans Flex</string>
+    <string name="CustomFontsTitle">Шрифты</string>
+    <string name="CustomFontsInfo">Системные шрифты, заголовки Ndot и свои .ttf/.otf шрифты</string>
     <string name="CustomFontsHeadersSection">Заголовки</string>
     <string name="CustomFontsBodySection">Обычный текст</string>
     <string name="CustomFontsMonoSection">Моноширинный (код)</string>
@@ -460,4 +460,9 @@
     <string name="CustomFontsAxisWidth">Ширина (wdth)</string>
     <string name="CustomFontsAxisOpticalSize">Оптический размер (opsz)</string>
     <string name="CustomFontsAxisSlant">Наклон (slnt)</string>
+    <string name="CustomFontsGeneralSection">Общие</string>
+    <string name="CustomFontsUseCustom">Использовать свой шрифт</string>
+    <string name="CustomFontsAxisItalic">Курсив (ital)</string>
+    <string name="CustomFontsAxisCasual">Неформальность (CASL)</string>
+    <string name="CustomFontsAxisMono">Моноширинность (MONO)</string>
 </resources>

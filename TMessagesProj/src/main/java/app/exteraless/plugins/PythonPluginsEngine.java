@@ -184,6 +184,18 @@ public class PythonPluginsEngine extends com.exteragram.messenger.plugins.Python
      * Что плагин может делать — статический разбор исходника перед установкой.
      * @return JSON {"network":["requests"],...} или null, если движок не поднят.
      */
+    public String analyzePluginJson(String path) {
+        if (!started || loader == null) {
+            return null;
+        }
+        try {
+            return loader.callAttr("analyze_plugin_json", path).toJava(String.class);
+        } catch (Throwable t) {
+            FileLog.e("PluginsEngine: static analysis failed", t);
+            return null;
+        }
+    }
+
     public String scanCapabilitiesJson(String path) {
         if (!started) {
             return null;

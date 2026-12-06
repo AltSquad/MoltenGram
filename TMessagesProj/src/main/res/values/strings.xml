@@ -12131,8 +12131,8 @@
     <string name="SpeechToTextLiveCaptionsOn">Enabled</string>
     <string name="SpeechToTextLiveCaptionsOff">Disabled</string>
     <string name="CustomFontsAxisGrade">Grade (GRAD)</string>
-    <string name="CustomFontsTitle">Fonts &amp; Google Sans Flex</string>
-    <string name="CustomFontsInfo">Custom .ttf/.otf fonts and Google Sans Flex variable axes</string>
+    <string name="CustomFontsTitle">Fonts</string>
+    <string name="CustomFontsInfo">System fonts, Ndot headers, and custom .ttf/.otf variable fonts</string>
     <string name="CustomFontsHeadersSection">Headers &amp; Titles</string>
     <string name="CustomFontsBodySection">Regular Text</string>
     <string name="CustomFontsMonoSection">Monospace &amp; Code</string>
@@ -12144,6 +12144,11 @@
     <string name="CustomFontsAxisWidth">Width (wdth)</string>
     <string name="CustomFontsAxisOpticalSize">Optical Size (opsz)</string>
     <string name="CustomFontsAxisSlant">Slant (slnt)</string>
+    <string name="CustomFontsGeneralSection">General</string>
+    <string name="CustomFontsUseCustom">Use custom font</string>
+    <string name="CustomFontsAxisItalic">Italic (ital)</string>
+    <string name="CustomFontsAxisCasual">Casual (CASL)</string>
+    <string name="CustomFontsAxisMono">Monospace (MONO)</string>
     <string name="VideoPlayerLiveCaptions">Live Captions</string>
     <string name="VideoPlayerLiveCaptionsOn">Enabled</string>
     <string name="VideoPlayerLiveCaptionsOff">Disabled</string>

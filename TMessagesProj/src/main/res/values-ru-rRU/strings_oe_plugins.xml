@@ -50,6 +50,8 @@
     <string name="PluginsCompatibilityMode">Режим совместимости</string>
     <string name="PluginsCompatibilityModeInfo">Не даёт хукам плагинов слетать: отключает ART Profile Saver.</string>
     <string name="PluginsPythonSdk">Python SDK</string>
+    <string name="PluginsSdkAutoUpdate">Автообновление Python SDK</string>
+    <string name="PluginsSdkAutoUpdateInfo">Автоматически проверять и устанавливать обновления Python SDK в фоне</string>
     <string name="PluginsPythonSdkInfo">SDK встроен в приложение — скачивать и обновлять нечего.</string>
     <string name="PluginsLinks">Ссылки</string>
     <string name="PluginsDocumentation">Документация</string>
@@ -364,4 +366,25 @@
     <string name="PluginRequiredInstalled">Установлен</string>
     <string name="PluginsExportLogs">Выгрузить логи плагинов</string>
     <string name="PluginsClearLogs">Очистить логи плагинов</string>
+    <string name="PluginsStaticAnalysisTitle">Статический анализ</string>
+    <string name="PluginsStaticAnalysisToggleInfo">Проверять код плагина перед установкой встроенным открытым анализатором вместо проверки ИИ.</string>
+    <string name="PluginsStaticAnalysisRunning">Анализ кода плагина…</string>
+    <string name="PluginsStaticAnalysisUnavailable">Статический анализ недоступен</string>
+    <string name="PluginsStaticAnalysisClean">Проблем не найдено</string>
+    <string name="PluginsStaticAnalysisCleanDesc">Подозрительных действий в коде не обнаружено</string>
+    <string name="PluginsStaticAnalysisWarnings">Есть предупреждения</string>
+    <string name="PluginsStaticAnalysisNoDanger">Критических и опасных проблем нет</string>
+    <string name="PluginsStaticAnalysisDanger">Обнаружены опасные действия</string>
+    <string name="PluginsStaticAnalysisCritical">Обнаружены критические угрозы</string>
+    <string name="PluginsStaticAnalysisTapDetails">Нажмите, чтобы посмотреть строки кода</string>
+    <string name="PluginsConfirmSensitiveToggle">Подтверждать важные действия</string>
+    <string name="PluginsConfirmSensitiveToggleInfo">Плагины не смогут тратить звёзды, передавать подарки и менять безопасность аккаунта без вашего подтверждения.</string>
+    <string name="PluginsConfirmSensitiveTitle">Подтвердите важное действие</string>
+    <string name="PluginsConfirmSensitiveMessage">Плагин «%1$s» пытается выполнить важное действие:
+
+%2$s
+
+Разрешить этот запрос?</string>
+    <string name="PluginsConfirmSensitiveAllow">Разрешить</string>
+    <string name="PluginsConfirmSensitiveDeny">Отклонить</string>
 </resources>

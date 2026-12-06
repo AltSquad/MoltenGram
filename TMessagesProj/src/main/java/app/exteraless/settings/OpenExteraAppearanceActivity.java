@@ -98,8 +98,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
 
     // Appearance
     private int appearanceHeaderRow;
-    private int useSystemFontsRow;
-    private int ndotFontHeadersRow;
     private int gooeyAvatarRow;
     private int customThemesRow;
     private int monetContrastRow;
@@ -287,8 +285,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         // 5. General Appearance
         appearanceHeaderRow = addRow("appearanceHeader");
         navBarStyleRow = addRow("navBarStyle");
-        useSystemFontsRow = addRow("useSystemFonts");
-        ndotFontHeadersRow = addRow("ndotFontHeaders");
         appearanceNavDividerRow = addRow();
 
         md3SwitchRow = addRow("md3Switch");
@@ -1345,15 +1341,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         boolean restart = false;
         boolean clearTypefaces = false;
 
-        if (position == useSystemFontsRow) {
-            item = NekoConfig.typeface;
-            restart = true;
-            clearTypefaces = true;
-        } else if (position == ndotFontHeadersRow) {
-            item = AppearanceConfig.ndotFontHeaders;
-            restart = true;
-            clearTypefaces = true;
-        } else if (position == gooeyAvatarRow) {
+        if (position == gooeyAvatarRow) {
             item = AppearanceConfig.gooeyAvatarAnimation;
         } else if (position == customThemesRow) {
             item = AppearanceConfig.customThemes;
@@ -1670,10 +1658,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                     if (position == centerTitleRow) {
                         cell.setTextAndCheck(getString(R.string.OEAppearanceCenterTitle),
                                 AppearanceConfig.INSTANCE.centerTitle(), true);
-                    } else if (position == useSystemFontsRow) {
-                        cell.setTextAndCheck(getString(R.string.OEAppearanceUseSystemFonts), NekoConfig.typeface.Bool(), true);
-                    } else if (position == ndotFontHeadersRow) {
-                        cell.setTextAndCheck(getString(R.string.OEAppearanceNdotFontHeaders), AppearanceConfig.ndotFontHeaders(), true);
                     } else if (position == gooeyAvatarRow) {
                         cell.setTextAndCheck(getString(R.string.OEAppearanceGooeyAvatar), AppearanceConfig.gooeyAvatarAnimation.Bool(), true);
                     } else if (position == iosChatHeaderRow) {

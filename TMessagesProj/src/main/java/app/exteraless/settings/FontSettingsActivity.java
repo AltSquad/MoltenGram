@@ -10,9 +10,11 @@ import android.content.pm.PackageManager;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.text.TextUtils;
+import android.util.SparseArray;
 import android.util.TypedValue;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -33,51 +35,58 @@ import org.telegram.ui.DocumentSelectActivity;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.List;
 
+import app.exteraless.appearance.AppearanceConfig;
 import app.exteraless.appearance.AvatarCornersSeekBar;
 import app.exteraless.appearance.CustomFontManager;
+import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
 import tw.nekomimi.nekogram.ui.cells.HeaderCell;
 
 /**
- * MD3 Typography settings screen using BaseNekoSettingsActivity + AvatarCornersSeekBar:
- * - Separate custom .ttf/.otf file pickers for Headers, Body text, and Monospace.
- * - Independent Google Sans Flex toggles with full variable axes (wght, ROND, GRAD, wdth, opsz, slnt).
+ * Unified Fonts settings screen:
+ * - General font toggles (System Fonts, Ndot Headers), mutually exclusive with custom slots.
+ * - Custom .ttf/.otf file pickers for Headers, Regular Text, and Monospace.
+ * - Automatic OpenType variable-font (fvar) axis sliders whenever a selected font exposes axes.
  */
 public class FontSettingsActivity extends BaseNekoSettingsActivity {
 
     private static final int TYPE_PREVIEW = 100;
-    private static final int TYPE_SLIDER_H_WGHT = 101;
-    private static final int TYPE_SLIDER_H_ROND = 102;
-    private static final int TYPE_SLIDER_H_GRAD = 103;
-    private static final int TYPE_SLIDER_H_WDTH = 104;
-    private static final int TYPE_SLIDER_H_OPSZ = 105;
-    private static final int TYPE_SLIDER_H_SLNT = 106;
-    private static final int TYPE_SLIDER_B_WGHT = 107;
-    private static final int TYPE_SLIDER_B_ROND = 108;
-    private static final int TYPE_SLIDER_B_GRAD = 109;
-    private static final int TYPE_SLIDER_B_WDTH = 110;
-    private static final int TYPE_SLIDER_B_OPSZ = 111;
-    private static final int TYPE_SLIDER_B_SLNT = 112;
+    private static final int TYPE_AXIS_SLIDER = 101;
+
+    private static final class AxisRowInfo {
+        final int slot;
+        final CustomFontManager.FontAxis axis;
+
+        AxisRowInfo(int slot, CustomFontManager.FontAxis axis) {
+            this.slot = slot;
+            this.axis = axis;
+        }
+    }
 
     private int previewRow;
     private int previewDividerRow;
 
+    private int generalSectionRow;
+    private int useSystemFontsRow;
+    private int ndotFontHeadersRow;
+    private int generalDividerRow;
+
     private int headerSectionRow;
-    private int gsfHeaderToggleRow;
-    private int hWghtRow, hRondRow, hGradRow, hWdthRow, hOpszRow, hSlntRow;
+    private int customHeaderToggleRow;
     private int customHeaderPickRow;
     private int customHeaderResetRow;
     private int headerDividerRow;
 
     private int bodySectionRow;
-    private int gsfBodyToggleRow;
-    private int bWghtRow, bRondRow, bGradRow, bWdthRow, bOpszRow, bSlntRow;
+    private int customBodyToggleRow;
     private int customBodyPickRow;
     private int customBodyResetRow;
     private int bodyDividerRow;
 
     private int monoSectionRow;
+    private int customMonoToggleRow;
     private int customMonoPickRow;
     private int customMonoResetRow;
     private int monoDividerRow;
@@ -85,59 +94,69 @@ public class FontSettingsActivity extends BaseNekoSettingsActivity {
     private int resetAllRow;
     private int resetDividerRow;
 
+    private final SparseArray<AxisRowInfo> axisRows = new SparseArray<>();
+
     private FontPreviewCell previewCell;
     private boolean changed;
 
     @Override
     protected void updateRows() {
         super.updateRows();
+        axisRows.clear();
 
         previewRow = addRow("fontPreview");
         previewDividerRow = addRow();
 
+        // General
+        generalSectionRow = addRow("fontGeneralSec");
+        useSystemFontsRow = addRow("useSystemFonts");
+        ndotFontHeadersRow = addRow("ndotFontHeaders");
+        generalDividerRow = addRow();
+
         // Headers
         headerSectionRow = addRow("fontHeaderSec");
-        gsfHeaderToggleRow = addRow("gsfHeaderToggle");
-        if (CustomFontManager.isGsfHeaderEnabled()) {
-            hWghtRow = addRow("gsfHWght");
-            hRondRow = addRow("gsfHRond");
-            hGradRow = addRow("gsfHGrad");
-            hWdthRow = addRow("gsfHWdth");
-            hOpszRow = addRow("gsfHOpsz");
-            hSlntRow = addRow("gsfHSlnt");
-        } else {
-            hWghtRow = hRondRow = hGradRow = hWdthRow = hOpszRow = hSlntRow = -1;
-        }
+        customHeaderToggleRow = CustomFontManager.hasCustomFontFile(CustomFontManager.SLOT_HEADER)
+                ? addRow("customHeaderToggle") : -1;
+        addVariableAxisRows(CustomFontManager.SLOT_HEADER);
         customHeaderPickRow = addRow("customHeaderPick");
-        customHeaderResetRow = CustomFontManager.hasCustomFont(CustomFontManager.SLOT_HEADER) ? addRow("customHeaderReset") : -1;
+        customHeaderResetRow = CustomFontManager.hasCustomFontFile(CustomFontManager.SLOT_HEADER)
+                ? addRow("customHeaderReset") : -1;
         headerDividerRow = addRow();
 
         // Body
         bodySectionRow = addRow("fontBodySec");
-        gsfBodyToggleRow = addRow("gsfBodyToggle");
-        if (CustomFontManager.isGsfBodyEnabled()) {
-            bWghtRow = addRow("gsfBWght");
-            bRondRow = addRow("gsfBRond");
-            bGradRow = addRow("gsfBGrad");
-            bWdthRow = addRow("gsfBWdth");
-            bOpszRow = addRow("gsfBOpsz");
-            bSlntRow = addRow("gsfBSlnt");
-        } else {
-            bWghtRow = bRondRow = bGradRow = bWdthRow = bOpszRow = bSlntRow = -1;
-        }
+        customBodyToggleRow = CustomFontManager.hasCustomFontFile(CustomFontManager.SLOT_BODY)
+                ? addRow("customBodyToggle") : -1;
+        addVariableAxisRows(CustomFontManager.SLOT_BODY);
         customBodyPickRow = addRow("customBodyPick");
-        customBodyResetRow = CustomFontManager.hasCustomFont(CustomFontManager.SLOT_BODY) ? addRow("customBodyReset") : -1;
+        customBodyResetRow = CustomFontManager.hasCustomFontFile(CustomFontManager.SLOT_BODY)
+                ? addRow("customBodyReset") : -1;
         bodyDividerRow = addRow();
 
         // Monospace
         monoSectionRow = addRow("fontMonoSec");
+        customMonoToggleRow = CustomFontManager.hasCustomFontFile(CustomFontManager.SLOT_MONO)
+                ? addRow("customMonoToggle") : -1;
+        addVariableAxisRows(CustomFontManager.SLOT_MONO);
         customMonoPickRow = addRow("customMonoPick");
-        customMonoResetRow = CustomFontManager.hasCustomFont(CustomFontManager.SLOT_MONO) ? addRow("customMonoReset") : -1;
+        customMonoResetRow = CustomFontManager.hasCustomFontFile(CustomFontManager.SLOT_MONO)
+                ? addRow("customMonoReset") : -1;
         monoDividerRow = addRow();
 
         // Reset all
         resetAllRow = addRow("fontResetAll");
         resetDividerRow = addRow();
+    }
+
+    private void addVariableAxisRows(int slot) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !CustomFontManager.isCustomFontEnabled(slot)) {
+            return;
+        }
+        List<CustomFontManager.FontAxis> axes = CustomFontManager.getVariableAxes(slot);
+        for (CustomFontManager.FontAxis axis : axes) {
+            int row = addRow("fontAxis_" + slot + "_" + axis.tag);
+            axisRows.put(row, new AxisRowInfo(slot, axis));
+        }
     }
 
     @Override
@@ -157,13 +176,23 @@ public class FontSettingsActivity extends BaseNekoSettingsActivity {
 
     @Override
     protected void onItemClick(View view, int position, float x, float y) {
-        if (position == gsfHeaderToggleRow) {
-            boolean next = !CustomFontManager.isGsfHeaderEnabled();
-            CustomFontManager.setGsfHeaderEnabled(next);
+        if (position == useSystemFontsRow) {
+            CustomFontManager.setUseSystemFonts(!NekoConfig.typeface.Bool());
             onFontChanged(true);
-        } else if (position == gsfBodyToggleRow) {
-            boolean next = !CustomFontManager.isGsfBodyEnabled();
-            CustomFontManager.setGsfBodyEnabled(next);
+        } else if (position == ndotFontHeadersRow) {
+            CustomFontManager.setNdotFontHeaders(!AppearanceConfig.ndotFontHeaders());
+            onFontChanged(true);
+        } else if (position == customHeaderToggleRow) {
+            CustomFontManager.setCustomFontEnabled(CustomFontManager.SLOT_HEADER,
+                    !CustomFontManager.isCustomFontEnabled(CustomFontManager.SLOT_HEADER));
+            onFontChanged(true);
+        } else if (position == customBodyToggleRow) {
+            CustomFontManager.setCustomFontEnabled(CustomFontManager.SLOT_BODY,
+                    !CustomFontManager.isCustomFontEnabled(CustomFontManager.SLOT_BODY));
+            onFontChanged(true);
+        } else if (position == customMonoToggleRow) {
+            CustomFontManager.setCustomFontEnabled(CustomFontManager.SLOT_MONO,
+                    !CustomFontManager.isCustomFontEnabled(CustomFontManager.SLOT_MONO));
             onFontChanged(true);
         } else if (position == customHeaderPickRow) {
             pickFontFile(CustomFontManager.SLOT_HEADER);
@@ -255,6 +284,60 @@ public class FontSettingsActivity extends BaseNekoSettingsActivity {
         }
     }
 
+    private static String getAxisDisplayName(String tag) {
+        switch (tag) {
+            case "wght": return getString(R.string.CustomFontsAxisWeight);
+            case "ROND": return getString(R.string.CustomFontsAxisRoundness);
+            case "GRAD": return getString(R.string.CustomFontsAxisGrade);
+            case "wdth": return getString(R.string.CustomFontsAxisWidth);
+            case "opsz": return getString(R.string.CustomFontsAxisOpticalSize);
+            case "slnt": return getString(R.string.CustomFontsAxisSlant);
+            case "ital": return getString(R.string.CustomFontsAxisItalic);
+            case "CASL": return getString(R.string.CustomFontsAxisCasual);
+            case "MONO": return getString(R.string.CustomFontsAxisMono);
+            default: return tag;
+        }
+    }
+
+    private static String formatAxisBound(String tag, int bound) {
+        if ("wdth".equals(tag)) {
+            return bound + "%";
+        }
+        return String.valueOf(bound);
+    }
+
+    private static class DynamicAxisSeekBarCell extends FrameLayout {
+        private String boundKey;
+        private AvatarCornersSeekBar seekBar;
+
+        DynamicAxisSeekBarCell(Context context) {
+            super(context);
+            setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+            setLayoutParams(new RecyclerView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+
+        void bind(int slot, CustomFontManager.FontAxis axis, int currentValue, AvatarCornersSeekBar.OnDrag onDrag) {
+            String key = slot + "|" + axis.tag + "|" + axis.minInt() + "|" + axis.maxInt();
+            if (!key.equals(boundKey) || seekBar == null) {
+                boundKey = key;
+                removeAllViews();
+                seekBar = new AvatarCornersSeekBar(
+                        getContext(),
+                        onDrag,
+                        axis.minInt(),
+                        axis.maxInt(),
+                        getAxisDisplayName(axis.tag),
+                        formatAxisBound(axis.tag, axis.minInt()),
+                        formatAxisBound(axis.tag, axis.maxInt())
+                );
+                seekBar.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+                addView(seekBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+            }
+            seekBar.setValue(currentValue);
+        }
+    }
+
     private static class FontPreviewCell extends LinearLayout {
         private final TextView headerView;
         private final TextView bodyView;
@@ -303,59 +386,16 @@ public class FontSettingsActivity extends BaseNekoSettingsActivity {
             super(context);
         }
 
-        private AvatarCornersSeekBar makeSlider(int min, int max, String title, String left, String right, AvatarCornersSeekBar.OnDrag onDrag) {
-            AvatarCornersSeekBar slider = new AvatarCornersSeekBar(mContext, onDrag, min, max, title, left, right);
-            slider.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
-            slider.setLayoutParams(new RecyclerView.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            return slider;
-        }
-
         @NonNull
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            switch (viewType) {
-                case TYPE_PREVIEW:
-                    previewCell = new FontPreviewCell(mContext);
-                    previewCell.setLayoutParams(new RecyclerView.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-                    return new RecyclerListView.Holder(previewCell);
-                case TYPE_SLIDER_H_WGHT:
-                    return new RecyclerListView.Holder(makeSlider(100, 900, getString(R.string.CustomFontsAxisWeight), "100", "900",
-                            v -> { CustomFontManager.setGsfHeaderWeight(v); onFontChanged(false); }));
-                case TYPE_SLIDER_H_ROND:
-                    return new RecyclerListView.Holder(makeSlider(0, 100, getString(R.string.CustomFontsAxisRoundness), "0", "100",
-                            v -> { CustomFontManager.setGsfHeaderRoundness(v); onFontChanged(false); }));
-                case TYPE_SLIDER_H_GRAD:
-                    return new RecyclerListView.Holder(makeSlider(0, 100, getString(R.string.CustomFontsAxisGrade), "0", "100",
-                            v -> { CustomFontManager.setGsfHeaderGrade(v); onFontChanged(false); }));
-                case TYPE_SLIDER_H_WDTH:
-                    return new RecyclerListView.Holder(makeSlider(50, 150, getString(R.string.CustomFontsAxisWidth), "50%", "150%",
-                            v -> { CustomFontManager.setGsfHeaderWidth(v); onFontChanged(false); }));
-                case TYPE_SLIDER_H_OPSZ:
-                    return new RecyclerListView.Holder(makeSlider(8, 72, getString(R.string.CustomFontsAxisOpticalSize), "8", "72",
-                            v -> { CustomFontManager.setGsfHeaderOpticalSize(v); onFontChanged(false); }));
-                case TYPE_SLIDER_H_SLNT:
-                    return new RecyclerListView.Holder(makeSlider(-10, 0, getString(R.string.CustomFontsAxisSlant), "-10", "0",
-                            v -> { CustomFontManager.setGsfHeaderSlant(v); onFontChanged(false); }));
-                case TYPE_SLIDER_B_WGHT:
-                    return new RecyclerListView.Holder(makeSlider(100, 900, getString(R.string.CustomFontsAxisWeight), "100", "900",
-                            v -> { CustomFontManager.setGsfBodyWeight(v); onFontChanged(false); }));
-                case TYPE_SLIDER_B_ROND:
-                    return new RecyclerListView.Holder(makeSlider(0, 100, getString(R.string.CustomFontsAxisRoundness), "0", "100",
-                            v -> { CustomFontManager.setGsfBodyRoundness(v); onFontChanged(false); }));
-                case TYPE_SLIDER_B_GRAD:
-                    return new RecyclerListView.Holder(makeSlider(0, 100, getString(R.string.CustomFontsAxisGrade), "0", "100",
-                            v -> { CustomFontManager.setGsfBodyGrade(v); onFontChanged(false); }));
-                case TYPE_SLIDER_B_WDTH:
-                    return new RecyclerListView.Holder(makeSlider(50, 150, getString(R.string.CustomFontsAxisWidth), "50%", "150%",
-                            v -> { CustomFontManager.setGsfBodyWidth(v); onFontChanged(false); }));
-                case TYPE_SLIDER_B_OPSZ:
-                    return new RecyclerListView.Holder(makeSlider(8, 72, getString(R.string.CustomFontsAxisOpticalSize), "8", "72",
-                            v -> { CustomFontManager.setGsfBodyOpticalSize(v); onFontChanged(false); }));
-                case TYPE_SLIDER_B_SLNT:
-                    return new RecyclerListView.Holder(makeSlider(-10, 0, getString(R.string.CustomFontsAxisSlant), "-10", "0",
-                            v -> { CustomFontManager.setGsfBodySlant(v); onFontChanged(false); }));
+            if (viewType == TYPE_PREVIEW) {
+                previewCell = new FontPreviewCell(mContext);
+                previewCell.setLayoutParams(new RecyclerView.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                return new RecyclerListView.Holder(previewCell);
+            } else if (viewType == TYPE_AXIS_SLIDER) {
+                return new RecyclerListView.Holder(new DynamicAxisSeekBarCell(mContext));
             }
             return super.onCreateViewHolder(parent, viewType);
         }
@@ -366,19 +406,37 @@ public class FontSettingsActivity extends BaseNekoSettingsActivity {
                 case TYPE_PREVIEW:
                     ((FontPreviewCell) holder.itemView).updatePreview();
                     break;
+                case TYPE_AXIS_SLIDER: {
+                    AxisRowInfo info = axisRows.get(position);
+                    if (info != null) {
+                        int val = CustomFontManager.getAxisValue(info.slot, info.axis);
+                        ((DynamicAxisSeekBarCell) holder.itemView).bind(info.slot, info.axis, val, v -> {
+                            CustomFontManager.setAxisValue(info.slot, info.axis.tag, v);
+                            onFontChanged(false);
+                        });
+                    }
+                    break;
+                }
                 case TYPE_HEADER: {
                     HeaderCell cell = (HeaderCell) holder.itemView;
-                    if (position == headerSectionRow) cell.setText(getString(R.string.CustomFontsHeadersSection));
+                    if (position == generalSectionRow) cell.setText(getString(R.string.CustomFontsGeneralSection));
+                    else if (position == headerSectionRow) cell.setText(getString(R.string.CustomFontsHeadersSection));
                     else if (position == bodySectionRow) cell.setText(getString(R.string.CustomFontsBodySection));
                     else if (position == monoSectionRow) cell.setText(getString(R.string.CustomFontsMonoSection));
                     break;
                 }
                 case TYPE_CHECK: {
                     TextCheckCell cell = (TextCheckCell) holder.itemView;
-                    if (position == gsfHeaderToggleRow) {
-                        cell.setTextAndCheck("Google Sans Flex", CustomFontManager.isGsfHeaderEnabled(), true);
-                    } else if (position == gsfBodyToggleRow) {
-                        cell.setTextAndCheck("Google Sans Flex", CustomFontManager.isGsfBodyEnabled(), true);
+                    if (position == useSystemFontsRow) {
+                        cell.setTextAndCheck(getString(R.string.OEAppearanceUseSystemFonts), NekoConfig.typeface.Bool(), true);
+                    } else if (position == ndotFontHeadersRow) {
+                        cell.setTextAndCheck(getString(R.string.OEAppearanceNdotFontHeaders), AppearanceConfig.ndotFontHeaders(), false);
+                    } else if (position == customHeaderToggleRow) {
+                        bindCustomToggle(cell, CustomFontManager.SLOT_HEADER);
+                    } else if (position == customBodyToggleRow) {
+                        bindCustomToggle(cell, CustomFontManager.SLOT_BODY);
+                    } else if (position == customMonoToggleRow) {
+                        bindCustomToggle(cell, CustomFontManager.SLOT_MONO);
                     }
                     break;
                 }
@@ -399,25 +457,19 @@ public class FontSettingsActivity extends BaseNekoSettingsActivity {
                     }
                     break;
                 }
-                case TYPE_SLIDER_H_WGHT: ((AvatarCornersSeekBar) holder.itemView).setValue(CustomFontManager.getGsfHeaderWeight()); break;
-                case TYPE_SLIDER_H_ROND: ((AvatarCornersSeekBar) holder.itemView).setValue(CustomFontManager.getGsfHeaderRoundness()); break;
-                case TYPE_SLIDER_H_GRAD: ((AvatarCornersSeekBar) holder.itemView).setValue(CustomFontManager.getGsfHeaderGrade()); break;
-                case TYPE_SLIDER_H_WDTH: ((AvatarCornersSeekBar) holder.itemView).setValue(CustomFontManager.getGsfHeaderWidth()); break;
-                case TYPE_SLIDER_H_OPSZ: ((AvatarCornersSeekBar) holder.itemView).setValue(CustomFontManager.getGsfHeaderOpticalSize()); break;
-                case TYPE_SLIDER_H_SLNT: ((AvatarCornersSeekBar) holder.itemView).setValue(CustomFontManager.getGsfHeaderSlant()); break;
-                case TYPE_SLIDER_B_WGHT: ((AvatarCornersSeekBar) holder.itemView).setValue(CustomFontManager.getGsfBodyWeight()); break;
-                case TYPE_SLIDER_B_ROND: ((AvatarCornersSeekBar) holder.itemView).setValue(CustomFontManager.getGsfBodyRoundness()); break;
-                case TYPE_SLIDER_B_GRAD: ((AvatarCornersSeekBar) holder.itemView).setValue(CustomFontManager.getGsfBodyGrade()); break;
-                case TYPE_SLIDER_B_WDTH: ((AvatarCornersSeekBar) holder.itemView).setValue(CustomFontManager.getGsfBodyWidth()); break;
-                case TYPE_SLIDER_B_OPSZ: ((AvatarCornersSeekBar) holder.itemView).setValue(CustomFontManager.getGsfBodyOpticalSize()); break;
-                case TYPE_SLIDER_B_SLNT: ((AvatarCornersSeekBar) holder.itemView).setValue(CustomFontManager.getGsfBodySlant()); break;
             }
         }
 
-        private void bindPickRow(TextCell cell, int slot, boolean divider) {
-            boolean has = CustomFontManager.hasCustomFont(slot);
+        private void bindCustomToggle(TextCheckCell cell, int slot) {
             String name = CustomFontManager.getCustomFontName(slot);
-            String val = has && !TextUtils.isEmpty(name) ? name : getString(R.string.Default);
+            String label = !TextUtils.isEmpty(name) ? name : getString(R.string.CustomFontsUseCustom);
+            cell.setTextAndCheck(label, CustomFontManager.isCustomFontEnabled(slot), true);
+        }
+
+        private void bindPickRow(TextCell cell, int slot, boolean divider) {
+            boolean hasFile = CustomFontManager.hasCustomFontFile(slot);
+            String name = CustomFontManager.getCustomFontName(slot);
+            String val = hasFile && !TextUtils.isEmpty(name) ? name : getString(R.string.Default);
             cell.setTextAndValueAndIcon(getString(R.string.CustomFontsPickFile), val, R.drawable.msg_view_file, divider);
             cell.setColors(Theme.key_windowBackgroundWhiteBlueIcon, Theme.key_windowBackgroundWhiteBlackText);
         }
@@ -431,24 +483,16 @@ public class FontSettingsActivity extends BaseNekoSettingsActivity {
         @Override
         public int getItemViewType(int position) {
             if (position == previewRow) return TYPE_PREVIEW;
-            if (position == headerSectionRow || position == bodySectionRow || position == monoSectionRow) return TYPE_HEADER;
-            if (position == gsfHeaderToggleRow || position == gsfBodyToggleRow) return TYPE_CHECK;
+            if (axisRows.get(position) != null) return TYPE_AXIS_SLIDER;
+            if (position == generalSectionRow || position == headerSectionRow
+                    || position == bodySectionRow || position == monoSectionRow) return TYPE_HEADER;
+            if (position == useSystemFontsRow || position == ndotFontHeadersRow
+                    || position == customHeaderToggleRow || position == customBodyToggleRow
+                    || position == customMonoToggleRow) return TYPE_CHECK;
             if (position == customHeaderPickRow || position == customHeaderResetRow
                     || position == customBodyPickRow || position == customBodyResetRow
                     || position == customMonoPickRow || position == customMonoResetRow
                     || position == resetAllRow) return TYPE_TEXT;
-            if (position == hWghtRow) return TYPE_SLIDER_H_WGHT;
-            if (position == hRondRow) return TYPE_SLIDER_H_ROND;
-            if (position == hGradRow) return TYPE_SLIDER_H_GRAD;
-            if (position == hWdthRow) return TYPE_SLIDER_H_WDTH;
-            if (position == hOpszRow) return TYPE_SLIDER_H_OPSZ;
-            if (position == hSlntRow) return TYPE_SLIDER_H_SLNT;
-            if (position == bWghtRow) return TYPE_SLIDER_B_WGHT;
-            if (position == bRondRow) return TYPE_SLIDER_B_ROND;
-            if (position == bGradRow) return TYPE_SLIDER_B_GRAD;
-            if (position == bWdthRow) return TYPE_SLIDER_B_WDTH;
-            if (position == bOpszRow) return TYPE_SLIDER_B_OPSZ;
-            if (position == bSlntRow) return TYPE_SLIDER_B_SLNT;
             return TYPE_SHADOW;
         }
     }

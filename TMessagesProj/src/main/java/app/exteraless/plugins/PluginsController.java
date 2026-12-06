@@ -174,6 +174,9 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
         // Планировщик детекта зависаний живёт столько же, сколько движок.
         watchdog.start();
         final boolean hasEnabled = hasEnabledPlugin();
+        if (!isSafeMode() && isSdkAutoUpdateEnabled()) {
+            AndroidUtilities.runOnUIThread(() -> PythonSdkUpdater.checkInBackgroundIfNeeded(appContext), 15000);
+        }
         if (!isSafeMode() && (hasEnabled || isDeveloperMode())) {
             PythonPluginsEngine.getInstance().ensureStarted(appContext, ok -> {
                 if (ok) {
@@ -372,6 +375,36 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
             prefs.edit().putBoolean(PluginsConstants.KEY_PLUGIN_NEW_PREFIX + id, true).apply();
         } else {
             prefs.edit().remove(PluginsConstants.KEY_PLUGIN_NEW_PREFIX + id).apply();
+        }
+    }
+
+    public boolean isStaticAnalysisEnabled() {
+        return preferences == null || preferences.getBoolean(PluginsConstants.KEY_STATIC_ANALYSIS, true);
+    }
+
+    public void setStaticAnalysisEnabled(boolean enabled) {
+        if (preferences != null) {
+            preferences.edit().putBoolean(PluginsConstants.KEY_STATIC_ANALYSIS, enabled).apply();
+        }
+    }
+
+    public boolean isConfirmSensitiveActionsEnabled() {
+        return preferences == null || preferences.getBoolean(PluginsConstants.KEY_CONFIRM_SENSITIVE, true);
+    }
+
+    public void setConfirmSensitiveActionsEnabled(boolean enabled) {
+        if (preferences != null) {
+            preferences.edit().putBoolean(PluginsConstants.KEY_CONFIRM_SENSITIVE, enabled).apply();
+        }
+    }
+
+    public boolean isSdkAutoUpdateEnabled() {
+        return preferences == null || preferences.getBoolean(PluginsConstants.KEY_SDK_AUTO_UPDATE, true);
+    }
+
+    public void setSdkAutoUpdateEnabled(boolean enabled) {
+        if (preferences != null) {
+            preferences.edit().putBoolean(PluginsConstants.KEY_SDK_AUTO_UPDATE, enabled).apply();
         }
     }
 

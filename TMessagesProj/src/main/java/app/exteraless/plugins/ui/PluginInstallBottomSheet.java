@@ -160,7 +160,8 @@ public class PluginInstallBottomSheet extends com.exteragram.messenger.plugins.u
             });
             chips.addView(source, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 36, 0, 0, 8, 0));
         }
-        if (PluginAiReview.canReview(file)) {
+        boolean useStaticAnalysis = PluginsController.getInstance().isStaticAnalysisEnabled();
+        if (!useStaticAnalysis && PluginAiReview.canReview(file)) {
             TextView review = createChip(context, R.drawable.input_ai_star, getString(R.string.PluginsAiReview));
             review.setOnClickListener(v -> {
                 if (!AiController.canUseAI() && !PluginAiReview.isCached(file)) {
@@ -175,6 +176,13 @@ public class PluginInstallBottomSheet extends com.exteragram.messenger.plugins.u
         }
         if (chips.getChildCount() > 0) {
             content.addView(chips, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 36, 0, 16, 0, 0));
+        }
+        if (useStaticAnalysis && file != null && file.isFile()) {
+            View analysisCard = PluginStaticAnalysisHelper.createAnalysisCard(
+                    context, resourcesProvider, file,
+                    colors.surfaceContainer, colors.onSurface, colors.onSurfaceVariant);
+            content.addView(analysisCard, LayoutHelper.createLinear(
+                    LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 14, 0, 0));
         }
 
         if (plugin != null && plugin.requires != null && !plugin.requires.isEmpty()) {
