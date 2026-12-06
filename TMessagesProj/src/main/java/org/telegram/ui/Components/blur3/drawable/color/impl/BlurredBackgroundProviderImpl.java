@@ -58,7 +58,7 @@ public class BlurredBackgroundProviderImpl {
     public static BlurredBackgroundProvider topPanelTabs(Theme.ResourcesProvider resourcesProvider) {
         return new BlurredBackgroundProviderBuilder(resourcesProvider)
             .setBackgroundColor((r, isDark) -> {
-                final float alpha = LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS) ? 0.85f : 0.76f;
+                final float alpha = app.exteraless.glass.SolegramGlass.alpha(app.exteraless.glass.LiquidGlassConfig.isLiquidGlassEnabled());
                 final int colorBg = Theme.getColor(Theme.key_windowBackgroundWhite, r);
                 final int colorTarget = Theme.getColor(Theme.key_glass_targetMainTopPanel, r);
                 return solveSrcColor(colorBg, colorTarget, alpha);

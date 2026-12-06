@@ -56,6 +56,7 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
     public static final int ID_GLASS_MESSAGES = 16;
     public static final int ID_GLASS_MAIN_HEADER = 17;
     public static final int ID_GLASS_FOLDERS = 18;
+    public static final int ID_STYLE_PRESET = 19;
     private static final int ID_GLASS_PREVIEW = 100;
     private static final int ID_SLIDER_THICKNESS = 101;
     private static final int ID_SLIDER_REFRACTION = 102;
@@ -92,6 +93,12 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
 
         listView = new UniversalRecyclerView(this, this::fillItems, this::onItemClick, null);
         listView.setSections();
+        androidx.recyclerview.widget.DefaultItemAnimator itemAnimator = new androidx.recyclerview.widget.DefaultItemAnimator();
+        itemAnimator.setChangeDuration(320);
+        itemAnimator.setInterpolator(org.telegram.ui.Components.CubicBezierInterpolator.EASE_OUT_QUINT);
+        itemAnimator.setDelayAnimations(false);
+        itemAnimator.setSupportsChangeAnimations(false);
+        listView.setItemAnimator(itemAnimator);
         frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
         actionBar.setAdaptiveBackground(listView);
@@ -105,6 +112,11 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
 
         items.add(UItem.asCustom(ID_GLASS_PREVIEW, glassPreview));
         items.add(UItem.asShadow(getString(liquid || Build.VERSION.SDK_INT >= 33 ? R.string.SG_GlassPreviewInfo : R.string.SG_GlassFrostedOnlyInfo)));
+
+        items.add(UItem.asHeader(UiStylePresetHelper.getSectionTitle()));
+        items.add(UItem.asButton(ID_STYLE_PRESET, R.drawable.msg_theme,
+                UiStylePresetHelper.getPresetRowTitle(), UiStylePresetHelper.getCurrentPresetName()));
+        items.add(UItem.asShadow(UiStylePresetHelper.getPresetSubtitle()));
 
         items.add(UItem.asHeader(getString(R.string.SG_Glass)));
         items.add(UItem.asButtonCheck(ID_GLASS_ON, getString(R.string.SG_GlassEnable), getString(R.string.SG_GlassInfo))
@@ -190,11 +202,12 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
             return;
         }
         switch (item.id) {
+            case ID_STYLE_PRESET:
+                showStylePresetSelector();
+                break;
             case ID_GLASS_ON:
                 LiquidGlassConfig.putBoolean("glassOn", !LiquidGlassConfig.glassOn);
-                if (LiquidGlassConfig.glassOn) {
-                    LiquidGlassConfig.enableTexturedGlass();
-                }
+                UiStylePresetHelper.dispatchLiveStyleRefresh(this);
                 refreshList();
                 break;
             case ID_GLASS_PREVIEW_LOOK:
@@ -300,6 +313,47 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
         if (glassPreview != null) {
             glassPreview.refresh();
         }
+    }
+
+    public void scrollToItemId(int itemId) {
+        if (listView == null || listView.adapter == null) {
+            return;
+        }
+        int found = -1;
+        int count = listView.adapter.getItemCount();
+        for (int i = 0; i < count; i++) {
+            UItem item = listView.adapter.getItem(i);
+            if (item != null && item.id == itemId) {
+                found = i;
+                break;
+            }
+        }
+        if (found >= 0) {
+            final int pos = found;
+            listView.highlightRow(() -> {
+                if (listView.layoutManager != null) {
+                    listView.layoutManager.scrollToPositionWithOffset(pos, org.telegram.messenger.AndroidUtilities.dp(60));
+                }
+                return pos;
+            });
+        }
+    }
+
+    private void showStylePresetSelector() {
+        if (getParentActivity() == null) {
+            return;
+        }
+        int current = UiStylePresetHelper.detectCurrentPreset();
+        int selected = current <= UiStylePresetHelper.PRESET_LIQUID_GLASS ? current : -1;
+        showDialog(AlertsCreator.createSingleChoiceDialog(
+                getParentActivity(),
+                UiStylePresetHelper.getSelectablePresetNames(),
+                UiStylePresetHelper.getPresetRowTitle(),
+                selected,
+                (d, which) -> {
+                    UiStylePresetHelper.applyPreset(which, LiquidGlassSettingsActivity.this);
+                    refreshList();
+                }));
     }
 
     private void showGlassTintSelector() {

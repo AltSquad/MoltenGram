@@ -553,6 +553,9 @@ public final class SolegramLiveGlass implements GlassSource, org.telegram.ui.Com
 
     /** The glass shows what is under it now (false: its plain look, see {@link #drawFallback}). */
     public boolean isLive() {
+        if (!available()) {
+            return false;
+        }
         if (active && resolvedVersion != hostsVersion) {
             resolve();
         }
@@ -1110,7 +1113,7 @@ public final class SolegramLiveGlass implements GlassSource, org.telegram.ui.Com
 
         @Override
         public void draw(@NonNull Canvas canvas) {
-            if (glass == null || Build.VERSION.SDK_INT < 33 || !glass.isLive()) {
+            if (glass == null || Build.VERSION.SDK_INT < 33 || !LiquidGlassConfig.glassSheets || !available() || !glass.isLive()) {
                 panel.draw(canvas);
                 return;
             }

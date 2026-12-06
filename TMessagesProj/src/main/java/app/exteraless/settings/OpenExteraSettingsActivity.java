@@ -183,6 +183,11 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
     }
 
     @Override
+    protected void showSettingsSearchDialog() {
+        MoltenSettingsIndex.showSearchDialog(this);
+    }
+
+    @Override
     protected BaseListAdapter createAdapter(Context context) {
         return new ListAdapter(context);
     }

@@ -2061,7 +2061,6 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 currentSheetAnimation.setInterpolator(openInterpolator);
             }
             currentSheetAnimation.setStartDelay(waitingKeyboard ? 0 : 20);
-            currentSheetAnimation.setInterpolator(openInterpolator);
             int finalAccount = currentAccount;
             notificationsLocker.lock();
             currentSheetAnimation.addListener(new AnimatorListenerAdapter() {
@@ -2347,14 +2346,21 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 if (dismissed || container == null || containerView == null) {
                     return;
                 }
-                final float progress = event.getProgress();
+                final float progress = Math.max(0f, Math.min(1f, event.getProgress()));
                 if (customBackAnimation) {
                     onCustomBackProgressed(progress);
                     return;
                 }
-                containerView.setTranslationY(containerView.getMeasuredHeight() * 0.15f * progress);
+                final float eased = CubicBezierInterpolator.EASE_OUT.getInterpolation(progress);
+                containerView.setPivotX(containerView.getMeasuredWidth() * 0.5f);
+                containerView.setPivotY(containerView.getMeasuredHeight());
+                final float scale = 1.0f - 0.04f * eased;
+                containerView.setScaleX(scale);
+                containerView.setScaleY(scale);
+                containerView.setTranslationY(containerView.getMeasuredHeight() * 0.16f * eased);
+                onContainerViewTranslation();
                 if (backDrawable != null) {
-                    backDrawable.setAlpha((int) (dimBehindAlpha * (1.0f - progress)));
+                    backDrawable.setAlpha((int) (dimBehindAlpha * (1.0f - 0.65f * eased)));
                 }
             }
 
@@ -2372,13 +2378,18 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 }
                 container.cancelCurrentAnimation();
                 final AnimatorSet set = new AnimatorSet();
-                set.playTogether(ObjectAnimator.ofFloat(containerView, View.TRANSLATION_Y, 0.0f));
+                final ObjectAnimator ty = ObjectAnimator.ofFloat(containerView, View.TRANSLATION_Y, 0.0f);
+                ty.addUpdateListener(a -> onContainerViewTranslation());
+                set.playTogether(
+                        ty,
+                        ObjectAnimator.ofFloat(containerView, View.SCALE_X, 1.0f),
+                        ObjectAnimator.ofFloat(containerView, View.SCALE_Y, 1.0f));
                 if (backDrawable != null) {
                     set.playTogether(ObjectAnimator.ofInt(backDrawable,
                             AnimationProperties.COLOR_DRAWABLE_ALPHA, dimBehind ? dimBehindAlpha : 0));
                 }
-                set.setDuration(250L);
-                set.setInterpolator(CubicBezierInterpolator.DEFAULT);
+                set.setDuration(240L);
+                set.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
                 container.setCurrentAnimation(set);
                 set.start();
             }
@@ -2486,6 +2497,10 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                         );
                         anim.addUpdateListener(a -> onContainerViewTranslation());
                         animators.add(anim);
+                        if (containerView.getScaleX() != 1f || containerView.getScaleY() != 1f) {
+                            animators.add(ObjectAnimator.ofFloat(containerView, View.SCALE_X, 1f));
+                            animators.add(ObjectAnimator.ofFloat(containerView, View.SCALE_Y, 1f));
+                        }
                     }
                 }
                 animators.add(ObjectAnimator.ofInt(backDrawable, AnimationProperties.COLOR_DRAWABLE_ALPHA, 0));

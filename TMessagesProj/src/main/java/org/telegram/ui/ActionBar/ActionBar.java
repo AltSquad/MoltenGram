@@ -213,6 +213,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
 
     private boolean glassMode;
     private boolean glassOnlyBack;
+    private int lastGlassConfigVersion = app.exteraless.glass.LiquidGlassConfig.version;
     private boolean glassModeIsForum;
     private boolean glassModeHasAvatar;
     private float glassDrawableLeftRadius;
@@ -2797,6 +2798,23 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             canvas.restore();
 
             canvas.restore();
+        }
+
+        final int currentGlassVer = app.exteraless.glass.LiquidGlassConfig.version;
+        if (lastGlassConfigVersion != currentGlassVer) {
+            lastGlassConfigVersion = currentGlassVer;
+            if (glassDrawable != null) {
+                glassDrawable.updateColors();
+                glassDrawable.invalidateDisplayList();
+            }
+            if (glassDrawableBack != null) {
+                glassDrawableBack.updateColors();
+                glassDrawableBack.invalidateDisplayList();
+            }
+            if (glassDrawableMenu != null) {
+                glassDrawableMenu.updateColors();
+                glassDrawableMenu.invalidateDisplayList();
+            }
         }
 
         final int p = glassPadding;

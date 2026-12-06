@@ -187,7 +187,7 @@ public class OpenExteraMediaCameraActivity extends BaseNekoSettingsActivity {
 
         // 4. Voice Messages & Speech-to-Text
         transcribeHeaderRow = addRow("transcribeHeader");
-        voiceChangerRow = addRow("voiceChanger");
+        voiceChangerRow = -1; // Canonical home is OpenExteraToolsActivity
         voiceEnhancementsRow = addRow("noiseSuppressAndVoiceEnhance", "NoiseSuppressAndVoiceEnhance");
         dontAutoPlayNextVoiceRow = addRow("dontAutoPlayNextVoice", "DontAutoPlayNextVoice");
         disableProximityEventsRow = addRow("disableProximityEvents", "DisableProximityEvents");

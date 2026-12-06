@@ -106,6 +106,12 @@ public class OpenExteraAppNavigationActivity extends BaseFragment {
 
         listView = new UniversalRecyclerView(this, this::fillItems, this::onItemClick, this::onItemLongClick);
         listView.setSections();
+        androidx.recyclerview.widget.DefaultItemAnimator itemAnimator = new androidx.recyclerview.widget.DefaultItemAnimator();
+        itemAnimator.setChangeDuration(320);
+        itemAnimator.setInterpolator(org.telegram.ui.Components.CubicBezierInterpolator.EASE_OUT_QUINT);
+        itemAnimator.setDelayAnimations(false);
+        itemAnimator.setSupportsChangeAnimations(false);
+        listView.setItemAnimator(itemAnimator);
         listView.adapter.setApplyBackground(false);
         listView.allowReorder(true);
         // Именно на списке, а не на адаптере: ItemTouchHelper создаётся и цепляется
@@ -131,6 +137,30 @@ public class OpenExteraAppNavigationActivity extends BaseFragment {
         stableDividerIds.clear();
         nextDividerId = DIVIDER_ID_BASE;
         update();
+    }
+
+    public void scrollToItemId(int itemId) {
+        if (listView == null || listView.adapter == null) {
+            return;
+        }
+        int found = -1;
+        int count = listView.adapter.getItemCount();
+        for (int i = 0; i < count; i++) {
+            UItem item = listView.adapter.getItem(i);
+            if (item != null && item.id == itemId) {
+                found = i;
+                break;
+            }
+        }
+        if (found >= 0) {
+            final int pos = found;
+            listView.highlightRow(() -> {
+                if (listView.layoutManager != null) {
+                    listView.layoutManager.scrollToPositionWithOffset(pos, dp(60));
+                }
+                return pos;
+            });
+        }
     }
 
     private void updateResetButtonVisibility(boolean animated) {

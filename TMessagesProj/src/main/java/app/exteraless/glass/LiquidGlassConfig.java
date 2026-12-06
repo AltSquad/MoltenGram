@@ -109,11 +109,11 @@ public final class LiquidGlassConfig {
                     }
                 }
                 editor.putInt(KEY_DEFAULTS_VERSION, GLASS_DEFAULTS_VERSION).commit();
-                if (savedVer == 0) {
-                    new android.os.Handler(android.os.Looper.getMainLooper()).post(LiquidGlassConfig::enableTexturedGlass);
-                }
             }
             reload();
+            if (!glassOn) {
+                disableTexturedGlass();
+            }
         } catch (Throwable e) {
             FileLog.e(e);
         }
@@ -207,8 +207,16 @@ public final class LiquidGlassConfig {
                 app.exteraless.appearance.AppearanceConfig.glassMessages.setConfigBool(value);
             } catch (Throwable ignore) {
             }
-        } else if ("glassOn".equals(key) && value) {
-            enableTexturedGlass();
+        } else if ("glassOn".equals(key)) {
+            if (value) {
+                enableTexturedGlass();
+            } else {
+                disableTexturedGlass();
+                try {
+                    app.exteraless.appearance.AppearanceConfig.glassMessages.setConfigBool(false);
+                } catch (Throwable ignore) {
+                }
+            }
         }
         reload();
         notifyChanged();
@@ -228,18 +236,61 @@ public final class LiquidGlassConfig {
         }
     }
 
+    public static void disableTexturedGlass() {
+        try {
+            if (Build.VERSION.SDK_INT >= 33 && LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS)) {
+                LiteMode.toggleFlag(LiteMode.FLAG_LIQUID_GLASS, false);
+            }
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
+    }
+
+    /**
+     * Atomically enables or disables Liquid Glass and all per-surface toggles so switching
+     * presets never leaves any individual glass surface stuck on.
+     */
+    public static void setAllGlassEnabled(boolean enabled) {
+        final SharedPreferences.Editor editor = prefs().edit();
+        editor.putBoolean(PREFIX + "glassOn", enabled)
+                .putBoolean(PREFIX + "glassPreviewLook", enabled)
+                .putBoolean(PREFIX + "glassShadow", enabled)
+                .putBoolean(PREFIX + "glassVibrancy", enabled)
+                .putBoolean(PREFIX + "liquidControls", enabled)
+                .putBoolean(PREFIX + "glassHeaderButtons", enabled)
+                .putBoolean(PREFIX + "frostedHeaders", enabled)
+                .putBoolean(PREFIX + "glassMenus", enabled)
+                .putBoolean(PREFIX + "glassDialogs", enabled)
+                .putBoolean(PREFIX + "glassSheets", enabled)
+                .putBoolean(PREFIX + "glassFab", enabled)
+                .putBoolean(PREFIX + "glassMiniPlayer", enabled)
+                .putBoolean(PREFIX + "glassMessages", enabled)
+                .putBoolean(PREFIX + "glassMainHeader", enabled)
+                .putBoolean(PREFIX + "glassFolders", enabled);
+        editor.commit();
+        reload();
+        if (enabled) {
+            enableTexturedGlass();
+        } else {
+            disableTexturedGlass();
+        }
+        notifyChanged();
+        scheduleThemeBroadcast(true);
+    }
+
     public static void resetGlass() {
         final SharedPreferences.Editor editor = prefs().edit();
         writeGlassDefaults(editor);
         editor.commit();
         reload();
-        enableTexturedGlass();
+        disableTexturedGlass();
         notifyChanged();
         scheduleThemeBroadcast(true);
     }
 
     public static void notifyChanged() {
         version++;
+        GlassBubbleRenderer.clearSnapshotCache();
         ThemeBind.updateAll();
         Theme.reloadAllResources(ApplicationLoader.applicationContext);
         GlassOutlineStyle.dispatchChange();
