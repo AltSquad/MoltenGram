@@ -74,6 +74,17 @@ object ChatsConfig {
         return if (anim in MESSAGE_ANIM_DEFAULT..MESSAGE_ANIM_POP) anim else MESSAGE_ANIM_DEFAULT
     }
 
+    /** Message delete animation style: 0=Off, 1=MD3 Spring Scale+Fade, 2=Dissolve. */
+    @JvmField
+    val deleteAnimationStyle = addConfig("OEChatsDeleteAnimationStyle", ConfigItem.configTypeInt, 1)
+
+    @JvmStatic
+    fun deleteAnimationStyle(): Int {
+        ensureLoaded()
+        val v = deleteAnimationStyle.Int()
+        return if (v in 0..2) v else 1
+    }
+
     // ---- Ответы ----
 
     /** Цветной фон блока ответа. */

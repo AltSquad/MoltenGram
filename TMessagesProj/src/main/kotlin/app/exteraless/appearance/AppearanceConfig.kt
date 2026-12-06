@@ -1176,6 +1176,76 @@ object AppearanceConfig {
         return if (v in 1..20) v else 6
     }
 
+    // ---- Video Seekbar ----
+
+    /** Video seekbar style: 0=Follow Audio Player, 1=Default, 2=MD3, 3=Wavy. */
+    @JvmField
+    val videoSeekbarMode = addConfig("OEAppearanceVideoSeekbarMode", ConfigItem.configTypeInt, 0)
+
+    @JvmStatic
+    fun videoSeekbarMode(): Int {
+        ensureLoaded()
+        val v = videoSeekbarMode.Int()
+        return if (v in 0..3) v else 0
+    }
+
+    /** Video seekbar wave amplitude in dp (1..16, default 4). */
+    @JvmField
+    val videoWaveAmplitude = addConfig("OEAppearanceVideoWaveAmplitude", ConfigItem.configTypeInt, 4)
+
+    @JvmStatic
+    fun videoWaveAmplitude(): Int {
+        ensureLoaded()
+        val v = videoWaveAmplitude.Int()
+        return if (v in 1..16) v else 4
+    }
+
+    /** Video seekbar wave speed (1..20, default 6). */
+    @JvmField
+    val videoWaveSpeed = addConfig("OEAppearanceVideoWaveSpeed", ConfigItem.configTypeInt, 6)
+
+    @JvmStatic
+    fun videoWaveSpeed(): Int {
+        ensureLoaded()
+        val v = videoWaveSpeed.Int()
+        return if (v in 1..20) v else 6
+    }
+
+    /** Video seekbar thickness in dp (2..16, default 4). */
+    @JvmField
+    val videoSeekbarThickness = addConfig("OEAppearanceVideoSeekbarThickness", ConfigItem.configTypeInt, 4)
+
+    @JvmStatic
+    fun videoSeekbarThickness(): Int {
+        ensureLoaded()
+        val v = videoSeekbarThickness.Int()
+        return if (v in 2..16) v else 4
+    }
+
+    /** Video seekbar indicator style: 0=Circle, 1=Vertical Bar, 2=Hidden. */
+    @JvmField
+    val videoSeekbarIndicator = addConfig("OEAppearanceVideoSeekbarIndicator", ConfigItem.configTypeInt, 1)
+
+    @JvmStatic
+    fun videoSeekbarIndicator(): Int {
+        ensureLoaded()
+        val v = videoSeekbarIndicator.Int()
+        return if (v in 0..2) v else 1
+    }
+
+    // ---- UI Style Preset ----
+
+    /** Master UI style preset: 0=Classic Telegram, 1=Material 3 Expressive, 2=Liquid Glass, 3=Custom. */
+    @JvmField
+    val uiStylePreset = addConfig("MG_uiStylePreset", ConfigItem.configTypeInt, 3)
+
+    @JvmStatic
+    fun uiStylePreset(): Int {
+        ensureLoaded()
+        val v = uiStylePreset.Int()
+        return if (v in 0..3) v else 3
+    }
+
     /** Включает MD3 / волнистый прогресс-бар на аудиосообщениях (музыке) в чатах. */
     @JvmField
     val chatMediaSeekbarEnabled = addConfig("OEAppearanceChatMediaSeekbarEnabled", ConfigItem.configTypeBool, false)

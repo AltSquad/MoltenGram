@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Haptics -->
+    <string name="MoltenHapticsIntensity">Сила тактильного отклика</string>
+    <string name="MoltenHapticsOff">Выкл</string>
+    <string name="MoltenHapticsSubtle">Лёгкий</string>
+    <string name="MoltenHapticsBalanced">Сбалансированный</string>
+    <string name="MoltenHapticsExpressive">Выразительный</string>
+
+    <!-- Monet -->
+    <string name="MoltenMonetTrueAmoled">Истинный AMOLED поверх Monet</string>
+    <string name="MoltenMonetCustomSeed">Свой базовый цвет Monet</string>
+
+    <!-- Crash Reports -->
+    <string name="MoltenCrashSendToBot">Отправить в @moltengrambot</string>
+    <string name="MoltenCrashAutoSendBot">Автоматически открывать @moltengrambot при сбое</string>
+
+    <!-- Video Seekbar -->
+    <string name="VideoSeekbarStyle">Стиль ползунка видео</string>
+    <string name="VideoSeekbarModeFollowAudio">Как в аудиоплеере</string>
+    <string name="VideoSeekbarModeDefault">По умолчанию</string>
+    <string name="VideoSeekbarModeMd3">Material 3</string>
+    <string name="VideoSeekbarModeWavy">Волнистый</string>
+    <string name="VideoSeekbarWaveAmplitude">Амплитуда волны</string>
+    <string name="VideoSeekbarWaveSpeed">Скорость волны</string>
+    <string name="VideoSeekbarThickness">Толщина ползунка</string>
+    <string name="VideoSeekbarIndicator">Индикатор ползунка</string>
+
+    <!-- Message Delete Animation -->
+    <string name="MessageDeleteAnimation">Анимация удаления сообщений</string>
+    <string name="MessageDeleteAnimationOff">Выкл</string>
+    <string name="MessageDeleteAnimationMd3Spring">MD3 пружина (масштаб + затухание)</string>
+    <string name="MessageDeleteAnimationDissolve">Растворение</string>
+
+    <!-- UI Style Preset -->
+    <string name="OEUiStyleSection">Стиль интерфейса</string>
+    <string name="OEUiStylePreset">Пресет оформления</string>
+    <string name="OEUiStylePresetInfo">Мгновенное переключение между классическим Telegram, Material 3 Expressive и Liquid Glass без перезапуска.</string>
+    <string name="OEUiStylePresetClassic">Классический Telegram</string>
+    <string name="OEUiStylePresetMd3">Material 3 Expressive</string>
+    <string name="OEUiStylePresetLiquidGlass">Liquid Glass</string>
+    <string name="OEUiStylePresetCustom">Пользовательский</string>
+</resources>
