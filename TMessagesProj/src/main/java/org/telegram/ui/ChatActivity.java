@@ -30586,9 +30586,18 @@ public class ChatActivity extends BaseFragment implements
                 int prevLoadingDownRow = chatAdapter.loadingDownRow;
                 int prevUserNameTimeRow = chatAdapter.userNameTimeRow;
                 int prevUserPhotoTimeRow = chatAdapter.userPhotoTimeRow;
-                for (int a = 0, N = removedIndexes.size(); a < N; a++) {
+                final int removeCount = removedIndexes.size();
+                final int deleteAnimStyle = app.exteraless.player.MessageAnimConfig.getDeleteAnimationStyle();
+                final boolean lightweightBatch = app.exteraless.player.MessageAnimConfig.isLightweightBatch(removeCount);
+                if (chatListItemAnimator != null) {
+                    chatListItemAnimator.setPendingDeleteBatchSize(removeCount);
+                }
+                for (int a = 0; a < removeCount; a++) {
                     final int pos = removedIndexes.get(a);
-                    chatAdapter.notifyItemRemoved(pos, thanosMessagesIndexes.contains(pos));
+                    boolean useThanos = !lightweightBatch
+                            && deleteAnimStyle == app.exteraless.player.MessageAnimConfig.DELETE_ANIM_DISSOLVE
+                            && (thanosMessagesIndexes.contains(pos) || supportsThanosEffect());
+                    chatAdapter.notifyItemRemoved(pos, useThanos);
                 }
                 if (!isThreadChat() || messages.size() <= 3) {
                     removeUnreadPlane(false);

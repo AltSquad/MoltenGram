@@ -136,7 +136,16 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
         }
         // First, remove stuff
         boolean hadThanos = false;
-        final boolean supportsThanos = getThanosEffectContainer != null && supportsThanosEffectContainer != null && supportsThanosEffectContainer.run();
+        final int totalRemovals = Math.max(mPendingRemovals.size(), pendingDeleteBatchSize);
+        pendingDeleteBatchSize = 0;
+        final int deleteAnimStyle = app.exteraless.player.MessageAnimConfig.getDeleteAnimationStyle();
+        final boolean lightweightBatch = app.exteraless.player.MessageAnimConfig.isLightweightBatch(totalRemovals);
+        final boolean allowThanos = !lightweightBatch
+                && deleteAnimStyle == app.exteraless.player.MessageAnimConfig.DELETE_ANIM_DISSOLVE;
+        final boolean supportsThanos = allowThanos && getThanosEffectContainer != null && supportsThanosEffectContainer != null && supportsThanosEffectContainer.run();
+        if (!allowThanos) {
+            toBeSnapped.clear();
+        }
         if (supportsThanos) {
             LongSparseArray<ArrayList<RecyclerView.ViewHolder>> groupsToRemoveWithThanos = null;
             for (int i = 0; i < mPendingRemovals.size(); ++i) {
@@ -183,7 +192,7 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
         }
         for (RecyclerView.ViewHolder holder : mPendingRemovals) {
             boolean thanos = toBeSnapped.remove(holder) && supportsThanos;
-            animateRemoveImpl(holder, thanos);
+            animateRemoveImpl(holder, thanos, lightweightBatch);
             if (thanos) {
                 hadThanos = true;
             }
@@ -273,8 +282,11 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
             addedItemsHeight += mPendingAdditions.get(i).itemView.getHeight();
         }
 
+        final int totalRemovals = Math.max(mPendingRemovals.size(), pendingDeleteBatchSize);
+        pendingDeleteBatchSize = 0;
+        final boolean lightweightBatch = app.exteraless.player.MessageAnimConfig.isLightweightBatch(totalRemovals);
         for (RecyclerView.ViewHolder holder : mPendingRemovals) {
-            animateRemoveImpl(holder);
+            animateRemoveImpl(holder, false, lightweightBatch);
         }
         mPendingRemovals.clear();
         if (movesPending) {
@@ -483,6 +495,9 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
         } else {
             if (isAnimatingMessage && activity != null && activity.getChatActivityEnterView() != null) {
                 activity.getChatActivityEnterView().startMessageTransition();
+            }
+            if (chatMessageCell != null) {
+                chatMessageCell.getTransitionParams().ignoreAlpha = false;
             }
             if (animType == app.exteraless.chats.ChatsConfig.MESSAGE_ANIM_FADE) {
                 view.setScaleX(1f);
@@ -1216,7 +1231,9 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
             // carry over translation values
             resetAnimation(newHolder);
             if (newHolder.itemView instanceof ChatMessageCell) {
-                ((ChatMessageCell) newHolder.itemView).setAnimationOffsetX(-deltaX);
+                ChatMessageCell newCell = (ChatMessageCell) newHolder.itemView;
+                newCell.setAnimationOffsetX(-deltaX);
+                newCell.getTransitionParams().ignoreAlpha = false;
             } else {
                 newHolder.itemView.setTranslationX(-deltaX);
             }
@@ -1250,7 +1267,7 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
                     oldViewAnim.setListener(null);
                     view.setAlpha(1);
                     view.setScaleX(1f);
-                    view.setScaleX(1f);
+                    view.setScaleY(1f);
                     if (view instanceof ChatMessageCell) {
                         ((ChatMessageCell) view).setAnimationOffsetX(0);
                     } else {
@@ -1797,13 +1814,40 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
         animatorSet.start();
     }
 
+    private int pendingDeleteBatchSize;
+
+    public void setPendingDeleteBatchSize(int count) {
+        this.pendingDeleteBatchSize = Math.max(0, count);
+    }
+
     protected void animateRemoveImpl(final RecyclerView.ViewHolder holder, boolean thanos) {
+        animateRemoveImpl(holder, thanos, app.exteraless.player.MessageAnimConfig.isLightweightBatch(1));
+    }
+
+    protected void animateRemoveImpl(final RecyclerView.ViewHolder holder, boolean thanos, boolean lightweightBatch) {
         if (BuildVars.LOGS_ENABLED) {
-            FileLog.d("animate remove impl " + (thanos ? " with thanos" : ""));
+            FileLog.d("animate remove impl " + (thanos ? " with thanos" : "") + (lightweightBatch ? " (lightweight batch)" : ""));
         }
         final View view = holder.itemView;
+        final int deleteStyle = app.exteraless.player.MessageAnimConfig.getDeleteAnimationStyle();
         mRemoveAnimations.add(holder);
-        if (thanos && getThanosEffectContainer != null) {
+
+        if (deleteStyle == app.exteraless.player.MessageAnimConfig.DELETE_ANIM_OFF) {
+            dispatchRemoveStarting(holder);
+            view.setAlpha(1f);
+            view.setScaleX(1f);
+            view.setScaleY(1f);
+            view.setTranslationX(0f);
+            view.setTranslationY(0f);
+            if (mRemoveAnimations.remove(holder)) {
+                dispatchRemoveFinished(holder);
+                dispatchFinishedWhenDone();
+            }
+            recyclerListView.stopScroll();
+            return;
+        }
+
+        if (!lightweightBatch && deleteStyle == app.exteraless.player.MessageAnimConfig.DELETE_ANIM_DISSOLVE && thanos && getThanosEffectContainer != null) {
             ThanosEffect thanosEffect = getThanosEffectContainer.run();
             dispatchRemoveStarting(holder);
             thanosEffect.animate(view, () -> {
@@ -1815,28 +1859,104 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
                 thanosViews.remove(view);
             });
             thanosViews.add(view);
-        } else {
+        } else if (lightweightBatch) {
             ObjectAnimator animator = ObjectAnimator.ofFloat(view, View.ALPHA, view.getAlpha(), 0f);
             dispatchRemoveStarting(holder);
-            animator.setDuration(getRemoveDuration());
-            animator.addListener(
-                    new AnimatorListenerAdapter() {
-                        @Override
-                        public void onAnimationEnd(Animator animator) {
-                            animator.removeAllListeners();
-                            view.setAlpha(1);
-                            view.setScaleX(1f);
-                            view.setScaleY(1f);
-                            view.setTranslationX(0);
-                            view.setTranslationY(0);
-                            if (mRemoveAnimations.remove(holder)) {
-                                dispatchRemoveFinished(holder);
-                                dispatchFinishedWhenDone();
-                            }
-                        }
-                    });
+            animator.setDuration(110);
+            animator.setInterpolator(CubicBezierInterpolator.EASE_OUT);
+            animator.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animator) {
+                    animator.removeAllListeners();
+                    view.setAlpha(1f);
+                    view.setScaleX(1f);
+                    view.setScaleY(1f);
+                    view.setTranslationX(0f);
+                    view.setTranslationY(0f);
+                    animators.remove(holder);
+                    if (mRemoveAnimations.remove(holder)) {
+                        dispatchRemoveFinished(holder);
+                        dispatchFinishedWhenDone();
+                    }
+                }
+            });
             animators.put(holder, animator);
             animator.start();
+        } else if (deleteStyle == app.exteraless.player.MessageAnimConfig.DELETE_ANIM_MD3_SPRING) {
+            if (view instanceof ChatMessageCell) {
+                ChatMessageCell cell = (ChatMessageCell) view;
+                boolean isOut = cell.getMessageObject() != null && cell.getMessageObject().isOutOwner();
+                float pivotX = isOut ? cell.getBackgroundDrawableRight() : cell.getBackgroundDrawableLeft();
+                if (pivotX > 0f) {
+                    view.setPivotX(pivotX);
+                } else {
+                    view.setPivotX(view.getWidth() * 0.5f);
+                }
+                view.setPivotY(view.getHeight() * 0.5f);
+            } else {
+                view.setPivotX(view.getWidth() * 0.5f);
+                view.setPivotY(view.getHeight() * 0.5f);
+            }
+            AnimatorSet animatorSet = new AnimatorSet();
+            float startTransY = view.getTranslationY();
+            animatorSet.playTogether(
+                    ObjectAnimator.ofFloat(view, View.ALPHA, view.getAlpha(), 0f),
+                    ObjectAnimator.ofFloat(view, View.SCALE_X, view.getScaleX(), 0.82f),
+                    ObjectAnimator.ofFloat(view, View.SCALE_Y, view.getScaleY(), 0.82f),
+                    ObjectAnimator.ofFloat(view, View.TRANSLATION_Y, startTransY, startTransY - AndroidUtilities.dp(6))
+            );
+            dispatchRemoveStarting(holder);
+            animatorSet.setDuration(240);
+            animatorSet.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            animatorSet.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animator) {
+                    animator.removeAllListeners();
+                    view.setAlpha(1f);
+                    view.setScaleX(1f);
+                    view.setScaleY(1f);
+                    view.setTranslationX(0f);
+                    view.setTranslationY(0f);
+                    view.setPivotX(view.getWidth() * 0.5f);
+                    view.setPivotY(view.getHeight() * 0.5f);
+                    animators.remove(holder);
+                    if (mRemoveAnimations.remove(holder)) {
+                        dispatchRemoveFinished(holder);
+                        dispatchFinishedWhenDone();
+                    }
+                }
+            });
+            animators.put(holder, animatorSet);
+            animatorSet.start();
+        } else {
+            // Dissolve fallback when ThanosEffect container is unavailable
+            AnimatorSet animatorSet = new AnimatorSet();
+            animatorSet.playTogether(
+                    ObjectAnimator.ofFloat(view, View.ALPHA, view.getAlpha(), 0f),
+                    ObjectAnimator.ofFloat(view, View.SCALE_X, view.getScaleX(), 0.92f),
+                    ObjectAnimator.ofFloat(view, View.SCALE_Y, view.getScaleY(), 0.92f)
+            );
+            dispatchRemoveStarting(holder);
+            animatorSet.setDuration(220);
+            animatorSet.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            animatorSet.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animator) {
+                    animator.removeAllListeners();
+                    view.setAlpha(1f);
+                    view.setScaleX(1f);
+                    view.setScaleY(1f);
+                    view.setTranslationX(0f);
+                    view.setTranslationY(0f);
+                    animators.remove(holder);
+                    if (mRemoveAnimations.remove(holder)) {
+                        dispatchRemoveFinished(holder);
+                        dispatchFinishedWhenDone();
+                    }
+                }
+            });
+            animators.put(holder, animatorSet);
+            animatorSet.start();
         }
         recyclerListView.stopScroll();
     }
