@@ -147,13 +147,13 @@ jobs:
 
           # Write config.yml manually (no fdroid init)
           cat > fdroid_ws/config.yml << CFGEOF
-          repo_url: "https://moltenst4r.github.io/MoltenGram/fdroid/repo"
+          repo_url: "https://altsquad.github.io/MoltenGram/fdroid/repo"
           repo_name: "MoltenGram F-Droid Repository"
           repo_description: "Official F-Droid repository for MoltenGram"
           archive_older: 0
           nonstandardwebroot: true
           mirrors:
-            - "https://github.com/MoltenSt4r/MoltenGram/releases/download/$TAG"
+            - "https://github.com/AltSquad/MoltenGram/releases/download/$TAG"
           keystore: keystore.p12
           keystorepass: android
           repo_keyalias: moltengram
@@ -224,14 +224,14 @@ jobs:
           User-agent: *
           Allow: /
 
-          Sitemap: https://moltenst4r.github.io/MoltenGram/sitemap.xml
+          Sitemap: https://altsquad.github.io/MoltenGram/sitemap.xml
           EOF
 
           cat > deploy/sitemap.xml << 'EOF'
           <?xml version="1.0" encoding="UTF-8"?>
           <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
             <url>
-              <loc>https://moltenst4r.github.io/MoltenGram/</loc>
+              <loc>https://altsquad.github.io/MoltenGram/</loc>
               <changefreq>weekly</changefreq>
               <priority>0.8</priority>
             </url>

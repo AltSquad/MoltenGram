@@ -91,10 +91,10 @@ jobs:
             echo "GH_PAT не задан — обновление F-Droid репозитория пропущено"
             exit 0
           fi
-          echo "Отправка repository_dispatch в MoltenSt4r/fdroid..."
+          echo "Отправка repository_dispatch в AltSquad/fdroid..."
           curl -X POST \
             -H "Accept: application/vnd.github.v3+json" \
             -H "Authorization: token $GH_PAT" \
-            https://api.github.com/repos/MoltenSt4r/fdroid/dispatches \
+            https://api.github.com/repos/AltSquad/fdroid/dispatches \
             -d '{"event_type": "update-repo"}'
 

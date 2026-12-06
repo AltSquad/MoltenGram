@@ -383,7 +383,7 @@ public class MoltenGramOtaManager {
                             }
                         } else if (page > 1 && !allReleases.isEmpty()) {
                             break;
-                        } else if (!force && page == 1 && code == 403 && !TextUtils.isEmpty(cachedJson)) {
+                        } else if (!force && page == 1 && (code == 403 || code == 429) && !TextUtils.isEmpty(cachedJson)) {
                             response = cachedJson;
                         } else {
                             throw new Exception("GitHub API HTTP " + code);

@@ -114,7 +114,6 @@ android {
             useLegacyPackaging = true
             pickFirsts += [
                 '**/libc++_shared.so',
-                '**/libonnxruntime.so',
                 '**/libshadowhook.so',
                     '**/liblsplant.so'
             ]
