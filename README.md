@@ -1,6 +1,10 @@
 <div align="center">
 
-<img src="assets/logo.png" width="128" alt="MoltenGram">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.png?v=2">
+  <source media="(prefers-color-scheme: light)" srcset="assets/logo-light.png?v=2">
+  <img src="assets/logo.png?v=2" width="128" alt="MoltenGram">
+</picture>
 
 # MoltenGram
 
