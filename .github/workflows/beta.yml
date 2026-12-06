@@ -28,7 +28,7 @@ jobs:
       CCACHE_COMPILERCHECK: "%compiler% -dumpmachine; %compiler% -dumpversion"
       CCACHE_HARDLINK: "true"
       CCACHE_NOHASHDIR: "true"
-      CCACHE_MAXSIZE: "2G"
+      CCACHE_MAXSIZE: "4G"
       NATIVE_TARGET: "universal"
     steps:
       - name: Checkout
@@ -38,11 +38,11 @@ jobs:
           submodules: recursive
       - name: Free Disk Space
         run: |
-          sudo rm -rf /usr/share/dotnet
-          sudo rm -rf /opt/ghc
-          sudo rm -rf /usr/local/share/boost
-          sudo rm -rf "$AGENT_TOOLSDIRECTORY"
-          sudo docker image prune --all --force || true
+          sudo rm -rf /usr/share/dotnet &
+          sudo rm -rf /opt/ghc &
+          sudo rm -rf /usr/local/share/boost &
+          sudo rm -rf "$AGENT_TOOLSDIRECTORY" &
+          wait
           df -h
       - name: Set up JDK
         uses: actions/setup-java@v5
@@ -58,13 +58,23 @@ jobs:
       - name: Set up Ccache
         uses: hendrikmuhs/ccache-action@v1.2.23
         with:
-          key: android-ndk
+          key: android-ndk-ndk27
+          max-size: 4G
+      - name: Cache Native Build (.cxx)
+        uses: actions/cache@v4
+        with:
+          path: |
+            TMessagesProj/.cxx
+            TMessagesProj/build/intermediates/cxx
+          key: cxx-ndk27-${{ hashFiles('TMessagesProj/jni/CMakeLists.txt', 'TMessagesProj/jni/*.c', 'TMessagesProj/jni/*.cpp', 'TMessagesProj/jni/*.h', 'TMessagesProj/build.gradle') }}
+          restore-keys: |
+            cxx-ndk27-
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
       - name: Set up Android SDK Tools
         uses: android-actions/setup-android@v4
         with:
-          packages: "build-tools;36.0.0 ndk;27.2.12479018 platforms;android-37.0 cmake;3.31.6"
+          packages: "build-tools;36.0.0 ndk;29.0.14206865 platforms;android-37.0 cmake;3.31.6"
       - name: Install Native Build Dependencies
         run: |
           which nasm || {
@@ -79,9 +89,13 @@ jobs:
           MEMORY_KB=$(awk '/MemTotal/ {print $2}' /proc/meminfo)
           MEMORY_GB=$((MEMORY_KB / 1024 / 1024))
           echo "Detected memory size: ${MEMORY_GB}GB"
+          sed -i '/^kotlin\.daemon\.jvmargs=/d' gradle.properties
           if [ $MEMORY_GB -ge 12 ]; then
             sed -i '/^org\.gradle\.jvmargs=/d' gradle.properties
-            echo "org.gradle.jvmargs=-Xmx8G -XX:MaxMetaspaceSize=2G -XX:+UseParallelGC -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8" >> gradle.properties
+            echo "org.gradle.jvmargs=-Xmx6G -XX:MaxMetaspaceSize=2G -XX:+UseParallelGC -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8" >> gradle.properties
+            echo "kotlin.daemon.jvmargs=-Xmx3G -XX:+UseG1GC -XX:MaxHeapFreeRatio=50" >> gradle.properties
+          else
+            echo "kotlin.daemon.jvmargs=-Xmx2G -XX:+UseG1GC -XX:MaxHeapFreeRatio=50" >> gradle.properties
           fi
           cat gradle.properties
       - name: Restore signing key
@@ -104,11 +118,11 @@ jobs:
           export BUILD_TIMESTAMP=$(date +%s)
           echo "build_timestamp=$BUILD_TIMESTAMP" >> "$GITHUB_OUTPUT"
           export NATIVE_TARGET=arm64-v8a
-          ./gradlew TMessagesProj:assembleStaging -PSTAGING_CODENAME=Lemon
+          ./gradlew TMessagesProj:assembleStaging -PSTAGING_CODENAME=Caramel -PSTAGING_CHANNEL=Beta
       - name: Upload arm64-v8a Artifact
         uses: actions/upload-artifact@v7
         with:
-          name: Beta-Lemon
+          name: Beta-Caramel
           path: |
             TMessagesProj/build/outputs/apk/staging/*.apk
 
@@ -116,13 +130,24 @@ jobs:
         uses: softprops/action-gh-release@v2
         if: ${{ success() && !contains(github.event.head_commit.message, '[skip publish]') }}
         with:
-          tag_name: v13.2.1-beta-lemon
+          tag_name: v13.4.4-beta-caramel
           target_commitish: ${{ github.sha }}
-          name: MoltenGram v13.2.1 Beta «Lemon»
+          name: MoltenGram v13.4.4 Beta «Caramel»
           prerelease: true
           make_latest: false
-          generate_release_notes: true
+          generate_release_notes: false
           body: |
-            ### ✨ MoltenGram v13.2.1 Beta «Lemon»
+            ## MoltenGram 13.4.4 Caramel · Beta
+            - **База Telegram 13.4.4:** актуальный слой 236, улучшения стабильности и исправленный OTA-апдейтер с разделением каналов Beta и Canary — [Основные](tg://moltengram/general) и [Инструменты](tg://moltengram/tools)
+
+            ## Магазин плагинов и MoltenHook
+            - **Новый интерфейс магазина:** сетка плагинов, фильтры по категориям, счётчик обновлений, быстрый поиск и движок MoltenHook — [Плагины](tg://moltengram/plugins)
+
+            ## Скриншоты и Значки
+            - **Перехват скриншотов:** при создании снимка экрана в чате появляется кнопка быстрого оформления и скрытия сообщений
+            - **Значки MoltenGram:** отображение в списке чатов, шапке, профилях и поиске, плюс аккуратное всплывающее окно статуса — [Оформление](tg://moltengram/appearance)
+
+            ## Интерфейс и Лента
+            - **Material 3 Expressive:** доработанный FAB speed-dial, исправленная шапка Ленты каналов и визуальные улучшения — [Чаты](tg://moltengram/chats)
           files: |
             TMessagesProj/build/outputs/apk/staging/*.apk

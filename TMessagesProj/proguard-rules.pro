@@ -44,7 +44,6 @@
 -keep class org.telegram.messenger.camera.* { *; }
 -keep class org.telegram.messenger.secretmedia.* { *; }
 -keep class org.telegram.messenger.support.* { *; }
--keep class org.telegram.messenger.support.* { *; }
 -keep class org.telegram.messenger.time.* { *; }
 -keep class org.telegram.messenger.video.* { *; }
 -keep class org.telegram.messenger.voip.* { *; }
@@ -90,9 +89,6 @@
 -keep class org.telegram.utils.twidget.WidgetEnginePreload { *; }
 
 # Huawei Services
--keep class com.huawei.hianalytics.**{ *; }
--keep class com.huawei.updatesdk.**{ *; }
--keep class com.huawei.hms.**{ *; }
 
 # Don't warn about checkerframework and Kotlin annotations
 -dontwarn org.checkerframework.**
@@ -101,9 +97,6 @@
 -keep class io.nano.tex.** {*;}
 
 # JLatexMath: macro/atom classes are loaded reflectively by Class.forName
--keep class org.scilab.forge.jlatexmath.** { *; }
--keep class ru.noties.jlatexmath.** { *; }
--dontwarn org.scilab.forge.jlatexmath.**
 
 # Used by AtomicReferenceFieldUpdater and sun.misc.Unsafe
 -keepclassmembers class com.google.common.util.concurrent.AbstractFuture** {
@@ -289,8 +282,6 @@
 -dontwarn com.sun.jna.**
 
 # ONNX Runtime (MobileCLIP-S0 multimodal semantic search)
--keep class ai.onnxruntime.** { *; }
--dontwarn ai.onnxruntime.**
 
 # Text Animation & Chip Folders built-in modules
 -keep class app.exteraless.chats.TextAnimation** { *; }
@@ -320,7 +311,6 @@
 -dontwarn com.nothing.**
 
 -keep class * extends org.telegram.ui.Components.UItem$UItemFactory { *; }
--keep class ** extends org.telegram.ui.Components.UItem$UItemFactory { *; }
 
 -keep class org.telegram.ui.Wallet.WalletPluginFreeze {
     static boolean frozen;

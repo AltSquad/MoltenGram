@@ -31,7 +31,7 @@ jobs:
       CCACHE_COMPILERCHECK: "%compiler% -dumpmachine; %compiler% -dumpversion"
       CCACHE_HARDLINK: "true"
       CCACHE_NOHASHDIR: "true"
-      CCACHE_MAXSIZE: "2G"
+      CCACHE_MAXSIZE: "4G"
       NATIVE_TARGET: "universal"
     steps:
       - name: Checkout
@@ -41,11 +41,11 @@ jobs:
           submodules: recursive
       - name: Free Disk Space
         run: |
-          sudo rm -rf /usr/share/dotnet
-          sudo rm -rf /opt/ghc
-          sudo rm -rf /usr/local/share/boost
-          sudo rm -rf "$AGENT_TOOLSDIRECTORY"
-          sudo docker image prune --all --force || true
+          sudo rm -rf /usr/share/dotnet &
+          sudo rm -rf /opt/ghc &
+          sudo rm -rf /usr/local/share/boost &
+          sudo rm -rf "$AGENT_TOOLSDIRECTORY" &
+          wait
           df -h
       - name: Set up JDK
         uses: actions/setup-java@v5
@@ -61,7 +61,17 @@ jobs:
       - name: Set up Ccache
         uses: hendrikmuhs/ccache-action@v1.2.23
         with:
-          key: android-ndk
+          key: android-ndk-ndk29
+          max-size: 4G
+      - name: Cache Native Build (.cxx)
+        uses: actions/cache@v4
+        with:
+          path: |
+            TMessagesProj/.cxx
+            TMessagesProj/build/intermediates/cxx
+          key: cxx-ndk29-${{ hashFiles('TMessagesProj/jni/CMakeLists.txt', 'TMessagesProj/jni/*.c', 'TMessagesProj/jni/*.cpp', 'TMessagesProj/jni/*.h', 'TMessagesProj/build.gradle') }}
+          restore-keys: |
+            cxx-ndk29-
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
       - name: Set up Android SDK Tools
@@ -80,9 +90,13 @@ jobs:
           MEMORY_KB=$(awk '/MemTotal/ {print $2}' /proc/meminfo)
           MEMORY_GB=$((MEMORY_KB / 1024 / 1024))
           echo "Detected memory size: ${MEMORY_GB}GB"
+          sed -i '/^kotlin\.daemon\.jvmargs=/d' gradle.properties
           if [ $MEMORY_GB -ge 12 ]; then
             sed -i '/^org\.gradle\.jvmargs=/d' gradle.properties
-            echo "org.gradle.jvmargs=-Xmx8G -XX:MaxMetaspaceSize=2G -XX:+UseParallelGC -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8" >> gradle.properties
+            echo "org.gradle.jvmargs=-Xmx6G -XX:MaxMetaspaceSize=2G -XX:+UseParallelGC -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8" >> gradle.properties
+            echo "kotlin.daemon.jvmargs=-Xmx3G -XX:+UseG1GC -XX:MaxHeapFreeRatio=50" >> gradle.properties
+          else
+            echo "kotlin.daemon.jvmargs=-Xmx2G -XX:+UseG1GC -XX:MaxHeapFreeRatio=50" >> gradle.properties
           fi
           cat gradle.properties
       - name: Restore signing key
@@ -192,13 +206,13 @@ jobs:
           GH_PAT: ${{ secrets.GH_PAT }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # 1. Обновление отдельного репозитория MoltenSt4r/fdroid через GH_PAT
+          # 1. Обновление отдельного репозитория AltSquad/fdroid через GH_PAT
           if [ -n "$GH_PAT" ]; then
-            echo "Отправка repository_dispatch в MoltenSt4r/fdroid..."
+            echo "Отправка repository_dispatch в AltSquad/fdroid..."
             curl -s -X POST \
               -H "Accept: application/vnd.github.v3+json" \
               -H "Authorization: token $GH_PAT" \
-              https://api.github.com/repos/MoltenSt4r/fdroid/dispatches \
+              https://api.github.com/repos/AltSquad/fdroid/dispatches \
               -d '{"event_type": "update-repo"}' || true
           fi
           # 2. Диспатч локального workflow fdroid.yml

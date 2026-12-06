@@ -5,6 +5,22 @@ set(CMAKE_CXX_FLAGS "-std=c++17 -DANDROID -g")
 
 include(${CMAKE_CURRENT_LIST_DIR}/webrtc_sources.cmake)
 
+# Guard against WebRTC m159 SIGABRT (RTC_CHECK(interval.IsFinite()) in frequency.h:68)
+# triggered in group calls / voice chats when bad render timing yields a non-finite TimeDelta.
+set(WEBRTC_FREQUENCY_H "${CMAKE_CURRENT_LIST_DIR}/webrtc/api/units/frequency.h")
+if (EXISTS "${WEBRTC_FREQUENCY_H}")
+    file(READ "${WEBRTC_FREQUENCY_H}" _freq_h_content)
+    string(FIND "${_freq_h_content}" "RTC_CHECK(interval.IsFinite());" _freq_h_pos)
+    if (NOT _freq_h_pos EQUAL -1)
+        string(REPLACE
+            "  RTC_CHECK(interval.IsFinite());\n  RTC_CHECK(!interval.IsZero());"
+            "  if (!interval.IsFinite() || interval.IsZero()) return Frequency::MilliHertz(0);"
+            _freq_h_patched "${_freq_h_content}")
+        file(WRITE "${WEBRTC_FREQUENCY_H}" "${_freq_h_patched}")
+        message(STATUS "Patched WebRTC frequency.h: guarded non-finite/zero TimeDelta division")
+    endif()
+endif()
+
 # WebRTC includes its dependencies at their Chromium checkout paths (third_party/opus/src/include/opus.h, ...):
 # map those paths onto the app's own copies instead of patching the sources
 set(WEBRTC_SHIMS ${CMAKE_BINARY_DIR}/webrtc_shims/third_party)
