@@ -49,7 +49,11 @@ import org.telegram.ui.Components.NumberPicker;
 import org.telegram.ui.Components.SlideChooseView;
 import org.telegram.ui.LaunchActivity;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.regex.Pattern;
+
+import kotlin.Unit;
 
 import app.exteraless.OpenExteraConfig;
 import app.exteraless.accounts.AccountLimits;
@@ -63,6 +67,7 @@ import app.exteraless.privacy.BotAccountRouter;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.config.ConfigItem;
 import tw.nekomimi.nekogram.helpers.AppRestartHelper;
+import tw.nekomimi.nekogram.ui.PopupBuilder;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
 import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoTranslatorSettingsActivity;

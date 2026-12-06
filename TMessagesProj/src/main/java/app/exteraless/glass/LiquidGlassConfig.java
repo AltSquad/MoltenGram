@@ -278,6 +278,44 @@ public final class LiquidGlassConfig {
         scheduleThemeBroadcast(true);
     }
 
+    /**
+     * Applies balanced, ready-to-use optical parameters and enables all Liquid Glass
+     * surfaces in one atomic transaction for the Liquid Glass UI preset.
+     */
+    public static void applyPresetDefaults() {
+        final SharedPreferences.Editor editor = prefs().edit();
+        editor.putBoolean(PREFIX + "glassOn", true)
+                .putInt(PREFIX + "glassThickness", 70)
+                .putInt(PREFIX + "glassRefraction", 35)
+                .putInt(PREFIX + "glassIndex", 135)
+                .putInt(PREFIX + "glassDispersion", 35)
+                .putInt(PREFIX + "glassRim", 40)
+                .putInt(PREFIX + "glassOpacity", 38)
+                .putInt(PREFIX + "glassBlur", 45)
+                .putInt(PREFIX + "glassHighlight", 35)
+                .putInt(PREFIX + "glassTint", 0)
+                .putInt(PREFIX + "glassTintAmount", 20)
+                .putBoolean(PREFIX + "glassPreviewLook", true)
+                .putBoolean(PREFIX + "glassShadow", true)
+                .putBoolean(PREFIX + "glassVibrancy", true)
+                .putBoolean(PREFIX + "liquidControls", true)
+                .putBoolean(PREFIX + "glassHeaderButtons", true)
+                .putBoolean(PREFIX + "frostedHeaders", true)
+                .putBoolean(PREFIX + "glassMenus", true)
+                .putBoolean(PREFIX + "glassDialogs", true)
+                .putBoolean(PREFIX + "glassSheets", true)
+                .putBoolean(PREFIX + "glassFab", true)
+                .putBoolean(PREFIX + "glassMiniPlayer", true)
+                .putBoolean(PREFIX + "glassMessages", true)
+                .putBoolean(PREFIX + "glassMainHeader", true)
+                .putBoolean(PREFIX + "glassFolders", true);
+        editor.commit();
+        reload();
+        enableTexturedGlass();
+        notifyChanged();
+        scheduleThemeBroadcast(true);
+    }
+
     public static void resetGlass() {
         final SharedPreferences.Editor editor = prefs().edit();
         writeGlassDefaults(editor);

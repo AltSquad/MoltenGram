@@ -326,7 +326,7 @@ public class ConnectionsManager extends BaseController {
         if (getUserConfig().getCurrentUser() != null) {
             userPremium = getUserConfig().getCurrentUser().premium;
         }
-        init(java.util.Objects.hash(SharedConfig.buildVersion(), TLRPC.LAYER, appVersion), TLRPC.LAYER, NekoXConfig.currentAppId(), deviceModel, systemVersion, appVersion, langCode, systemLangCode, configPath, FileLog.getNetworkLogPath(), pushString, fingerprint, timezoneOffset, getUserConfig().getClientUserId(), userPremium, enablePushConnection);
+        init(java.util.Objects.hash(SharedConfig.buildVersion(), TLRPC.LAYER, appVersion, deviceModel, systemVersion), TLRPC.LAYER, NekoXConfig.currentAppId(), deviceModel, systemVersion, appVersion, langCode, systemLangCode, configPath, FileLog.getNetworkLogPath(), pushString, fingerprint, timezoneOffset, getUserConfig().getClientUserId(), userPremium, enablePushConnection);
     }
 
     private String getRegId() {
@@ -863,34 +863,17 @@ public class ConnectionsManager extends BaseController {
     public void updateDeviceModel() {
         String deviceModel = app.exteraless.spoof.DeviceSpoofManager.getInstance().getDeviceModel();
         String systemVersion = app.exteraless.spoof.DeviceSpoofManager.getInstance().getSystemVersion();
-        String appVersion = "MoltenGram " + (BuildConfig.VERSION_NAME != null ? BuildConfig.VERSION_NAME.split("-")[0] : "13.2.2");
-        String systemLangCode;
-        String langCode;
+        if (deviceModel == null || deviceModel.trim().isEmpty()) {
+            deviceModel = "Android unknown";
+        }
+        if (systemVersion == null || systemVersion.trim().isEmpty()) {
+            systemVersion = "SDK " + Build.VERSION.SDK_INT;
+        }
         try {
-            systemLangCode = LocaleController.getSystemLocaleStringIso639().toLowerCase();
-            langCode = LocaleController.getLocaleStringIso639().toLowerCase();
-        } catch (Exception e) {
-            systemLangCode = "en";
-            langCode = "";
-        }
-        File config = ApplicationLoader.getFilesDirFixed();
-        if (currentAccount != 0) {
-            config = new File(config, "account" + currentAccount);
-            config.mkdirs();
-        }
-        String configPath = config.toString();
-        boolean enablePushConnection = isPushConnectionEnabled();
-        String pushString = getRegId();
-        String fingerprint = AndroidUtilities.getCertificateSHA256Fingerprint();
-        int timezoneOffset = (TimeZone.getDefault().getRawOffset() + TimeZone.getDefault().getDSTSavings()) / 1000;
-        boolean userPremium = false;
-        if (getUserConfig().getCurrentUser() != null) {
-            userPremium = getUserConfig().getCurrentUser().premium;
-        }
-        init(SharedConfig.buildVersion(), TLRPC.LAYER, NekoXConfig.currentAppId(), deviceModel, systemVersion, appVersion, langCode, systemLangCode, configPath, FileLog.getNetworkLogPath(), pushString, fingerprint, timezoneOffset, getUserConfig().getClientUserId(), userPremium, enablePushConnection);
-        try {
+            native_setDeviceInfo(currentAccount, deviceModel, systemVersion);
             native_resumeNetwork(currentAccount, true);
-        } catch (Throwable ignore) {
+        } catch (Throwable e) {
+            FileLog.e(e);
         }
     }
 
@@ -1278,6 +1261,7 @@ public class ConnectionsManager extends BaseController {
     public static native void native_setLangCode(int currentAccount, String langCode);
     public static native void native_setRegId(int currentAccount, String regId);
     public static native void native_setSystemLangCode(int currentAccount, String langCode);
+    public static native void native_setDeviceInfo(int currentAccount, String deviceModel, String systemVersion);
     public static native void native_setJava(boolean useJavaByteBuffers);
     public static native void native_setRustEngine(int currentAccount, boolean value);
     public static native void native_setPushConnectionEnabled(int currentAccount, boolean value);

@@ -238,6 +238,13 @@ object MonetUtils {
     private fun resolveRawColor(colorKey: String): Int? {
         CONST_COLORS[colorKey]?.let { return it }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Ensure Classic Monet Dark (monet_dark_gram.attheme) also respects True AMOLED
+            if (tw.nekomimi.nekogram.helpers.MonetHelper.isTrueAmoledEnabled() && org.telegram.ui.ActionBar.Theme.isCurrentThemeDark()) {
+                when (colorKey) {
+                    "n1_900", "n1_1000", "n2_900", "n2_1000" -> return 0xFF000000.toInt()
+                    "n1_800", "n2_800" -> return tw.nekomimi.nekogram.helpers.MonetHelper.resolveSurfaceRole("surface_container", true, true)
+                }
+            }
             if (isMd3SurfaceRoleKey(colorKey)) {
                 val roleColor = tw.nekomimi.nekogram.helpers.MonetHelper.getColorOrNull(colorKey)
                 if (roleColor != null) {

@@ -4017,6 +4017,27 @@ void ConnectionsManager::setSystemLangCode(std::string langCode) {
     });
 }
 
+void ConnectionsManager::setDeviceInfo(std::string deviceModel, std::string systemVersion) {
+    scheduleTask([&, deviceModel, systemVersion] {
+        std::string nextModel = deviceModel.empty() ? currentDeviceModel : deviceModel;
+        std::string nextSystem = systemVersion.empty() ? currentSystemVersion : systemVersion;
+        if (currentDeviceModel == nextModel && currentSystemVersion == nextSystem) {
+            return;
+        }
+        currentDeviceModel = nextModel;
+        currentSystemVersion = nextSystem;
+        for (auto & datacenter : datacenters) {
+            datacenter.second->resetInitVersion();
+        }
+        if (engineMode) {
+            engineApplyEnvironment();
+        }
+        saveConfig();
+        updateDcSettings(0, false, false);
+        processRequestQueue(0, 0);
+    });
+}
+
 void ConnectionsManager::resumeNetwork(bool partial) {
     scheduleTask([&, partial] {
         if (lastMonotonicPauseTime != 0) {

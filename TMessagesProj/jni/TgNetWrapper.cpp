@@ -523,6 +523,24 @@ void setSystemLangCode(JNIEnv *env, jclass c, jint instanceNum, jstring langCode
     }
 }
 
+void setDeviceInfo(JNIEnv *env, jclass c, jint instanceNum, jstring deviceModel, jstring systemVersion) {
+    if (!checkAccountIndex(env, instanceNum)) return;
+    const char *deviceModelStr = deviceModel != nullptr ? env->GetStringUTFChars(deviceModel, 0) : nullptr;
+    const char *systemVersionStr = systemVersion != nullptr ? env->GetStringUTFChars(systemVersion, 0) : nullptr;
+
+    ConnectionsManager::getInstance(instanceNum).setDeviceInfo(
+        deviceModelStr != nullptr ? std::string(deviceModelStr) : std::string(),
+        systemVersionStr != nullptr ? std::string(systemVersionStr) : std::string()
+    );
+
+    if (deviceModelStr != nullptr) {
+        env->ReleaseStringUTFChars(deviceModel, deviceModelStr);
+    }
+    if (systemVersionStr != nullptr) {
+        env->ReleaseStringUTFChars(systemVersion, systemVersionStr);
+    }
+}
+
 void init(JNIEnv *env, jclass c, jint instanceNum, jint version, jint layer, jint apiId, jstring deviceModel, jstring systemVersion, jstring appVersion, jstring langCode, jstring systemLangCode, jstring configPath, jstring logPath, jstring regId, jstring cFingerprint, jstring installerId, jstring packageId, jint timezoneOffset, jlong userId, jboolean userPremium, jboolean enablePushConnection, jboolean hasNetwork, jint networkType, jint performanceClass) {
     if (!checkAccountIndex(env, instanceNum)) return;
     const char *deviceModelStr = env->GetStringUTFChars(deviceModel, 0);
@@ -628,6 +646,7 @@ static JNINativeMethod ConnectionsManagerMethods[] = {
         {"native_setLangCode", "(ILjava/lang/String;)V", (void *) setLangCode},
         {"native_setRegId", "(ILjava/lang/String;)V", (void *) setRegId},
         {"native_setSystemLangCode", "(ILjava/lang/String;)V", (void *) setSystemLangCode},
+        {"native_setDeviceInfo", "(ILjava/lang/String;Ljava/lang/String;)V", (void *) setDeviceInfo},
         {"native_switchBackend", "(IZ)V", (void *) switchBackend},
         {"native_pauseNetwork", "(I)V", (void *) pauseNetwork},
         {"native_resumeNetwork", "(IZ)V", (void *) resumeNetwork},

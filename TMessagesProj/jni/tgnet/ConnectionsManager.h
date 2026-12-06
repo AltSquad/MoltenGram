@@ -80,6 +80,7 @@ public:
     void setAppId(int32_t appId);
     void setRegId(std::string regId);
     void setSystemLangCode(std::string langCode);
+    void setDeviceInfo(std::string deviceModel, std::string systemVersion);
     void updateDcSettings(uint32_t datacenterId, bool workaround, bool ifLoadingTryAgain);
     void setPushConnectionEnabled(bool value);
     void applyDnsConfig(NativeByteBuffer *buffer, std::string phone, int32_t date);

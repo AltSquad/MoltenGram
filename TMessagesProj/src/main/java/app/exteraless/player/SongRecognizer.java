@@ -171,30 +171,76 @@ public final class SongRecognizer {
         if (TextUtils.isEmpty(title)) {
             return null;
         }
-        String term = ((TextUtils.isEmpty(artist) ? "" : artist + " ") + title).trim();
+        String cleanTitle = OnlineLyrics.normalize(title);
+        String cleanArtist = OnlineLyrics.isBogusArtist(artist) ? null : OnlineLyrics.normalize(artist);
+        if (TextUtils.isEmpty(cleanTitle)) {
+            return null;
+        }
+        String term = ((TextUtils.isEmpty(cleanArtist) ? "" : cleanArtist + " ") + cleanTitle).trim();
         try {
             String q = java.net.URLEncoder.encode(term, "UTF-8");
-            String body = httpGet("https://itunes.apple.com/search?term=" + q + "&media=music&entity=song&limit=1");
+            // 1. iTunes search with strict candidate scoring across top 10 results
+            String body = httpGet("https://itunes.apple.com/search?term=" + q + "&media=music&entity=song&limit=10");
             if (body != null) {
                 JSONArray arr = new JSONObject(body).optJSONArray("results");
                 if (arr != null && arr.length() > 0) {
-                    String art = arr.getJSONObject(0).optString("artworkUrl100", null);
-                    if (!TextUtils.isEmpty(art)) {
-                        File f = downloadAndCacheCover(art.replace("100x100bb", "600x600bb"));
+                    String bestArt = null;
+                    int bestScore = 65;
+                    for (int i = 0; i < arr.length(); i++) {
+                        JSONObject item = arr.optJSONObject(i);
+                        if (item == null) continue;
+                        String candTitle = item.optString("trackName", null);
+                        String candArtist = item.optString("artistName", null);
+                        int score = OnlineLyrics.matchScore(cleanTitle, cleanArtist, 0, candTitle, candArtist, 0);
+                        if (score < 0) continue;
+                        String art = item.optString("artworkUrl100", null);
+                        if (TextUtils.isEmpty(art)) continue;
+                        if (score > bestScore) {
+                            bestScore = score;
+                            bestArt = art;
+                        }
+                    }
+                    if (!TextUtils.isEmpty(bestArt)) {
+                        File f = downloadAndCacheCover(bestArt.replace("100x100bb", "600x600bb"));
                         if (f != null) {
                             return f;
                         }
                     }
                 }
             }
-            body = httpGet("https://api.deezer.com/search?q=" + q + "&limit=1");
+            // 2. Deezer fallback with strict scoring + popularity rank tie-breaker
+            body = httpGet("https://api.deezer.com/search?q=" + q + "&limit=10");
             if (body != null) {
                 JSONArray arr = new JSONObject(body).optJSONArray("data");
                 if (arr != null && arr.length() > 0) {
-                    JSONObject album = arr.getJSONObject(0).optJSONObject("album");
-                    String art = album != null ? album.optString("cover_xl", null) : null;
-                    if (!TextUtils.isEmpty(art)) {
-                        return downloadAndCacheCover(art);
+                    String bestArt = null;
+                    int bestScore = 65;
+                    int bestRank = -1;
+                    for (int i = 0; i < arr.length(); i++) {
+                        JSONObject item = arr.optJSONObject(i);
+                        if (item == null) continue;
+                        String candTitle = item.optString("title", null);
+                        JSONObject artistObj = item.optJSONObject("artist");
+                        String candArtist = artistObj != null ? artistObj.optString("name", null) : null;
+                        int score = OnlineLyrics.matchScore(cleanTitle, cleanArtist, 0, candTitle, candArtist, 0);
+                        if (score < 0) continue;
+                        JSONObject album = item.optJSONObject("album");
+                        String art = album != null ? album.optString("cover_xl", null) : null;
+                        if (TextUtils.isEmpty(art) && album != null) {
+                            art = album.optString("cover_big", null);
+                        }
+                        if (TextUtils.isEmpty(art)) continue;
+                        int rank = item.optInt("rank", 0);
+                        int rankBonus = rank >= 500000 ? 8 : (rank >= 100000 ? 4 : 0);
+                        int total = score + rankBonus;
+                        if (total > bestScore || (total == bestScore && rank > bestRank)) {
+                            bestScore = total;
+                            bestRank = rank;
+                            bestArt = art;
+                        }
+                    }
+                    if (!TextUtils.isEmpty(bestArt)) {
+                        return downloadAndCacheCover(bestArt);
                     }
                 }
             }

@@ -19,22 +19,25 @@ import org.telegram.ui.MainTabsLayout;
 import app.exteraless.appearance.AppearanceConfig;
 import app.exteraless.glass.GlassBubbleRenderer;
 import app.exteraless.glass.LiquidGlassConfig;
+import app.exteraless.player.VideoSeekBarConfig;
 import tw.nekomimi.nekogram.NekoConfig;
 import xyz.nextalone.nagram.NaConfig;
 
 /**
  * Isolated helper managing MoltenGram's master UI style presets and granular surface state:
- * Classic Telegram / Material 3 Expressive / Liquid Glass / Custom.
+ * Classic Telegram / Classic MD3 / Material 3 Expressive / Liquid Glass / Custom.
  *
  * Applies every preset live across Theme, GlassEngine, Blur3, QrGlass, PlayerMiniView,
- * and active fragments so switching never leaves a stale visual style behind.
+ * MainTabsLayout, folder chips, seekbars, and active fragments so switching never leaves
+ * a stale visual style behind.
  */
 public final class UiStylePresetHelper {
 
     public static final int PRESET_CLASSIC = 0;
-    public static final int PRESET_MD3 = 1;
-    public static final int PRESET_LIQUID_GLASS = 2;
-    public static final int PRESET_CUSTOM = 3;
+    public static final int PRESET_MD3_CLASSIC = 1;
+    public static final int PRESET_MD3 = 2;
+    public static final int PRESET_LIQUID_GLASS = 3;
+    public static final int PRESET_CUSTOM = 4;
 
     private static final String KEY_LAST_PRESET = "MG_uiStylePreset";
     private static final int STYLE_MD3 = 2;
@@ -66,8 +69,8 @@ public final class UiStylePresetHelper {
 
     public static String getPresetSubtitle() {
         return isRussian()
-                ? "Мгновенное переключение между классическим Telegram, Material 3 Expressive и Liquid Glass без перезапуска."
-                : "Instantly switch between Classic Telegram, Material 3 Expressive, and Liquid Glass without restarting.";
+                ? "Мгновенное переключение между классическим Telegram, классическим MD3, Material 3 Expressive и Liquid Glass без перезапуска."
+                : "Instantly switch between Classic Telegram, Classic MD3, Material 3 Expressive, and Liquid Glass without restarting.";
     }
 
     public static String getPresetName(int preset) {
@@ -75,6 +78,8 @@ public final class UiStylePresetHelper {
         switch (preset) {
             case PRESET_CLASSIC:
                 return ru ? "Классический Telegram" : "Classic Telegram";
+            case PRESET_MD3_CLASSIC:
+                return ru ? "Классический MD3" : "Classic MD3";
             case PRESET_MD3:
                 return "Material 3 Expressive";
             case PRESET_LIQUID_GLASS:
@@ -88,6 +93,7 @@ public final class UiStylePresetHelper {
     public static String[] getSelectablePresetNames() {
         return new String[]{
                 getPresetName(PRESET_CLASSIC),
+                getPresetName(PRESET_MD3_CLASSIC),
                 getPresetName(PRESET_MD3),
                 getPresetName(PRESET_LIQUID_GLASS)
         };
@@ -109,8 +115,11 @@ public final class UiStylePresetHelper {
         if (isLiquidGlassState()) {
             return PRESET_LIQUID_GLASS;
         }
-        if (isMd3State()) {
+        if (isMd3ExpressiveState()) {
             return PRESET_MD3;
+        }
+        if (isMd3ClassicState()) {
+            return PRESET_MD3_CLASSIC;
         }
         return PRESET_CUSTOM;
     }
@@ -136,7 +145,10 @@ public final class UiStylePresetHelper {
                 || AppearanceConfig.md3Player.Bool()
                 || AppearanceConfig.md3MiniPlayer.Bool()
                 || AppearanceConfig.md3ChatInput.Bool()
-                || NaConfig.INSTANCE.getSwitchStyle().Int() != 0
+                || AppearanceConfig.chipFoldersEnabled.Bool()
+                || MainTabsLayout.isBottomNavigationFloating()
+                || MainTabsLayout.isBottomNavigationExpressive()
+                || NaConfig.INSTANCE.getSwitchStyle().Int() != Switch.SWITCH_STYLE_DEFAULT
                 || NaConfig.INSTANCE.getSliderStyle().Int() != 0;
         return !anyMd3;
     }
@@ -147,11 +159,14 @@ public final class UiStylePresetHelper {
                 && LiquidGlassConfig.frostedHeaders
                 && LiquidGlassConfig.glassMenus
                 && LiquidGlassConfig.glassSheets
+                && LiquidGlassConfig.glassMiniPlayer
+                && LiquidGlassConfig.glassBlur > 0
                 && !AppearanceConfig.newNavigationBarStyle.Bool()
-                && !AppearanceConfig.newChatHeaderStyle.Bool();
+                && !AppearanceConfig.newChatHeaderStyle.Bool()
+                && !AppearanceConfig.md3MiniPlayer.Bool();
     }
 
-    private static boolean isMd3State() {
+    private static boolean isMd3ExpressiveState() {
         return !LiquidGlassConfig.glassOn
                 && !AppearanceConfig.glassMessages.Bool()
                 && AppearanceConfig.squareFab.Bool()
@@ -164,6 +179,30 @@ public final class UiStylePresetHelper {
                 && AppearanceConfig.newProfileActionsStyle.Bool()
                 && AppearanceConfig.md3Player.Bool()
                 && AppearanceConfig.md3MiniPlayer.Bool()
+                && AppearanceConfig.chipFoldersEnabled.Bool()
+                && AppearanceConfig.playerWavy.Bool()
+                && MainTabsLayout.isBottomNavigationExpressive()
+                && NaConfig.INSTANCE.getSwitchStyle().Int() == Switch.SWITCH_STYLE_EXPRESSIVE
+                && NaConfig.INSTANCE.getSliderStyle().Int() == STYLE_MD3;
+    }
+
+    private static boolean isMd3ClassicState() {
+        return !LiquidGlassConfig.glassOn
+                && !AppearanceConfig.glassMessages.Bool()
+                && AppearanceConfig.squareFab.Bool()
+                && !AppearanceConfig.md3FabSpeedDial.Bool()
+                && AppearanceConfig.sectionRadius.Int() > 0
+                && AppearanceConfig.newChatHeaderStyle.Bool()
+                && AppearanceConfig.newNavigationBarStyle.Bool()
+                && AppearanceConfig.m3ListItems.Bool()
+                && AppearanceConfig.newProfileActionsStyle.Bool()
+                && AppearanceConfig.md3Player.Bool()
+                && AppearanceConfig.md3MiniPlayer.Bool()
+                && AppearanceConfig.chipFoldersEnabled.Bool()
+                && !AppearanceConfig.playerWavy.Bool()
+                && !MainTabsLayout.isBottomNavigationExpressive()
+                && !MainTabsLayout.isBottomNavigationFloating()
+                && NaConfig.INSTANCE.getSwitchStyle().Int() == Switch.SWITCH_STYLE_MD3
                 && NaConfig.INSTANCE.getSliderStyle().Int() == STYLE_MD3;
     }
 
@@ -175,6 +214,9 @@ public final class UiStylePresetHelper {
         switch (preset) {
             case PRESET_CLASSIC:
                 applyClassic();
+                break;
+            case PRESET_MD3_CLASSIC:
+                applyMd3Classic();
                 break;
             case PRESET_MD3:
                 applyMd3Expressive();
@@ -189,8 +231,7 @@ public final class UiStylePresetHelper {
         dispatchLiveStyleRefresh(host);
     }
 
-    private static void applyClassic() {
-        // 100% disable Liquid Glass across all surfaces
+    private static void disableAllGlass() {
         LiquidGlassConfig.setAllGlassEnabled(false);
         AppearanceConfig.glassMessages.setConfigBool(false);
         AppearanceConfig.glassMessageMenu.setConfigBool(false);
@@ -198,8 +239,13 @@ public final class UiStylePresetHelper {
         AppearanceConfig.liquidGlassFab.setConfigBool(false);
         AppearanceConfig.glassOutlineStyle.setConfigInt(2); // HIDDEN
         AppearanceConfig.headerBlurStyle.setConfigInt(0);
+    }
 
-        // 100% disable MD3 Expressive & iOS style overrides
+    private static void applyClassic() {
+        // 100% disable Liquid Glass across all surfaces
+        disableAllGlass();
+
+        // 100% disable MD3, MD3 Expressive & iOS style overrides
         AppearanceConfig.squareFab.setConfigBool(false);
         AppearanceConfig.fabShape.setConfigInt(0);
         AppearanceConfig.fabActiveShape.setConfigInt(0);
@@ -208,7 +254,7 @@ public final class UiStylePresetHelper {
         AppearanceConfig.separateHeaders.setConfigBool(false);
         AppearanceConfig.dividerStyle.setConfigInt(1);
         AppearanceConfig.switchExpressiveColors.setConfigBool(false);
-        NaConfig.INSTANCE.getSwitchStyle().setConfigInt(0);
+        NaConfig.INSTANCE.getSwitchStyle().setConfigInt(Switch.SWITCH_STYLE_DEFAULT);
         NaConfig.INSTANCE.getSliderStyle().setConfigInt(0);
         AppearanceConfig.newLoadingStyle.setConfigBool(false);
         AppearanceConfig.newChatHeaderStyle.setConfigBool(false);
@@ -219,6 +265,9 @@ public final class UiStylePresetHelper {
         AppearanceConfig.newProfileActionsStyle.setConfigBool(false);
         AppearanceConfig.md3Player.setConfigBool(false);
         AppearanceConfig.md3MiniPlayer.setConfigBool(false);
+        AppearanceConfig.playerWavy.setConfigBool(false);
+        AppearanceConfig.playerMiniWavy.setConfigBool(false);
+        AppearanceConfig.videoSeekbarMode.setConfigInt(VideoSeekBarConfig.MODE_DEFAULT);
         AppearanceConfig.md3QrScanner.setConfigBool(false);
         AppearanceConfig.md3Dictation.setConfigBool(false);
         AppearanceConfig.md3QrShare.setConfigBool(false);
@@ -232,17 +281,52 @@ public final class UiStylePresetHelper {
         }
     }
 
+    private static void applyMd3Classic() {
+        // Clean Material Design 3 without Expressive wavy/floating/speed-dial flourishes
+        disableAllGlass();
+
+        AppearanceConfig.squareFab.setConfigBool(true);
+        AppearanceConfig.fabShape.setConfigInt(1);
+        AppearanceConfig.fabActiveShape.setConfigInt(1);
+        AppearanceConfig.md3FabSpeedDial.setConfigBool(false);
+        AppearanceConfig.sectionRadius.setConfigInt(16);
+        AppearanceConfig.separateHeaders.setConfigBool(true);
+        AppearanceConfig.dividerStyle.setConfigInt(1);
+        AppearanceConfig.switchExpressiveColors.setConfigBool(false);
+        NaConfig.INSTANCE.getSwitchStyle().setConfigInt(Switch.SWITCH_STYLE_MD3);
+        NaConfig.INSTANCE.getSliderStyle().setConfigInt(STYLE_MD3);
+        AppearanceConfig.newLoadingStyle.setConfigBool(false);
+        AppearanceConfig.newChatHeaderStyle.setConfigBool(true);
+        AppearanceConfig.newNavigationBarStyle.setConfigBool(true);
+        AppearanceConfig.iosNavigationBarStyle.setConfigBool(false);
+        AppearanceConfig.iosChatHeader.setConfigBool(false);
+        AppearanceConfig.m3ListItems.setConfigBool(true);
+        AppearanceConfig.newProfileActionsStyle.setConfigBool(true);
+        AppearanceConfig.md3Player.setConfigBool(true);
+        AppearanceConfig.md3MiniPlayer.setConfigBool(true);
+        AppearanceConfig.playerWavy.setConfigBool(false);
+        AppearanceConfig.playerMiniWavy.setConfigBool(false);
+        AppearanceConfig.videoSeekbarMode.setConfigInt(VideoSeekBarConfig.MODE_MD3);
+        AppearanceConfig.md3QrScanner.setConfigBool(true);
+        AppearanceConfig.md3Dictation.setConfigBool(true);
+        AppearanceConfig.md3QrShare.setConfigBool(true);
+        AppearanceConfig.md3QrCode.setConfigBool(true);
+        AppearanceConfig.md3ChatInput.setConfigBool(true);
+        AppearanceConfig.mediaGroupCarousel.setConfigBool(false);
+        AppearanceConfig.gooeyAvatarAnimation.setConfigBool(false);
+        AppearanceConfig.chipFoldersEnabled.setConfigBool(true);
+        AppearanceConfig.chipFoldersStyle.setConfigInt(0);
+        AppearanceConfig.chipFoldersMd3Colors.setConfigBool(true);
+        if (!MainTabsLayout.isBottomNavigationHidden()) {
+            MainTabsLayout.setBottomNavigationMode(MainTabsLayout.BOTTOM_NAVIGATION_MODE_SHOW);
+        }
+    }
+
     private static void applyMd3Expressive() {
         // Turn off Liquid Glass cleanly
-        LiquidGlassConfig.setAllGlassEnabled(false);
-        AppearanceConfig.glassMessages.setConfigBool(false);
-        AppearanceConfig.glassMessageMenu.setConfigBool(false);
-        AppearanceConfig.liquidGlassNavBar.setConfigBool(false);
-        AppearanceConfig.liquidGlassFab.setConfigBool(false);
-        AppearanceConfig.glassOutlineStyle.setConfigInt(2); // HIDDEN
-        AppearanceConfig.headerBlurStyle.setConfigInt(0);
+        disableAllGlass();
 
-        // Enable Material 3 Expressive surfaces
+        // Full Material 3 Expressive across navbar, folders, player, mini-player, seekbars & controls
         AppearanceConfig.squareFab.setConfigBool(true);
         AppearanceConfig.fabShape.setConfigInt(1);
         AppearanceConfig.fabActiveShape.setConfigInt(1);
@@ -262,6 +346,10 @@ public final class UiStylePresetHelper {
         AppearanceConfig.newProfileActionsStyle.setConfigBool(true);
         AppearanceConfig.md3Player.setConfigBool(true);
         AppearanceConfig.md3MiniPlayer.setConfigBool(true);
+        AppearanceConfig.playerWavy.setConfigBool(true);
+        AppearanceConfig.playerMiniWavy.setConfigBool(true);
+        AppearanceConfig.playerMiniColors.setConfigInt(1);
+        AppearanceConfig.videoSeekbarMode.setConfigInt(VideoSeekBarConfig.MODE_WAVY);
         AppearanceConfig.md3QrScanner.setConfigBool(true);
         AppearanceConfig.md3Dictation.setConfigBool(true);
         AppearanceConfig.md3QrShare.setConfigBool(true);
@@ -269,6 +357,13 @@ public final class UiStylePresetHelper {
         AppearanceConfig.md3ChatInput.setConfigBool(true);
         AppearanceConfig.mediaGroupCarousel.setConfigBool(true);
         AppearanceConfig.gooeyAvatarAnimation.setConfigBool(true);
+        AppearanceConfig.chipFoldersEnabled.setConfigBool(true);
+        AppearanceConfig.chipFoldersStyle.setConfigInt(0);
+        AppearanceConfig.chipFoldersShape.setConfigInt(5);
+        AppearanceConfig.chipFoldersMd3Colors.setConfigBool(true);
+        if (!MainTabsLayout.isBottomNavigationHidden()) {
+            MainTabsLayout.setBottomNavigationMode(MainTabsLayout.BOTTOM_NAVIGATION_MODE_EXPRESSIVE);
+        }
     }
 
     private static void applyLiquidGlass() {
@@ -276,7 +371,8 @@ public final class UiStylePresetHelper {
         if (SharedConfig.canBlurChat() && !SharedConfig.chatBlurEnabled()) {
             SharedConfig.toggleChatBlur();
         }
-        LiquidGlassConfig.setAllGlassEnabled(true);
+        // Automatically configure balanced optical parameters & enable all glass surfaces
+        LiquidGlassConfig.applyPresetDefaults();
         AppearanceConfig.glassMessages.setConfigBool(true);
         AppearanceConfig.glassMessageMenu.setConfigBool(true);
         AppearanceConfig.liquidGlassNavBar.setConfigBool(true);
@@ -284,14 +380,23 @@ public final class UiStylePresetHelper {
         AppearanceConfig.glassOutlineStyle.setConfigInt(0); // GLARE
         AppearanceConfig.headerBlurStyle.setConfigInt(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? 1 : 0);
 
-        // Keep clean rounded surfaces without conflicting MD3 bar/header overrides
+        // Disable conflicting MD3 surfaces so Glass navbar, FAB, headers & mini-player render cleanly
         AppearanceConfig.sectionRadius.setConfigInt(20);
         AppearanceConfig.separateHeaders.setConfigBool(true);
+        AppearanceConfig.squareFab.setConfigBool(false);
+        AppearanceConfig.md3FabSpeedDial.setConfigBool(false);
         AppearanceConfig.newNavigationBarStyle.setConfigBool(false);
         AppearanceConfig.newChatHeaderStyle.setConfigBool(false);
         AppearanceConfig.iosNavigationBarStyle.setConfigBool(false);
         AppearanceConfig.iosChatHeader.setConfigBool(false);
         AppearanceConfig.md3ChatInput.setConfigBool(false);
+        AppearanceConfig.md3MiniPlayer.setConfigBool(false);
+        AppearanceConfig.chipFoldersEnabled.setConfigBool(false);
+        AppearanceConfig.switchExpressiveColors.setConfigBool(false);
+        AppearanceConfig.gooeyAvatarAnimation.setConfigBool(false);
+        if (!MainTabsLayout.isBottomNavigationHidden()) {
+            MainTabsLayout.setBottomNavigationMode(MainTabsLayout.BOTTOM_NAVIGATION_MODE_FLOATING);
+        }
     }
 
     /**
