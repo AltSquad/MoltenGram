@@ -22082,7 +22082,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             forwardNameX = replyStartX - replyTextOffset + offset + (needReplyImage ? offset + dp(25) : 0);
             if ((currentPosition == null || currentPosition.minY == 0 && currentPosition.minX == 0) && !(enterTransitionInProgress && !currentMessageObject.isVoice())) {
                 int restoreToCount = -1;
-                float _alpha = (transitionParams.ignoreAlpha ? 1f : getAlpha()) * replyForwardAlpha;
+                // View.getAlpha() is already applied by the RenderNode during incoming/outgoing animations;
+                // applying it again via saveLayerAlpha causes reply/quote bubbles to double-fade and clip.
+                float _alpha = replyForwardAlpha;
                 if (_alpha != 1f) {
                     AndroidUtilities.rectTmp.set(0, 0, getWidth(), getHeight());
                     restoreToCount = canvas.saveLayerAlpha(AndroidUtilities.rectTmp, (int) (0xFF * _alpha), Canvas.ALL_SAVE_FLAG);

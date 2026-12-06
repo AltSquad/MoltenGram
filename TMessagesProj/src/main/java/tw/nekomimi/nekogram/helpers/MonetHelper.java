@@ -428,7 +428,25 @@ public class MonetHelper {
     }
 
     public static boolean isEffectiveAmoled(boolean dark) {
-        return dark && (isTrueAmoledEnabled() || AppearanceConfig.isCurrentThemeAmoled());
+        if (!dark) {
+            return false;
+        }
+        if (isTrueAmoledEnabled()) {
+            return true;
+        }
+        Theme.ThemeInfo active = Theme.getActiveTheme();
+        if (active != null) {
+            String name = active.name != null ? active.name : "";
+            String asset = active.assetName != null ? active.assetName : "";
+            if (name.contains("AMOLED") || name.contains("amoled")
+                    || asset.contains("amoled") || "Monet Black".equals(name)) {
+                return true;
+            }
+            if (active.isMonet() || !asset.isEmpty()) {
+                return false;
+            }
+        }
+        return AppearanceConfig.isCurrentThemeAmoled();
     }
 
     public static void setContrastLevel(int level) {

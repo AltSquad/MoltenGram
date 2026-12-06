@@ -378,22 +378,18 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
             return;
         }
         if (position == hapticsIntensityRow) {
-            CharSequence[] options = {
-                    getString(R.string.MoltenHapticsOff),
-                    getString(R.string.MoltenHapticsSubtle),
-                    getString(R.string.MoltenHapticsBalanced),
-                    getString(R.string.MoltenHapticsExpressive)
-            };
-            PopupBuilder builder = new PopupBuilder(view);
-            builder.setItems(new ArrayList<>(Arrays.asList(options)), (index, text) -> {
-                app.exteraless.haptics.MoltenHaptics.setIntensity(index);
+            boolean enabled = app.exteraless.haptics.MoltenHaptics.getIntensity() != app.exteraless.haptics.MoltenHaptics.INTENSITY_OFF;
+            boolean next = !enabled;
+            app.exteraless.haptics.MoltenHaptics.setIntensity(
+                    next ? app.exteraless.haptics.MoltenHaptics.INTENSITY_BALANCED
+                         : app.exteraless.haptics.MoltenHaptics.INTENSITY_OFF
+            );
+            if (next) {
                 app.exteraless.haptics.MoltenHaptics.perform(view, app.exteraless.haptics.MoltenHaptics.CONFIRM);
-                if (listAdapter != null) {
-                    listAdapter.notifyItemChanged(hapticsIntensityRow);
-                }
-                return Unit.INSTANCE;
-            });
-            builder.show();
+            }
+            if (view instanceof TextCheckCell) {
+                ((TextCheckCell) view).setChecked(next);
+            }
             return;
         }
 
@@ -1537,6 +1533,9 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
                     } else if (position == notificationBubblesRow) {
                         cell.setTextAndCheck(getString(R.string.disableNotificationBubbles),
                                 NekoConfig.disableNotificationBubbles.Bool(), true);
+                    } else if (position == hapticsIntensityRow) {
+                        boolean enabled = app.exteraless.haptics.MoltenHaptics.getIntensity() != app.exteraless.haptics.MoltenHaptics.INTENSITY_OFF;
+                        cell.setTextAndCheck(getString(R.string.MoltenHapticsIntensity), enabled, true);
                     }
                     break;
                 }
@@ -1546,24 +1545,6 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
                     if (position == maxAccountCountRow) {
                         cell.setTextAndValue(getString(R.string.OEGeneralMaxAccountCount),
                                 String.valueOf(UserConfig.getMaxAccountCount()), true);
-                    } else if (position == hapticsIntensityRow) {
-                        int intensity = app.exteraless.haptics.MoltenHaptics.getIntensity();
-                        String value;
-                        switch (intensity) {
-                            case app.exteraless.haptics.MoltenHaptics.INTENSITY_OFF:
-                                value = getString(R.string.MoltenHapticsOff);
-                                break;
-                            case app.exteraless.haptics.MoltenHaptics.INTENSITY_SUBTLE:
-                                value = getString(R.string.MoltenHapticsSubtle);
-                                break;
-                            case app.exteraless.haptics.MoltenHaptics.INTENSITY_EXPRESSIVE:
-                                value = getString(R.string.MoltenHapticsExpressive);
-                                break;
-                            default:
-                                value = getString(R.string.MoltenHapticsBalanced);
-                                break;
-                        }
-                        cell.setTextAndValue(getString(R.string.MoltenHapticsIntensity), value, true);
                     } else if (position == translatorRow) {
                         cell.setText(getString(R.string.TranslatorSettings), true);
                     } else if (position == botPrivacyAccountRow) {
@@ -1697,7 +1678,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
                 return TYPE_SETTINGS;
             } else if (position == mapProviderRow || position == mapPreviewRow
                     || position == pushStatusRow || position == batteryOptimizationRow
-                    || position == maxAccountCountRow || position == hapticsIntensityRow
+                    || position == maxAccountCountRow
                     || position == savePathRow || position == defaultProfileTabRow
                     || position == showIdAndDcRow || position == lastfmRow || position == moltenBadgesModeRow || position == moltenBadgesSyncRow) {
                 return TYPE_SETTINGS;

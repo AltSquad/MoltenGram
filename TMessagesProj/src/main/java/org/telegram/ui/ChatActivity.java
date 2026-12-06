@@ -6983,10 +6983,10 @@ public class ChatActivity extends BaseFragment implements
                         if ((scrimView != cell || scrimViewTask != null) && group == null && cell.drawBackgroundInParent()) {
                             canvas.save();
                             canvas.translate(cell.getX(), cell.getY() + cell.getPaddingTop());
-                            if (cell.getScaleX() != 1f) {
+                            if (cell.getScaleX() != 1f || cell.getScaleY() != 1f) {
                                 canvas.scale(
                                     cell.getScaleX(), cell.getScaleY(),
-                                    cell.getPivotX(), (cell.getHeight() >> 1)
+                                    cell.getPivotX(), cell.getPivotY()
                                 );
                             }
                             cell.drawBackgroundInternal(canvas, true);
