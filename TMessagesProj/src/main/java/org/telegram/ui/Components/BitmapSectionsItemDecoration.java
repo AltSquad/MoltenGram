@@ -146,12 +146,23 @@ public class BitmapSectionsItemDecoration extends RecyclerView.ItemDecoration im
         if (position == RecyclerView.NO_POSITION) return;
         if (position == 0) outRect.top = enableTopPadding ? padding : AndroidUtilities.dp(4);
         if (position == adapter.getItemCount() - 1) outRect.bottom = padding;
+        if (position > 0 && parent.useSegmentedSections() && isViewTypeSection.run(adapter.getItemViewType(position - 1))) {
+            outRect.top += AndroidUtilities.dp(2);
+        }
     }
 
     @Override
     public void onDraw(@NonNull Canvas canvas, @NonNull RecyclerView recyclerView, @NonNull RecyclerView.State state) {
         if (recyclerView != parent) return;
         updateBackgroundColor();
+        if (parent.useSegmentedSections()) {
+            if (drawBackground) {
+                canvas.drawRect(0.0f, 0.0f, parent.getWidth(), parent.getHeight(), backgroundPaint);
+            }
+            parent.drawSegmentedSectionsBackgrounds(canvas);
+            drawForcedSectionsBackgrounds(canvas);
+            return;
+        }
         if (!drawBackground) {
             drawSectionsBackgrounds(canvas);
             return;
@@ -191,7 +202,12 @@ public class BitmapSectionsItemDecoration extends RecyclerView.ItemDecoration im
         try {
             canvas.clipRect(position);
             capturingSections = true;
-            drawSectionsBackgrounds(canvas);
+            if (parent.useSegmentedSections()) {
+                parent.drawSegmentedSectionsBackgrounds(canvas);
+                drawForcedSectionsBackgrounds(canvas);
+            } else {
+                drawSectionsBackgrounds(canvas);
+            }
         } finally {
             capturingSections = false;
             canvas.restore();
@@ -662,6 +678,11 @@ public class BitmapSectionsItemDecoration extends RecyclerView.ItemDecoration im
     public void onDrawOver(@NonNull Canvas canvas, @NonNull RecyclerView recyclerView, @NonNull RecyclerView.State state) {
         if (recyclerView != parent || radius <= 0.0f) return;
         updateBackgroundColor();
+        if (parent.useSegmentedSections()) {
+            ensureBitmaps();
+            drawForcedSectionsCorners(canvas);
+            return;
+        }
         ensureBitmaps();
         collectingCornerVertices = drawBackground && drawingMode == RecyclerListView.SectionsDrawingMode.DRAW_VERTICES;
         if (collectingCornerVertices) beginCornerVertices();
