@@ -154,6 +154,21 @@ public abstract class PluginsController {
 
     public abstract void executeOnAppEvent(String eventType);
 
+    public org.telegram.messenger.SendMessagesHelper.SendMessageParams executeSendMessageHook(
+            int account, org.telegram.messenger.SendMessagesHelper.SendMessageParams params) {
+        app.exteraless.plugins.PluginsController impl = app.exteraless.plugins.PluginsController.getInstance();
+        if (!impl.hasSendMessageHooks()) {
+            return params;
+        }
+        app.exteraless.plugins.HookResult hookResult = impl.executeOnSendMessageHook(account, params);
+        if (hookResult.isCancel()) {
+            return null;
+        }
+        org.telegram.messenger.SendMessagesHelper.SendMessageParams replacement =
+                hookResult.replacement(org.telegram.messenger.SendMessagesHelper.SendMessageParams.class);
+        return replacement != null ? replacement : params;
+    }
+
     public abstract void addXposedHook(String pluginId, de.robv.android.xposed.XC_MethodHook.Unhook unhook);
 
     public abstract void addXposedHooks(String pluginId,
