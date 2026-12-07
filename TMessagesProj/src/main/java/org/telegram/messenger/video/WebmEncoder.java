@@ -58,6 +58,92 @@ public class WebmEncoder {
     public static native void stop(long ptr);
 
 
+    /**
+     * Converts a Lottie/TGS file into a Telegram-compliant transparent VP9 WebM video sticker
+     * (max 3s, max 30fps, max 255 KB). Returns duration in seconds on success, or -1 on failure.
+     */
+    public static double convertTgsToWebm(File sourceTgs, File outWebm, int width, int height) {
+        if (sourceTgs == null || !sourceTgs.exists() || outWebm == null || width <= 0 || height <= 0) {
+            return -1;
+        }
+        RLottieNative lottie = RLottieNative.createFromFile(
+            sourceTgs.getAbsolutePath(), null, width, height, false, null, false, 0
+        );
+        if (lottie == null) {
+            return -1;
+        }
+        Bitmap bitmap = null;
+        try {
+            int srcFrames = lottie.getFrameCount();
+            int srcFps = lottie.getFps();
+            if (srcFps <= 0) {
+                srcFps = 60;
+            }
+            if (srcFrames <= 1) {
+                return -1;
+            }
+            double durationSec = Math.min(3.0, Math.max(0.1, (double) srcFrames / srcFps));
+            int outFps = Math.min(30, srcFps);
+            if (outFps <= 0) {
+                outFps = 30;
+            }
+            int outFrames = Math.max(2, (int) Math.round(durationSec * outFps));
+            double framesPerStep = (double) srcFps / outFps;
+
+            bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+            ByteBuffer buffer = ByteBuffer.allocateDirect(bitmap.getByteCount());
+
+            final long maxFileSize = 255L * 1024L;
+            long bitrate = 500_000L;
+
+            for (int attempt = 0; attempt < 3; attempt++) {
+                if (outWebm.exists()) {
+                    outWebm.delete();
+                }
+                long ptr = createEncoder(outWebm.getAbsolutePath(), width, height, outFps, bitrate);
+                if (ptr == 0) {
+                    return -1;
+                }
+                boolean ok = true;
+                try {
+                    for (int frame = 0; frame < outFrames; frame++) {
+                        int srcIdx = Math.min(srcFrames - 1, (int) Math.floor(frame * framesPerStep));
+                        lottie.getFrame(srcIdx, bitmap, true);
+                        buffer.clear();
+                        bitmap.copyPixelsToBuffer(buffer);
+                        buffer.flip();
+                        if (!writeFrame(ptr, buffer, width, height)) {
+                            ok = false;
+                            break;
+                        }
+                    }
+                } finally {
+                    stop(ptr);
+                }
+                long fileSize = outWebm.length();
+                if (ok && fileSize > 0 && fileSize <= maxFileSize) {
+                    return durationSec;
+                }
+                if (ok && fileSize > maxFileSize) {
+                    bitrate = Math.max(60_000L, (long) (bitrate * ((double) maxFileSize / fileSize) * 0.85));
+                } else {
+                    break;
+                }
+            }
+        } catch (Throwable e) {
+            FileLog.e(e);
+        } finally {
+            if (bitmap != null) {
+                bitmap.recycle();
+            }
+            lottie.recycle();
+        }
+        if (outWebm.exists()) {
+            outWebm.delete();
+        }
+        return -1;
+    }
+
     public static boolean convert(MediaCodecVideoConvertor.ConvertVideoParams params, int triesLeft) {
         final int W = params.resultWidth;
         final int H = params.resultHeight;

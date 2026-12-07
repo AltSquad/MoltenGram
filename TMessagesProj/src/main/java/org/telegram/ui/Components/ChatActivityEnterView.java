@@ -19348,116 +19348,70 @@ public class ChatActivityEnterView extends FrameLayout implements
         final String mime;
         final int width;
         final int height;
-        PreparedStickerFile(File file, String mime, int width, int height) {
+        final double durationSec;
+        PreparedStickerFile(File file, String mime, int width, int height, double durationSec) {
             this.file = file;
             this.mime = mime;
             this.width = width;
             this.height = height;
+            this.durationSec = durationSec;
         }
     }
 
     /**
      * Converts any custom emoji document (TGS, WebP, image/*, WebM) on the fly
-     * into a Telegram-compliant 512x512 sticker file cached in MEDIA_DIR_CACHE.
+     * into a Telegram-compliant uploaded sticker file (video/webm or image/webp).
+     * Note: Telegram servers reject uploaded application/x-tgsticker in messages.sendMedia
+     * and turn them into plain files, so TGS emoji are encoded to transparent 512x512 VP9 WebM
+     * via WebmEncoder (with 512x512 WebP fallback).
      */
     private static PreparedStickerFile prepareCustomEmojiStickerFile(File sourceFile, String sourceMime, long docId) {
         try {
             File cacheDir = FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE);
             if ("application/x-tgsticker".equals(sourceMime)) {
-                File outTgs = new File(cacheDir, "mg_emoji_tgs_" + docId + ".tgs");
-                if (outTgs.exists() && outTgs.length() > 0 && outTgs.length() <= 65536) {
-                    return new PreparedStickerFile(outTgs, "application/x-tgsticker", 512, 512);
+                File outWebm = new File(cacheDir, "mg_emoji_tgs_v2_" + docId + ".webm");
+                if (outWebm.exists() && outWebm.length() > 0 && outWebm.length() <= 255L * 1024L) {
+                    return new PreparedStickerFile(outWebm, "video/webm", 512, 512, 3.0);
                 }
-                // Decompress GZIP Lottie JSON
-                String jsonStr;
-                try (java.util.zip.GZIPInputStream gis = new java.util.zip.GZIPInputStream(new java.io.FileInputStream(sourceFile));
-                     java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream()) {
-                    byte[] buf = new byte[4096];
-                    int n;
-                    while ((n = gis.read(buf)) > 0) {
-                        baos.write(buf, 0, n);
+                File tmpWebm = new File(cacheDir, "mg_emoji_tgs_v2_" + docId + ".tmp.webm");
+                double dur = org.telegram.messenger.video.WebmEncoder.convertTgsToWebm(sourceFile, tmpWebm, 512, 512);
+                if (dur > 0 && tmpWebm.exists() && tmpWebm.length() > 0) {
+                    if (outWebm.exists()) {
+                        outWebm.delete();
                     }
-                    jsonStr = baos.toString("UTF-8");
+                    if (tmpWebm.renameTo(outWebm)) {
+                        return new PreparedStickerFile(outWebm, "video/webm", 512, 512, dur);
+                    }
+                    return new PreparedStickerFile(tmpWebm, "video/webm", 512, 512, dur);
                 }
-                org.json.JSONObject root = new org.json.JSONObject(jsonStr);
-                int w = root.optInt("w", 512);
-                int h = root.optInt("h", 512);
-                if (w == 512 && h == 512 && sourceFile.length() <= 65536) {
-                    return new PreparedStickerFile(sourceFile, "application/x-tgsticker", 512, 512);
+                if (tmpWebm.exists()) {
+                    tmpWebm.delete();
                 }
-                if (w > 0 && h > 0 && root.has("layers")) {
-                    org.json.JSONArray origLayers = root.getJSONArray("layers");
-                    org.json.JSONArray assets = root.optJSONArray("assets");
-                    if (assets == null) {
-                        assets = new org.json.JSONArray();
-                    }
-                    org.json.JSONObject precompAsset = new org.json.JSONObject();
-                    precompAsset.put("id", "mg_emoji_src");
-                    precompAsset.put("layers", origLayers);
-                    assets.put(precompAsset);
-                    root.put("assets", assets);
-
-                    double scalePct = 51200.0 / Math.max(w, h);
-                    org.json.JSONObject ks = new org.json.JSONObject();
-                    ks.put("o", new org.json.JSONObject().put("a", 0).put("k", 100));
-                    ks.put("r", new org.json.JSONObject().put("a", 0).put("k", 0));
-                    ks.put("p", new org.json.JSONObject().put("a", 0).put("k", new org.json.JSONArray().put(256).put(256).put(0)));
-                    ks.put("a", new org.json.JSONObject().put("a", 0).put("k", new org.json.JSONArray().put(w / 2.0).put(h / 2.0).put(0)));
-                    ks.put("s", new org.json.JSONObject().put("a", 0).put("k", new org.json.JSONArray().put(scalePct).put(scalePct).put(100)));
-
-                    org.json.JSONObject wrapperLayer = new org.json.JSONObject();
-                    wrapperLayer.put("ddd", 0);
-                    wrapperLayer.put("ind", 1);
-                    wrapperLayer.put("ty", 0);
-                    wrapperLayer.put("nm", "mg_scale");
-                    wrapperLayer.put("refId", "mg_emoji_src");
-                    wrapperLayer.put("sr", 1);
-                    wrapperLayer.put("ks", ks);
-                    wrapperLayer.put("ao", 0);
-                    wrapperLayer.put("w", w);
-                    wrapperLayer.put("h", h);
-                    wrapperLayer.put("ip", root.optDouble("ip", 0));
-                    wrapperLayer.put("op", root.optDouble("op", 60));
-                    wrapperLayer.put("st", 0);
-                    wrapperLayer.put("bm", 0);
-
-                    root.put("w", 512);
-                    root.put("h", 512);
-                    root.put("layers", new org.json.JSONArray().put(wrapperLayer));
-
-                    File tmp = new File(cacheDir, "mg_emoji_tgs_" + docId + ".tmp");
-                    try (java.util.zip.GZIPOutputStream gos = new java.util.zip.GZIPOutputStream(new java.io.FileOutputStream(tmp))) {
-                        gos.write(root.toString().getBytes("UTF-8"));
-                    }
-                    if (tmp.length() > 0 && tmp.length() <= 65536) {
-                        tmp.renameTo(outTgs);
-                        return new PreparedStickerFile(outTgs, "application/x-tgsticker", 512, 512);
-                    }
-                    tmp.delete();
-                }
-                // Fallback: render first frame of TGS to 512x512 WebP via RLottieDrawable
+                // Fallback: render first frame of TGS to 512x512 static WebP via RLottieNative
                 File outWebp = new File(cacheDir, "mg_emoji_tgs_fb_" + docId + ".webp");
                 if (outWebp.exists() && outWebp.length() > 0) {
-                    return new PreparedStickerFile(outWebp, "image/webp", 512, 512);
+                    return new PreparedStickerFile(outWebp, "image/webp", 512, 512, 0);
                 }
-                RLottieDrawable lottie = new RLottieDrawable(sourceFile, 512, 512, null, false, null, 0);
-                Bitmap bmp = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888);
-                try {
-                    lottie.getNextFrame(bmp);
-                    try (java.io.FileOutputStream fos = new java.io.FileOutputStream(outWebp)) {
-                        bmp.compress(Bitmap.CompressFormat.WEBP, 95, fos);
+                RLottieNative lottie = RLottieNative.createFromFile(sourceFile.getAbsolutePath(), null, 512, 512, false, null, false, 0);
+                if (lottie != null) {
+                    Bitmap bmp = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888);
+                    try {
+                        lottie.getFrame(0, bmp, true);
+                        try (java.io.FileOutputStream fos = new java.io.FileOutputStream(outWebp)) {
+                            bmp.compress(Bitmap.CompressFormat.WEBP, 95, fos);
+                        }
+                    } finally {
+                        bmp.recycle();
+                        lottie.recycle();
                     }
-                } finally {
-                    bmp.recycle();
-                    lottie.recycle(false);
-                }
-                if (outWebp.exists() && outWebp.length() > 0) {
-                    return new PreparedStickerFile(outWebp, "image/webp", 512, 512);
+                    if (outWebp.exists() && outWebp.length() > 0) {
+                        return new PreparedStickerFile(outWebp, "image/webp", 512, 512, 0);
+                    }
                 }
             } else if (sourceMime.startsWith("image/")) {
                 File outWebp = new File(cacheDir, "mg_emoji_img_" + docId + ".webp");
                 if (outWebp.exists() && outWebp.length() > 0) {
-                    return new PreparedStickerFile(outWebp, "image/webp", 512, 512);
+                    return new PreparedStickerFile(outWebp, "image/webp", 512, 512, 0);
                 }
                 Bitmap srcBmp = BitmapFactory.decodeFile(sourceFile.getAbsolutePath());
                 if (srcBmp != null) {
@@ -19475,7 +19429,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                                 if (scaled != srcBmp) scaled.recycle();
                             }
                             if (outWebp.exists() && outWebp.length() > 0) {
-                                return new PreparedStickerFile(outWebp, "image/webp", tw, th);
+                                return new PreparedStickerFile(outWebp, "image/webp", tw, th, 0);
                             }
                         }
                     } finally {
@@ -19486,7 +19440,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         } catch (Throwable e) {
             FileLog.e(e);
         }
-        return new PreparedStickerFile(sourceFile, sourceMime, 512, 512);
+        return new PreparedStickerFile(sourceFile, sourceMime, 512, 512, 0);
     }
 
     private boolean sendCustomEmojiAsUploadedSticker(TLRPC.Document customEmojiDocument, String emoticon, boolean notify, int scheduleDate, int scheduleRepeatPeriod) {
@@ -19572,8 +19526,6 @@ public class ChatActivityEnterView extends FrameLayout implements
                 TLRPC.TL_documentAttributeFilename fileName = new TLRPC.TL_documentAttributeFilename();
                 if ("video/webm".equals(uploadDocument.mime_type)) {
                     fileName.file_name = "sticker.webm";
-                } else if ("application/x-tgsticker".equals(uploadDocument.mime_type)) {
-                    fileName.file_name = "sticker.tgs";
                 } else {
                     fileName.file_name = "sticker.webp";
                 }
@@ -19594,6 +19546,9 @@ public class ChatActivityEnterView extends FrameLayout implements
                         uploadDocument.attributes.add(stickerAttribute);
                         hasStickerAttribute = true;
                     } else if (attribute instanceof TLRPC.TL_documentAttributeImageSize) {
+                        if ("video/webm".equals(uploadDocument.mime_type)) {
+                            continue;
+                        }
                         TLRPC.TL_documentAttributeImageSize sizeAttr = new TLRPC.TL_documentAttributeImageSize();
                         sizeAttr.w = prepared.width;
                         sizeAttr.h = prepared.height;
@@ -19604,7 +19559,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                             continue;
                         }
                         if (attribute instanceof TLRPC.TL_documentAttributeAnimated) {
-                            if ("application/x-tgsticker".equals(uploadDocument.mime_type)) {
+                            if (!"video/webm".equals(uploadDocument.mime_type)) {
                                 continue;
                             }
                             hasAnimatedAttribute = true;
@@ -19637,7 +19592,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                         TLRPC.TL_documentAttributeVideo videoAttribute = new TLRPC.TL_documentAttributeVideo();
                         videoAttribute.w = videoW;
                         videoAttribute.h = videoH;
-                        videoAttribute.duration = 0;
+                        videoAttribute.duration = prepared.durationSec > 0 ? prepared.durationSec : 0;
                         uploadDocument.attributes.add(videoAttribute);
                     }
                     if (!hasAnimatedAttribute) {
