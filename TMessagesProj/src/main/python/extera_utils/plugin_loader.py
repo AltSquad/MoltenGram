@@ -1829,11 +1829,9 @@ _reflect_invoke_shim_installed = False
 
 
 def _install_reflect_invoke_shim() -> None:
-    """Приводит Python int/float к целевым типам параметров в Method.invoke / Constructor.newInstance.
-
-    Chaquopy упаковывает Python int в java.lang.Long при передаче в varargs Object...,
-    из-за чего Method.invoke(None, int_val) на Java-методах с параметром int падает с
-    IllegalArgumentException (expected int, got java.lang.Long).
+    """Приводит Python int/float к целевым типам параметров в Method.invoke / Constructor.newInstance
+    и закрывает обход Class.forName(String) на Android 17 (где 1-arg forName идёт напрямую в native
+    в обход 3-arg хука PluginSinkGate).
     """
     global _reflect_invoke_shim_installed
     if _reflect_invoke_shim_installed:
@@ -1843,15 +1841,28 @@ def _install_reflect_invoke_shim() -> None:
         from java import jclass, jint, jshort, jbyte, jfloat, jdouble
         Method = jclass("java.lang.reflect.Method")
         Constructor = jclass("java.lang.reflect.Constructor")
-        JInteger = jclass("java.lang.Integer")
-        JShort = jclass("java.lang.Short")
-        JByte = jclass("java.lang.Byte")
-        JFloat = jclass("java.lang.Float")
-        JDouble = jclass("java.lang.Double")
+        JClass = jclass("java.lang.Class")
     except Exception as e:
         print(f"[exteraless:plugin_loader] reflect invoke shim unavailable: {e}", file=sys.stderr)
         return
 
+    # 1. Гейт на java.lang.Class.forName (1-arg и 3-arg) — закрывает обход _JAVA_CLASS_DENIED / прав
+    try:
+        orig_forname = getattr(JClass, "forName", None)
+        if orig_forname is not None and not getattr(orig_forname, "_exteraless_forname_guard", False):
+            def forname_guard(*args):
+                if args and isinstance(args[0], str):
+                    if not _reflection_gate("forName", args[0], None):
+                        raise PermissionError(f"Class.forName({args[0]!r}) is not allowed for this plugin")
+                return orig_forname(*args)
+
+            forname_guard._exteraless_forname_guard = True
+            _set_class_attr(JClass, "forName", staticmethod(forname_guard))
+    except Exception as e:
+        print(f"[exteraless:plugin_loader] Class.forName guard failed: {e}", file=sys.stderr)
+
+    # 2. Коэрция Python int/float -> jint/jshort/jbyte/jfloat/jdouble (без .valueOf, который Chaquopy
+    # сразу анбоксит обратно в Python int -> Long!)
     def _coerce_reflect_args(executable, args):
         if not args or not any(type(a) is int or type(a) is float for a in args):
             return args
@@ -1866,21 +1877,21 @@ def _install_reflect_invoke_shim() -> None:
                 if t is int:
                     tname = str(params[i].getName())
                     if tname == "int" or tname == "java.lang.Integer":
-                        coerced = JInteger.valueOf(jint(arg, truncate=True))
+                        coerced = jint(arg, truncate=True)
                     elif (tname == "short" or tname == "java.lang.Short") and -32768 <= arg <= 32767:
-                        coerced = JShort.valueOf(jshort(arg))
+                        coerced = jshort(arg)
                     elif (tname == "byte" or tname == "java.lang.Byte") and -128 <= arg <= 127:
-                        coerced = JByte.valueOf(jbyte(arg))
+                        coerced = jbyte(arg)
                     elif tname == "float" or tname == "java.lang.Float":
-                        coerced = JFloat.valueOf(jfloat(arg))
+                        coerced = jfloat(arg)
                     elif tname == "double" or tname == "java.lang.Double":
-                        coerced = JDouble.valueOf(jdouble(arg))
+                        coerced = jdouble(arg)
                     else:
                         continue
                 elif t is float:
                     tname = str(params[i].getName())
                     if tname == "float" or tname == "java.lang.Float":
-                        coerced = JFloat.valueOf(jfloat(arg))
+                        coerced = jfloat(arg)
                     else:
                         continue
                 else:
