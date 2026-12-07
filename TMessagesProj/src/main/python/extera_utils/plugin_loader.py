@@ -445,6 +445,7 @@ _JAVA_CLASS_RULES = {
     "android.content.ContentResolver": "files",
     "android.provider.MediaStore": "files",
     "de.robv.android.xposed.": "hooks",
+    "com.exteragram.hook.": "hooks",
     "java.security.KeyStore": "hooks",
     "android.security.keystore.": "hooks",
     # Загрузка dex — произвольный Java-код в нашем процессе, та же власть,
@@ -1860,6 +1861,26 @@ def _install_reflect_invoke_shim() -> None:
             _set_class_attr(JClass, "forName", staticmethod(forname_guard))
     except Exception as e:
         print(f"[exteraless:plugin_loader] Class.forName guard failed: {e}", file=sys.stderr)
+
+    # 1b. Гейт на java.lang.ClassLoader.loadClass — закрывает обход _JAVA_CLASS_DENIED / прав
+    try:
+        JClassLoader = jclass("java.lang.ClassLoader")
+        orig_loadclass = getattr(JClassLoader, "loadClass", None)
+        if orig_loadclass is not None and not getattr(orig_loadclass, "_exteraless_loadclass_guard", False):
+            def loadclass_guard(self, *args):
+                if args and isinstance(args[0], str):
+                    if not _reflection_gate("loadClass", args[0], None):
+                        raise PermissionError(f"ClassLoader.loadClass({args[0]!r}) is not allowed for this plugin")
+                try:
+                    bound = orig_loadclass.__get__(self, type(self))
+                except Exception:
+                    return orig_loadclass(self, *args)
+                return bound(*args)
+
+            loadclass_guard._exteraless_loadclass_guard = True
+            _set_class_attr(JClassLoader, "loadClass", loadclass_guard)
+    except Exception as e:
+        print(f"[exteraless:plugin_loader] ClassLoader.loadClass guard failed: {e}", file=sys.stderr)
 
     # 2. Коэрция Python int/float -> jint/jshort/jbyte/jfloat/jdouble (без .valueOf, который Chaquopy
     # сразу анбоксит обратно в Python int -> Long!)

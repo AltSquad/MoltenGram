@@ -99,6 +99,7 @@ public final class PluginSinkGate {
      */
     private static final String[] CODE_LOADING_CLASSES = {
             "de.robv.android.xposed.",
+            "com.exteragram.hook.",
             "dalvik.system.DexClassLoader",
             "dalvik.system.PathClassLoader",
             "dalvik.system.InMemoryDexClassLoader",
@@ -1130,6 +1131,36 @@ public final class PluginSinkGate {
             count += hookPathSink(context, "openFileInput", "open a file", p -> contextFile(p));
             count += hookPathSink(context, "openFileOutput", "open a file", p -> contextFile(p));
         }
+        Class<?> contentResolver = classForName("android.content.ContentResolver");
+        if (contentResolver != null) {
+            count += hookAll(contentResolver, "query", new XC_MethodHook() {
+                @Override
+                public void beforeHookedMethod(MethodHookParam param) {
+                    if (!PluginRuntime.isInPlugin()) {
+                        return;
+                    }
+                    String pluginId = enterCheck();
+                    if (pluginId == null) {
+                        return;
+                    }
+                    try {
+                        if (!directFromPython()) {
+                            return;
+                        }
+                        Object uriObj = arg(param, 0);
+                        String target = uriObj != null ? String.valueOf(uriObj) : "";
+                        if (PluginPermissions.check(pluginId, PluginPermissions.FILES)) {
+                            PluginAuditJournal.record(pluginId, "ContentResolver.query", "files", target, true);
+                            return;
+                        }
+                        deny(pluginId, "ContentResolver.query", "files", target,
+                                "querying content providers requires the 'files' permission", param);
+                    } finally {
+                        leaveCheck();
+                    }
+                }
+            });
+        }
         return count;
     }
 
@@ -1213,7 +1244,8 @@ public final class PluginSinkGate {
                     || cls.startsWith("libcore.") || cls.startsWith("sun.nio.")
                     || cls.startsWith("android.database.sqlite.") || cls.startsWith("org.telegram.SQLite.")
                     || cls.startsWith("android.app.ContextImpl") || cls.startsWith("android.content.ContextWrapper")
-                    || cls.startsWith("android.app.SharedPreferencesImpl")) {
+                    || cls.startsWith("android.app.SharedPreferencesImpl")
+                    || cls.startsWith("android.content.ContentResolver")) {
                 continue;
             }
             return cls.startsWith("com.chaquo.python.");
@@ -1470,6 +1502,7 @@ public final class PluginSinkGate {
                 || cls.startsWith("app.exteraless.plugins.PluginRuntime")
                 || cls.startsWith("app.exteraless.plugins.xposed.")
                 || cls.startsWith("de.robv.android.xposed.")
+                || cls.startsWith("com.exteragram.hook.")
                 || cls.startsWith("LSPHooker_")
                 || cls.startsWith("org.lsposed.")
                 || cls.startsWith("io.github.libxposed.")

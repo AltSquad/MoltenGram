@@ -385,7 +385,7 @@ def _is_runtime_file(path: Optional[str]) -> bool:
 
 
 _SENSITIVE_NAMES = ("tgnet.dat", "cache4.db", "userconfing", "userconfig", "accounts_map.json",
-                    "passcode", "file_to_path.db")
+                    "passcode", "file_to_path.db", ".devserver_token")
 _SENSITIVE_DIRS = ("/shared_prefs/", "/databases/", "/plugins/.data/")
 
 
@@ -399,7 +399,7 @@ def is_sensitive_app_path(path: Optional[str]) -> bool:
     return any(part in text for part in _SENSITIVE_DIRS)
 
 
-_SESSION_NAMES = ("tgnet.dat", "userconfing", "userconfig", "accounts_map.json", "passcode")
+_SESSION_NAMES = ("tgnet.dat", "userconfing", "userconfig", "accounts_map.json", "passcode", ".devserver_token")
 
 
 def is_session_credential_path(path: Optional[str]) -> bool:
