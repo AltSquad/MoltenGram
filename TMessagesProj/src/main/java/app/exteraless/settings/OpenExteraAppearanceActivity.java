@@ -692,9 +692,13 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         // Цвет разделителя лежит в общей теме,
         // без applyCommonTheme новые значения не подхватят уже созданные ячейки.
         Theme.applyCommonTheme();
+        if (listAdapter != null) {
+            listAdapter.notifyDataSetChanged();
+        }
         if (listView != null) {
-            listView.invalidate();
             listView.invalidateItemDecorations();
+            listView.requestLayout();
+            listView.invalidate();
         }
         invalidatePreviews();
         rebuildAll();

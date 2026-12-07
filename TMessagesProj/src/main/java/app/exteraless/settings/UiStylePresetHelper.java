@@ -405,7 +405,8 @@ public final class UiStylePresetHelper {
      */
     public static void dispatchLiveStyleRefresh(@Nullable BaseFragment host) {
         try {
-            AppearanceConfig.invalidateDividerStyle();
+            NaConfig.INSTANCE.getHideDividers().setConfigBool(AppearanceConfig.dividerStyle.Int() == AppearanceConfig.DIVIDER_HIDDEN);
+        AppearanceConfig.invalidateDividerStyle();
         } catch (Throwable ignore) {
         }
         try {
