@@ -412,35 +412,19 @@ public class SessionCell extends FrameLayout {
             colorKey2 = Theme.key_avatar_background2Pink;
         }
         Drawable iconDrawable = ContextCompat.getDrawable(ApplicationLoader.applicationContext, iconId).mutate();
-        iconDrawable.setColorFilter(new PorterDuffColorFilter(0xFFFFFFFF, PorterDuff.Mode.SRC_IN));
-        int bgTop, bgBottom;
-        if (colorKey == -1) {
-            bgTop = bgBottom = 0xFF000000;
-        } else if (Theme.isCurrentThemeDark()) {
-            if (colorKey == Theme.key_avatar_backgroundGreen) {
-                bgTop = 0xFF2E6342;
-                bgBottom = 0xFF245236;
-            } else if (colorKey == Theme.key_avatar_backgroundBlue) {
-                bgTop = 0xFF3E557D;
-                bgBottom = 0xFF33476B;
-            } else if (colorKey == Theme.key_avatar_backgroundCyan) {
-                bgTop = 0xFF2A5E70;
-                bgBottom = 0xFF214E5E;
-            } else if (colorKey == Theme.key_avatar_backgroundPink) {
-                bgTop = 0xFF703A52;
-                bgBottom = 0xFF5E2F44;
-            } else if (colorKey == Theme.key_avatar_backgroundRed) {
-                bgTop = 0xFF753B40;
-                bgBottom = 0xFF633035;
-            } else {
-                bgTop = Theme.getColor(colorKey);
-                bgBottom = Theme.getColor(colorKey2);
-            }
+        Drawable bgDrawable;
+        if (app.exteraless.appearance.AppearanceConfig.m3ListItems() && colorKey != -1) {
+            final boolean dark = Theme.isCurrentThemeDark();
+            int c1 = Theme.getColor(colorKey);
+            int c2 = colorKey2 == -1 ? c1 : Theme.getColor(colorKey2);
+            int tonalBg = app.exteraless.appearance.M3ListItems.tonalBackground(c1, c2, dark);
+            int tonalFg = app.exteraless.appearance.M3ListItems.tonalForeground(c1, c2, dark);
+            iconDrawable.setColorFilter(new PorterDuffColorFilter(tonalFg, PorterDuff.Mode.SRC_IN));
+            bgDrawable = new CircleGradientDrawable(dp(sz), tonalBg, tonalBg);
         } else {
-            bgTop = Theme.getColor(colorKey);
-            bgBottom = Theme.getColor(colorKey2);
+            iconDrawable.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_avatar_text), PorterDuff.Mode.SRC_IN));
+            bgDrawable = new CircleGradientDrawable(dp(sz), colorKey == -1 ? 0xFF000000 : Theme.getColor(colorKey), colorKey2 == -1 ? 0xFF000000 : Theme.getColor(colorKey2));
         }
-        Drawable bgDrawable = new CircleGradientDrawable(dp(sz), bgTop, bgBottom);
         CombinedDrawable drawable = new CombinedDrawable(bgDrawable, iconDrawable);
         if (platform != null && platform.contains("fragment")) {
             drawable.setIconSize((int) (iconDrawable.getIntrinsicWidth() / 44.0f * sz), (int) (iconDrawable.getIntrinsicHeight() / 44.0f * sz));

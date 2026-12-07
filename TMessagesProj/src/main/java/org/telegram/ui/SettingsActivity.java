@@ -389,11 +389,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onLongClick);
         listView.setCaptureSectionsDecoratorAllowed(true);
         listView.adapter.setApplyBackground(false);
-        if (app.exteraless.appearance.AppearanceConfig.m3ListItems()) {
-            listView.setSections(AndroidUtilities.dp(12), AndroidUtilities.dp(16), true);
-        } else {
-            listView.setSections();
-        }
+        listView.setSections(
+            AndroidUtilities.dp(12),
+            AndroidUtilities.dp(app.exteraless.appearance.AppearanceConfig.sectionRadius()),
+            app.exteraless.appearance.AppearanceConfig.m3ListItems()
+        );
         listView.setSectionsDrawBackground(true);
         BaseFragmentSimpleGlass.setListViewParams(listView, 0, 0, dp(12), additionNavigationBarHeight + miniPlayerPadding);
         listView.setClipToPadding(false);

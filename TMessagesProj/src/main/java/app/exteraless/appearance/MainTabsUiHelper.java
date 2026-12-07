@@ -296,19 +296,19 @@ public final class MainTabsUiHelper {
         if (resourcesProvider == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                 && activeTheme != null && activeTheme.isMonet()) {
             final String suffix = isDark ? "_dark" : "_light";
-            final Integer monetPrimary = MonetHelper.getColorOrNull("primary" + suffix);
-            final Integer monetOnPrimary = MonetHelper.getColorOrNull("on_primary" + suffix);
-            final Integer monetContainer = MonetHelper.getColorOrNull("primary_container" + suffix);
-            final Integer monetOnContainer = MonetHelper.getColorOrNull("on_primary_container" + suffix);
-            if (monetPrimary != null && monetContainer != null
-                    && Color.alpha(monetPrimary) != 0 && Color.alpha(monetContainer) != 0) {
-                activePillColor = monetPrimary | 0xff000000;
-                activeContent = (monetOnPrimary != null && Color.alpha(monetOnPrimary) != 0)
-                        ? (monetOnPrimary | 0xff000000)
+            final Integer monetContainer = MonetHelper.getColorOrNull("surface_container_high" + suffix);
+            final Integer monetActivePill = MonetHelper.getColorOrNull("secondary_container" + suffix);
+            final Integer monetActiveContent = MonetHelper.getColorOrNull("on_secondary_container" + suffix);
+            final Integer monetInactiveContent = MonetHelper.getColorOrNull("on_surface_variant" + suffix);
+            if (monetActivePill != null && monetContainer != null
+                    && Color.alpha(monetActivePill) != 0 && Color.alpha(monetContainer) != 0) {
+                activePillColor = monetActivePill | 0xff000000;
+                activeContent = (monetActiveContent != null && Color.alpha(monetActiveContent) != 0)
+                        ? (monetActiveContent | 0xff000000)
                         : AppearanceConfig.contrastOnAccent(activePillColor);
                 containerColor = monetContainer | 0xff000000;
-                inactiveContent = (monetOnContainer != null && Color.alpha(monetOnContainer) != 0)
-                        ? (monetOnContainer | 0xff000000)
+                inactiveContent = (monetInactiveContent != null && Color.alpha(monetInactiveContent) != 0)
+                        ? (monetInactiveContent | 0xff000000)
                         : AppearanceConfig.contrastOnAccent(containerColor);
                 resolvedFromMonet = true;
             }
@@ -322,10 +322,10 @@ public final class MainTabsUiHelper {
                             ? AppearanceConfig.MONET_PALETTE_EXPRESSIVE
                             : configuredStyle);
             final DynamicScheme scheme = AppearanceConfig.createDynamicScheme(effectiveStyle, seedHct, isDark, 0.0);
-            containerColor = scheme.getPrimaryContainer() | 0xff000000;
-            activePillColor = scheme.getPrimary() | 0xff000000;
-            activeContent = scheme.getOnPrimary() | 0xff000000;
-            inactiveContent = scheme.getOnPrimaryContainer() | 0xff000000;
+            containerColor = scheme.getSurfaceContainerHigh() | 0xff000000;
+            activePillColor = scheme.getSecondaryContainer() | 0xff000000;
+            activeContent = scheme.getOnSecondaryContainer() | 0xff000000;
+            inactiveContent = scheme.getOnSurfaceVariant() | 0xff000000;
         }
 
         if (isAmoled) {

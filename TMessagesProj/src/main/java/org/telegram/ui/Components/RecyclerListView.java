@@ -2813,7 +2813,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
     }
 
     private void drawSelector(Canvas canvas) {
-        if (sectionsItemDecoration != null) {
+        if (sectionsItemDecoration != null || bitmapSectionsItemDecoration != null) {
             canvas.save();
             clipChild(canvas, selectorView);
             selectorDrawable.draw(canvas);
@@ -2827,7 +2827,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
     @Override
     public boolean drawChild(Canvas canvas, View child, long drawingTime) {
-        if (sectionsItemDecoration != null && !ignoreClipChild) {
+        if ((sectionsItemDecoration != null || bitmapSectionsItemDecoration != null) && !ignoreClipChild) {
             canvas.save();
             clipChild(canvas, child);
             boolean r = super.drawChild(canvas, child, drawingTime);
@@ -4159,13 +4159,10 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
     private void clipChild(Canvas canvas, View child) {
         if (child == null || !shouldClipChildToSection(child) || !isVisualSectionItem(child))
             return;
-        if (bitmapSectionsItemDecoration != null) {
-            if (useSegmentedSections() && bitmapSectionsItemDecoration.isSectionItem(child)) {
-                clipChildWithSegmentedSection(canvas, child);
-            }
-            return;
-        }
-        if (sectionsItemDecoration == null || !sectionsItemDecoration.isSectionItem.run(child))
+        final boolean isSection = bitmapSectionsItemDecoration != null
+                ? bitmapSectionsItemDecoration.isSectionItem(child)
+                : (sectionsItemDecoration != null && sectionsItemDecoration.isSectionItem.run(child));
+        if (!isSection)
             return;
         if (useSegmentedSections()) {
             clipChildWithSegmentedSection(canvas, child);
