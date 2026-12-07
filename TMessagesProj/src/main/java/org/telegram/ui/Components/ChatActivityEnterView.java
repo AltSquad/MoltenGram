@@ -16937,7 +16937,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             emojiSelectorApplied = true;
             lastEmojiSelectorColor = selectorColor;
             if (emojiButton != null) {
-                emojiButton.setBackground(Theme.createSelectorDrawable(selectorColor));
+                emojiButton.setBackground(Theme.createInsetRoundRectDrawable(selectorColor, dp(19), dp(1), dp(3)));
             }
             if (deleteRichDraftButton != null) {
                 deleteRichDraftButton.setBackground(Theme.createInsetRoundRectDrawable(selectorColor, dp(19), dp(1), dp(3)));
