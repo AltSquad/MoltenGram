@@ -158,6 +158,17 @@ public class MonetHelper {
     private static final double FALLBACK_LINK_CHROMA = 70.0;
     private static final double MIN_LINK_CONTRAST = 4.5;
 
+    private static final HashMap<String, Integer> harmonizedColors = new HashMap<>() {{
+        put("monetYellow", 0xffffb74d);
+        put("monetGreen", 0xff4caf50);
+        put("monetCodeKeyword", 0xffe05356);
+        put("monetCodeOperator", 0xff4dbbff);
+        put("monetCodeConstant", 0xff7f79f3);
+        put("monetCodeString", 0xff37c123);
+        put("monetCodeNumber", 0xff327fe5);
+        put("monetCodeFunction", 0xfff28c39);
+    }};
+
     private static final HashMap<String, Integer> materialColors = new HashMap<>() {{
         put("mBlack", 0xff000000);
         put("mWhite", 0xffffffff);
@@ -232,25 +243,25 @@ public class MonetHelper {
         put("on_tertiary", "a3:100");
         put("tertiary_container", "a3:90");
         put("on_tertiary_container", "a3:10");
-        put("background", "n1:98");
-        put("on_background", "n1:10");
-        put("surface", "n1:98");
-        put("on_surface", "n1:10");
+        put("background", "n2:98");
+        put("on_background", "n2:10");
+        put("surface", "n2:98");
+        put("on_surface", "n2:10");
         put("surface_variant", "n2:90");
         put("on_surface_variant", "n2:30");
-        put("inverse_surface", "n1:20");
-        put("inverse_on_surface", "n1:95");
+        put("inverse_surface", "n2:20");
+        put("inverse_on_surface", "n2:95");
         put("outline", "n2:50");
         put("outline_variant", "n2:80");
-        put("scrim", "n1:0");
-        put("shadow", "n1:0");
-        put("surface_bright", "n1:98");
-        put("surface_dim", "n1:87");
-        put("surface_container", "n1:94");
-        put("surface_container_high", "n1:92");
-        put("surface_container_highest", "n1:90");
-        put("surface_container_low", "n1:96");
-        put("surface_container_lowest", "n1:100");
+        put("scrim", "n2:0");
+        put("shadow", "n2:0");
+        put("surface_bright", "n2:98");
+        put("surface_dim", "n2:87");
+        put("surface_container", "n2:94");
+        put("surface_container_high", "n2:92");
+        put("surface_container_highest", "n2:90");
+        put("surface_container_low", "n2:96");
+        put("surface_container_lowest", "n2:100");
     }};
 
     private static final HashMap<String, String> darkRoles = new HashMap<>() {{
@@ -268,25 +279,25 @@ public class MonetHelper {
         put("on_tertiary", "a3:20");
         put("tertiary_container", "a3:30");
         put("on_tertiary_container", "a3:90");
-        put("background", "n1:6");
-        put("on_background", "n1:90");
-        put("surface", "n1:6");
-        put("on_surface", "n1:90");
+        put("background", "n2:6");
+        put("on_background", "n2:90");
+        put("surface", "n2:6");
+        put("on_surface", "n2:90");
         put("surface_variant", "n2:30");
         put("on_surface_variant", "n2:80");
-        put("inverse_surface", "n1:90");
-        put("inverse_on_surface", "n1:20");
+        put("inverse_surface", "n2:90");
+        put("inverse_on_surface", "n2:20");
         put("outline", "n2:60");
         put("outline_variant", "n2:30");
         put("scrim", "n2:0");
         put("shadow", "n2:0");
-        put("surface_bright", "n1:24");
-        put("surface_dim", "n1:6");
-        put("surface_container", "n1:12");
-        put("surface_container_high", "n1:17");
-        put("surface_container_highest", "n1:22");
-        put("surface_container_low", "n1:10");
-        put("surface_container_lowest", "n1:4");
+        put("surface_bright", "n2:24");
+        put("surface_dim", "n2:6");
+        put("surface_container", "n2:12");
+        put("surface_container_high", "n2:17");
+        put("surface_container_highest", "n2:22");
+        put("surface_container_low", "n2:10");
+        put("surface_container_lowest", "n2:4");
     }};
 
     private static final HashMap<String, String> fixedRoles = new HashMap<>() {{
@@ -597,6 +608,8 @@ public class MonetHelper {
             int saturation = 100;
             int lightness = 100;
             int alpha = 100;
+            int tone = -1;
+            int chroma = 100;
 
             Matcher matcher = MODIFIER_PATTERN.matcher(rawColor);
             if (matcher.find()) {
@@ -627,6 +640,12 @@ public class MonetHelper {
                         case "a":
                             alpha = parsed;
                             break;
+                        case "t":
+                            tone = Math.max(0, Math.min(100, parsed));
+                            break;
+                        case "c":
+                            chroma = Math.max(0, Math.min(400, parsed));
+                            break;
                     }
                 }
             }
@@ -637,6 +656,10 @@ public class MonetHelper {
             }
 
             int value = resolved;
+            if (tone >= 0 || chroma != 100) {
+                Hct hct = Hct.fromInt(value);
+                value = Hct.from(hct.getHue(), hct.getChroma() * chroma / 100.0, tone >= 0 ? tone : hct.getTone()).toInt();
+            }
             if (saturation != 100) {
                 float sRatio = Math.max(0f, Math.min(1f, saturation / 100f));
                 value = ColorUtils.blendARGB(0xffffffff, value, sRatio);
@@ -849,6 +872,13 @@ public class MonetHelper {
     }
 
     private static Integer computeToken(String token, int paletteStyle) {
+        if (token.startsWith("monet_")) {
+            return resolveToken(token.substring(6));
+        }
+        Integer harmonized = harmonizedColors.get(token);
+        if (harmonized != null) {
+            return harmonizeColor(harmonized);
+        }
         Integer constant = constantColors.get(token);
         if (constant != null) {
             return constant;
