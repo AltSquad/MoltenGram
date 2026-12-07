@@ -438,7 +438,7 @@ def _deny_internal_import(name, fromlist=()) -> None:
 #: его 71 плагин из каталога зовёт ради имени пользователя по id, и отказ
 #: сломал бы их, ничего не защитив, — за чтение переписки отвечает
 #: MessagesStorage, он и закрыт.
-_JAVA_CLASS_RULES = {
+_JAVA_CLASS_RULES = types.MappingProxyType({
     "org.telegram.messenger.SendMessagesHelper": "messages.send",
     "org.telegram.messenger.MessagesStorage": "messages.read",
     "org.telegram.tgnet.ConnectionsManager": ("messages.read", "messages.send"),
@@ -461,7 +461,7 @@ _JAVA_CLASS_RULES = {
     "java.nio.channels.SocketChannel": PERM_NETWORK,
     "java.nio.channels.DatagramChannel": PERM_NETWORK,
     "java.nio.channels.ServerSocketChannel": PERM_NETWORK,
-}
+})
 
 #: Java-классы, которые плагину не отдаются ни при каком разрешении.
 #:
@@ -519,49 +519,51 @@ def _deny_denied_java_class(name, fromlist=()) -> None:
         raise ImportError(f"{candidate} is not available to plugins")
 
 
-_class_permission_cache = {}
-_NO_PERMISSION = object()
+def _make_java_class_lookups(_rules=_JAVA_CLASS_RULES, _denied=_JAVA_CLASS_DENIED):
+    _perm_cache = {}
+    _no_perm = object()
+    _plain_cache = set()
 
-
-def java_class_permission(name):
-    """Разрешение, нужное для класса, или None."""
-    if not name:
+    def _uncached(name):
+        exact = _rules.get(name)
+        if exact is not None:
+            return exact
+        for prefix, perm in _rules.items():
+            if prefix.endswith(".") and name.startswith(prefix):
+                return perm
         return None
-    cached = _class_permission_cache.get(name)
-    if cached is not None:
-        return None if cached is _NO_PERMISSION else cached
-    perm = _java_class_permission_uncached(name)
-    if len(_class_permission_cache) < 4096:
-        _class_permission_cache[name] = _NO_PERMISSION if perm is None else perm
-    return perm
 
+    def _perm(name):
+        """Разрешение, нужное для класса, или None."""
+        if not name:
+            return None
+        cached = _perm_cache.get(name)
+        if cached is not None:
+            return None if cached is _no_perm else cached
+        perm = _uncached(name)
+        if len(_perm_cache) < 4096:
+            _perm_cache[name] = _no_perm if perm is None else perm
+        return perm
 
-def _java_class_permission_uncached(name):
-    exact = _JAVA_CLASS_RULES.get(name)
-    if exact is not None:
-        return exact
-    for prefix, perm in _JAVA_CLASS_RULES.items():
-        if prefix.endswith(".") and name.startswith(prefix):
-            return perm
-    return None
-
-
-_plain_java_classes = set()
-
-
-def plain_java_class(name) -> bool:
-    if type(name) is not str:
-        return False
-    if name in _plain_java_classes:
+    def _plain(name) -> bool:
+        if type(name) is not str:
+            return False
+        if name in _plain_cache:
+            return True
+        if name in _denied or _perm(name) is not None:
+            return False
+        from .class_aliases import is_plain
+        if not is_plain(name):
+            return False
+        if len(_plain_cache) < 4096:
+            _plain_cache.add(name)
         return True
-    if name in _JAVA_CLASS_DENIED or java_class_permission(name) is not None:
-        return False
-    from .class_aliases import is_plain
-    if not is_plain(name):
-        return False
-    if len(_plain_java_classes) < 4096:
-        _plain_java_classes.add(name)
-    return True
+
+    return _perm, _uncached, _plain
+
+
+java_class_permission, _java_class_permission_uncached, plain_java_class = _make_java_class_lookups()
+del _make_java_class_lookups
 
 
 def engine_java_class(name):
@@ -1847,13 +1849,15 @@ def _install_reflect_invoke_shim() -> None:
         print(f"[exteraless:plugin_loader] reflect invoke shim unavailable: {e}", file=sys.stderr)
         return
 
+    _gate = _reflection_gate
+
     # 1. Гейт на java.lang.Class.forName (1-arg и 3-arg) — закрывает обход _JAVA_CLASS_DENIED / прав
     try:
         orig_forname = getattr(JClass, "forName", None)
         if orig_forname is not None and not getattr(orig_forname, "_exteraless_forname_guard", False):
-            def forname_guard(*args):
+            def forname_guard(*args, _gate=_gate):
                 if args and isinstance(args[0], str):
-                    if not _reflection_gate("forName", args[0], None):
+                    if not _gate("forName", args[0], None):
                         raise PermissionError(f"Class.forName({args[0]!r}) is not allowed for this plugin")
                 return orig_forname(*args)
 
@@ -1867,9 +1871,9 @@ def _install_reflect_invoke_shim() -> None:
         JClassLoader = jclass("java.lang.ClassLoader")
         orig_loadclass = getattr(JClassLoader, "loadClass", None)
         if orig_loadclass is not None and not getattr(orig_loadclass, "_exteraless_loadclass_guard", False):
-            def loadclass_guard(self, *args):
+            def loadclass_guard(self, *args, _gate=_gate):
                 if args and isinstance(args[0], str):
-                    if not _reflection_gate("loadClass", args[0], None):
+                    if not _gate("loadClass", args[0], None):
                         raise PermissionError(f"ClassLoader.loadClass({args[0]!r}) is not allowed for this plugin")
                 try:
                     bound = orig_loadclass.__get__(self, type(self))
