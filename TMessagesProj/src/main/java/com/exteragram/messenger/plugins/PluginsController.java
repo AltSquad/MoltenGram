@@ -140,6 +140,22 @@ public abstract class PluginsController {
         setPluginSetting(pluginId, key, value);
     }
 
+    public void setPluginSettingInt(String pluginId, String key, int value) {
+        setPluginSetting(pluginId, key, value);
+    }
+
+    public void setPluginSettingLong(String pluginId, String key, long value) {
+        setPluginSetting(pluginId, key, value);
+    }
+
+    public void setPluginSettingFloat(String pluginId, String key, float value) {
+        setPluginSetting(pluginId, key, value);
+    }
+
+    public void setPluginSettingString(String pluginId, String key, String value) {
+        setPluginSetting(pluginId, key, value);
+    }
+
     public abstract void setPluginSettingAndTriggerOnChange(String pluginId, String key, Object value,
                                                             com.chaquo.python.PyObject onChangeCallback);
 

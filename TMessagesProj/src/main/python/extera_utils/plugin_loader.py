@@ -1825,6 +1825,106 @@ def _install_color_int_shims() -> None:
                       f"failed: {e}", file=sys.stderr)
 
 
+_reflect_invoke_shim_installed = False
+
+
+def _install_reflect_invoke_shim() -> None:
+    """Приводит Python int/float к целевым типам параметров в Method.invoke / Constructor.newInstance.
+
+    Chaquopy упаковывает Python int в java.lang.Long при передаче в varargs Object...,
+    из-за чего Method.invoke(None, int_val) на Java-методах с параметром int падает с
+    IllegalArgumentException (expected int, got java.lang.Long).
+    """
+    global _reflect_invoke_shim_installed
+    if _reflect_invoke_shim_installed:
+        return
+    _reflect_invoke_shim_installed = True
+    try:
+        from java import jclass, jint, jshort, jbyte, jfloat, jdouble
+        Method = jclass("java.lang.reflect.Method")
+        Constructor = jclass("java.lang.reflect.Constructor")
+        JInteger = jclass("java.lang.Integer")
+        JShort = jclass("java.lang.Short")
+        JByte = jclass("java.lang.Byte")
+        JFloat = jclass("java.lang.Float")
+        JDouble = jclass("java.lang.Double")
+    except Exception as e:
+        print(f"[exteraless:plugin_loader] reflect invoke shim unavailable: {e}", file=sys.stderr)
+        return
+
+    def _coerce_reflect_args(executable, args):
+        if not args or not any(type(a) is int or type(a) is float for a in args):
+            return args
+        try:
+            params = executable.getParameterTypes()
+            if params is None or len(params) != len(args):
+                return args
+            out = None
+            for i in range(len(args)):
+                arg = args[i]
+                t = type(arg)
+                if t is int:
+                    tname = str(params[i].getName())
+                    if tname == "int" or tname == "java.lang.Integer":
+                        coerced = JInteger.valueOf(jint(arg, truncate=True))
+                    elif (tname == "short" or tname == "java.lang.Short") and -32768 <= arg <= 32767:
+                        coerced = JShort.valueOf(jshort(arg))
+                    elif (tname == "byte" or tname == "java.lang.Byte") and -128 <= arg <= 127:
+                        coerced = JByte.valueOf(jbyte(arg))
+                    elif tname == "float" or tname == "java.lang.Float":
+                        coerced = JFloat.valueOf(jfloat(arg))
+                    elif tname == "double" or tname == "java.lang.Double":
+                        coerced = JDouble.valueOf(jdouble(arg))
+                    else:
+                        continue
+                elif t is float:
+                    tname = str(params[i].getName())
+                    if tname == "float" or tname == "java.lang.Float":
+                        coerced = JFloat.valueOf(jfloat(arg))
+                    else:
+                        continue
+                else:
+                    continue
+                if out is None:
+                    out = list(args)
+                out[i] = coerced
+            return tuple(out) if out is not None else args
+        except Exception:
+            return args
+
+    try:
+        orig_invoke = getattr(Method, "invoke", None)
+        if orig_invoke is not None and not getattr(orig_invoke, "_exteraless_reflect_shim", False):
+            def invoke_shim(self, obj, *args):
+                coerced = _coerce_reflect_args(self, args)
+                try:
+                    bound = orig_invoke.__get__(self, type(self))
+                except Exception:
+                    return orig_invoke(self, obj, *coerced)
+                return bound(obj, *coerced)
+
+            invoke_shim._exteraless_reflect_shim = True
+            _set_class_attr(Method, "invoke", invoke_shim)
+    except Exception as e:
+        print(f"[exteraless:plugin_loader] Method.invoke shim failed: {e}", file=sys.stderr)
+
+    try:
+        orig_new = getattr(Constructor, "newInstance", None)
+        if orig_new is not None and not getattr(orig_new, "_exteraless_reflect_shim", False):
+            def new_instance_shim(self, *args):
+                coerced = _coerce_reflect_args(self, args)
+                try:
+                    bound = orig_new.__get__(self, type(self))
+                except Exception:
+                    return orig_new(self, *coerced)
+                return bound(*coerced)
+
+            new_instance_shim._exteraless_reflect_shim = True
+            _set_class_attr(Constructor, "newInstance", new_instance_shim)
+    except Exception as e:
+        print(f"[exteraless:plugin_loader] Constructor.newInstance shim failed: {e}", file=sys.stderr)
+
+
 _DUAL_MEMBER_CLASSES = (
     "org.telegram.ui.Components.UItem",
 )
@@ -2677,6 +2777,7 @@ def _install_sandbox() -> None:
         _install_jclass_guard()
         _install_reflection_gate()
         _install_color_int_shims()
+        _install_reflect_invoke_shim()
         _install_dual_member_setters()
         _install_dual_member_reads()
         _install_java_getters()
