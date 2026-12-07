@@ -4405,8 +4405,20 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                 final Section section = sections.get(i);
                 if (section.alpha < 0.001f || section.to <= section.from) continue;
 
-                final boolean above = i > 0 && section.from <= sections.get(i - 1).to + tolerance;
-                final boolean below = i < sections.size() - 1 && sections.get(i + 1).from <= section.to + tolerance;
+                boolean above = false;
+                boolean below = false;
+                for (int j = 0; j < sections.size(); ++j) {
+                    if (j == i) continue;
+                    final Section other = sections.get(j);
+                    if (other.alpha < 0.001f || other.to <= other.from) continue;
+                    if (other.to <= section.from + CONNECT_TOLERANCE && section.from - other.to <= tolerance) {
+                        above = true;
+                    }
+                    if (other.from >= section.to - CONNECT_TOLERANCE && other.from - section.to <= tolerance) {
+                        below = true;
+                    }
+                    if (above && below) break;
+                }
 
                 float topRadius = above ? inner : roundRadius;
                 float bottomRadius = below ? inner : roundRadius;
