@@ -19440,7 +19440,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 if (outWebp.exists() && outWebp.length() > 0) {
                     return new PreparedStickerFile(outWebp, "image/webp", 512, 512);
                 }
-                RLottieDrawable lottie = new RLottieDrawable(sourceFile, 512, 512, null, false, null);
+                RLottieDrawable lottie = new RLottieDrawable(sourceFile, 512, 512, null, false, null, 0);
                 Bitmap bmp = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888);
                 try {
                     lottie.getNextFrame(bmp);
