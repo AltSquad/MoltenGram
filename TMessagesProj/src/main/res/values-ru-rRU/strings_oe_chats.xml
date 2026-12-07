@@ -225,6 +225,15 @@
 <string name="OEChatsMessageAnimSlide">Выдвижение (Slide)</string>
 <string name="OEChatsMessageAnimScale">Масштабирование (Scale)</string>
 <string name="OEChatsMessageAnimPop">Всплывание (Pop)</string>
+<string name="OEChatsDeleteMessageAnimation">Анимация удаления сообщений</string>
+<string name="OEChatsDeleteAnimNone">Без анимации</string>
+<string name="OEChatsDeleteAnimMd3Spring">Пружина MD3</string>
+<string name="OEChatsDeleteAnimDissolve">Растворение (Танос)</string>
+<string name="OEChatsDeleteAnimFade">Затухание (Fade)</string>
+<string name="OEChatsDeleteAnimSlide">Сдвиг (Slide)</string>
+<string name="OEChatsDeleteAnimShrink">Схлопывание (Shrink)</string>
+<string name="OEChatsDeleteAnimDrop">Падение вниз (Drop)</string>
+<string name="OEChatsDeleteAnimPopOut">Вспышка (Pop Out)</string>
 <string name="OECustomEmojiStatus">Кастомные эмодзи-статусы</string>
 <string name="OEFreeProfileAppearance">Оформление без премиума</string>
 <string name="OEBotProfileSync">Синхронизация через бота (@BotFather)</string>

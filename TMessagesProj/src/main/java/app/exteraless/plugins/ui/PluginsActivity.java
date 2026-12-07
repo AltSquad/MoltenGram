@@ -8,9 +8,16 @@ import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.text.SpannableStringBuilder;
+import android.text.Spanned;
 import android.text.TextUtils;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
+
+import androidx.annotation.NonNull;
+import androidx.recyclerview.widget.RecyclerView;
+
+import me.vkryl.android.animator.BoolAnimator;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.ui.Components.BulletinFactory;
@@ -25,8 +32,16 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalRecyclerView;
+import org.telegram.ui.Components.ColoredImageSpan;
+import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.RecyclerListView;
+import org.telegram.ui.Components.ScaleStateListAnimator;
+import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
+import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProviderThemed;
+import org.telegram.ui.ProfileActivity;
+import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
 import org.telegram.utils.glass.BaseFragmentSimpleGlass;
+import org.telegram.utils.glass.source.GlassSourceColor;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -81,10 +96,22 @@ public class PluginsActivity extends BaseFragment {
 
     private static final int REQUEST_CODE_PICK_PLUGIN = 9781;
 
+    private static final int STORE_BUTTON_HEIGHT = 60;
+
     private UniversalRecyclerView listView;
     private final List<Plugin> plugins = new ArrayList<>();
     private PluginsEmptyCell emptyCell;
     private String searchQuery;
+    private boolean searching = false;
+    private ProfileActivity.Button2 storeButton;
+    private boolean storeButtonScrollShown = true;
+    private int storeButtonInset = 0;
+    private final BoolAnimator storeButtonVisibility = new BoolAnimator(
+            0,
+            (id, factor, fraction, callee) -> updateStoreButtonPosition(),
+            CubicBezierInterpolator.EASE_OUT_QUINT,
+            380L
+    );
 
     @Override
     public View createView(Context context) {
@@ -127,9 +154,18 @@ public class PluginsActivity extends BaseFragment {
                         .setActionBarMenuItemSearchListener(
                                 new org.telegram.ui.ActionBar.ActionBarMenuItem.ActionBarMenuItemSearchListener() {
                                     @Override
+                                    public void onSearchExpand() {
+                                        searching = true;
+                                        updateStoreButton(true);
+                                    }
+
+                                    @Override
                                     public void onSearchCollapse() {
+                                        searching = false;
                                         searchQuery = null;
+                                        storeButtonScrollShown = true;
                                         updateRows();
+                                        updateStoreButton(true);
                                     }
 
                                     @Override
@@ -166,6 +202,51 @@ public class PluginsActivity extends BaseFragment {
         listView.adapter.setApplyBackground(false);
         contentView.addView(listView,
                 LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+
+        SpannableStringBuilder storeText = new SpannableStringBuilder("C " + getString(R.string.PluginsStoreTitle));
+        storeText.setSpan(new ColoredImageSpan(R.drawable.menu_shop), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+
+        GlassSourceColor blurSource = new GlassSourceColor();
+        blurSource.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
+
+        storeButton = new ProfileActivity.Button2(context);
+        storeButton.setBackground(
+                new BlurredBackgroundDrawableViewFactory(blurSource)
+                        .create(storeButton, new BlurredBackgroundColorProviderThemed(resourceProvider, Theme.key_windowBackgroundWhite))
+                        .setPadding(dp(8))
+                        .setRadius(dp(22))
+        );
+        ScaleStateListAnimator.apply(storeButton, 0.02f, 1.2f);
+        ButtonWithCounterView innerButton = new ButtonWithCounterView(context, resourceProvider);
+        innerButton.setUseWrapContent(true);
+        innerButton.setPadding(dp(16), 0, dp(16), 0);
+        innerButton.setRoundRadius(19);
+        innerButton.setText(storeText, false);
+        innerButton.setStateListAnimator(null);
+        storeButton.addView(innerButton,
+                LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER));
+        storeButton.setOnClickListener(v -> openPluginStore());
+        contentView.addView(storeButton,
+                LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, STORE_BUTTON_HEIGHT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
+        updateStoreButton(false);
+        updateStoreButtonPosition();
+
+        listView.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override
+            public void onScrollStateChanged(@NonNull RecyclerView recyclerView, int newState) {
+                if (newState == RecyclerView.SCROLL_STATE_DRAGGING && getParentActivity() != null) {
+                    AndroidUtilities.hideKeyboard(getParentActivity().getCurrentFocus());
+                }
+            }
+
+            @Override
+            public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
+                if (dy != 0) {
+                    storeButtonScrollShown = dy < 0;
+                }
+                updateStoreButton(true);
+            }
+        });
 
         fragmentView = contentView;
         return fragmentView;
@@ -446,6 +527,7 @@ public class PluginsActivity extends BaseFragment {
         for (Plugin plugin : visible) {
             items.add(PluginCell.Factory.asPlugin(plugin, new PluginRowDelegate(plugin)));
         }
+        items.add(UItem.asSpace(dp(searching ? 4 : STORE_BUTTON_HEIGHT - 8)));
     }
 
 
@@ -620,6 +702,26 @@ public class PluginsActivity extends BaseFragment {
         if (listView != null) {
             listView.adapter.update(true);
         }
+        updateStoreButton(true);
+    }
+
+    private boolean hasStoreButton() {
+        return PluginsController.getInstance().isEngineEnabled() && !searching && !plugins.isEmpty();
+    }
+
+    private void updateStoreButton(boolean animated) {
+        boolean canScrollDown = listView != null && listView.canScrollVertically(1);
+        storeButtonVisibility.setValue(hasStoreButton() && (storeButtonScrollShown || !canScrollDown), animated);
+    }
+
+    private void updateStoreButtonPosition() {
+        if (storeButton == null) {
+            return;
+        }
+        float factor = storeButtonVisibility.getFloatValue();
+        storeButton.setTranslationY(-storeButtonInset + dp(STORE_BUTTON_HEIGHT) * (1f - factor));
+        storeButton.setAlpha(factor);
+        storeButton.setVisibility(factor > 0f ? View.VISIBLE : View.INVISIBLE);
     }
 
     // ---------- клики ----------
@@ -970,6 +1072,8 @@ public class PluginsActivity extends BaseFragment {
 
     @Override
     public void onInsets(int left, int top, int right, int bottom) {
+        storeButtonInset = bottom;
+        updateStoreButtonPosition();
         if (listView != null) {
             BaseFragmentSimpleGlass.setListViewParams(listView, top, bottom, ActionBar.getCurrentActionBarHeight(), 0);
             listView.setClipToPadding(false);

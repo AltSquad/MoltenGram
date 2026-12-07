@@ -225,7 +225,7 @@ public class SettingsHelper {
         moveRows("chats", "media", "voiceChanger", "groqApiKey", "LlmProviderGroqKey", "systemSttService", "SystemSttService");
         moveRows("chats", "chat_feed", "wideChannelPosts", "wideFeedPosts", "feedInChatMenu", "feedSettings",
                 "pluginCommandSuggestions", "pluginCommandPrefixes", "customCommands", "autoRunWidgets",
-                "textAnimation", "coloredText", "incomingMessageAnimation", "outgoingMessageAnimation",
+                "textAnimation", "coloredText", "incomingMessageAnimation", "outgoingMessageAnimation", "deleteMessageAnimation",
                 "customEmojiStatus", "freeProfileAppearance", "botProfileSync", "chatSettings");
         moveRows("other", "media", "noiseSuppressAndVoiceEnhance", "NoiseSuppressAndVoiceEnhance",
                 "enhancedVideoBitrate", "EnhancedVideoBitrate");

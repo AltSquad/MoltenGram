@@ -220,6 +220,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
     private int md3ChatInputRow;
     private int incomingMessageAnimationRow;
     private int outgoingMessageAnimationRow;
+    private int deleteMessageAnimationRow;
     private int replaceEditedRow;
     private int showOnlineStatusRow;
     private int hideShareButtonRow;
@@ -435,7 +436,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
                 = feedInChatMenuRow = feedSettingsRow = channelPostsDividerRow = -1;
         commandsHeaderRow = pluginCommandSuggestionsRow = pluginCommandPrefixesRow = customCommandsRow
                 = autoRunWidgetsRow = commandsDividerRow = -1;
-        textAnimationRow = coloredTextRow = incomingMessageAnimationRow = outgoingMessageAnimationRow
+        textAnimationRow = coloredTextRow = incomingMessageAnimationRow = outgoingMessageAnimationRow = deleteMessageAnimationRow
                 = customEmojiStatusRow = freeProfileAppearanceRow = botProfileSyncRow = -1;
 
         // 1. Sticker Size
@@ -1208,6 +1209,19 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         };
     }
 
+    private CharSequence[] deleteAnimationOptions() {
+        return new CharSequence[]{
+                getString(R.string.OEChatsDeleteAnimNone),
+                getString(R.string.OEChatsDeleteAnimMd3Spring),
+                getString(R.string.OEChatsDeleteAnimDissolve),
+                getString(R.string.OEChatsDeleteAnimFade),
+                getString(R.string.OEChatsDeleteAnimSlide),
+                getString(R.string.OEChatsDeleteAnimShrink),
+                getString(R.string.OEChatsDeleteAnimDrop),
+                getString(R.string.OEChatsDeleteAnimPopOut)
+        };
+    }
+
     private CharSequence[] cameraTypeOptions() {
         return new CharSequence[]{
                 getString(R.string.Default),
@@ -1609,6 +1623,12 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         } else if (position == outgoingMessageAnimationRow) {
             showOptions(view, messageAnimationOptions(), index -> {
                 ChatsConfig.outgoingMessageAnimation.setConfigInt(index);
+                listAdapter.notifyItemChanged(position);
+            });
+            return;
+        } else if (position == deleteMessageAnimationRow) {
+            showOptions(view, deleteAnimationOptions(), index -> {
+                app.exteraless.player.MessageAnimConfig.setDeleteAnimationStyle(index);
                 listAdapter.notifyItemChanged(position);
             });
             return;
@@ -2894,6 +2914,10 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
                 CharSequence[] options = messageAnimationOptions();
                 cell.setTextAndValue(getString(R.string.OEChatsOutgoingMessageAnimation),
                         options[clampIndex(ChatsConfig.outgoingMessageAnimation(), options.length)], true);
+            } else if (position == deleteMessageAnimationRow) {
+                CharSequence[] options = deleteAnimationOptions();
+                cell.setTextAndValue(getString(R.string.OEChatsDeleteMessageAnimation),
+                        options[clampIndex(app.exteraless.player.MessageAnimConfig.getDeleteAnimationStyle(), options.length)], true);
             } else if (position == voiceChangerRow) {
                 String status = ChatsConfig.voiceChangerEnabled.Bool() ? getString(R.string.NotificationsOn) : getString(R.string.NotificationsOff);
                 cell.setTextAndValue(getString(R.string.OEVoiceChanger), status, true);
@@ -2992,7 +3016,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
                     || position == textAnimationRow || position == trackingFilterRow
                     || position == pluginCommandPrefixesRow || position == customCommandsRow
                     || position == voiceChangerRow
-                    || position == incomingMessageAnimationRow || position == outgoingMessageAnimationRow;
+                    || position == incomingMessageAnimationRow || position == outgoingMessageAnimationRow || position == deleteMessageAnimationRow;
         }
     }
 }

@@ -16,6 +16,12 @@ public final class MessageAnimConfig {
     public static final int DELETE_ANIM_OFF = 0;
     public static final int DELETE_ANIM_MD3_SPRING = 1;
     public static final int DELETE_ANIM_DISSOLVE = 2;
+    public static final int DELETE_ANIM_FADE = 3;
+    public static final int DELETE_ANIM_SLIDE = 4;
+    public static final int DELETE_ANIM_SHRINK = 5;
+    public static final int DELETE_ANIM_DROP = 6;
+    public static final int DELETE_ANIM_POP_OUT = 7;
+    public static final int DELETE_ANIM_MAX = DELETE_ANIM_POP_OUT;
 
     /** Threshold above which delete animations automatically drop to lightweight batch mode. */
     public static final int BATCH_LIGHTWEIGHT_THRESHOLD = 10;
@@ -32,11 +38,11 @@ public final class MessageAnimConfig {
 
     public static int getDeleteAnimationStyle() {
         int v = prefs().getInt(KEY_DELETE_ANIM_STYLE, DEFAULT_DELETE_ANIM_STYLE);
-        return (v >= DELETE_ANIM_OFF && v <= DELETE_ANIM_DISSOLVE) ? v : DEFAULT_DELETE_ANIM_STYLE;
+        return (v >= DELETE_ANIM_OFF && v <= DELETE_ANIM_MAX) ? v : DEFAULT_DELETE_ANIM_STYLE;
     }
 
     public static void setDeleteAnimationStyle(int style) {
-        int clamped = (style >= DELETE_ANIM_OFF && style <= DELETE_ANIM_DISSOLVE) ? style : DEFAULT_DELETE_ANIM_STYLE;
+        int clamped = (style >= DELETE_ANIM_OFF && style <= DELETE_ANIM_MAX) ? style : DEFAULT_DELETE_ANIM_STYLE;
         prefs().edit().putInt(KEY_DELETE_ANIM_STYLE, clamped).apply();
     }
 

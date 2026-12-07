@@ -30,6 +30,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -74,6 +75,8 @@ public final class MoltenBadgesController {
                     | MessagesController.UPDATE_MASK_STATUS
                     | MessagesController.UPDATE_MASK_EMOJI_STATUS;
 
+    private static final String KEY_CUSTOM_PACK_PREFIX = "custom_pack_docs_";
+
     public static final class BadgeInfo {
         public final long entityId;
         public final String entityType;
@@ -82,9 +85,15 @@ public final class MoltenBadgesController {
         public final long explicitDocumentId;
         public final String text;
         public final int number;
+        public final String customPack;
 
         public BadgeInfo(long entityId, String entityType, String role, int packIndex,
                          long explicitDocumentId, String text, int number) {
+            this(entityId, entityType, role, packIndex, explicitDocumentId, text, number, null);
+        }
+
+        public BadgeInfo(long entityId, String entityType, String role, int packIndex,
+                         long explicitDocumentId, String text, int number, String customPack) {
             this.entityId = entityId;
             this.entityType = entityType;
             this.role = role;
@@ -92,6 +101,7 @@ public final class MoltenBadgesController {
             this.explicitDocumentId = explicitDocumentId;
             this.text = text;
             this.number = number;
+            this.customPack = customPack;
         }
     }
 
@@ -102,7 +112,11 @@ public final class MoltenBadgesController {
 
     private static LongSparseArray<BadgeInfo> badgesMap = new LongSparseArray<>();
     private static HashMap<String, Integer> roleToPackIndex = new HashMap<>();
+    private static HashMap<String, Long> roleToDocumentId = new HashMap<>();
+    private static HashMap<String, String> roleToPack = new HashMap<>();
     private static HashMap<String, String> roleToTitle = new HashMap<>();
+    private static final HashMap<String, long[]> customPackDocuments = new HashMap<>();
+    private static final HashSet<String> resolvingCustomPacks = new HashSet<>();
     private static volatile String packShortName = DEFAULT_PACK_SHORT_NAME;
     private static volatile long[] packDocumentIds = new long[0];
     private static volatile long lastSyncMs = 0L;
@@ -188,9 +202,30 @@ public final class MoltenBadgesController {
         if (info.explicitDocumentId > 0L) {
             return info.explicitDocumentId;
         }
+        String roleKey = !TextUtils.isEmpty(info.role) ? info.role.toUpperCase(Locale.US) : "";
+        String targetPack = info.customPack;
+        if (TextUtils.isEmpty(targetPack) && !TextUtils.isEmpty(roleKey)) {
+            Long roleDoc = roleToDocumentId.get(roleKey);
+            if (roleDoc != null && roleDoc > 0L && info.packIndex < 0) {
+                return roleDoc;
+            }
+            targetPack = roleToPack.get(roleKey);
+        }
+        if (!TextUtils.isEmpty(targetPack)) {
+            int idx = info.packIndex >= 0 ? info.packIndex : 0;
+            long[] customDocs;
+            synchronized (LOCK) {
+                customDocs = customPackDocuments.get(targetPack);
+            }
+            if (customDocs != null && idx < customDocs.length && customDocs[idx] > 0L) {
+                return customDocs[idx];
+            }
+            maybeResolveCustomPack(targetPack, false);
+            return 0L;
+        }
         int idx = info.packIndex;
-        if (idx < 0 && !TextUtils.isEmpty(info.role)) {
-            Integer mapped = roleToPackIndex.get(info.role.toUpperCase(Locale.US));
+        if (idx < 0 && !TextUtils.isEmpty(roleKey)) {
+            Integer mapped = roleToPackIndex.get(roleKey);
             if (mapped != null) {
                 idx = mapped;
             }
@@ -242,6 +277,19 @@ public final class MoltenBadgesController {
         if (info == null) return "";
         String safeName = entityName == null ? "" : entityName.trim();
         String subject = TextUtils.isEmpty(safeName) ? (isChat ? "Ресурс" : "Пользователь") : safeName;
+        if (!TextUtils.isEmpty(info.text)) {
+            String raw = info.text.trim();
+            int placeholderIdx = raw.indexOf("{name}");
+            if (placeholderIdx > 0) {
+                SpannableStringBuilder custom = new SpannableStringBuilder();
+                custom.append(raw.substring(0, placeholderIdx));
+                int start = custom.length();
+                custom.append(subject);
+                custom.setSpan(new TypefaceSpan(AndroidUtilities.bold()), start, custom.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                custom.append(raw.substring(placeholderIdx + "{name}".length()));
+                return custom;
+            }
+        }
         String suffix = resolveDescriptionSuffix(info, isChat);
         SpannableStringBuilder sb = new SpannableStringBuilder();
         sb.append(subject);
@@ -332,6 +380,7 @@ public final class MoltenBadgesController {
     public static void forceSync(Runnable onComplete) {
         ensureInitialized();
         maybeResolveEmojiPack(true);
+        resolveReferencedCustomPacks(true);
         syncRegistryAsync(true, onComplete);
     }
 
@@ -419,6 +468,7 @@ public final class MoltenBadgesController {
             } finally {
                 syncingRegistry.set(false);
                 maybeResolveEmojiPack(false);
+                resolveReferencedCustomPacks(false);
                 if (updated) {
                     notifyAllAccountsUiRefresh();
                 }
@@ -489,6 +539,167 @@ public final class MoltenBadgesController {
         });
     }
 
+    private static void resolveReferencedCustomPacks(boolean force) {
+        HashSet<String> packs = new HashSet<>();
+        synchronized (LOCK) {
+            for (int i = 0; i < badgesMap.size(); i++) {
+                BadgeInfo info = badgesMap.valueAt(i);
+                if (info != null && !TextUtils.isEmpty(info.customPack)) {
+                    packs.add(info.customPack);
+                }
+            }
+            for (String p : roleToPack.values()) {
+                if (!TextUtils.isEmpty(p)) {
+                    packs.add(p);
+                }
+            }
+        }
+        for (String shortName : packs) {
+            maybeResolveCustomPack(shortName, force);
+        }
+    }
+
+    private static void maybeResolveCustomPack(String shortName, boolean force) {
+        if (TextUtils.isEmpty(shortName)) return;
+        final String cleanName = shortName.trim();
+        synchronized (LOCK) {
+            if (!force) {
+                long[] cached = customPackDocuments.get(cleanName);
+                if (cached != null && cached.length > 0) {
+                    return;
+                }
+            }
+            if (!resolvingCustomPacks.add(cleanName)) {
+                return;
+            }
+        }
+        AndroidUtilities.runOnUIThread(() -> {
+            try {
+                int account = UserConfig.selectedAccount;
+                if (!UserConfig.getInstance(account).isClientActivated()) {
+                    synchronized (LOCK) {
+                        resolvingCustomPacks.remove(cleanName);
+                    }
+                    return;
+                }
+                TLRPC.TL_messages_getStickerSet req = new TLRPC.TL_messages_getStickerSet();
+                TLRPC.TL_inputStickerSetShortName input = new TLRPC.TL_inputStickerSetShortName();
+                input.short_name = cleanName;
+                req.stickerset = input;
+                ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> {
+                    boolean changed = false;
+                    try {
+                        if (response instanceof TLRPC.TL_messages_stickerSet) {
+                            TLRPC.TL_messages_stickerSet set = (TLRPC.TL_messages_stickerSet) response;
+                            if (set.documents != null && !set.documents.isEmpty()) {
+                                long[] ids = new long[set.documents.size()];
+                                StringBuilder csv = new StringBuilder();
+                                for (int i = 0; i < set.documents.size(); i++) {
+                                    TLRPC.Document doc = set.documents.get(i);
+                                    ids[i] = doc != null ? doc.id : 0L;
+                                    if (i > 0) csv.append(',');
+                                    csv.append(ids[i]);
+                                }
+                                synchronized (LOCK) {
+                                    customPackDocuments.put(cleanName, ids);
+                                }
+                                SharedPreferences prefs = getPrefs();
+                                if (prefs != null) {
+                                    prefs.edit()
+                                            .putString(KEY_CUSTOM_PACK_PREFIX + cleanName, csv.toString())
+                                            .apply();
+                                }
+                                changed = true;
+                            }
+                        }
+                    } catch (Throwable e) {
+                        FileLog.e("MoltenBadgesController resolve custom pack error: " + cleanName, e);
+                    } finally {
+                        synchronized (LOCK) {
+                            resolvingCustomPacks.remove(cleanName);
+                        }
+                        if (changed) {
+                            notifyAllAccountsUiRefresh();
+                        }
+                    }
+                });
+            } catch (Throwable e) {
+                synchronized (LOCK) {
+                    resolvingCustomPacks.remove(cleanName);
+                }
+                FileLog.e("MoltenBadgesController resolve custom pack dispatch error: " + cleanName, e);
+            }
+        });
+    }
+
+    private static long parseDocumentIdField(JSONObject obj) {
+        if (obj == null) return 0L;
+        String[] keys = new String[]{"documentId", "customEmojiId", "emojiId", "badgeDocumentId", "badgeId", "emoji"};
+        for (String key : keys) {
+            if (!obj.has(key) || obj.isNull(key)) continue;
+            long val = obj.optLong(key, 0L);
+            if (val > 0L) return val;
+            String raw = obj.optString(key, "").trim();
+            if (TextUtils.isEmpty(raw)) continue;
+            if (raw.startsWith("tg://emoji?id=")) {
+                raw = raw.substring("tg://emoji?id=".length()).trim();
+                int amp = raw.indexOf('&');
+                if (amp > 0) raw = raw.substring(0, amp);
+            }
+            try {
+                long parsed = Long.parseLong(raw);
+                if (parsed > 0L) return parsed;
+            } catch (Exception ignored) {
+            }
+        }
+        return 0L;
+    }
+
+    private static String parsePackShortName(JSONObject obj) {
+        if (obj == null) return null;
+        String[] keys = new String[]{"pack", "packShortName", "emojiPack", "packUrl"};
+        for (String key : keys) {
+            if (!obj.has(key) || obj.isNull(key)) continue;
+            String raw = obj.optString(key, "").trim();
+            if (TextUtils.isEmpty(raw)) continue;
+            int idx = raw.indexOf("addemoji/");
+            if (idx >= 0) {
+                raw = raw.substring(idx + "addemoji/".length());
+            } else {
+                idx = raw.indexOf("addstickers/");
+                if (idx >= 0) {
+                    raw = raw.substring(idx + "addstickers/".length());
+                }
+            }
+            int slash = raw.indexOf('/');
+            if (slash > 0) raw = raw.substring(0, slash);
+            int q = raw.indexOf('?');
+            if (q > 0) raw = raw.substring(0, q);
+            raw = raw.trim();
+            if (!TextUtils.isEmpty(raw)) {
+                return raw;
+            }
+        }
+        return null;
+    }
+
+    private static void loadCustomPackCacheLocked(SharedPreferences prefs, String shortName) {
+        if (prefs == null || TextUtils.isEmpty(shortName) || customPackDocuments.containsKey(shortName)) {
+            return;
+        }
+        String csv = prefs.getString(KEY_CUSTOM_PACK_PREFIX + shortName, null);
+        if (TextUtils.isEmpty(csv)) return;
+        String[] parts = csv.split(",");
+        long[] ids = new long[parts.length];
+        for (int i = 0; i < parts.length; i++) {
+            try {
+                ids[i] = Long.parseLong(parts[i].trim());
+            } catch (Exception ignored) {
+            }
+        }
+        customPackDocuments.put(shortName, ids);
+    }
+
     private static void loadFromDiskLocked() {
         // Seed built-in fallback entry so developer badge works even offline on first launch
         badgesMap.put(8451302032L, new BadgeInfo(
@@ -546,6 +757,7 @@ public final class MoltenBadgesController {
                 packShortName = pack.trim();
             }
 
+            SharedPreferences prefs = getPrefs();
             JSONObject rolesObj = root.optJSONObject("roles");
             if (rolesObj != null) {
                 Iterator<String> keys = rolesObj.keys();
@@ -556,6 +768,15 @@ public final class MoltenBadgesController {
                         String normKey = roleKey.trim().toUpperCase(Locale.US);
                         if (roleVal.has("packIndex")) {
                             roleToPackIndex.put(normKey, roleVal.optInt("packIndex", -1));
+                        }
+                        long roleDocId = parseDocumentIdField(roleVal);
+                        if (roleDocId > 0L) {
+                            roleToDocumentId.put(normKey, roleDocId);
+                        }
+                        String rolePack = parsePackShortName(roleVal);
+                        if (!TextUtils.isEmpty(rolePack)) {
+                            roleToPack.put(normKey, rolePack);
+                            loadCustomPackCacheLocked(prefs, rolePack);
                         }
                         String title = roleVal.optString("title", "");
                         if (!TextUtils.isEmpty(title)) {
@@ -575,11 +796,15 @@ public final class MoltenBadgesController {
                     if (id == 0L) continue;
                     String type = item.optString("type", "USER").trim().toUpperCase(Locale.US);
                     String role = item.optString("role", item.optString("status", "VERIFIED")).trim().toUpperCase(Locale.US);
-                    int packIdx = item.has("packIndex") ? item.optInt("packIndex", -1) : -1;
-                    long docId = item.optLong("documentId", 0L);
+                    String customPack = parsePackShortName(item);
+                    int packIdx = item.has("packIndex") ? item.optInt("packIndex", -1) : (!TextUtils.isEmpty(customPack) ? 0 : -1);
+                    long docId = parseDocumentIdField(item);
                     String text = item.optString("text", "");
                     int number = item.optInt("number", 0);
-                    parsed.put(id, new BadgeInfo(id, type, role, packIdx, docId, text, number));
+                    if (!TextUtils.isEmpty(customPack)) {
+                        loadCustomPackCacheLocked(prefs, customPack);
+                    }
+                    parsed.put(id, new BadgeInfo(id, type, role, packIdx, docId, text, number, customPack));
                 }
             }
             if (parsed.size() > 0) {

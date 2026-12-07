@@ -1928,6 +1928,81 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
             });
             animators.put(holder, animatorSet);
             animatorSet.start();
+        } else if (deleteStyle == app.exteraless.player.MessageAnimConfig.DELETE_ANIM_FADE
+                || deleteStyle == app.exteraless.player.MessageAnimConfig.DELETE_ANIM_SLIDE
+                || deleteStyle == app.exteraless.player.MessageAnimConfig.DELETE_ANIM_SHRINK
+                || deleteStyle == app.exteraless.player.MessageAnimConfig.DELETE_ANIM_DROP
+                || deleteStyle == app.exteraless.player.MessageAnimConfig.DELETE_ANIM_POP_OUT) {
+            boolean isOut = view instanceof ChatMessageCell
+                    && ((ChatMessageCell) view).getMessageObject() != null
+                    && ((ChatMessageCell) view).getMessageObject().isOutOwner();
+            view.setPivotX(view.getWidth() * 0.5f);
+            view.setPivotY(view.getHeight() * 0.5f);
+            AnimatorSet animatorSet = new AnimatorSet();
+            if (deleteStyle == app.exteraless.player.MessageAnimConfig.DELETE_ANIM_FADE) {
+                animatorSet.playTogether(
+                        ObjectAnimator.ofFloat(view, View.ALPHA, view.getAlpha(), 0f)
+                );
+                animatorSet.setDuration(180);
+                animatorSet.setInterpolator(CubicBezierInterpolator.EASE_OUT);
+            } else if (deleteStyle == app.exteraless.player.MessageAnimConfig.DELETE_ANIM_SLIDE) {
+                float startX = view.getTranslationX();
+                float endX = startX + (isOut ? AndroidUtilities.dp(180) : -AndroidUtilities.dp(180));
+                animatorSet.playTogether(
+                        ObjectAnimator.ofFloat(view, View.ALPHA, view.getAlpha(), 0f),
+                        ObjectAnimator.ofFloat(view, View.TRANSLATION_X, startX, endX)
+                );
+                animatorSet.setDuration(220);
+                animatorSet.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            } else if (deleteStyle == app.exteraless.player.MessageAnimConfig.DELETE_ANIM_SHRINK) {
+                animatorSet.playTogether(
+                        ObjectAnimator.ofFloat(view, View.ALPHA, view.getAlpha(), 0f),
+                        ObjectAnimator.ofFloat(view, View.SCALE_X, view.getScaleX(), 0.35f),
+                        ObjectAnimator.ofFloat(view, View.SCALE_Y, view.getScaleY(), 0.35f)
+                );
+                animatorSet.setDuration(220);
+                animatorSet.setInterpolator(CubicBezierInterpolator.EASE_IN);
+            } else if (deleteStyle == app.exteraless.player.MessageAnimConfig.DELETE_ANIM_DROP) {
+                float startY = view.getTranslationY();
+                animatorSet.playTogether(
+                        ObjectAnimator.ofFloat(view, View.ALPHA, view.getAlpha(), 0f),
+                        ObjectAnimator.ofFloat(view, View.TRANSLATION_Y, startY, startY + AndroidUtilities.dp(48)),
+                        ObjectAnimator.ofFloat(view, View.ROTATION, view.getRotation(), isOut ? 4f : -4f)
+                );
+                animatorSet.setDuration(230);
+                animatorSet.setInterpolator(CubicBezierInterpolator.EASE_IN);
+            } else {
+                // DELETE_ANIM_POP_OUT
+                animatorSet.playTogether(
+                        ObjectAnimator.ofFloat(view, View.ALPHA, view.getAlpha(), 0f),
+                        ObjectAnimator.ofFloat(view, View.SCALE_X, view.getScaleX(), 1.16f),
+                        ObjectAnimator.ofFloat(view, View.SCALE_Y, view.getScaleY(), 1.16f)
+                );
+                animatorSet.setDuration(200);
+                animatorSet.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+            }
+            dispatchRemoveStarting(holder);
+            animatorSet.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animator) {
+                    animator.removeAllListeners();
+                    view.setAlpha(1f);
+                    view.setScaleX(1f);
+                    view.setScaleY(1f);
+                    view.setTranslationX(0f);
+                    view.setTranslationY(0f);
+                    view.setRotation(0f);
+                    view.setPivotX(view.getWidth() * 0.5f);
+                    view.setPivotY(view.getHeight() * 0.5f);
+                    animators.remove(holder);
+                    if (mRemoveAnimations.remove(holder)) {
+                        dispatchRemoveFinished(holder);
+                        dispatchFinishedWhenDone();
+                    }
+                }
+            });
+            animators.put(holder, animatorSet);
+            animatorSet.start();
         } else {
             // Dissolve fallback when ThanosEffect container is unavailable
             AnimatorSet animatorSet = new AnimatorSet();
@@ -1948,6 +2023,7 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
                     view.setScaleY(1f);
                     view.setTranslationX(0f);
                     view.setTranslationY(0f);
+                    view.setRotation(0f);
                     animators.remove(holder);
                     if (mRemoveAnimations.remove(holder)) {
                         dispatchRemoveFinished(holder);

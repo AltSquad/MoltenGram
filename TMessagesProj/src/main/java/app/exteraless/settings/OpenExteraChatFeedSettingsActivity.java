@@ -73,6 +73,7 @@ public class OpenExteraChatFeedSettingsActivity extends BaseNekoSettingsActivity
     private int coloredTextRow;
     private int incomingMessageAnimationRow;
     private int outgoingMessageAnimationRow;
+    private int deleteMessageAnimationRow;
     private int customEmojiStatusRow;
     private int freeProfileAppearanceRow;
     private int botProfileSyncRow;
@@ -112,6 +113,7 @@ public class OpenExteraChatFeedSettingsActivity extends BaseNekoSettingsActivity
         coloredTextRow = addRow("coloredText");
         incomingMessageAnimationRow = addRow("incomingMessageAnimation");
         outgoingMessageAnimationRow = addRow("outgoingMessageAnimation");
+        deleteMessageAnimationRow = addRow("deleteMessageAnimation");
         customEmojiStatusRow = addRow("customEmojiStatus");
         freeProfileAppearanceRow = addRow("freeProfileAppearance");
         botProfileSyncRow = addRow("botProfileSync");
@@ -172,6 +174,12 @@ public class OpenExteraChatFeedSettingsActivity extends BaseNekoSettingsActivity
         } else if (position == outgoingMessageAnimationRow) {
             showOptions(view, messageAnimationOptions(), index -> {
                 ChatsConfig.outgoingMessageAnimation.setConfigInt(index);
+                if (listAdapter != null) listAdapter.notifyItemChanged(position);
+            });
+            return;
+        } else if (position == deleteMessageAnimationRow) {
+            showOptions(view, deleteAnimationOptions(), index -> {
+                app.exteraless.player.MessageAnimConfig.setDeleteAnimationStyle(index);
                 if (listAdapter != null) listAdapter.notifyItemChanged(position);
             });
             return;
@@ -328,6 +336,19 @@ public class OpenExteraChatFeedSettingsActivity extends BaseNekoSettingsActivity
         };
     }
 
+    private CharSequence[] deleteAnimationOptions() {
+        return new CharSequence[]{
+                getString(R.string.OEChatsDeleteAnimNone),
+                getString(R.string.OEChatsDeleteAnimMd3Spring),
+                getString(R.string.OEChatsDeleteAnimDissolve),
+                getString(R.string.OEChatsDeleteAnimFade),
+                getString(R.string.OEChatsDeleteAnimSlide),
+                getString(R.string.OEChatsDeleteAnimShrink),
+                getString(R.string.OEChatsDeleteAnimDrop),
+                getString(R.string.OEChatsDeleteAnimPopOut)
+        };
+    }
+
     private interface OnIndexSelected {
         void run(int index);
     }
@@ -423,6 +444,10 @@ public class OpenExteraChatFeedSettingsActivity extends BaseNekoSettingsActivity
                     CharSequence[] options = messageAnimationOptions();
                     cell.setTextAndValue(getString(R.string.OEChatsOutgoingMessageAnimation),
                             options[clampIndex(ChatsConfig.outgoingMessageAnimation(), options.length)], true);
+                } else if (position == deleteMessageAnimationRow) {
+                    CharSequence[] options = deleteAnimationOptions();
+                    cell.setTextAndValue(getString(R.string.OEChatsDeleteMessageAnimation),
+                            options[clampIndex(app.exteraless.player.MessageAnimConfig.getDeleteAnimationStyle(), options.length)], true);
                 }
             } else if (type == TYPE_CHECK) {
                 TextCheckCell cell = (TextCheckCell) holder.itemView;
@@ -485,7 +510,7 @@ public class OpenExteraChatFeedSettingsActivity extends BaseNekoSettingsActivity
             }
             if (position == pluginCommandPrefixesRow || position == customCommandsRow
                     || position == textAnimationRow || position == incomingMessageAnimationRow
-                    || position == outgoingMessageAnimationRow) {
+                    || position == outgoingMessageAnimationRow || position == deleteMessageAnimationRow) {
                 return TYPE_SETTINGS;
             }
             return TYPE_CHECK;

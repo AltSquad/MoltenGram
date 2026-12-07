@@ -1096,45 +1096,84 @@ public class PluginStoreActivity extends BaseFragment {
         return list;
     }
 
+    private static String normalizeSearchText(String s) {
+        if (s == null) return "";
+        return s.toLowerCase(Locale.ROOT).replace('ё', 'е');
+    }
+
+    private static String getDocumentFileName(StorePlugin p) {
+        if (p == null || p.document == null || p.document.attributes == null) return "";
+        for (int i = 0; i < p.document.attributes.size(); i++) {
+            TLRPC.DocumentAttribute attr = p.document.attributes.get(i);
+            if (attr instanceof TLRPC.TL_documentAttributeFilename && !TextUtils.isEmpty(attr.file_name)) {
+                return attr.file_name;
+            }
+        }
+        return "";
+    }
+
+    private static boolean containsWordOrPrefix(String[] words, String token) {
+        if (words == null || TextUtils.isEmpty(token)) return false;
+        for (String w : words) {
+            if (w.isEmpty()) continue;
+            if (w.equals(token) || w.startsWith(token)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static boolean matchPluginFuzzy(StorePlugin p, String query) {
         if (p == null || TextUtils.isEmpty(query)) return true;
-        String rawQuery = query.toLowerCase(Locale.ROOT).trim();
+        String rawQuery = normalizeSearchText(query).trim();
         if (rawQuery.isEmpty()) return true;
 
-        String searchKey = (p.name != null ? p.name : "") + "|" + (p.id != null ? p.id : "") + "|" + (p.description != null ? p.description.length() : 0);
-        if (p.cachedFullText == null || !searchKey.equals(p.cachedSearchKey)) {
-            String name = p.name != null ? p.name.toLowerCase(Locale.ROOT) : "";
-            String cleanName = cleanPluginName(p.name).toLowerCase(Locale.ROOT);
-            String id = p.id != null ? p.id.toLowerCase(Locale.ROOT) : "";
-            String normId = p.getNormalizedId();
-            String author = p.author != null ? p.author.toLowerCase(Locale.ROOT) : "";
-            String channel = p.sourceChannel != null ? p.sourceChannel.toLowerCase(Locale.ROOT) : "";
-            String desc = p.description != null ? p.description.toLowerCase(Locale.ROOT) : "";
-            StringBuilder tagsBuilder = new StringBuilder();
-            if (p.tags != null) {
-                for (String t : p.tags) {
-                    tagsBuilder.append(t).append(" ");
+        String name = normalizeSearchText(p.name);
+        String cleanName = normalizeSearchText(cleanPluginName(p.name));
+        String id = normalizeSearchText(p.id);
+        String normId = normalizeSearchText(p.getNormalizedId());
+        String author = normalizeSearchText(p.author);
+        String fileName = normalizeSearchText(getDocumentFileName(p));
+        String desc = normalizeSearchText(p.description);
+        String channel = normalizeSearchText(p.sourceChannel);
+
+        StringBuilder tagsBuilder = new StringBuilder();
+        if (p.tags != null) {
+            for (String t : p.tags) {
+                if (!TextUtils.isEmpty(t)) {
+                    tagsBuilder.append(normalizeSearchText(t)).append(' ');
                 }
             }
-            String tags = tagsBuilder.toString().toLowerCase(Locale.ROOT);
-            p.cachedFullText = name + " " + cleanName + " " + id + " " + normId + " " + author + " " + channel + " " + desc + " " + tags;
-            p.cachedCompactFull = toCompact(p.cachedFullText);
-            p.cachedWordsInPlugin = WORD_SPLIT_PATTERN.split(p.cachedFullText);
-            p.cachedSearchKey = searchKey;
+        }
+        String tags = tagsBuilder.toString();
+
+        // 1. Direct exteraGram-style exact substring match across primary fields & description
+        if (name.contains(rawQuery) || cleanName.contains(rawQuery)
+                || id.contains(rawQuery) || normId.contains(rawQuery)
+                || author.contains(rawQuery) || fileName.contains(rawQuery)
+                || tags.contains(rawQuery)) {
+            return true;
+        }
+        if (rawQuery.startsWith("@") && channel.contains(rawQuery)) {
+            return true;
+        }
+        if (!desc.isEmpty()) {
+            if (rawQuery.length() >= 3 && desc.contains(rawQuery)) {
+                return true;
+            }
+            if (rawQuery.length() <= 2 && containsWordOrPrefix(WORD_SPLIT_PATTERN.split(desc), rawQuery)) {
+                return true;
+            }
         }
 
-        String fullText = p.cachedFullText;
-        String compactFull = p.cachedCompactFull;
+        // 2. Compact (space/dash-insensitive) match ONLY on title / ID / author (never across description)
         String compactQuery = toCompact(rawQuery);
-
-        if (compactQuery.length() >= 2 && compactFull.contains(compactQuery)) {
+        String titleCompact = toCompact(name + " " + cleanName + " " + id + " " + normId + " " + author);
+        if (compactQuery.length() >= 3 && titleCompact.contains(compactQuery)) {
             return true;
         }
 
-        if (fullText.contains(rawQuery)) {
-            return true;
-        }
-
+        // 3. Multi-token AND matching with high precision
         String[] tokens = WHITESPACE_SPLIT_PATTERN.split(rawQuery);
         List<String> meaningfulTokens = new ArrayList<>();
         for (String t : tokens) {
@@ -1147,67 +1186,67 @@ public class PluginStoreActivity extends BaseFragment {
             meaningfulTokens.addAll(Arrays.asList(tokens));
         }
 
-        String[] wordsInPlugin = p.cachedWordsInPlugin;
+        String primaryText = name + " " + cleanName + " " + id + " " + normId + " " + author + " " + fileName + " " + tags;
+        String[] titleWords = WORD_SPLIT_PATTERN.split(name + " " + cleanName + " " + id + " " + normId + " " + author);
+        String[] descWords = WORD_SPLIT_PATTERN.split(desc);
 
         for (String token : meaningfulTokens) {
-            if (!matchSingleToken(token, compactFull, wordsInPlugin)) {
+            if (!matchSingleTokenPrecise(token, primaryText, titleCompact, titleWords, desc, descWords, channel)) {
                 return false;
             }
         }
         return true;
     }
 
-    private static boolean matchSingleToken(String token, String compactFull, String[] wordsInPlugin) {
+    private static boolean matchSingleTokenPrecise(
+            String token,
+            String primaryText,
+            String titleCompact,
+            String[] titleWords,
+            String desc,
+            String[] descWords,
+            String channel) {
+        if (TextUtils.isEmpty(token)) return true;
+
+        if (primaryText.contains(token)) {
+            return true;
+        }
+        if (token.startsWith("@") && channel.contains(token)) {
+            return true;
+        }
+        if (!desc.isEmpty()) {
+            if (token.length() >= 3 && desc.contains(token)) {
+                return true;
+            }
+            if (containsWordOrPrefix(descWords, token)) {
+                return true;
+            }
+        }
+
         String tokenCompact = toCompact(token);
-        if (tokenCompact.isEmpty()) return true;
-
-        if (compactFull.contains(tokenCompact)) {
+        if (tokenCompact.length() >= 3 && titleCompact.contains(tokenCompact)) {
             return true;
         }
 
-        String translitLatin = transliterateToLatin(token);
-        String compactLatin = toCompact(translitLatin);
-        if (!compactLatin.isEmpty() && compactFull.contains(compactLatin)) {
-            return true;
-        }
-
-        String translitCyr = transliterateToCyrillic(token);
-        String compactCyr = toCompact(translitCyr);
-        if (!compactCyr.isEmpty() && compactFull.contains(compactCyr)) {
-            return true;
-        }
-
-        List<String> aliases = getAliases(token);
-        for (String alias : aliases) {
-            String compactAlias = toCompact(alias);
-            if (!compactAlias.isEmpty() && compactFull.contains(compactAlias)) {
+        // Transliteration ONLY on title / ID / author (min 3 chars) to avoid noisy description hits
+        if (tokenCompact.length() >= 3) {
+            String compactLatin = toCompact(transliterateToLatin(token));
+            if (compactLatin.length() >= 3 && titleCompact.contains(compactLatin)) {
+                return true;
+            }
+            String compactCyr = toCompact(transliterateToCyrillic(token));
+            if (compactCyr.length() >= 3 && titleCompact.contains(compactCyr)) {
                 return true;
             }
         }
 
-        for (String word : wordsInPlugin) {
-            if (word.isEmpty()) continue;
-            if (word.startsWith(token) || (word.length() >= 3 && token.length() >= 4 && token.startsWith(word))) {
-                return true;
-            }
-            if (!compactLatin.isEmpty() && (word.startsWith(compactLatin) || (word.length() >= 3 && compactLatin.length() >= 4 && compactLatin.startsWith(word)))) {
-                return true;
-            }
-            if (!compactCyr.isEmpty() && (word.startsWith(compactCyr) || (word.length() >= 3 && compactCyr.length() >= 4 && compactCyr.startsWith(word)))) {
-                return true;
-            }
-
-            if (token.length() >= 4 && word.length() >= 3) {
-                int maxDist = token.length() <= 6 ? 1 : 2;
-                if (Math.abs(word.length() - token.length()) <= maxDist) {
-                    if (levenshteinDistance(word, token) <= maxDist) {
-                        return true;
-                    }
-                }
-                if (compactLatin.length() >= 4 && Math.abs(word.length() - compactLatin.length()) <= maxDist) {
-                    if (levenshteinDistance(word, compactLatin) <= maxDist) {
-                        return true;
-                    }
+        // Typo tolerance: max Levenshtein distance 1, ONLY on title/ID words for tokens >= 5 chars
+        if (token.length() >= 5) {
+            for (String word : titleWords) {
+                if (word.length() < 4) continue;
+                if (Math.abs(word.length() - token.length()) <= 1
+                        && levenshteinDistance(word, token) <= 1) {
+                    return true;
                 }
             }
         }
@@ -1217,68 +1256,73 @@ public class PluginStoreActivity extends BaseFragment {
 
     public static int computeSearchScore(StorePlugin p, String query) {
         if (p == null || TextUtils.isEmpty(query)) return 0;
-        String rawQuery = query.toLowerCase(Locale.ROOT).trim();
+        String rawQuery = normalizeSearchText(query).trim();
         if (rawQuery.isEmpty()) return 0;
         String compactQuery = toCompact(rawQuery);
         String latinQuery = toCompact(transliterateToLatin(rawQuery));
 
-        String name = p.name != null ? p.name.toLowerCase(Locale.ROOT).trim() : "";
-        String cleanName = cleanPluginName(p.name).toLowerCase(Locale.ROOT).trim();
-        String id = p.id != null ? p.id.toLowerCase(Locale.ROOT).trim() : "";
-        String normId = p.getNormalizedId();
-        String author = p.author != null ? p.author.toLowerCase(Locale.ROOT).trim() : "";
-        String channel = p.sourceChannel != null ? p.sourceChannel.toLowerCase(Locale.ROOT).trim() : "";
-        String desc = p.description != null ? p.description.toLowerCase(Locale.ROOT) : "";
+        String name = normalizeSearchText(p.name).trim();
+        String cleanName = normalizeSearchText(cleanPluginName(p.name)).trim();
+        String id = normalizeSearchText(p.id).trim();
+        String normId = normalizeSearchText(p.getNormalizedId());
+        String author = normalizeSearchText(p.author).trim();
+        String fileName = normalizeSearchText(getDocumentFileName(p)).trim();
+        String desc = normalizeSearchText(p.description);
 
         String compactName = toCompact(cleanName.isEmpty() ? name : cleanName);
         String compactId = toCompact(normId.isEmpty() ? id : normId);
 
         int score = 0;
 
-        // 1. Exact title / ID match
+        // 1. Title / ID / filename match (strongest signal)
         if (name.equals(rawQuery) || cleanName.equals(rawQuery) || id.equals(rawQuery) || normId.equals(rawQuery)
-                || (!compactQuery.isEmpty() && (compactName.equals(compactQuery) || compactId.equals(compactQuery)))) {
-            score += 1000;
+                || (compactQuery.length() >= 3 && (compactName.equals(compactQuery) || compactId.equals(compactQuery)))) {
+            score += 2000;
         } else if (name.startsWith(rawQuery) || cleanName.startsWith(rawQuery) || id.startsWith(rawQuery) || normId.startsWith(rawQuery)
-                || (compactQuery.length() >= 2 && (compactName.startsWith(compactQuery) || compactId.startsWith(compactQuery)))
-                || (latinQuery.length() >= 2 && (compactName.startsWith(latinQuery) || compactId.startsWith(latinQuery)))) {
-            score += 650;
+                || (compactQuery.length() >= 3 && (compactName.startsWith(compactQuery) || compactId.startsWith(compactQuery)))
+                || (latinQuery.length() >= 3 && (compactName.startsWith(latinQuery) || compactId.startsWith(latinQuery)))) {
+            score += 1200;
         } else if (name.contains(rawQuery) || cleanName.contains(rawQuery) || id.contains(rawQuery) || normId.contains(rawQuery)
-                || (compactQuery.length() >= 2 && (compactName.contains(compactQuery) || compactId.contains(compactQuery)))
-                || (latinQuery.length() >= 2 && (compactName.contains(latinQuery) || compactId.contains(latinQuery)))) {
-            score += 380;
+                || fileName.contains(rawQuery)
+                || (compactQuery.length() >= 3 && (compactName.contains(compactQuery) || compactId.contains(compactQuery)))
+                || (latinQuery.length() >= 3 && (compactName.contains(latinQuery) || compactId.contains(latinQuery)))) {
+            score += 750;
         }
 
-        // 2. Author / channel match
+        // 2. Author match
         if (!author.isEmpty() && (author.equals(rawQuery) || author.equals("@" + rawQuery))) {
             score += 450;
-        } else if (author.contains(rawQuery) || channel.contains(rawQuery)) {
-            score += 220;
+        } else if (!author.isEmpty() && author.contains(rawQuery)) {
+            score += 260;
         }
 
         // 3. Tags match
         if (p.tags != null) {
             for (String t : p.tags) {
                 if (t == null) continue;
-                String tl = t.toLowerCase(Locale.ROOT);
+                String tl = normalizeSearchText(t);
                 if (tl.equals(rawQuery)) {
-                    score += 200;
+                    score += 220;
                     break;
                 } else if (tl.contains(rawQuery)) {
-                    score += 120;
+                    score += 130;
                     break;
                 }
             }
         }
 
-        // 4. Full phrase in description
-        if (!desc.isEmpty() && desc.contains(rawQuery)) {
-            score += 90;
+        // 4. Description match (exact phrase > word match)
+        String[] descWords = WORD_SPLIT_PATTERN.split(desc);
+        if (!desc.isEmpty()) {
+            if (containsWordOrPrefix(descWords, rawQuery)) {
+                score += 120;
+            } else if (desc.contains(rawQuery)) {
+                score += 70;
+            }
         }
 
         // 5. Per-token weighted scoring
         String[] nameWords = WORD_SPLIT_PATTERN.split(cleanName + " " + id);
-        String[] descWords = WORD_SPLIT_PATTERN.split(desc);
         String[] tokens = WHITESPACE_SPLIT_PATTERN.split(rawQuery);
         for (String rawTok : tokens) {
             String tok = rawTok.trim();
@@ -1289,35 +1333,28 @@ public class PluginStoreActivity extends BaseFragment {
             boolean matchedTitle = false;
             for (String w : nameWords) {
                 if (w.isEmpty()) continue;
-                if (w.equals(tok) || (!tokLatin.isEmpty() && w.equals(tokLatin))) {
-                    score += 180;
+                if (w.equals(tok) || (tokLatin.length() >= 3 && w.equals(tokLatin))) {
+                    score += 200;
                     matchedTitle = true;
                     break;
-                } else if (w.startsWith(tok) || (!tokLatin.isEmpty() && w.startsWith(tokLatin))) {
-                    score += 120;
+                } else if (w.startsWith(tok) || (tokLatin.length() >= 3 && w.startsWith(tokLatin))) {
+                    score += 140;
                     matchedTitle = true;
                     break;
                 }
             }
-            if (!matchedTitle && tokCompact.length() >= 2 && (compactName.contains(tokCompact) || compactId.contains(tokCompact)
-                    || (!tokLatin.isEmpty() && (compactName.contains(tokLatin) || compactId.contains(tokLatin))))) {
-                score += 80;
+            if (!matchedTitle && tokCompact.length() >= 3 && (compactName.contains(tokCompact) || compactId.contains(tokCompact)
+                    || (tokLatin.length() >= 3 && (compactName.contains(tokLatin) || compactId.contains(tokLatin))))) {
+                score += 90;
             }
 
-            if (author.contains(tok) || channel.contains(tok)) {
-                score += 45;
+            if (!author.isEmpty() && author.contains(tok)) {
+                score += 50;
             }
 
-            boolean matchedDescWord = false;
-            for (String w : descWords) {
-                if (w.isEmpty()) continue;
-                if (w.equals(tok) || w.startsWith(tok)) {
-                    score += 25;
-                    matchedDescWord = true;
-                    break;
-                }
-            }
-            if (!matchedDescWord && !desc.isEmpty() && desc.contains(tok)) {
+            if (containsWordOrPrefix(descWords, tok)) {
+                score += 30;
+            } else if (!desc.isEmpty() && tok.length() >= 3 && desc.contains(tok)) {
                 score += 10;
             }
         }
