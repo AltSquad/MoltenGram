@@ -383,6 +383,7 @@ public class PluginStoreActivity extends BaseFragment {
     private boolean loading = false;
     private boolean loadingNextPage = false;
     private Runnable deepSearchRunnable;
+    private final List<Runnable> pendingDeepSearchRunnables = new ArrayList<>();
     private ActionBarMenuItem searchItem;
 
     private final StorePluginDelegate pluginDelegate = new StorePluginDelegate() {
@@ -716,28 +717,28 @@ public class PluginStoreActivity extends BaseFragment {
         if (act == null) return;
 
         Utilities.globalQueue.postRunnable(() -> {
-            List<StorePlugin> loaded = new ArrayList<>();
-            // 1. Try disk cache
+            List<StorePlugin> bundled = new ArrayList<>();
+            List<StorePlugin> cached = new ArrayList<>();
+
+            // 1. Always load bundled community plugins from assets as baseline
+            try (InputStream in = act.getAssets().open("packit_plugins.json")) {
+                String json = readStream(in);
+                List<StorePlugin> list = parseCatalogJson(json);
+                if (list != null && !list.isEmpty()) {
+                    bundled.addAll(list);
+                }
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+
+            // 2. Load disk cache to merge fresh channel updates on top
             File cache = new File(act.getCacheDir(), CACHE_FILE_NAME);
             if (cache.exists() && cache.length() > 0) {
                 try (FileInputStream in = new FileInputStream(cache)) {
                     String json = readStream(in);
                     List<StorePlugin> list = parseCatalogJson(json);
                     if (list != null && !list.isEmpty()) {
-                        loaded.addAll(list);
-                    }
-                } catch (Exception e) {
-                    FileLog.e(e);
-                }
-            }
-
-            // 2. If still empty, load bundled community plugins from assets
-            if (loaded.isEmpty()) {
-                try (InputStream in = act.getAssets().open("packit_plugins.json")) {
-                    String json = readStream(in);
-                    List<StorePlugin> list = parseCatalogJson(json);
-                    if (list != null && !list.isEmpty()) {
-                        loaded.addAll(list);
+                        cached.addAll(list);
                     }
                 } catch (Exception e) {
                     FileLog.e(e);
@@ -745,8 +746,11 @@ public class PluginStoreActivity extends BaseFragment {
             }
 
             AndroidUtilities.runOnUIThread(() -> {
-                if (!loaded.isEmpty()) {
-                    mergePlugins(loaded);
+                if (!bundled.isEmpty()) {
+                    mergePlugins(bundled);
+                }
+                if (!cached.isEmpty()) {
+                    mergePlugins(cached);
                 }
                 updateRows();
 
@@ -777,7 +781,12 @@ public class PluginStoreActivity extends BaseFragment {
                     if (c != null && !isBlockedChannel(c) && !containsChat(activeSourceChats, c)) {
                         activeSourceChats.add(c);
                         final TLRPC.Chat chatToSearch = c;
-                        AndroidUtilities.runOnUIThread(() -> searchChatBatch(chatToSearch, 0, null, null), delay);
+                        AndroidUtilities.runOnUIThread(() -> {
+                            searchChatBatch(chatToSearch, 0, null, null);
+                            if (!TextUtils.isEmpty(searchQuery) && searchQuery.trim().length() >= 2 && config.isDeepSearchEnabled()) {
+                                searchChatBatch(chatToSearch, 0, searchQuery.trim(), null);
+                            }
+                        }, delay);
                         delay += 120;
                     }
                 }
@@ -1019,25 +1028,46 @@ public class PluginStoreActivity extends BaseFragment {
         }
     }
 
+    private void cancelPendingDeepSearches() {
+        for (Runnable r : pendingDeepSearchRunnables) {
+            AndroidUtilities.cancelRunOnUIThread(r);
+        }
+        pendingDeepSearchRunnables.clear();
+    }
+
     private void scheduleDeepSearch(String query) {
         if (deepSearchRunnable != null) {
             AndroidUtilities.cancelRunOnUIThread(deepSearchRunnable);
             deepSearchRunnable = null;
         }
+        cancelPendingDeepSearches();
         if (TextUtils.isEmpty(query) || query.trim().length() < 2 || !config.isDeepSearchEnabled()) {
             return;
         }
         final String q = query.trim();
         deepSearchRunnable = () -> performDeepSearch(q);
-        AndroidUtilities.runOnUIThread(deepSearchRunnable, 400);
+        AndroidUtilities.runOnUIThread(deepSearchRunnable, 350);
     }
 
     private void performDeepSearch(String query) {
+        cancelPendingDeepSearches();
         if (activeSourceChats.isEmpty() || TextUtils.isEmpty(query)) return;
-        List<String> terms = getSearchQueryExpansions(query);
-        for (TLRPC.Chat chat : activeSourceChats) {
-            for (String term : terms) {
-                searchChatBatch(chat, 0, term, null);
+        List<String> terms = new ArrayList<>();
+        String q = query.trim();
+        terms.add(q);
+        String translit = transliterateToLatin(q.toLowerCase(Locale.ROOT));
+        if (!TextUtils.isEmpty(translit) && !translit.equalsIgnoreCase(q)) {
+            terms.add(translit);
+        }
+        long delay = 0;
+        for (String term : terms) {
+            for (TLRPC.Chat chat : activeSourceChats) {
+                final TLRPC.Chat targetChat = chat;
+                final String targetTerm = term;
+                Runnable r = () -> searchChatBatch(targetChat, 0, targetTerm, null);
+                pendingDeepSearchRunnables.add(r);
+                AndroidUtilities.runOnUIThread(r, delay);
+                delay += 150;
             }
         }
     }
@@ -1157,24 +1187,24 @@ public class PluginStoreActivity extends BaseFragment {
 
         for (String word : wordsInPlugin) {
             if (word.isEmpty()) continue;
-            if (word.startsWith(token) || (token.length() >= 4 && token.startsWith(word))) {
+            if (word.startsWith(token) || (word.length() >= 3 && token.length() >= 4 && token.startsWith(word))) {
                 return true;
             }
-            if (!compactLatin.isEmpty() && (word.startsWith(compactLatin) || (compactLatin.length() >= 4 && compactLatin.startsWith(word)))) {
+            if (!compactLatin.isEmpty() && (word.startsWith(compactLatin) || (word.length() >= 3 && compactLatin.length() >= 4 && compactLatin.startsWith(word)))) {
                 return true;
             }
-            if (!compactCyr.isEmpty() && (word.startsWith(compactCyr) || (compactCyr.length() >= 4 && compactCyr.startsWith(word)))) {
+            if (!compactCyr.isEmpty() && (word.startsWith(compactCyr) || (word.length() >= 3 && compactCyr.length() >= 4 && compactCyr.startsWith(word)))) {
                 return true;
             }
 
-            if (token.length() >= 4) {
-                int maxDist = token.length() <= 5 ? 1 : 2;
+            if (token.length() >= 4 && word.length() >= 3) {
+                int maxDist = token.length() <= 6 ? 1 : 2;
                 if (Math.abs(word.length() - token.length()) <= maxDist) {
                     if (levenshteinDistance(word, token) <= maxDist) {
                         return true;
                     }
                 }
-                if (!compactLatin.isEmpty() && Math.abs(word.length() - compactLatin.length()) <= maxDist) {
+                if (compactLatin.length() >= 4 && Math.abs(word.length() - compactLatin.length()) <= maxDist) {
                     if (levenshteinDistance(word, compactLatin) <= maxDist) {
                         return true;
                     }
@@ -1183,6 +1213,116 @@ public class PluginStoreActivity extends BaseFragment {
         }
 
         return false;
+    }
+
+    public static int computeSearchScore(StorePlugin p, String query) {
+        if (p == null || TextUtils.isEmpty(query)) return 0;
+        String rawQuery = query.toLowerCase(Locale.ROOT).trim();
+        if (rawQuery.isEmpty()) return 0;
+        String compactQuery = toCompact(rawQuery);
+        String latinQuery = toCompact(transliterateToLatin(rawQuery));
+
+        String name = p.name != null ? p.name.toLowerCase(Locale.ROOT).trim() : "";
+        String cleanName = cleanPluginName(p.name).toLowerCase(Locale.ROOT).trim();
+        String id = p.id != null ? p.id.toLowerCase(Locale.ROOT).trim() : "";
+        String normId = p.getNormalizedId();
+        String author = p.author != null ? p.author.toLowerCase(Locale.ROOT).trim() : "";
+        String channel = p.sourceChannel != null ? p.sourceChannel.toLowerCase(Locale.ROOT).trim() : "";
+        String desc = p.description != null ? p.description.toLowerCase(Locale.ROOT) : "";
+
+        String compactName = toCompact(cleanName.isEmpty() ? name : cleanName);
+        String compactId = toCompact(normId.isEmpty() ? id : normId);
+
+        int score = 0;
+
+        // 1. Exact title / ID match
+        if (name.equals(rawQuery) || cleanName.equals(rawQuery) || id.equals(rawQuery) || normId.equals(rawQuery)
+                || (!compactQuery.isEmpty() && (compactName.equals(compactQuery) || compactId.equals(compactQuery)))) {
+            score += 1000;
+        } else if (name.startsWith(rawQuery) || cleanName.startsWith(rawQuery) || id.startsWith(rawQuery) || normId.startsWith(rawQuery)
+                || (compactQuery.length() >= 2 && (compactName.startsWith(compactQuery) || compactId.startsWith(compactQuery)))
+                || (latinQuery.length() >= 2 && (compactName.startsWith(latinQuery) || compactId.startsWith(latinQuery)))) {
+            score += 650;
+        } else if (name.contains(rawQuery) || cleanName.contains(rawQuery) || id.contains(rawQuery) || normId.contains(rawQuery)
+                || (compactQuery.length() >= 2 && (compactName.contains(compactQuery) || compactId.contains(compactQuery)))
+                || (latinQuery.length() >= 2 && (compactName.contains(latinQuery) || compactId.contains(latinQuery)))) {
+            score += 380;
+        }
+
+        // 2. Author / channel match
+        if (!author.isEmpty() && (author.equals(rawQuery) || author.equals("@" + rawQuery))) {
+            score += 450;
+        } else if (author.contains(rawQuery) || channel.contains(rawQuery)) {
+            score += 220;
+        }
+
+        // 3. Tags match
+        if (p.tags != null) {
+            for (String t : p.tags) {
+                if (t == null) continue;
+                String tl = t.toLowerCase(Locale.ROOT);
+                if (tl.equals(rawQuery)) {
+                    score += 200;
+                    break;
+                } else if (tl.contains(rawQuery)) {
+                    score += 120;
+                    break;
+                }
+            }
+        }
+
+        // 4. Full phrase in description
+        if (!desc.isEmpty() && desc.contains(rawQuery)) {
+            score += 90;
+        }
+
+        // 5. Per-token weighted scoring
+        String[] nameWords = WORD_SPLIT_PATTERN.split(cleanName + " " + id);
+        String[] descWords = WORD_SPLIT_PATTERN.split(desc);
+        String[] tokens = WHITESPACE_SPLIT_PATTERN.split(rawQuery);
+        for (String rawTok : tokens) {
+            String tok = rawTok.trim();
+            if (tok.isEmpty() || (tokens.length > 1 && isStopWord(tok))) continue;
+            String tokCompact = toCompact(tok);
+            String tokLatin = toCompact(transliterateToLatin(tok));
+
+            boolean matchedTitle = false;
+            for (String w : nameWords) {
+                if (w.isEmpty()) continue;
+                if (w.equals(tok) || (!tokLatin.isEmpty() && w.equals(tokLatin))) {
+                    score += 180;
+                    matchedTitle = true;
+                    break;
+                } else if (w.startsWith(tok) || (!tokLatin.isEmpty() && w.startsWith(tokLatin))) {
+                    score += 120;
+                    matchedTitle = true;
+                    break;
+                }
+            }
+            if (!matchedTitle && tokCompact.length() >= 2 && (compactName.contains(tokCompact) || compactId.contains(tokCompact)
+                    || (!tokLatin.isEmpty() && (compactName.contains(tokLatin) || compactId.contains(tokLatin))))) {
+                score += 80;
+            }
+
+            if (author.contains(tok) || channel.contains(tok)) {
+                score += 45;
+            }
+
+            boolean matchedDescWord = false;
+            for (String w : descWords) {
+                if (w.isEmpty()) continue;
+                if (w.equals(tok) || w.startsWith(tok)) {
+                    score += 25;
+                    matchedDescWord = true;
+                    break;
+                }
+            }
+            if (!matchedDescWord && !desc.isEmpty() && desc.contains(tok)) {
+                score += 10;
+            }
+        }
+
+        return score;
     }
 
     private static String toCompact(String s) {
@@ -1872,35 +2012,40 @@ public class PluginStoreActivity extends BaseFragment {
             listCopy = new ArrayList<>(allPlugins);
         }
 
+        final boolean isSearching = !TextUtils.isEmpty(q);
         final boolean showClosedSource = config.isShowClosedSourceEnabled();
+        final Map<StorePlugin, Integer> searchScores = isSearching ? new HashMap<>() : null;
         for (StorePlugin p : listCopy) {
             if (!showClosedSource && !p.isOpenSource) {
                 continue;
             }
-            // Check filter
+            // Check filter (when searching, only keep Updates and Open Source constraints so matches in other categories aren't hidden)
             if (currentFilter == FILTER_UPDATES) {
                 if (!p.isInstalled() || !p.hasUpdate()) continue;
             } else if (currentFilter == FILTER_OPEN_SOURCE) {
                 if (!p.isOpenSource) continue;
-            } else if (currentFilter == FILTER_UI) {
-                if (!hasTag(p, "UI", "Interface", "Player", "Customization", "Appearance")) continue;
-            } else if (currentFilter == FILTER_TWEAKS) {
-                if (!hasTag(p, "Tweaks", "Customization", "Tweak")) continue;
-            } else if (currentFilter == FILTER_TOOLS) {
-                if (!hasTag(p, "Tools", "Utility", "Library")) continue;
-            } else if (currentFilter == FILTER_MEDIA) {
-                if (!hasTag(p, "Media", "Player", "Audio", "Music")) continue;
-            } else if (currentFilter == FILTER_CHATS) {
-                if (!hasTag(p, "Chats", "Messages", "Chat", "Translate")) continue;
-            } else if (currentFilter == FILTER_DEV) {
-                if (!hasTag(p, "Dev", "DevTools", "Debug", "Dex")) continue;
+            } else if (!isSearching) {
+                if (currentFilter == FILTER_UI) {
+                    if (!hasTag(p, "UI", "Interface", "Player", "Customization", "Appearance")) continue;
+                } else if (currentFilter == FILTER_TWEAKS) {
+                    if (!hasTag(p, "Tweaks", "Customization", "Tweak")) continue;
+                } else if (currentFilter == FILTER_TOOLS) {
+                    if (!hasTag(p, "Tools", "Utility", "Library")) continue;
+                } else if (currentFilter == FILTER_MEDIA) {
+                    if (!hasTag(p, "Media", "Player", "Audio", "Music")) continue;
+                } else if (currentFilter == FILTER_CHATS) {
+                    if (!hasTag(p, "Chats", "Messages", "Chat", "Translate")) continue;
+                } else if (currentFilter == FILTER_DEV) {
+                    if (!hasTag(p, "Dev", "DevTools", "Debug", "Dex")) continue;
+                }
             }
 
             // Check search query
-            if (!TextUtils.isEmpty(q)) {
+            if (isSearching) {
                 if (!matchPluginFuzzy(p, q)) {
                     continue;
                 }
+                searchScores.put(p, computeSearchScore(p, q));
             }
 
             result.add(p);
@@ -1908,6 +2053,13 @@ public class PluginStoreActivity extends BaseFragment {
 
         int sortMode = config.getSortMode();
         Collections.sort(result, (p1, p2) -> {
+            if (isSearching && searchScores != null) {
+                int sc1 = searchScores.containsKey(p1) ? searchScores.get(p1) : 0;
+                int sc2 = searchScores.containsKey(p2) ? searchScores.get(p2) : 0;
+                if (sc1 != sc2) {
+                    return Integer.compare(sc2, sc1);
+                }
+            }
             switch (sortMode) {
                 case PluginStoreConfig.SORT_DATE_ASC: {
                     int d1 = p1.message != null ? p1.message.date : 0;
@@ -2894,6 +3046,7 @@ public class PluginStoreActivity extends BaseFragment {
             AndroidUtilities.cancelRunOnUIThread(deepSearchRunnable);
             deepSearchRunnable = null;
         }
+        cancelPendingDeepSearches();
         if (saveCacheRunnable != null) {
             AndroidUtilities.cancelRunOnUIThread(saveCacheRunnable);
             saveCacheRunnable = null;
