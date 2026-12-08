@@ -417,7 +417,33 @@ public final class GitHubUpdater {
         return 0;
     }
 
+    private static boolean containsCommitHash(String text, String commit) {
+        if (TextUtils.isEmpty(text) || TextUtils.isEmpty(commit)) {
+            return false;
+        }
+        String shortCommit = commit.trim();
+        if (shortCommit.length() > 7) {
+            shortCommit = shortCommit.substring(0, 7);
+        }
+        if (shortCommit.length() < 7) {
+            return false;
+        }
+        return text.toLowerCase(Locale.US).contains(shortCommit.toLowerCase(Locale.US));
+    }
+
     private static Boolean isNewer(Release release) throws Exception {
+        if (release == null) {
+            return Boolean.FALSE;
+        }
+        String commit = BuildConfig.BUILD_COMMIT_ID;
+        if (!TextUtils.isEmpty(commit)) {
+            if (containsCommitHash(release.apkName, commit)
+                    || containsCommitHash(release.tag, commit)
+                    || containsCommitHash(release.name, commit)
+                    || containsCommitHash(release.body, commit)) {
+                return Boolean.FALSE;
+            }
+        }
         Integer versionOrder = compareVersion(release);
         if (versionOrder != null && versionOrder != 0) {
             return versionOrder > 0;
@@ -426,7 +452,6 @@ public final class GitHubUpdater {
         if (remoteBuild >= 20000 && BuildConfig.VERSION_CODE >= 20000) {
             return remoteBuild > BuildConfig.VERSION_CODE;
         }
-        String commit = BuildConfig.BUILD_COMMIT_ID;
         if (!TextUtils.isEmpty(commit)) {
             JSONObject compare = getJson(API + "/compare/" + commit + "..." + Uri.encode(release.tag));
             if (compare != null) {
@@ -436,7 +461,11 @@ public final class GitHubUpdater {
         if (BuildConfig.BUILD_TIMESTAMP > 0) {
             JSONObject item = getJson(API + "/releases/tags/" + Uri.encode(release.tag));
             long published = item == null ? 0 : parseDate(item.optString("published_at"));
-            return published > BuildConfig.BUILD_TIMESTAMP * 1000L;
+            // Require a 45-minute grace margin so CI compile+upload time never triggers a self-update loop.
+            long buildMs = BuildConfig.BUILD_TIMESTAMP > 100000000000L
+                    ? BuildConfig.BUILD_TIMESTAMP
+                    : BuildConfig.BUILD_TIMESTAMP * 1000L;
+            return published > buildMs + 45L * 60L * 1000L;
         }
         return versionOrder != null ? Boolean.FALSE : null;
     }

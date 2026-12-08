@@ -215,34 +215,110 @@ public class PluginStoreSettingsActivity extends BaseNekoSettingsActivity {
     }
 
     private void showAddChannelDialog() {
-        if (getParentActivity() == null) return;
-        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-        builder.setTitle(getString(R.string.PluginsStoreSettingsAddChannel));
-        builder.setMessage(getString(R.string.PluginsStoreSettingsAddChannelPrompt));
+        android.app.Activity act = getParentActivity();
+        if (act == null) return;
 
-        final EditText editText = new EditText(getParentActivity());
+        org.telegram.ui.ActionBar.BottomSheet.Builder builder =
+                new org.telegram.ui.ActionBar.BottomSheet.Builder(act, true, getResourceProvider());
+
+        LinearLayout layout = new LinearLayout(act);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setPadding(AndroidUtilities.dp(22), AndroidUtilities.dp(16), AndroidUtilities.dp(22), AndroidUtilities.dp(16));
+
+        int textColor = Theme.getColor(Theme.key_dialogTextBlack, getResourceProvider());
+        int hintColor = Theme.getColor(Theme.key_dialogTextHint, getResourceProvider());
+
+        TextView titleView = new TextView(act);
+        titleView.setText(getString(R.string.PluginsStoreSettingsAddChannel));
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
+        titleView.setTypeface(AndroidUtilities.bold());
+        titleView.setTextColor(textColor);
+        layout.addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 6));
+
+        TextView subtitleView = new TextView(act);
+        subtitleView.setText(getString(R.string.PluginsStoreSettingsAddChannelPrompt));
+        subtitleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        subtitleView.setTextColor(Theme.getColor(Theme.key_dialogTextGray3, getResourceProvider()));
+        layout.addView(subtitleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 16));
+
+        int padH = AndroidUtilities.dp(14);
+        int padV = AndroidUtilities.dp(14);
+
+        org.telegram.ui.Components.OutlineTextContainerView outlineView =
+                new org.telegram.ui.Components.OutlineTextContainerView(act, getResourceProvider());
+        outlineView.setText("@username, ссылка или ID");
+
+        org.telegram.ui.Components.EditTextBoldCursor editText = new org.telegram.ui.Components.EditTextBoldCursor(act);
         editText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-        editText.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
-        editText.setHintTextColor(Theme.getColor(Theme.key_dialogTextHint));
-        editText.setHint("@channel_username");
-        editText.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        editText.setTextColor(textColor);
+        editText.setHintTextColor(hintColor);
+        editText.setCursorColor(Theme.getColor(Theme.key_windowBackgroundWhiteInputFieldActivated, getResourceProvider()));
+        editText.setCursorSize(AndroidUtilities.dp(20));
+        editText.setCursorWidth(1.5f);
+        editText.setBackground(null);
         editText.setSingleLine(true);
+        editText.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        editText.setPadding(padH, padV, padH, padV);
+        outlineView.addView(editText, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        outlineView.attachEditText(editText);
+        editText.setOnFocusChangeListener((v, hasFocus) ->
+                outlineView.animateSelection(hasFocus, hasFocus || editText.length() > 0));
+        editText.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(android.text.Editable s) {
+                outlineView.animateSelection(editText.hasFocus(), editText.hasFocus() || (s != null && s.length() > 0));
+            }
+        });
+        layout.addView(outlineView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 18));
 
-        FrameLayout container = new FrameLayout(getParentActivity());
-        container.setPadding(AndroidUtilities.dp(24), AndroidUtilities.dp(8), AndroidUtilities.dp(24), AndroidUtilities.dp(8));
-        container.addView(editText, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-        builder.setView(container);
+        TextView addButton = new TextView(act);
+        addButton.setText(getString(R.string.Add));
+        addButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        addButton.setTypeface(AndroidUtilities.bold());
+        addButton.setGravity(Gravity.CENTER);
+        addButton.setTextColor(Theme.getColor(Theme.key_featuredStickers_buttonText, getResourceProvider()));
+        addButton.setBackground(Theme.createSimpleSelectorRoundRectDrawable(
+                AndroidUtilities.dp(12),
+                Theme.getColor(Theme.key_featuredStickers_addButton, getResourceProvider()),
+                Theme.getColor(Theme.key_featuredStickers_addButtonPressed, getResourceProvider())));
+        layout.addView(addButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, 0, 0, 0, 8));
 
-        builder.setPositiveButton(getString(R.string.Add), (dialog, which) -> {
+        TextView cancelButton = new TextView(act);
+        cancelButton.setText(getString(R.string.Cancel));
+        cancelButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        cancelButton.setTypeface(AndroidUtilities.bold());
+        cancelButton.setGravity(Gravity.CENTER);
+        cancelButton.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4, getResourceProvider()));
+        cancelButton.setPadding(0, AndroidUtilities.dp(8), 0, AndroidUtilities.dp(8));
+        layout.addView(cancelButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 0));
+
+        builder.setCustomView(layout);
+        org.telegram.ui.ActionBar.BottomSheet sheet = builder.create();
+
+        cancelButton.setOnClickListener(v -> sheet.dismiss());
+        addButton.setOnClickListener(v -> {
             String input = editText.getText().toString().trim();
-            if (TextUtils.isEmpty(input)) return;
-            String clean = input;
-            if (clean.startsWith("https://t.me/")) clean = clean.substring("https://t.me/".length());
-            else if (clean.startsWith("http://t.me/")) clean = clean.substring("http://t.me/".length());
-            else if (clean.startsWith("t.me/")) clean = clean.substring("t.me/".length());
-            if (clean.startsWith("@")) clean = clean.substring(1);
+            if (TextUtils.isEmpty(input)) {
+                AndroidUtilities.shakeView(outlineView);
+                return;
+            }
+            String clean = PluginStoreConfig.parseChannelInput(input);
+            if (TextUtils.isEmpty(clean)) {
+                AndroidUtilities.shakeView(outlineView);
+                return;
+            }
+            sheet.dismiss();
 
             if (clean.matches("\\d+")) {
+                long numId = 0;
+                try { numId = Long.parseLong(clean); } catch (Exception ignored) {}
+                if (numId != 0) {
+                    TLRPC.Chat existing = MessagesController.getInstance(currentAccount).getChat(numId);
+                    if (existing != null) {
+                        config.saveChannelMeta(existing.id, org.telegram.messenger.ChatObject.getPublicUsername(existing), existing.title, existing.access_hash);
+                    }
+                }
                 if (config.addSourceChannel(clean)) {
                     BulletinFactory.of(this).createSimpleBulletin(R.raw.done, getString(R.string.PluginsStoreSettingsAddChannelSuccess)).show();
                     updateRows();
@@ -270,12 +346,13 @@ public class PluginStoreSettingsActivity extends BaseNekoSettingsActivity {
                     TLRPC.TL_contacts_resolvedPeer peer = (TLRPC.TL_contacts_resolvedPeer) res;
                     MessagesController.getInstance(currentAccount).putUsers(peer.users, false);
                     MessagesController.getInstance(currentAccount).putChats(peer.chats, false);
-                    long targetChatId = 0;
+                    org.telegram.messenger.MessagesStorage.getInstance(currentAccount).putUsersAndChats(peer.users, peer.chats, true, true);
                     if (!peer.chats.isEmpty()) {
-                        targetChatId = peer.chats.get(0).id;
-                    }
-                    if (targetChatId != 0) {
-                        config.addSourceChannel(String.valueOf(targetChatId));
+                        TLRPC.Chat resolved = peer.chats.get(0);
+                        String pubUser = org.telegram.messenger.ChatObject.getPublicUsername(resolved);
+                        if (TextUtils.isEmpty(pubUser)) pubUser = usernameToResolve;
+                        config.saveChannelMeta(resolved.id, pubUser, resolved.title, resolved.access_hash);
+                        config.addSourceChannel(String.valueOf(resolved.id));
                         BulletinFactory.of(this).createSimpleBulletin(R.raw.done, getString(R.string.PluginsStoreSettingsAddChannelSuccess)).show();
                         updateRows();
                         if (listAdapter != null) listAdapter.notifyDataSetChanged();
@@ -291,8 +368,12 @@ public class PluginStoreSettingsActivity extends BaseNekoSettingsActivity {
                 }
             }));
         });
-        builder.setNegativeButton(getString(R.string.Cancel), null);
-        showDialog(builder.create());
+
+        sheet.setOnShowListener(d -> {
+            editText.requestFocus();
+            AndroidUtilities.showKeyboard(editText);
+        });
+        showDialog(sheet);
     }
 
     private void showChannelOptionsDialog(String channel) {
@@ -303,19 +384,28 @@ public class PluginStoreSettingsActivity extends BaseNekoSettingsActivity {
         } catch (Exception ignored) {}
 
         String title = channel;
+        String resolvedUsernameForLink = null;
         if (numericId != 0) {
-            String knownUsername = PluginStoreConfig.getKnownUsernameForId(numericId);
-            String knownTitle = PluginStoreConfig.getKnownTitleForId(numericId);
+            TLRPC.Chat liveChat = MessagesController.getInstance(currentAccount).getChat(numericId);
+            String liveUser = liveChat != null ? org.telegram.messenger.ChatObject.getPublicUsername(liveChat) : null;
+            String knownUsername = !TextUtils.isEmpty(liveUser) ? liveUser : config.getCachedUsernameForId(numericId);
+            String knownTitle = (liveChat != null && !TextUtils.isEmpty(liveChat.title)) ? liveChat.title : config.getCachedTitleForId(numericId);
             title = knownTitle != null ? knownTitle : (knownUsername != null ? "@" + knownUsername : ("ID: " + numericId));
+            resolvedUsernameForLink = !TextUtils.isEmpty(knownUsername) ? knownUsername : String.valueOf(numericId);
         } else {
-            title = channel.startsWith("@") ? channel : "@" + channel;
+            String cleanU = PluginStoreConfig.parseChannelInput(channel);
+            title = cleanU.startsWith("@") ? cleanU : "@" + cleanU;
+            resolvedUsernameForLink = cleanU;
         }
+        final String shareLink = PluginStoreConfig.buildRepoShareLink(resolvedUsernameForLink);
 
         AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
         builder.setTitle(title);
 
         CharSequence[] items = new CharSequence[]{
                 getString(R.string.PluginsStoreOpenChannel),
+                getString(R.string.CopyLink),
+                getString(R.string.ShareFile),
                 getString(R.string.Delete)
         };
 
@@ -330,7 +420,7 @@ public class PluginStoreSettingsActivity extends BaseNekoSettingsActivity {
                         presentFragment(new org.telegram.ui.ChatActivity(args));
                         return;
                     }
-                    String knownUsername = PluginStoreConfig.getKnownUsernameForId(targetChatId);
+                    String knownUsername = config.getCachedUsernameForId(targetChatId);
                     if (!TextUtils.isEmpty(knownUsername)) {
                         TLRPC.TL_contacts_resolveUsername req = new TLRPC.TL_contacts_resolveUsername();
                         req.username = knownUsername;
@@ -339,9 +429,12 @@ public class PluginStoreSettingsActivity extends BaseNekoSettingsActivity {
                                 TLRPC.TL_contacts_resolvedPeer peer = (TLRPC.TL_contacts_resolvedPeer) res;
                                 MessagesController.getInstance(currentAccount).putUsers(peer.users, false);
                                 MessagesController.getInstance(currentAccount).putChats(peer.chats, false);
+                                org.telegram.messenger.MessagesStorage.getInstance(currentAccount).putUsersAndChats(peer.users, peer.chats, true, true);
                                 if (!peer.chats.isEmpty()) {
+                                    TLRPC.Chat c = peer.chats.get(0);
+                                    config.saveChannelMeta(c.id, org.telegram.messenger.ChatObject.getPublicUsername(c), c.title, c.access_hash);
                                     android.os.Bundle args = new android.os.Bundle();
-                                    args.putLong("chat_id", peer.chats.get(0).id);
+                                    args.putLong("chat_id", c.id);
                                     presentFragment(new org.telegram.ui.ChatActivity(args));
                                     return;
                                 }
@@ -354,10 +447,7 @@ public class PluginStoreSettingsActivity extends BaseNekoSettingsActivity {
                     }
                 }
 
-                String cleanChannel = channel != null ? channel.trim() : "";
-                if (cleanChannel.startsWith("@")) {
-                    cleanChannel = cleanChannel.substring(1);
-                }
+                String cleanChannel = PluginStoreConfig.parseChannelInput(channel);
                 final String targetUsername = cleanChannel;
                 org.telegram.tgnet.TLRPC.TL_contacts_resolveUsername req = new org.telegram.tgnet.TLRPC.TL_contacts_resolveUsername();
                 req.username = targetUsername;
@@ -366,9 +456,12 @@ public class PluginStoreSettingsActivity extends BaseNekoSettingsActivity {
                         org.telegram.tgnet.TLRPC.TL_contacts_resolvedPeer peer = (org.telegram.tgnet.TLRPC.TL_contacts_resolvedPeer) res;
                         MessagesController.getInstance(currentAccount).putUsers(peer.users, false);
                         MessagesController.getInstance(currentAccount).putChats(peer.chats, false);
+                        org.telegram.messenger.MessagesStorage.getInstance(currentAccount).putUsersAndChats(peer.users, peer.chats, true, true);
                         if (!peer.chats.isEmpty()) {
+                            TLRPC.Chat c = peer.chats.get(0);
+                            config.saveChannelMeta(c.id, org.telegram.messenger.ChatObject.getPublicUsername(c), c.title, c.access_hash);
                             android.os.Bundle args = new android.os.Bundle();
-                            args.putLong("chat_id", peer.chats.get(0).id);
+                            args.putLong("chat_id", c.id);
                             presentFragment(new org.telegram.ui.ChatActivity(args));
                             return;
                         }
@@ -378,6 +471,16 @@ public class PluginStoreSettingsActivity extends BaseNekoSettingsActivity {
                             .show();
                 }));
             } else if (which == 1) {
+                if (!TextUtils.isEmpty(shareLink)) {
+                    AndroidUtilities.addToClipboard(shareLink);
+                    BulletinFactory.of(this).createCopyLinkBulletin().show();
+                }
+            } else if (which == 2) {
+                if (!TextUtils.isEmpty(shareLink) && getParentActivity() != null) {
+                    showDialog(org.telegram.ui.Components.ShareAlert.createShareAlert(
+                            getParentActivity(), null, shareLink, false, shareLink, false));
+                }
+            } else if (which == 3) {
                 config.removeSourceChannel(channel);
                 updateRows();
                 if (listAdapter != null) {
@@ -451,13 +554,17 @@ public class PluginStoreSettingsActivity extends BaseNekoSettingsActivity {
             } catch (Exception ignored) {}
 
             if (numericId != 0) {
+                PluginStoreConfig storeCfg = PluginStoreConfig.getInstance();
                 TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(numericId);
-                String knownUsername = PluginStoreConfig.getKnownUsernameForId(numericId);
-                String knownTitle = PluginStoreConfig.getKnownTitleForId(numericId);
+                String knownUsername = storeCfg.getCachedUsernameForId(numericId);
+                String knownTitle = storeCfg.getCachedTitleForId(numericId);
 
-                if (chat != null) {
-                    nameTextView.setText(chat.title != null ? chat.title : (knownTitle != null ? knownTitle : ("ID: " + numericId)));
-                    statusTextView.setText(chat.username != null ? "@" + chat.username : (knownUsername != null ? "@" + knownUsername : ("ID: " + numericId)));
+                if (chat != null && chat.access_hash != 0) {
+                    String pubUser = org.telegram.messenger.ChatObject.getPublicUsername(chat);
+                    storeCfg.saveChannelMeta(chat.id, !TextUtils.isEmpty(pubUser) ? pubUser : knownUsername, chat.title, chat.access_hash);
+                    nameTextView.setText(!TextUtils.isEmpty(chat.title) ? chat.title : (knownTitle != null ? knownTitle : ("ID: " + numericId)));
+                    String dispUser = !TextUtils.isEmpty(pubUser) ? pubUser : knownUsername;
+                    statusTextView.setText(!TextUtils.isEmpty(dispUser) ? "@" + dispUser : ("ID: " + numericId));
                     avatarDrawable.setInfo(currentAccount, chat);
                     avatarImageView.setForUserOrChat(chat, avatarDrawable);
                 } else {
@@ -466,8 +573,8 @@ public class PluginStoreSettingsActivity extends BaseNekoSettingsActivity {
                     avatarDrawable.setInfo(5, knownTitle != null ? knownTitle : String.valueOf(numericId), null);
                     avatarImageView.setImageDrawable(avatarDrawable);
 
+                    final long finalNumericId = numericId;
                     if (!TextUtils.isEmpty(knownUsername)) {
-                        final long finalNumericId = numericId;
                         TLRPC.TL_contacts_resolveUsername req = new TLRPC.TL_contacts_resolveUsername();
                         req.username = knownUsername;
                         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
@@ -475,16 +582,50 @@ public class PluginStoreSettingsActivity extends BaseNekoSettingsActivity {
                                 TLRPC.TL_contacts_resolvedPeer peer = (TLRPC.TL_contacts_resolvedPeer) res;
                                 MessagesController.getInstance(currentAccount).putUsers(peer.users, false);
                                 MessagesController.getInstance(currentAccount).putChats(peer.chats, false);
-                                if (!peer.chats.isEmpty() && finalClean.equals(currentUsername)) {
+                                org.telegram.messenger.MessagesStorage.getInstance(currentAccount).putUsersAndChats(peer.users, peer.chats, true, true);
+                                if (!peer.chats.isEmpty()) {
                                     TLRPC.Chat resolvedChat = peer.chats.get(0);
-                                    nameTextView.setText(resolvedChat.title != null ? resolvedChat.title : (knownTitle != null ? knownTitle : ("ID: " + finalNumericId)));
-                                    statusTextView.setText(resolvedChat.username != null ? "@" + resolvedChat.username : (knownUsername != null ? "@" + knownUsername : ("ID: " + finalNumericId)));
-                                    avatarDrawable.setInfo(currentAccount, resolvedChat);
-                                    avatarImageView.setForUserOrChat(resolvedChat, avatarDrawable);
-                                    if (onResolved != null) onResolved.run();
+                                    String pubUser = org.telegram.messenger.ChatObject.getPublicUsername(resolvedChat);
+                                    storeCfg.saveChannelMeta(resolvedChat.id, !TextUtils.isEmpty(pubUser) ? pubUser : knownUsername, resolvedChat.title, resolvedChat.access_hash);
+                                    if (finalClean.equals(currentUsername)) {
+                                        nameTextView.setText(!TextUtils.isEmpty(resolvedChat.title) ? resolvedChat.title : (knownTitle != null ? knownTitle : ("ID: " + finalNumericId)));
+                                        String dispUser = !TextUtils.isEmpty(pubUser) ? pubUser : knownUsername;
+                                        statusTextView.setText(!TextUtils.isEmpty(dispUser) ? "@" + dispUser : ("ID: " + finalNumericId));
+                                        avatarDrawable.setInfo(currentAccount, resolvedChat);
+                                        avatarImageView.setForUserOrChat(resolvedChat, avatarDrawable);
+                                        if (onResolved != null) onResolved.run();
+                                    }
                                 }
                             }
                         }));
+                    } else {
+                        long savedHash = storeCfg.getCachedAccessHashForId(finalNumericId);
+                        if (savedHash != 0L) {
+                            TLRPC.TL_channels_getChannels req = new TLRPC.TL_channels_getChannels();
+                            TLRPC.TL_inputChannel ic = new TLRPC.TL_inputChannel();
+                            ic.channel_id = finalNumericId;
+                            ic.access_hash = savedHash;
+                            req.id.add(ic);
+                            ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+                                if (res instanceof TLRPC.messages_Chats) {
+                                    TLRPC.messages_Chats mcRes = (TLRPC.messages_Chats) res;
+                                    if (mcRes.chats != null && !mcRes.chats.isEmpty()) {
+                                        MessagesController.getInstance(currentAccount).putChats(mcRes.chats, false);
+                                        org.telegram.messenger.MessagesStorage.getInstance(currentAccount).putUsersAndChats(null, mcRes.chats, true, true);
+                                        TLRPC.Chat resolvedChat = mcRes.chats.get(0);
+                                        String pubUser = org.telegram.messenger.ChatObject.getPublicUsername(resolvedChat);
+                                        storeCfg.saveChannelMeta(resolvedChat.id, pubUser, resolvedChat.title, resolvedChat.access_hash);
+                                        if (finalClean.equals(currentUsername)) {
+                                            nameTextView.setText(!TextUtils.isEmpty(resolvedChat.title) ? resolvedChat.title : ("ID: " + finalNumericId));
+                                            statusTextView.setText(!TextUtils.isEmpty(pubUser) ? "@" + pubUser : ("ID: " + finalNumericId));
+                                            avatarDrawable.setInfo(currentAccount, resolvedChat);
+                                            avatarImageView.setForUserOrChat(resolvedChat, avatarDrawable);
+                                            if (onResolved != null) onResolved.run();
+                                        }
+                                    }
+                                }
+                            }));
+                        }
                     }
                 }
             } else {

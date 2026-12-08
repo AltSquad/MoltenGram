@@ -84,6 +84,105 @@ public class PluginStoreConfig {
         return KNOWN_CHANNEL_NAMES.get(String.valueOf(id));
     }
 
+    public void saveChannelMeta(long id, String username, String title, long accessHash) {
+        if (prefs == null || id == 0) return;
+        SharedPreferences.Editor ed = prefs.edit();
+        if (!TextUtils.isEmpty(username)) {
+            String cleanUser = username.trim();
+            if (cleanUser.startsWith("@")) cleanUser = cleanUser.substring(1);
+            if (!cleanUser.isEmpty()) {
+                ed.putString("ch_meta_user_" + id, cleanUser);
+            }
+        }
+        if (!TextUtils.isEmpty(title)) {
+            ed.putString("ch_meta_title_" + id, title.trim());
+        }
+        if (accessHash != 0L) {
+            ed.putLong("ch_meta_hash_" + id, accessHash);
+        }
+        ed.apply();
+    }
+
+    public String getCachedUsernameForId(long id) {
+        if (id == 0) return null;
+        String known = KNOWN_CHANNEL_USERNAMES.get(String.valueOf(id));
+        if (!TextUtils.isEmpty(known)) return known;
+        if (prefs == null) return null;
+        String saved = prefs.getString("ch_meta_user_" + id, null);
+        return TextUtils.isEmpty(saved) ? null : saved;
+    }
+
+    public String getCachedTitleForId(long id) {
+        if (id == 0) return null;
+        String known = KNOWN_CHANNEL_NAMES.get(String.valueOf(id));
+        if (!TextUtils.isEmpty(known)) return known;
+        if (prefs == null) return null;
+        String saved = prefs.getString("ch_meta_title_" + id, null);
+        return TextUtils.isEmpty(saved) ? null : saved;
+    }
+
+    public long getCachedAccessHashForId(long id) {
+        if (id == 0 || prefs == null) return 0L;
+        return prefs.getLong("ch_meta_hash_" + id, 0L);
+    }
+
+    /**
+     * Extracts a clean channel username or numeric ID from raw input, including
+     * https://t.me/MoltenPluginRepo?c=channel, https://t.me/exteraPluginRepo?c=channel,
+     * tg://resolve?domain=MoltenPluginRepo&c=channel, https://t.me/channel, @channel, or numeric ID.
+     */
+    public static String parseChannelInput(String rawInput) {
+        if (TextUtils.isEmpty(rawInput)) return "";
+        String clean = rawInput.trim();
+        try {
+            if (clean.contains("://") || clean.startsWith("t.me/")) {
+                String normalized = clean.startsWith("t.me/") ? ("https://" + clean) : clean;
+                android.net.Uri uri = android.net.Uri.parse(normalized);
+                if (uri != null) {
+                    String host = uri.getHost();
+                    String path = uri.getPath();
+                    if (host != null && (host.equalsIgnoreCase("t.me") || host.equalsIgnoreCase("telegram.me") || host.equalsIgnoreCase("telegram.dog"))) {
+                        String seg = path != null ? path.replaceAll("^/+|/+$", "") : "";
+                        if (seg.equalsIgnoreCase("MoltenPluginRepo") || seg.equalsIgnoreCase("exteraPluginRepo")) {
+                            String cParam = uri.getQueryParameter("c");
+                            if (!TextUtils.isEmpty(cParam)) {
+                                clean = cParam.trim();
+                            }
+                        } else if (!seg.isEmpty() && !seg.contains("/")) {
+                            clean = seg;
+                        }
+                    } else if ("tg".equalsIgnoreCase(uri.getScheme()) && "resolve".equalsIgnoreCase(host)) {
+                        String domain = uri.getQueryParameter("domain");
+                        String cParam = uri.getQueryParameter("c");
+                        if (!TextUtils.isEmpty(domain)
+                                && (domain.equalsIgnoreCase("MoltenPluginRepo") || domain.equalsIgnoreCase("exteraPluginRepo"))
+                                && !TextUtils.isEmpty(cParam)) {
+                            clean = cParam.trim();
+                        } else if (!TextUtils.isEmpty(domain)) {
+                            clean = domain.trim();
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        if (clean.startsWith("https://t.me/")) clean = clean.substring("https://t.me/".length());
+        else if (clean.startsWith("http://t.me/")) clean = clean.substring("http://t.me/".length());
+        else if (clean.startsWith("t.me/")) clean = clean.substring("t.me/".length());
+        if (clean.startsWith("@")) clean = clean.substring(1);
+        int qIdx = clean.indexOf('?');
+        if (qIdx >= 0) clean = clean.substring(0, qIdx);
+        int sIdx = clean.indexOf('/');
+        if (sIdx >= 0) clean = clean.substring(0, sIdx);
+        return clean.trim();
+    }
+
+    public static String buildRepoShareLink(String channelUsernameOrId) {
+        String clean = parseChannelInput(channelUsernameOrId);
+        if (TextUtils.isEmpty(clean)) return null;
+        return "https://t.me/MoltenPluginRepo?c=" + clean;
+    }
+
     public static String getKnownIdForUsername(String username) {
         if (TextUtils.isEmpty(username)) return null;
         String clean = username.trim();
@@ -178,17 +277,7 @@ public class PluginStoreConfig {
 
     public boolean addSourceChannel(String rawUsername) {
         if (TextUtils.isEmpty(rawUsername)) return false;
-        String clean = rawUsername.trim();
-        if (clean.startsWith("https://t.me/")) {
-            clean = clean.substring("https://t.me/".length());
-        } else if (clean.startsWith("http://t.me/")) {
-            clean = clean.substring("http://t.me/".length());
-        } else if (clean.startsWith("t.me/")) {
-            clean = clean.substring("t.me/".length());
-        }
-        if (clean.startsWith("@")) {
-            clean = clean.substring(1);
-        }
+        String clean = parseChannelInput(rawUsername);
         if (clean.isEmpty() || clean.contains("/") || clean.contains("?")) return false;
 
         String mappedId = getKnownIdForUsername(clean);

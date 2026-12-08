@@ -762,7 +762,11 @@ public class MoltenGramOtaManager {
         try {
             PackageManager pm = context.getPackageManager();
             android.content.pm.PackageInfo info = pm.getPackageArchiveInfo(apkFile.getAbsolutePath(), 0);
-            return info != null && !TextUtils.isEmpty(info.packageName);
+            if (info == null || TextUtils.isEmpty(info.packageName)) {
+                return false;
+            }
+            long apkCode = Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
+            return apkCode > BuildConfig.VERSION_CODE;
         } catch (Throwable t) {
             FileLog.e("Failed to verify apk archive: " + apkFile, t);
             return false;
@@ -813,6 +817,16 @@ public class MoltenGramOtaManager {
         }
 
         // At this point, cmp == 0
+        String currentCommit = BuildConfig.BUILD_COMMIT_ID != null ? BuildConfig.BUILD_COMMIT_ID.trim() : "";
+        if (currentCommit.length() >= 7) {
+            String shortCur = currentCommit.substring(0, 7).toLowerCase(java.util.Locale.US);
+            if ((!TextUtils.isEmpty(remoteCommit) && remoteCommit.toLowerCase(java.util.Locale.US).startsWith(shortCur))
+                    || (!TextUtils.isEmpty(apkName) && apkName.toLowerCase(java.util.Locale.US).contains(shortCur))
+                    || (!TextUtils.isEmpty(remoteVer) && remoteVer.toLowerCase(java.util.Locale.US).contains(shortCur))) {
+                return false;
+            }
+        }
+
         int remoteBuild = extractBuildCode(apkName);
         if (remoteBuild == 0) {
             remoteBuild = extractBuildCode(remoteVer);
@@ -824,41 +838,18 @@ public class MoltenGramOtaManager {
             return remoteBuild > curBuild;
         }
 
-        String currentCommit = BuildConfig.BUILD_COMMIT_ID != null ? BuildConfig.BUILD_COMMIT_ID.trim() : "";
-        if (!TextUtils.isEmpty(remoteCommit) && !TextUtils.isEmpty(currentCommit)) {
-            if (remoteCommit.equalsIgnoreCase(currentCommit)) {
-                return false;
-            }
-            int minLen = Math.min(remoteCommit.length(), currentCommit.length());
-            if (minLen >= 7 && remoteCommit.regionMatches(true, 0, currentCommit, 0, minLen)) {
-                return false;
-            }
-            long currentSec = BuildConfig.BUILD_TIMESTAMP;
-            if (currentSec > 100000000000L) {
-                currentSec /= 1000L;
-            }
-            long remoteSec = remoteTimestamp;
-            if (remoteSec > 100000000000L) {
-                remoteSec /= 1000L;
-            }
-            if (remoteSec > 0 && currentSec > 0) {
-                return remoteSec > currentSec;
-            }
-            return true;
+        // Fallback to timestamp only with a 45-minute grace buffer so CI build/publish latency
+        // never makes a release appear newer than the exact same build.
+        long currentSec = BuildConfig.BUILD_TIMESTAMP;
+        if (currentSec > 100000000000L) {
+            currentSec /= 1000L;
         }
-
-        if (currentIsCanary || effectiveRemoteIsCanary || effectiveRemoteIsBeta) {
-            long currentSec = BuildConfig.BUILD_TIMESTAMP;
-            if (currentSec > 100000000000L) {
-                currentSec /= 1000L;
-            }
-            long remoteSec = remoteTimestamp;
-            if (remoteSec > 100000000000L) {
-                remoteSec /= 1000L;
-            }
-            if (remoteSec > 0 && currentSec > 0) {
-                return remoteSec > currentSec;
-            }
+        long remoteSec = remoteTimestamp;
+        if (remoteSec > 100000000000L) {
+            remoteSec /= 1000L;
+        }
+        if (remoteSec > 0 && currentSec > 0) {
+            return remoteSec > currentSec + 2700L;
         }
 
         return false;

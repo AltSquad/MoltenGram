@@ -148,14 +148,19 @@ public class PluginsActivity extends BaseFragment {
             }
         });
 
+        org.telegram.ui.ActionBar.ActionBarMenu menu = actionBar.createMenu();
+        final org.telegram.ui.ActionBar.ActionBarMenuItem[] extraMenuItems = new org.telegram.ui.ActionBar.ActionBarMenuItem[2];
         org.telegram.ui.ActionBar.ActionBarMenuItem search =
-                actionBar.createMenu().addItem(MENU_SEARCH, R.drawable.msg_search)
+                menu.addItem(MENU_SEARCH, R.drawable.msg_search)
                         .setIsSearchField(true)
                         .setActionBarMenuItemSearchListener(
                                 new org.telegram.ui.ActionBar.ActionBarMenuItem.ActionBarMenuItemSearchListener() {
                                     @Override
                                     public void onSearchExpand() {
                                         searching = true;
+                                        for (org.telegram.ui.ActionBar.ActionBarMenuItem item : extraMenuItems) {
+                                            if (item != null) item.setVisibility(View.GONE);
+                                        }
                                         updateStoreButton(true);
                                     }
 
@@ -164,6 +169,9 @@ public class PluginsActivity extends BaseFragment {
                                         searching = false;
                                         searchQuery = null;
                                         storeButtonScrollShown = true;
+                                        for (org.telegram.ui.ActionBar.ActionBarMenuItem item : extraMenuItems) {
+                                            if (item != null) item.setVisibility(View.VISIBLE);
+                                        }
                                         updateRows();
                                         updateStoreButton(true);
                                     }
@@ -175,9 +183,10 @@ public class PluginsActivity extends BaseFragment {
                                     }
                                 });
         search.setSearchFieldHint(getString(R.string.Search));
-        actionBar.createMenu().addItem(MENU_INFO, R.drawable.msg_info);
+        extraMenuItems[0] = menu.addItem(MENU_INFO, R.drawable.msg_info);
         org.telegram.ui.ActionBar.ActionBarMenuItem other =
-                actionBar.createMenu().addItem(MENU_OTHER, R.drawable.ic_ab_other);
+                menu.addItem(MENU_OTHER, R.drawable.ic_ab_other);
+        extraMenuItems[1] = other;
         other.addSubItem(MENU_STORE, R.drawable.menu_shop, getString(R.string.PluginsStoreTitle));
         other.addSubItem(MENU_CHECK_UPDATES, R.drawable.msg_retry, getString(R.string.PluginsStoreUpdate));
         addSortSubmenu(other);
@@ -189,7 +198,13 @@ public class PluginsActivity extends BaseFragment {
 
         refreshPlugins(false);
         emptyCell = new PluginsEmptyCell(context, getCurrentAccount());
-        emptyCell.setOnStoreClick(this::openPluginStore);
+        emptyCell.setOnStoreClick(() -> {
+            if (!TextUtils.isEmpty(searchQuery) && !searchQuery.trim().isEmpty()) {
+                openPluginStoreWithQuery(searchQuery.trim());
+            } else {
+                openPluginStore();
+            }
+        });
         listView = new UniversalRecyclerView(this, this::fillItems, this::onItemClick,
                 this::onItemLongClick) {
             @Override
@@ -257,6 +272,11 @@ public class PluginsActivity extends BaseFragment {
         if (PluginStoreActivity.getCachedUpdatesCount() > 0) {
             store.setInitialFilter(PluginStoreActivity.FILTER_UPDATES);
         }
+        presentFragment(store);
+    }
+
+    private void openPluginStoreWithQuery(String query) {
+        PluginStoreActivity store = new PluginStoreActivity(query);
         presentFragment(store);
     }
 
@@ -394,14 +414,16 @@ public class PluginsActivity extends BaseFragment {
     }
 
     private List<Plugin> visiblePlugins() {
-        if (TextUtils.isEmpty(searchQuery)) {
+        if (TextUtils.isEmpty(searchQuery) || searchQuery.trim().isEmpty()) {
             return plugins;
         }
-        String query = searchQuery.toLowerCase(Locale.ROOT);
+        String query = searchQuery.trim().toLowerCase(Locale.ROOT);
         List<Plugin> filtered = new ArrayList<>();
         for (Plugin plugin : plugins) {
             if (plugin.getDisplayName().toLowerCase(Locale.ROOT).contains(query)
-                    || (plugin.id != null && plugin.id.toLowerCase(Locale.ROOT).contains(query))) {
+                    || (plugin.id != null && plugin.id.toLowerCase(Locale.ROOT).contains(query))
+                    || (plugin.author != null && plugin.author.toLowerCase(Locale.ROOT).contains(query))
+                    || (plugin.description != null && plugin.description.toLowerCase(Locale.ROOT).contains(query))) {
                 filtered.add(plugin);
             }
         }
@@ -515,12 +537,19 @@ public class PluginsActivity extends BaseFragment {
 
         List<Plugin> visible = visiblePlugins();
         if (visible.isEmpty()) {
-            boolean isSearching = !TextUtils.isEmpty(searchQuery);
+            boolean isSearching = !TextUtils.isEmpty(searchQuery) && !searchQuery.trim().isEmpty();
             CharSequence title = isSearching ? null : getString(R.string.PluginsEmptyTitle);
             CharSequence hint = isSearching
                     ? getString(R.string.PluginsNotFound)
                     : getString(R.string.PluginsEmptySubtitle);
-            emptyCell.setState(engineEnabled, title, hint, !isSearching, listView != null);
+            if (isSearching) {
+                String trimmed = searchQuery.trim();
+                String shortQ = trimmed.length() > 24 ? trimmed.substring(0, 24) + "…" : trimmed;
+                emptyCell.setStoreButtonText("Искать «" + shortQ + "» в магазине");
+            } else {
+                emptyCell.setStoreButtonText(getString(R.string.PluginsEmptyOpenStore));
+            }
+            emptyCell.setState(engineEnabled, title, hint, true, listView != null);
             items.add(PluginUiItem.fullscreen(emptyCell, dp(74), true));
             return;
         }

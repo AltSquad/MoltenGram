@@ -1814,6 +1814,97 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         return handleIntentInternal(intent, isNew, restore, fromPassword, progress, rebuildFragments, openedTelegram);
     }
 
+    private boolean handlePluginRepoIntent(Intent intent, int account) {
+        if (intent == null || intent.getData() == null) {
+            return false;
+        }
+        Uri uri = intent.getData();
+        String channelParam = null;
+        try {
+            String scheme = uri.getScheme();
+            String host = uri.getHost();
+            if ("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme)) {
+                if (host != null && (host.equalsIgnoreCase("t.me") || host.equalsIgnoreCase("telegram.me") || host.equalsIgnoreCase("telegram.dog"))) {
+                    String path = uri.getPath();
+                    String seg = path != null ? path.replaceAll("^/+|/+$", "") : "";
+                    if (seg.equalsIgnoreCase("MoltenPluginRepo") || seg.equalsIgnoreCase("exteraPluginRepo")) {
+                        channelParam = uri.getQueryParameter("c");
+                    }
+                }
+            } else if ("tg".equalsIgnoreCase(scheme) && "resolve".equalsIgnoreCase(host)) {
+                String domain = uri.getQueryParameter("domain");
+                if (domain != null && (domain.equalsIgnoreCase("MoltenPluginRepo") || domain.equalsIgnoreCase("exteraPluginRepo"))) {
+                    channelParam = uri.getQueryParameter("c");
+                }
+            }
+        } catch (Exception ignored) {
+            return false;
+        }
+        if (TextUtils.isEmpty(channelParam)) {
+            return false;
+        }
+        final String cleanChannel = app.exteraless.plugins.ui.PluginStoreConfig.parseChannelInput(channelParam);
+        if (TextUtils.isEmpty(cleanChannel)) {
+            return false;
+        }
+        final int targetAccount = account >= 0 ? account : currentAccount;
+        AndroidUtilities.runOnUIThread(() -> {
+            if (isFinishing()) return;
+            final app.exteraless.plugins.ui.PluginStoreConfig storeCfg =
+                    app.exteraless.plugins.ui.PluginStoreConfig.getInstance();
+            Runnable showConfirm = () -> {};
+            if (cleanChannel.matches("\\d+")) {
+                long numId = 0L;
+                try { numId = Long.parseLong(cleanChannel); } catch (Exception ignored) {}
+                TLRPC.Chat existing = numId != 0 ? MessagesController.getInstance(targetAccount).getChat(numId) : null;
+                String display = existing != null && !TextUtils.isEmpty(existing.title)
+                        ? existing.title : ("ID: " + cleanChannel);
+                showPluginRepoAddConfirm(targetAccount, cleanChannel, display, existing);
+                return;
+            }
+            TLRPC.TL_contacts_resolveUsername req = new TLRPC.TL_contacts_resolveUsername();
+            req.username = cleanChannel;
+            ConnectionsManager.getInstance(targetAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+                if (isFinishing()) return;
+                TLRPC.Chat resolved = null;
+                if (res instanceof TLRPC.TL_contacts_resolvedPeer) {
+                    TLRPC.TL_contacts_resolvedPeer peer = (TLRPC.TL_contacts_resolvedPeer) res;
+                    MessagesController.getInstance(targetAccount).putUsers(peer.users, false);
+                    MessagesController.getInstance(targetAccount).putChats(peer.chats, false);
+                    MessagesStorage.getInstance(targetAccount).putUsersAndChats(peer.users, peer.chats, true, true);
+                    if (!peer.chats.isEmpty()) {
+                        resolved = peer.chats.get(0);
+                    }
+                }
+                String display = (resolved != null && !TextUtils.isEmpty(resolved.title))
+                        ? (resolved.title + " (@" + cleanChannel + ")")
+                        : ("@" + cleanChannel);
+                String idOrUser = resolved != null ? String.valueOf(resolved.id) : cleanChannel;
+                showPluginRepoAddConfirm(targetAccount, idOrUser, display, resolved);
+            }));
+        });
+        return true;
+    }
+
+    private void showPluginRepoAddConfirm(int account, String channelKey, String displayName, TLRPC.Chat resolvedChat) {
+        if (isFinishing()) return;
+        final app.exteraless.plugins.ui.PluginStoreConfig storeCfg =
+                app.exteraless.plugins.ui.PluginStoreConfig.getInstance();
+        AlertDialog.Builder builder = new AlertDialog.Builder(this);
+        builder.setTitle(LocaleController.getString(R.string.PluginsStoreSettingsAddChannel));
+        builder.setMessage("Добавить источник «" + displayName + "» в магазин плагинов MoltenGram?");
+        builder.setPositiveButton(LocaleController.getString(R.string.Add), (d, w) -> {
+            if (resolvedChat != null) {
+                String pubUser = ChatObject.getPublicUsername(resolvedChat);
+                storeCfg.saveChannelMeta(resolvedChat.id, pubUser, resolvedChat.title, resolvedChat.access_hash);
+            }
+            storeCfg.addSourceChannel(channelKey);
+            presentFragment(new app.exteraless.plugins.ui.PluginStoreActivity());
+        });
+        builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
+        showAlertDialog(builder);
+    }
+
     @SuppressLint("Range")
     private boolean handleIntentInternal(Intent intent, boolean isNew, boolean restore, boolean fromPassword, Browser.Progress progress, boolean rebuildFragments, boolean openedTelegram) {
         // Revalidate after plugin callbacks, which can mutate the Intent.
@@ -1828,6 +1919,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             return true;
         }
         if (AndroidUtilities.handleProxyIntent(this, intent, true)) {
+            return true;
+        }
+        if (handlePluginRepoIntent(intent, resolvedAccount)) {
             return true;
         }
         if (intent == null || !Intent.ACTION_MAIN.equals(intent.getAction())) {

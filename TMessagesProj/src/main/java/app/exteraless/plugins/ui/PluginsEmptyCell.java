@@ -97,6 +97,12 @@ final class PluginsEmptyCell extends FrameLayout implements NotificationCenter.N
         storeButton.setOnClickListener(onStoreClick != null ? v -> onStoreClick.run() : null);
     }
 
+    void setStoreButtonText(CharSequence text) {
+        storeButton.setText(TextUtils.isEmpty(text)
+                ? LocaleController.getString(R.string.PluginsEmptyOpenStore)
+                : text);
+    }
+
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();

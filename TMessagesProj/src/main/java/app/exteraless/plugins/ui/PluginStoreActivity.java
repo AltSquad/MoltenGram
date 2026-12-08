@@ -97,6 +97,17 @@ import org.telegram.ui.LaunchActivity;
  */
 public class PluginStoreActivity extends BaseFragment {
 
+    private String initialSearchQuery;
+
+    public PluginStoreActivity() {
+        super();
+    }
+
+    public PluginStoreActivity(String initialSearchQuery) {
+        super();
+        this.initialSearchQuery = initialSearchQuery;
+    }
+
     private static final String CACHE_FILE_NAME = "packit_plugins_cache.json";
     private static final String CHANNELS_FOLDER_SLUG = "MsGEKKJgoGlkOGM0";
 
@@ -471,6 +482,19 @@ public class PluginStoreActivity extends BaseFragment {
                     }
                 });
         searchItem.setSearchFieldHint(getString(R.string.PluginsStoreSearch));
+        if (!TextUtils.isEmpty(initialSearchQuery)) {
+            final String initQ = initialSearchQuery.trim();
+            initialSearchQuery = null;
+            searchQuery = initQ;
+            AndroidUtilities.runOnUIThread(() -> {
+                if (actionBar != null && searchItem != null) {
+                    actionBar.openSearchField(initQ, false);
+                    displayedCount = config.getPageSize();
+                    updateRows();
+                    scheduleDeepSearch(initQ);
+                }
+            }, 120);
+        }
 
         ActionBarMenuItem sortItem = menu.addItem(MENU_SORT, R.drawable.contacts_sort_time);
         sortItem.addSubItem(SUB_SORT_DATE_DESC, R.drawable.contacts_sort_time, getString(R.string.PluginsStoreSortDateDesc));
@@ -836,7 +860,8 @@ public class PluginStoreActivity extends BaseFragment {
                 if (already) continue;
 
                 TLRPC.Chat cached = MessagesController.getInstance(currentAccount).getChat(targetId);
-                if (cached != null) {
+                if (cached != null && cached.access_hash != 0) {
+                    config.saveChannelMeta(cached.id, org.telegram.messenger.ChatObject.getPublicUsername(cached), cached.title, cached.access_hash);
                     if (!isBlockedChannel(cached) && !containsChat(activeSourceChats, cached)) {
                         activeSourceChats.add(cached);
                         final TLRPC.Chat chatToSearch = cached;
@@ -845,7 +870,7 @@ public class PluginStoreActivity extends BaseFragment {
                     continue;
                 }
 
-                String knownUsername = PluginStoreConfig.getKnownUsernameForId(targetId);
+                String knownUsername = config.getCachedUsernameForId(targetId);
                 if (!TextUtils.isEmpty(knownUsername)) {
                     TLRPC.TL_contacts_resolveUsername req = new TLRPC.TL_contacts_resolveUsername();
                     req.username = knownUsername;
@@ -853,7 +878,10 @@ public class PluginStoreActivity extends BaseFragment {
                         if (res instanceof TLRPC.TL_contacts_resolvedPeer) {
                             TLRPC.TL_contacts_resolvedPeer r = (TLRPC.TL_contacts_resolvedPeer) res;
                             if (r != null && !r.chats.isEmpty()) {
+                                MessagesController.getInstance(currentAccount).putChats(r.chats, false);
+                                org.telegram.messenger.MessagesStorage.getInstance(currentAccount).putUsersAndChats(r.users, r.chats, true, true);
                                 TLRPC.Chat c = r.chats.get(0);
+                                config.saveChannelMeta(c.id, org.telegram.messenger.ChatObject.getPublicUsername(c), c.title, c.access_hash);
                                 AndroidUtilities.runOnUIThread(() -> {
                                     if (!isBlockedChannel(c) && !containsChat(activeSourceChats, c)) {
                                         activeSourceChats.add(c);
@@ -863,10 +891,35 @@ public class PluginStoreActivity extends BaseFragment {
                             }
                         }
                     });
+                } else {
+                    long savedHash = config.getCachedAccessHashForId(targetId);
+                    if (savedHash != 0L) {
+                        TLRPC.TL_channels_getChannels req = new TLRPC.TL_channels_getChannels();
+                        TLRPC.TL_inputChannel ic = new TLRPC.TL_inputChannel();
+                        ic.channel_id = targetId;
+                        ic.access_hash = savedHash;
+                        req.id.add(ic);
+                        ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> {
+                            if (res instanceof TLRPC.messages_Chats) {
+                                TLRPC.messages_Chats mcRes = (TLRPC.messages_Chats) res;
+                                if (mcRes.chats != null && !mcRes.chats.isEmpty()) {
+                                    MessagesController.getInstance(currentAccount).putChats(mcRes.chats, false);
+                                    org.telegram.messenger.MessagesStorage.getInstance(currentAccount).putUsersAndChats(null, mcRes.chats, true, true);
+                                    TLRPC.Chat c = mcRes.chats.get(0);
+                                    config.saveChannelMeta(c.id, org.telegram.messenger.ChatObject.getPublicUsername(c), c.title, c.access_hash);
+                                    AndroidUtilities.runOnUIThread(() -> {
+                                        if (!isBlockedChannel(c) && !containsChat(activeSourceChats, c)) {
+                                            activeSourceChats.add(c);
+                                            searchChatBatch(c, 0, null, null);
+                                        }
+                                    });
+                                }
+                            }
+                        });
+                    }
                 }
             } else {
-                String username = rawIdentifier.trim();
-                if (username.startsWith("@")) username = username.substring(1);
+                String username = PluginStoreConfig.parseChannelInput(rawIdentifier);
                 final String finalUsername = username;
                 boolean already = false;
                 for (TLRPC.Chat c : activeSourceChats) {
@@ -875,14 +928,17 @@ public class PluginStoreActivity extends BaseFragment {
                         break;
                     }
                 }
-                if (!already) {
+                if (!already && !TextUtils.isEmpty(finalUsername)) {
                     TLRPC.TL_contacts_resolveUsername req = new TLRPC.TL_contacts_resolveUsername();
                     req.username = finalUsername;
                     ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> {
                         if (res instanceof TLRPC.TL_contacts_resolvedPeer) {
                             TLRPC.TL_contacts_resolvedPeer r = (TLRPC.TL_contacts_resolvedPeer) res;
                             if (r != null && !r.chats.isEmpty()) {
+                                MessagesController.getInstance(currentAccount).putChats(r.chats, false);
+                                org.telegram.messenger.MessagesStorage.getInstance(currentAccount).putUsersAndChats(r.users, r.chats, true, true);
                                 TLRPC.Chat c = r.chats.get(0);
+                                config.saveChannelMeta(c.id, org.telegram.messenger.ChatObject.getPublicUsername(c), c.title, c.access_hash);
                                 AndroidUtilities.runOnUIThread(() -> {
                                     if (!isBlockedChannel(c) && !containsChat(activeSourceChats, c)) {
                                         activeSourceChats.add(c);
