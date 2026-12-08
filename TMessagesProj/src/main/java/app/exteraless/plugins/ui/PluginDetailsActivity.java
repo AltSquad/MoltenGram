@@ -233,7 +233,7 @@ public class PluginDetailsActivity extends BaseFragment {
             leftBtn.setText(getString(R.string.Delete));
             leftBtn.setOnClickListener(v -> {
                 if (parentActivity != null) {
-                    parentActivity.showInstalledOptions(plugin);
+                    parentActivity.confirmAndUninstallPlugin(this, plugin, () -> refreshActionButtons(context));
                 }
             });
         } else {
@@ -260,7 +260,7 @@ public class PluginDetailsActivity extends BaseFragment {
             rightBtn.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(22), tonalBg, tonalRipple));
             rightBtn.setOnClickListener(v -> {
                 if (parentActivity != null) {
-                    parentActivity.showInstalledOptions(plugin);
+                    parentActivity.showInstalledOptions(this, plugin, () -> refreshActionButtons(context));
                 }
             });
         } else {

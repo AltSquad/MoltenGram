@@ -3095,51 +3095,93 @@ public class PluginStoreActivity extends BaseFragment {
         activeObservers.clear();
     }
 
+    public Plugin resolveInstalledPlugin(StorePlugin plugin) {
+        if (plugin == null) return null;
+        Plugin p = PluginsController.getInstance().getPlugin(plugin.id);
+        if (p != null) return p;
+        String norm = normalizePluginId(plugin.id);
+        for (Plugin pl : PluginsController.getInstance().getPlugins().values()) {
+            if (pl != null && normalizePluginId(pl.getId()).equalsIgnoreCase(norm)) {
+                return pl;
+            }
+        }
+        return null;
+    }
+
+    public void confirmAndUninstallPlugin(BaseFragment host, StorePlugin plugin, Runnable onDeleted) {
+        BaseFragment targetHost = host != null ? host : this;
+        Activity act = targetHost.getParentActivity();
+        if (act == null || plugin == null) return;
+
+        Plugin installed = resolveInstalledPlugin(plugin);
+        String targetId = installed != null ? installed.getId() : plugin.id;
+        String displayName = installed != null ? installed.getDisplayName()
+                : (plugin.name != null ? plugin.name : plugin.id);
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(act);
+        builder.setTitle(getString(R.string.PluginsMenuDelete));
+        builder.setMessage(LocaleController.formatString(R.string.PluginsDeleteConfirm, displayName));
+        builder.setPositiveButton(getString(R.string.Delete), (dialog, which) -> {
+            if (!TextUtils.isEmpty(targetId)) {
+                PluginsController.getInstance().uninstallPlugin(targetId);
+            }
+            invalidateInstalledPluginsCache();
+            if (chipsLayout != null && getContext() != null) {
+                buildChips(getContext());
+            }
+            updateRows();
+            if (onDeleted != null) {
+                onDeleted.run();
+            }
+        });
+        builder.setNegativeButton(getString(R.string.Cancel), null);
+        AlertDialog dialog = builder.create();
+        targetHost.showDialog(dialog);
+        View button = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        if (button instanceof TextView) {
+            ((TextView) button).setTextColor(Theme.getColor(Theme.key_text_RedBold));
+        }
+    }
+
     public void showInstalledOptions(StorePlugin plugin) {
-        Activity act = getParentActivity();
-        if (act == null) return;
+        showInstalledOptions(this, plugin, null);
+    }
+
+    public void showInstalledOptions(BaseFragment host, StorePlugin plugin, Runnable onStateChanged) {
+        BaseFragment targetHost = host != null ? host : this;
+        Activity act = targetHost.getParentActivity();
+        if (act == null || plugin == null) return;
 
         CharSequence[] items = new CharSequence[]{
                 getString(R.string.PluginSettingsTitle),
                 getString(R.string.PluginPermissions),
-                getString(R.string.PluginsInstallAction)
+                getString(R.string.PluginsInstallAction),
+                getString(R.string.Delete)
         };
 
         AlertDialog.Builder builder = new AlertDialog.Builder(act);
         builder.setTitle(plugin.name != null ? plugin.name : plugin.id);
         builder.setItems(items, (dialog, which) -> {
             if (which == 0) {
-                Plugin p = PluginsController.getInstance().getPlugin(plugin.id);
-                if (p == null) {
-                    String norm = normalizePluginId(plugin.id);
-                    for (Plugin pl : PluginsController.getInstance().getPlugins().values()) {
-                        if (pl != null && normalizePluginId(pl.getId()).equalsIgnoreCase(norm)) {
-                            p = pl;
-                            break;
-                        }
-                    }
-                }
+                Plugin p = resolveInstalledPlugin(plugin);
                 if (p != null) {
-                    app.exteraless.plugins.PythonPluginsEngine.getInstance().openPluginSettings(p, this);
+                    app.exteraless.plugins.PythonPluginsEngine.getInstance().openPluginSettings(p, targetHost);
                 }
             } else if (which == 1) {
-                String targetId = plugin.id;
-                if (PluginsController.getInstance().getPlugin(targetId) == null) {
-                    String norm = normalizePluginId(targetId);
-                    for (Plugin pl : PluginsController.getInstance().getPlugins().values()) {
-                        if (pl != null && normalizePluginId(pl.getId()).equalsIgnoreCase(norm)) {
-                            targetId = pl.getId();
-                            break;
-                        }
-                    }
-                }
-                presentFragment(new PluginPermissionsActivity(targetId));
+                Plugin p = resolveInstalledPlugin(plugin);
+                String targetId = p != null ? p.getId() : plugin.id;
+                targetHost.presentFragment(new PluginPermissionsActivity(targetId));
             } else if (which == 2) {
                 downloadAndInstall(plugin);
+                if (onStateChanged != null) {
+                    onStateChanged.run();
+                }
+            } else if (which == 3) {
+                confirmAndUninstallPlugin(targetHost, plugin, onStateChanged);
             }
         });
         builder.setNegativeButton(getString(R.string.Cancel), null);
-        showDialog(builder.create());
+        targetHost.showDialog(builder.create());
     }
 
     private void updateRows() {
