@@ -394,8 +394,8 @@
     <string name="DisableSwipeToNext">Disable Swipe to Next</string>
     <string name="ForceFontWeightFallback">Force Font Weight Fallback</string>
 
-    <!-- Embedded Tor / Orbot -->
-    <string name="TorSettingsTitle">Embedded Tor (Orbot)</string>
+    <!-- Embedded Tor -->
+    <string name="TorSettingsTitle">Built-in Tor</string>
     <string name="TorEnabled">Enabled</string>
     <string name="TorDisabled">Disabled</string>
     <string name="TorEnableCheck">Use Tor Network</string>

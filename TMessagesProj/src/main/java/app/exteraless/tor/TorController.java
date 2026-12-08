@@ -46,7 +46,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Встроенный контроллер Tor (Orbot) для ExteraMS.
+ * Встроенный контроллер Tor для ExteraMS.
  * Управляет нативным демоном Tor через TorService / libtor.so,
  * мостами Pluggable Transports (obfs4, Snowflake)
  * и автоматическим переключением SOCKS5-прокси Telegram.
@@ -341,7 +341,7 @@ public class TorController {
     }
 
     public void checkExitNodeInfo() {
-        if (currentStatus != STATUS_CONNECTED) {
+        if (currentStatus != STATUS_CONNECTED || isCheckingExitNode) {
             return;
         }
         isCheckingExitNode = true;
@@ -365,8 +365,8 @@ public class TorController {
                 long start = SystemClock.elapsedRealtime();
                 URL url = new URL("https://ipwho.is/");
                 HttpURLConnection conn = (HttpURLConnection) url.openConnection(proxy);
-                conn.setConnectTimeout(8000);
-                conn.setReadTimeout(8000);
+                conn.setConnectTimeout(5000);
+                conn.setReadTimeout(5000);
                 conn.setRequestProperty("User-Agent", "Mozilla/5.0");
                 if (conn.getResponseCode() == 200) {
                     try (BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream()))) {
@@ -396,8 +396,8 @@ public class TorController {
                     long start = SystemClock.elapsedRealtime();
                     URL url = new URL("http://ip-api.com/json");
                     HttpURLConnection conn = (HttpURLConnection) url.openConnection(proxy);
-                    conn.setConnectTimeout(8000);
-                    conn.setReadTimeout(8000);
+                    conn.setConnectTimeout(5000);
+                    conn.setReadTimeout(5000);
                     conn.setRequestProperty("User-Agent", "Mozilla/5.0");
                     if (conn.getResponseCode() == 200) {
                         try (BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream()))) {
@@ -452,12 +452,13 @@ public class TorController {
                     postLog("Обнаружена блокировка прямого подключения Tor. Автоматическое переключение на мосты...");
                     setBridgeType(BRIDGE_CUSTOM);
                 } else {
-                    postLog("Таймаут первичного рукопожатия Tor. Перезапуск соединения...");
+                    postLog("Таймаут первичного рукопожатия Tor. Очистка кэша и перезапуск...");
+                    purgeTorCache(ApplicationLoader.applicationContext);
                     restart();
                 }
             }
         };
-        mainHandler.postDelayed(stallWatchdogRunnable, 25000);
+        mainHandler.postDelayed(stallWatchdogRunnable, 18000);
     }
 
     private void stopStallWatchdog() {
@@ -534,6 +535,7 @@ public class TorController {
             return;
         }
 
+        final boolean shouldPurgeCache = rapidStarts >= 2;
         updateStatus(STATUS_STARTING, 5, "Инициализация Tor...");
         savePreviousProxyState();
 
@@ -545,8 +547,13 @@ public class TorController {
                     ptStateDir.mkdirs();
                 }
 
-                // Очистка поврежденного кэша консенсуса Tor (защита от вылетов на 30-35% из-за битых файлов)
-                purgeTorCache(context);
+                // Сохраняем кэш консенсуса и guard-узлов для быстрого реконнекта;
+                // полную очистку делаем только после повторного сбоя старта.
+                if (shouldPurgeCache) {
+                    purgeTorCache(context);
+                } else {
+                    cleanupStaleControlSocket(context);
+                }
 
                 int bridgeType = getBridgeType();
 
@@ -654,7 +661,7 @@ public class TorController {
 
     public void restart() {
         stop();
-        mainHandler.postDelayed(this::start, 1200);
+        mainHandler.postDelayed(this::start, 500);
     }
 
     /**
@@ -707,7 +714,7 @@ public class TorController {
     private void setupControlConnectionFromService() {
         new Thread(() -> {
             try {
-                for (int i = 0; i < 30; i++) {
+                for (int i = 0; i < 60; i++) {
                     if (boundTorService != null) {
                         controlConnection = boundTorService.getTorControlConnection();
                         if (controlConnection != null) {
@@ -716,7 +723,7 @@ public class TorController {
                             break;
                         }
                     }
-                    Thread.sleep(500);
+                    Thread.sleep(150);
                 }
             } catch (Throwable e) {
                 FileLog.e(e);
@@ -855,6 +862,19 @@ public class TorController {
         }
     }
 
+    private static void cleanupStaleControlSocket(Context context) {
+        if (context == null) return;
+        try {
+            File torDir = context.getDir("TorService", Context.MODE_PRIVATE);
+            if (torDir != null && torDir.exists()) {
+                File sock = new File(new File(torDir, "data"), "control.socket");
+                if (sock.exists()) {
+                    sock.delete();
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
     public static void purgeTorCache(Context context) {
         if (context == null) return;
         try {
@@ -908,14 +928,25 @@ public class TorController {
         }
 
         try (PrintWriter writer = new PrintWriter(new FileOutputStream(torrcFile))) {
-            writer.println("SocksPort 127.0.0.1:" + DEFAULT_SOCKS_PORT);
-            writer.println("KeepalivePeriod 60");
+            writer.println("SocksPort 127.0.0.1:" + DEFAULT_SOCKS_PORT + " IsolateDestAddr");
+            writer.println("KeepalivePeriod 45");
             writer.println("Log notice stdout");
 
-            // Оптимизация подключения Tor
+            // Максимальная оптимизация скорости и отзывчивости Tor на мобильном устройстве
             writer.println("ClientOnly 1");
+            writer.println("AvoidDiskWrites 1");
+            writer.println("UseMicrodescriptors 1");
             writer.println("NumEntryGuards 3");
-            writer.println("ConnectionPadding 1");
+            writer.println("NumDirectoryGuards 2");
+            writer.println("CircuitBuildTimeout 15");
+            writer.println("LearnCircuitBuildTimeout 1");
+            writer.println("OptimisticData 1");
+            writer.println("ConnectionPadding 0");
+            writer.println("ReducedConnectionPadding 1");
+            writer.println("DormantCanceledByStartup 1");
+            writer.println("DormantOnFirstStartup 0");
+            writer.println("MaxCircuitDirtiness 600");
+            writer.println("NewCircuitPeriod 30");
 
             // Выходной узел
             String country = getExitCountry();

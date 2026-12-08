@@ -210,7 +210,7 @@
 <string name="OEBackupImportSectionsTitle">Sections to import</string>
 <string name="OEBackupImportSectionsDesc">Select sections to restore from backup:</string>
 <string name="OEBackupSectionGeneral">General &amp; Appearance</string>
-<string name="OEBackupSectionTor">Network &amp; Tor / Orbot</string>
+<string name="OEBackupSectionTor">Network &amp; Tor</string>
 <string name="OEBackupSectionShizuku">Updates &amp; Shizuku</string>
 <string name="OEBackupSectionPlugins">Plugins &amp; Extensions</string>
 <string name="OEBackupSectionMedia">Music player &amp; media</string>

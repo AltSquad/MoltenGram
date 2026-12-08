@@ -63,7 +63,7 @@ import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
 import tw.nekomimi.nekogram.ui.cells.HeaderCell;
 
 /**
- * Экран настроек встроенного Tor (Orbot) в ExteraMS с Material 3 дизайном:
+ * Экран настроек встроенного Tor в ExteraMS с Material 3 дизайном:
  * - Главная интерактивная карточка со статусом, кнопкой включения и MD3-линией прогресса.
  * - Интеграция с официальным ботом Tor Project в Telegram (@GetBridgesBot).
  * - Автоматическая вставка и парсинг мостов из буфера обмена.

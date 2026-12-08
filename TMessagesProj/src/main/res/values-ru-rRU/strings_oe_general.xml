@@ -182,7 +182,7 @@
 <string name="OEBackupImportSectionsTitle">Разделы для импорта</string>
 <string name="OEBackupImportSectionsDesc">Выберите разделы для восстановления из резервной копии:</string>
 <string name="OEBackupSectionGeneral">Основные настройки и оформление</string>
-<string name="OEBackupSectionTor">Сеть и Orbot / Tor</string>
+<string name="OEBackupSectionTor">Сеть и Tor</string>
 <string name="OEBackupSectionShizuku">Обновления и Shizuku</string>
 <string name="OEBackupSectionPlugins">Плагины и дополнения</string>
 <string name="OEBackupSectionMedia">Плеер, медиа и субтитры</string>

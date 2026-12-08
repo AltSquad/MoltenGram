@@ -29,7 +29,7 @@ public class FeedRefreshLayout extends FrameLayout implements Theme.Colorable {
             if (progress != null) {
                 final int color = Theme.getColor(Theme.key_featuredStickers_addButton, themeResourcesProvider);
                 if (color != themedProgressColor) {
-                    progress.setColorSchemeColors(themedProgressColor = color);
+                    progress.setColor(themedProgressColor = color);
                 }
             }
         } catch (Exception e) {
@@ -38,7 +38,7 @@ public class FeedRefreshLayout extends FrameLayout implements Theme.Colorable {
     }
     private final View scrollingChild;
     private final FrameLayout indicator;
-    private final androidx.swiperefreshlayout.widget.CircularProgressDrawable progress;
+    private final app.exteraless.components.Md3ExpressiveLoadingDrawable progress;
     private final Runnable onRefresh;
     private final int touchSlop;
     private float downX, downY, pull;
@@ -53,17 +53,15 @@ public class FeedRefreshLayout extends FrameLayout implements Theme.Colorable {
         addView(scrollingChild, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
         indicator = new FrameLayout(context);
-        ThemeBind.fillBackground(indicator, Theme.createRoundRectDrawable(dp(20), Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider)), ThemeBind.of(Theme.key_windowBackgroundWhite), resourcesProvider);
+        ThemeBind.fillBackground(indicator, Theme.createRoundRectDrawable(dp(24), Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider)), ThemeBind.of(Theme.key_windowBackgroundWhite), resourcesProvider);
         indicator.setElevation(dp(4));
-        addView(indicator, LayoutHelper.createFrame(40, 40, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
-        progress = new androidx.swiperefreshlayout.widget.CircularProgressDrawable(context);
-        progress.setStyle(androidx.swiperefreshlayout.widget.CircularProgressDrawable.DEFAULT);
-        progress.setStrokeWidth(dp(2.25f));
+        addView(indicator, LayoutHelper.createFrame(48, 48, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
         themeResourcesProvider = resourcesProvider;
-        progress.setColorSchemeColors(themedProgressColor = Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider));
+        progress = new app.exteraless.components.Md3ExpressiveLoadingDrawable(
+                themedProgressColor = Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider));
         ImageView progressView = new ImageView(context);
         progressView.setImageDrawable(progress);
-        indicator.addView(progressView, LayoutHelper.createFrame(32, 32, Gravity.CENTER));
+        indicator.addView(progressView, LayoutHelper.createFrame(34, 34, Gravity.CENTER));
         indicator.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         ViewCompat.addAccessibilityAction(scrollingChild, LocaleController.getString(R.string.Refresh), (view, arguments) -> {
             if (!refreshing) {
@@ -82,7 +80,7 @@ public class FeedRefreshLayout extends FrameLayout implements Theme.Colorable {
     public void setIndicatorGlass(org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory factory,
                                   org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider colors) {
         indicator.setElevation(0);
-        indicator.setBackground(factory.create(indicator).setColorProvider(colors).setRadius(dp(20)));
+        indicator.setBackground(factory.create(indicator).setColorProvider(colors).setRadius(dp(24)));
         // The glass's shadow and rim reach a few dp past the disc; let them draw instead of cutting them square.
         indicator.setClipToOutline(false);
         setClipChildren(false);
@@ -136,16 +134,12 @@ public class FeedRefreshLayout extends FrameLayout implements Theme.Colorable {
                 indicator.animate().cancel();
                 indicator.setVisibility(VISIBLE);
                 indicator.setAlpha(Math.min(1f, pull / dp(48)));
-                indicator.setTranslationY((pull - dp(40)) / 2f);
+                indicator.setTranslationY((pull - dp(48)) / 2f);
                 scrollingChild.animate().cancel();
                 scrollingChild.setTranslationY(pull);
                 float dragPercent = Math.min(1f, pull / dp(72));
-                float adjustedPercent = Math.max(dragPercent - .4f, 0) * 5f / 3f;
-                progress.setArrowEnabled(true);
-                progress.setArrowScale(adjustedPercent);
-                progress.setStartEndTrim(0, .8f * adjustedPercent);
                 float overPull = Math.max(0, pull - dp(72)) / dp(80);
-                progress.setProgressRotation((-.25f + .4f * adjustedPercent) * .5f + overPull);
+                progress.setPullProgress(dragPercent, overPull);
                 break;
             case MotionEvent.ACTION_UP:
                 finishPull(pull >= dp(72));
@@ -198,9 +192,10 @@ public class FeedRefreshLayout extends FrameLayout implements Theme.Colorable {
 
     private void resetIndicator() {
         indicator.setVisibility(INVISIBLE);
-        indicator.setTranslationY(-dp(48));
+        indicator.setTranslationY(-dp(56));
         indicator.setAlpha(0);
         progress.stop();
+        progress.setPullProgress(0f, 0f);
         pull = 0;
         scrollingChild.setTranslationY(0);
     }

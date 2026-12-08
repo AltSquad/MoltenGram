@@ -1160,7 +1160,10 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
 
     private boolean addMessage(FeedState state, TLRPC.Message message, int index) {
         if (message == null || message instanceof TLRPC.TL_messageEmpty || message.peer_id == null) return false;
-        String key = MessageObject.getDialogId(message) + ":" + message.id;
+        long dialogId = MessageObject.getDialogId(message);
+        if (ClientNewsFeedLoader.isPostHidden(currentAccount, dialogId, message.id)) return false;
+        if (state == feeds[0] && ClientNewsFeedLoader.isChannelDisliked(currentAccount, dialogId)) return false;
+        String key = dialogId + ":" + message.id;
         if (!state.messageKeys.add(key)) return false;
         MessageObject messageObject = new MessageObject(currentAccount, message, false, false);
         if (state == feeds[SEARCH]) messageObject.setQuery(searchQuery);
@@ -1676,6 +1679,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
      * (persisted, retried, under the post's id: an album's lowest). There is no Undo, so it goes at the tap (reads.md §5).
      */
     private void sendFeedback(int page, MessageObject message, boolean interesting) {
+        ClientNewsFeedLoader.recordFeedback(currentAccount, message, interesting);
         report(feedEvent(page, message, interesting ? FeedTelemetry.Event.LIKE : FeedTelemetry.Event.DISLIKE, null));
         if (interesting) {
             // [NEWS-PREVIEW] Filled thumbs that nod in (Lottie made from filled_reactions).
@@ -1684,10 +1688,24 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         }
         // The lifted post lands back in its row first; then the row leaves the list.
         FeedState state = feeds[page];
+        final long dislikedDialogId = message != null ? message.getDialogId() : 0L;
         AndroidUtilities.runOnUIThread(() -> {
-            if (destroyed || !state.items.remove(message)) return;
+            if (destroyed) return;
+            boolean removed = state.items.remove(message);
             state.albums.remove(message);
+            if (page == 0 && dislikedDialogId != 0L) {
+                for (int i = state.items.size() - 1; i >= 0; i--) {
+                    Object item = state.items.get(i);
+                    if (item instanceof MessageObject && ((MessageObject) item).getDialogId() == dislikedDialogId) {
+                        state.items.remove(i);
+                        state.albums.remove(item);
+                        removed = true;
+                    }
+                }
+            }
+            if (!removed) return;
             update(state);
+            saveFeedCache(page);
         }, 420);
         BulletinFactory.of(this).createSimpleBulletin(R.raw.news_thumb_down, getString(R.string.NewsNotInterestedDone)).show();
     }
