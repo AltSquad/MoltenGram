@@ -765,16 +765,13 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
             searchFrame.addView(clearButton);
             containerLayout.addView(searchFrame);
 
-            // MD3 search algorithm selector chips (Hybrid / Exact / Fuzzy), synced with SettingsHelper
-            final android.widget.HorizontalScrollView algoScroll = new android.widget.HorizontalScrollView(parent);
-            algoScroll.setHorizontalScrollBarEnabled(false);
-            algoScroll.setClipToPadding(false);
-            algoScroll.setPadding(dp(12), dp(2), dp(12), dp(6));
+            // MD3 segmented search algorithm selector (Hybrid / Exact / Fuzzy), synced with SettingsHelper
             final LinearLayout algoRow = new LinearLayout(parent);
             algoRow.setOrientation(LinearLayout.HORIZONTAL);
             algoRow.setGravity(Gravity.CENTER_VERTICAL);
-            algoScroll.addView(algoRow, new android.widget.HorizontalScrollView.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            algoRow.setPadding(dp(4), dp(4), dp(4), dp(4));
+            algoRow.setBackground(Theme.createRoundRectDrawable(dp(20),
+                    Theme.multAlpha(getThemedColor(Theme.key_windowBackgroundWhiteBlackText), 0.06f)));
             final int[] searchAlgos = {
                     SettingsHelper.SEARCH_ALGO_HYBRID,
                     SettingsHelper.SEARCH_ALGO_EXACT,
@@ -791,12 +788,12 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
                 int activeAlgo = SettingsHelper.getSearchAlgorithm();
                 int activeBg = getThemedColor(Theme.key_featuredStickers_addButton);
                 int activeText = getThemedColor(Theme.key_featuredStickers_buttonText);
-                int inactiveBg = Theme.multAlpha(getThemedColor(Theme.key_windowBackgroundWhiteBlackText), 0.08f);
-                int inactiveText = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
+                int inactiveText = Theme.multAlpha(getThemedColor(Theme.key_windowBackgroundWhiteBlackText), 0.78f);
                 for (int i = 0; i < searchAlgos.length; i++) {
                     boolean active = searchAlgos[i] == activeAlgo;
                     algoChips[i].setTextColor(active ? activeText : inactiveText);
-                    algoChips[i].setBackground(Theme.createRoundRectDrawable(dp(16), active ? activeBg : inactiveBg));
+                    algoChips[i].setBackground(Theme.createSimpleSelectorRoundRectDrawable(
+                            dp(16), active ? activeBg : android.graphics.Color.TRANSPARENT, Theme.multAlpha(activeBg, 0.16f)));
                 }
             };
             for (int i = 0; i < searchAlgos.length; i++) {
@@ -805,9 +802,10 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
                 chip.setText(getString(searchAlgoLabels[i]));
                 chip.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 13);
                 chip.setTypeface(AndroidUtilities.bold());
-                chip.setPadding(dp(14), dp(7), dp(14), dp(7));
+                chip.setPadding(dp(8), 0, dp(8), 0);
                 chip.setGravity(Gravity.CENTER);
                 chip.setSingleLine(true);
+                chip.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 chip.setOnClickListener(v -> {
                     if (SettingsHelper.getSearchAlgorithm() != algo) {
                         SettingsHelper.setSearchAlgorithm(algo);
@@ -817,17 +815,18 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
                         }
                     }
                 });
-                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, dp(32), 1f);
                 if (i > 0) {
-                    clp.leftMargin = dp(8);
+                    clp.leftMargin = dp(4);
                 }
                 algoRow.addView(chip, clp);
                 algoChips[i] = chip;
             }
             updateAlgoChips.run();
-            containerLayout.addView(algoScroll, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+            LinearLayout.LayoutParams algoRowLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            algoRowLp.setMargins(dp(12), dp(8), dp(12), dp(6));
+            containerLayout.addView(algoRow, algoRowLp);
 
             AlertDialog.Builder builder = new AlertDialog.Builder(parent, resourceProvider);
             builder.setView(containerLayout);

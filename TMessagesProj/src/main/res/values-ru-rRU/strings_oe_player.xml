@@ -157,10 +157,10 @@
 <string name="AudioPlaylistRename">Переименовать</string>
 <string name="OEPlayerEmptyPlaylist">Плейлист пуст</string>
 <string name="OEPlayerRemoveTrack">Удалить из плейлиста</string>
-<string name="OEThemePreviewReply">С какой стороны ты ешь шоколадный рогалик? 🥐</string>
-<string name="OEThemePreviewLine1">С широкой стороны, наверное... Так шоколад не вытекает!</string>
-<string name="OEThemePreviewLine2">А я отламываю острый кончик и макаю в шоколад! 😎</string>
-<string name="OEThemePreviewName">Коната</string>
+<string name="OEThemePreviewReply">У меня Arch, кстати 🐧</string>
+<string name="OEThemePreviewLine1">СКАЧАЙ ЛИНУКС</string>
+<string name="OEThemePreviewLine2">НИТ 😎</string>
+<string name="OEThemePreviewName">Линуксоид</string>
 <string name="OEPlayerCustomize">Настроить плеер</string>
 <string name="OEPlayerStyleTitle">Вид плеера</string>
 <string name="OEPlayerStyleReset">Сброс</string>

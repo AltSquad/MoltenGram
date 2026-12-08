@@ -2183,13 +2183,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
         searchAlgoBar = new HorizontalScrollView(context);
         searchAlgoBar.setHorizontalScrollBarEnabled(false);
+        searchAlgoBar.setFillViewport(true);
         searchAlgoBar.setClipToPadding(false);
-        searchAlgoBar.setPadding(dp(16), dp(6), dp(16), dp(6));
+        searchAlgoBar.setPadding(dp(6), dp(6), dp(6), dp(6));
 
         LinearLayout row = new LinearLayout(context);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        searchAlgoBar.addView(row, new HorizontalScrollView.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        searchAlgoBar.addView(row, new HorizontalScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         final int[] algos = {
                 SettingsHelper.SEARCH_ALGO_HYBRID,
@@ -2208,9 +2209,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             chip.setText(getString(labels[i]));
             chip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
             chip.setTypeface(AndroidUtilities.bold());
-            chip.setPadding(dp(14), dp(7), dp(14), dp(7));
+            chip.setPadding(dp(8), 0, dp(8), 0);
             chip.setGravity(Gravity.CENTER);
             chip.setSingleLine(true);
+            chip.setEllipsize(TextUtils.TruncateAt.END);
             chip.setOnClickListener(v -> {
                 if (SettingsHelper.getSearchAlgorithm() != algo) {
                     SettingsHelper.setSearchAlgorithm(algo);
@@ -2220,9 +2222,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     }
                 }
             });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(34), 1f);
             if (i > 0) {
-                lp.leftMargin = dp(8);
+                lp.leftMargin = dp(4);
             }
             row.addView(chip, lp);
             searchAlgoChips[i] = chip;
@@ -2243,13 +2245,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         };
         int activeBg = getThemedColor(Theme.key_featuredStickers_addButton);
         int activeText = getThemedColor(Theme.key_featuredStickers_buttonText);
-        int inactiveBg = Theme.multAlpha(getThemedColor(Theme.key_windowBackgroundWhiteBlackText), 0.08f);
-        int inactiveText = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
+        int inactiveText = Theme.multAlpha(getThemedColor(Theme.key_windowBackgroundWhiteBlackText), 0.78f);
         for (int i = 0; i < searchAlgoChips.length; i++) {
             TextView chip = searchAlgoChips[i];
             if (chip == null) continue;
             boolean selected = (algos[i] == activeAlgo);
-            chip.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), selected ? activeBg : inactiveBg, Theme.multAlpha(selected ? activeBg : activeBg, 0.2f)));
+            chip.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(17), selected ? activeBg : android.graphics.Color.TRANSPARENT, Theme.multAlpha(activeBg, 0.16f)));
             chip.setTextColor(selected ? activeText : inactiveText);
         }
     }
