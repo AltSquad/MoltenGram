@@ -883,7 +883,7 @@ public class BookmarkManagerActivity extends BaseFragment {
                 contentLayout.invalidate();
                 actionBar.invalidate();
             } else {
-                contentLayout.invalidateBlur();
+                contentLayout.invalidate();
             }
             if (tabsContainer != null) {
                 tabsContainer.invalidate();

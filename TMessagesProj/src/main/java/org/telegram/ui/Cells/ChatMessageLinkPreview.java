@@ -811,7 +811,7 @@ class ChatMessageLinkPreview {
                 if (cell.instantViewLayout != null) {
                     canvas.save();
                     canvas.translate(linkX + cell.instantTextX, instantY + dp(10.5f));
-                    SpoilerEffect.layoutDrawMaybe(cell.instantViewLayout, canvas);
+                    cell.instantViewLayout.draw(canvas);
                     canvas.restore();
                 }
                 if (scaleRestore) {

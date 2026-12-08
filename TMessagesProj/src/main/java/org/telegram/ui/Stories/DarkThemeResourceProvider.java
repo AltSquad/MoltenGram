@@ -54,9 +54,6 @@ public class DarkThemeResourceProvider implements Theme.ResourcesProvider {
         int onSurface = resolveMonetOrBlend("on_surface_dark", 0xFFE5E2E6, primary, 0.04f);
         int onSurfaceVariant = resolveMonetOrBlend("on_surface_variant_dark", 0xFFC5C6D0, primary, 0.08f);
 
-        sparseIntArray.put(Theme.key_chat_BlurAlpha, -1308622848);
-        sparseIntArray.put(Theme.key_chat_BlurAlphaSlow, -1056964608);
-
         sparseIntArray.put(Theme.key_statisticChartSignature, -1214008894);
         sparseIntArray.put(Theme.key_statisticChartSignatureAlpha, -1946157057);
         sparseIntArray.put(Theme.key_statisticChartHintLine, 452984831);

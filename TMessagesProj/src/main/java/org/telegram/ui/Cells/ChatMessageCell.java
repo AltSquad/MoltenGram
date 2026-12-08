@@ -24470,7 +24470,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
             canvas.save();
             canvas.translate(forwardsX + fw + dp(3), timeY);
-            SpoilerEffect.layoutDrawMaybe(forwardsLayout, canvas);
+            forwardsLayout.draw(canvas);
             canvas.restore();
             if (useScale) {
                 canvas.restore();

@@ -125,12 +125,6 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
 
         listView = new app.exteraless.appearance.SectionCardRecyclerView(context);
         listView.ignoreBlurTopPadding = needActionBarBlur();
-        listView.addOnScrollListener(new RecyclerView.OnScrollListener() {
-            @Override
-            public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
-                frameLayout.invalidateBlur();
-            }
-        });
         listView.additionalClipBottom = dp(200);
         listView.setLayoutManager(layoutManager = new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false));
         listView.setVerticalScrollBarEnabled(false);

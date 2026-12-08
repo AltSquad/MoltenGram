@@ -4159,23 +4159,8 @@ public class ChatActivityEnterView extends FrameLayout implements
                 }
             }
 
-            private final Rect md3BlurBounds = new Rect();
-            private final RectF md3PillRect = new RectF();
-            private final Path md3PillPath = new Path();
-
             @Override
             protected void onDraw(Canvas canvas) {
-                if (app.exteraless.chats.ChatsConfig.md3ChatInput() && allowBlur && SharedConfig.chatBlurEnabled() && sizeNotifierLayout != null) {
-                    md3PillRect.set(0, 0, getWidth(), getHeight());
-                    md3PillPath.reset();
-                    md3PillPath.addRoundRect(md3PillRect, dp(24), dp(24), Path.Direction.CW);
-                    canvas.save();
-                    canvas.clipPath(md3PillPath);
-                    md3BlurBounds.set(0, 0, getWidth(), getHeight());
-                    backgroundPaint.setColor(getThemedColor(Theme.key_chat_messagePanelBackground));
-                    sizeNotifierLayout.drawBlurRect(canvas, getY() + textFieldContainer.getY() + ChatActivityEnterView.this.getY(), md3BlurBounds, backgroundPaint, false);
-                    canvas.restore();
-                }
                 super.onDraw(canvas);
             }
 
@@ -7643,17 +7628,8 @@ public class ChatActivityEnterView extends FrameLayout implements
                 }
 
                 int topViewBottom = topView.getBottom();
-                if (allowBlur) {
-                    backgroundPaint.setColor(getThemedColor(Theme.key_chat_messagePanelBackground));
-                    if (SharedConfig.chatBlurEnabled() && sizeNotifierLayout != null) {
-                        blurBounds.set(0, bottom, getWidth(), topViewBottom);
-                        sizeNotifierLayout.drawBlurRect(canvas, getTop(), blurBounds, backgroundPaint, false);
-                    } else {
-                        canvas.drawRect(0, bottom, getWidth(), topViewBottom, backgroundPaint);
-                    }
-                } else {
-                    canvas.drawRect(0, bottom, getWidth(), topViewBottom, getThemedPaint(Theme.key_paint_chatComposeBackground));
-                }
+                backgroundPaint.setColor(getThemedColor(Theme.key_chat_messagePanelBackground));
+                canvas.drawRect(0, bottom, getWidth(), topViewBottom, backgroundPaint);
             }
             return;
         }
