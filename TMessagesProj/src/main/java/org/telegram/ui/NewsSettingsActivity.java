@@ -270,39 +270,6 @@ public class NewsSettingsActivity extends UniversalFragment implements Notificat
             items.add(UItem.asShadow(getString(R.string.NewsSettingsInterestsInfo)));
         }
 
-        // [NEWS-TRANSLATE] available with Premium or any third-party MoltenGram translation provider
-        final boolean canTranslate = NewsTranslator.canTranslate(currentAccount);
-        boolean translate = canTranslate && NewsSettings.isTranslateEnabled(currentAccount);
-        if (canTranslate) {
-            // the island's header with the translate sheet's language selector
-            items.add(UItem.asCustom(ID_TRANSLATE_HEADER, translateHeader()));
-            items.add(UItem.asCheck(ID_TRANSLATE, getString(R.string.NewsSettingsTranslatePosts)).setChecked(translate));
-            items.add(UItem.asSpace(ID_GAP_TRANSLATE, AndroidUtilities.dp(ISLAND_GAP)));
-        }
-        if (translate) {
-            items.add(UItem.asHeader(getString(R.string.NewsTranslateSkip)));
-            FeedPromptCell.Prompt block = chipBlock("languages");
-            NewsActivity.addDontTranslateChips(block, currentAccount, skipped);
-            block.onChip = code -> {
-                if (code.equals(NewsTranslator.target(currentAccount))) return;
-                if (NewsActivity.CHIP_MORE.equals(code)) {
-                    NewsLanguageMenu.showMulti(this, FeedPromptCell.lastChip, NewsTranslator.target(currentAccount), skipped, set -> {
-                        skipped.clear();
-                        skipped.addAll(set);
-                        NewsSettings.setSkippedLanguages(currentAccount, skipped);
-                        forYouChanged = true;
-                        changed();
-                    });
-                    return;
-                }
-                if (!skipped.remove(code)) skipped.add(code);
-                NewsSettings.setSkippedLanguages(currentAccount, skipped);
-                forYouChanged = true;
-                changed();
-            };
-            items.add(FeedPromptCell.Factory.of(block));
-            items.add(UItem.asSpace(ID_GAP_LANGUAGES, AndroidUtilities.dp(ISLAND_GAP)));
-        }
 
         items.add(UItem.asCheck(ID_ARCHIVE, getString(R.string.NewsSettingsIncludeArchive)).setChecked(NewsSettings.includesArchive(currentAccount)));
         items.add(UItem.asShadow(getString(R.string.NewsSettingsIncludeArchiveInfo)));

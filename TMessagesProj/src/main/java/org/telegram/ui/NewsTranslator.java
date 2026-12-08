@@ -103,10 +103,8 @@ public class NewsTranslator {
         return NewsSettings.isTranslateEnabled(account) && canTranslate(account);
     }
 
-    /** The language posts are translated into: News Settings -> MoltenGram TranslateToLang -> app's language. */
+    /** The language posts are translated into: MoltenGram TranslateToLang -> app's language. */
     public static String target(int account) {
-        String picked = NewsSettings.getTranslateTarget(account);
-        if (!TextUtils.isEmpty(picked)) return normalize(picked);
         String nekoTarget = NekoConfig.translateToLang.String();
         if (!TextUtils.isEmpty(nekoTarget)) return normalize(nekoTarget);
         String lang = TranslateController.currentLanguage();
@@ -175,14 +173,16 @@ public class NewsTranslator {
 
     private boolean isSkipped(String lang) {
         if (TextUtils.isEmpty(lang)) return false;
-        java.util.HashSet<String> skip = NewsSettings.getSkippedLanguages(account);
-        return skip != null && skip.contains(lang);
+        String norm = normalize(lang);
+        for (String code : RestrictedLanguagesSelectActivity.getRestrictedLanguages()) {
+            if (norm.equals(normalize(code))) return true;
+        }
+        return false;
     }
 
     private boolean wanted(String lang, String to) {
         if (lang == null || lang.isEmpty() || "und".equals(lang) || lang.equals(to)) return false;
-        java.util.HashSet<String> skip = NewsSettings.getSkippedLanguages(account);
-        return skip == null || !skip.contains(lang);
+        return !isSkipped(lang);
     }
 
     // MARK: posts on screen

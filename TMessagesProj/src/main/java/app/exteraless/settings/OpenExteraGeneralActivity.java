@@ -326,6 +326,9 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
             if (batteryOptimizationRow != -1) {
                 listAdapter.notifyItemChanged(batteryOptimizationRow);
             }
+            if (translatorRow != -1) {
+                listAdapter.notifyItemChanged(translatorRow);
+            }
         }
         try {
             UserConfig uc = UserConfig.getInstance(UserConfig.selectedAccount);
@@ -1532,7 +1535,10 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
                         cell.setTextAndValue(getString(R.string.OEGeneralMaxAccountCount),
                                 String.valueOf(UserConfig.getMaxAccountCount()), true);
                     } else if (position == translatorRow) {
-                        cell.setText(getString(R.string.TranslatorSettings), true);
+                        cell.setTextAndValue(
+                                getString(R.string.TranslatorSettings),
+                                NekoTranslatorSettingsActivity.getProviderName(tw.nekomimi.nekogram.NekoConfig.translationProvider.Int()),
+                                true);
                     } else if (position == botPrivacyAccountRow) {
                         int acc = BotAccountRouter.configuredAccount();
                         String name = acc >= 0 ? BotAccountRouter.accountName(acc) : getString(R.string.OEBotPrivacySelect);
