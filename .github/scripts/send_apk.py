@@ -48,7 +48,7 @@ def quote(entries, skipped):
         return None
     body = [f">• {entry}" for entry in entries]
     if skipped:
-        body.insert(0, f">…and {skipped} more")
+        body.append(f">…and {skipped} more")
     body[0] = "**" + body[0]
     body[-1] = body[-1] + "||"
     return "\n".join(body)
@@ -107,7 +107,7 @@ def caption(download_url=None):
         text = "\n\n".join(parts)
         if len(text) <= CAPTION_LIMIT or not entries:
             return text[:CAPTION_LIMIT]
-        entries = entries[1:]
+        entries = entries[:-1]
         skipped += 1
 
 
