@@ -395,7 +395,7 @@ object ProfileInvisibleMetadata {
 
     @JvmStatic
     fun decode(text: String?): Metadata? {
-        if (!containsTagMarker(text)) return null
+        if (text.isNullOrEmpty() || !containsTagMarker(text)) return null
 
         // 1. V3 binary tag
         for (match in V3_TAG_REGEX.findAll(text)) {
