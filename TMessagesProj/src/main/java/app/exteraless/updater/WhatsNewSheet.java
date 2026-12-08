@@ -506,7 +506,7 @@ public class WhatsNewSheet extends BottomSheet {
         if (ru) {
             String header = "## MoltenGram " + verLabel + channelSuffix + "\n";
             return header
-                    + "- **База Telegram 13.4.4:** обновление до актуального слоя 236, улучшения стабильности и обновлённый OTA-апдейтер с разделением каналов Beta и Canary — [Основные](tg://moltengram/general) и [Инструменты](tg://moltengram/tools)\n\n"
+                    + "- **База Telegram 13.4.6:** обновление до актуального слоя 237, улучшения стабильности и обновлённый OTA-апдейтер с разделением каналов Beta и Canary — [Основные](tg://moltengram/general) и [Инструменты](tg://moltengram/tools)\n\n"
                     + "## Магазин плагинов и MoltenHook\n"
                     + "- **Новый интерфейс магазина:** сетка плагинов, фильтры по категориям, счётчик обновлений и быстрый поиск, а также движок MoltenHook — [Плагины](tg://moltengram/plugins)\n\n"
                     + "## Скриншоты и Значки\n"
@@ -517,7 +517,7 @@ public class WhatsNewSheet extends BottomSheet {
         }
         String header = "## MoltenGram " + verLabel + channelSuffix + "\n";
         return header
-                + "- **Telegram 13.4.4 Base:** updated to layer 236, stability improvements, and fixed OTA updater with proper Beta/Canary channel handling — [General](tg://moltengram/general) and [Tools](tg://moltengram/tools)\n\n"
+                + "- **Telegram 13.4.6 Base:** updated to layer 237, stability improvements, and fixed OTA updater with proper Beta/Canary channel handling — [General](tg://moltengram/general) and [Tools](tg://moltengram/tools)\n\n"
                 + "## Plugin Store & MoltenHook\n"
                 + "- **Refreshed Plugin Store:** grid layout, category filters, updates badge, quick search FAB, and the MoltenHook engine — [Plugins](tg://moltengram/plugins)\n\n"
                 + "## Screenshots & Badges\n"

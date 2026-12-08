@@ -412,7 +412,7 @@ public final class MoltenBadgesController {
                         conn.setReadTimeout(HTTP_TIMEOUT_MS);
                         conn.setRequestMethod("GET");
                         conn.setRequestProperty("Accept", "application/json");
-                        conn.setRequestProperty("User-Agent", "MoltenGram/13.4.4");
+                        conn.setRequestProperty("User-Agent", "MoltenGram/" + org.telegram.messenger.BuildVars.BUILD_VERSION_STRING);
                         if (!TextUtils.isEmpty(savedEtag)) {
                             conn.setRequestProperty("If-None-Match", savedEtag);
                         }
