@@ -2249,6 +2249,7 @@ public class ViewPagerFixed extends FrameLayout {
             canvas.translate(listView.getTranslationX(), 0);
             canvas.scale(listView.getScaleX(), 1f, listView.getPivotX() + listLeft, listView.getPivotY());
 
+            if (blurredBackgroundDrawable == null) {
             for (int i = 0, childCount = listView.getChildCount(); i < childCount; i++) {
                 View tabChild = listView.getChildAt(i);
                 if (!(tabChild instanceof TabView) || tabChild.getVisibility() != VISIBLE) {
@@ -2285,6 +2286,7 @@ public class ViewPagerFixed extends FrameLayout {
                 if (scaled) {
                     canvas.restore();
                 }
+            }
             }
 
             if (indicatorWidthf > 0f && pillRight > pillLeft && activeChildAlpha * transitionAlpha > 0.01f) {
