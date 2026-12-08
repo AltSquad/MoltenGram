@@ -16,6 +16,10 @@ import org.telegram.tgnet.SerializedData;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_feed;
 
+import tw.nekomimi.nekogram.NekoConfig;
+import tw.nekomimi.nekogram.translate.Translator;
+import tw.nekomimi.nekogram.translate.TranslatorKt;
+
 import java.io.File;
 import java.io.FileOutputStream;
 import java.util.ArrayList;
@@ -85,16 +89,26 @@ public class NewsTranslator {
         Cache.get(account).load(null);
     }
 
-    /** Whether For you is translated now: turned on, and the user has Premium. */
-    public static boolean isActive(int account) {
-        // nothing is assumed before the server's settings arrive
-        return NewsSettings.isTranslateEnabled(account) && UserConfig.getInstance(account).isPremium();
+    public static boolean usesCustomProvider() {
+        return NekoConfig.translationProvider.Int() != Translator.providerTelegram;
     }
 
-    /** The language posts are translated into: the one picked in News Settings, else the app's. */
+    public static boolean canTranslate(int account) {
+        return UserConfig.getInstance(account).isPremium() || usesCustomProvider();
+    }
+
+    /** Whether For you is translated now: turned on, and either Premium or a third-party MoltenGram translator is selected. */
+    public static boolean isActive(int account) {
+        // nothing is assumed before the server's settings arrive
+        return NewsSettings.isTranslateEnabled(account) && canTranslate(account);
+    }
+
+    /** The language posts are translated into: News Settings -> MoltenGram TranslateToLang -> app's language. */
     public static String target(int account) {
         String picked = NewsSettings.getTranslateTarget(account);
         if (!TextUtils.isEmpty(picked)) return normalize(picked);
+        String nekoTarget = NekoConfig.translateToLang.String();
+        if (!TextUtils.isEmpty(nekoTarget)) return normalize(nekoTarget);
         String lang = TranslateController.currentLanguage();
         return lang == null ? "en" : normalize(lang);
     }
@@ -312,6 +326,47 @@ public class NewsTranslator {
 
     private void send(ArrayList<TLRPC.Message> posts, String to) {
         final Batch batch = new Batch(posts, to);
+        if (usesCustomProvider()) {
+            sending.add(batch);
+            final int[] remaining = {posts.size()};
+            final java.util.Locale targetLocale = TranslatorKt.getCode2Locale(to);
+            for (int i = 0; i < posts.size(); i++) {
+                final TLRPC.Message m = posts.get(i);
+                final String ck = batch.keys[i];
+                translating.add(ck);
+                ArrayList<TLRPC.MessageEntity> entities = m.entities != null ? m.entities : new ArrayList<>();
+                Translator.translate(targetLocale, m.message, entities, new Translator.Companion.TranslateCallBack2() {
+                    @Override
+                    public void onSuccess(TLRPC.TL_textWithEntities text) {
+                        finishPost(text);
+                    }
+
+                    @Override
+                    public void onFailed(boolean unsupported, String message) {
+                        FileLog.d("news custom translate failed: " + message);
+                        finishPost(null);
+                    }
+
+                    private void finishPost(TLRPC.TL_textWithEntities text) {
+                        remaining[0]--;
+                        if (remaining[0] <= 0) {
+                            sending.remove(batch);
+                        }
+                        if (batch.cancelled || !batch.live.contains(ck)) return;
+                        translating.remove(ck);
+                        if (text == null || TextUtils.isEmpty(text.text) || TextUtils.equals(text.text, m.message)) {
+                            untranslatable.add(ck);
+                        } else {
+                            m.translatedText = text;
+                            m.translatedToLanguage = to;
+                            Cache.get(account).put(ck, languages.get(key(m)), text);
+                        }
+                        onChanged.run(m);
+                    }
+                });
+            }
+            return;
+        }
         TL_feed.TL_feed_translatePosts req = new TL_feed.TL_feed_translatePosts();
         for (TLRPC.Message m : posts) {
             translating.add(cacheKey(m, to));

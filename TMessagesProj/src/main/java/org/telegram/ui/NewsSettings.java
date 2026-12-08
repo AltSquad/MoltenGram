@@ -116,20 +116,23 @@ public class NewsSettings {
         NewsSettings s = get(account);
         boolean include = !settings.exclude_archive;
         HashSet<Integer> filter = new HashSet<>(settings.filter_ids);
-        String to = settings.for_you_translate_to_lang;
-        boolean enabled = !TextUtils.isEmpty(to);
-        HashSet<String> skip = settings.for_you_do_not_translate_langs == null ? null : new HashSet<>(settings.for_you_do_not_translate_langs);
+        final boolean keepLocalTranslate = !org.telegram.messenger.UserConfig.getInstance(account).isPremium() && NewsTranslator.usesCustomProvider();
+        String to = keepLocalTranslate ? s.translateTarget : settings.for_you_translate_to_lang;
+        boolean enabled = keepLocalTranslate ? s.translateEnabled : !TextUtils.isEmpty(to);
+        HashSet<String> skip = keepLocalTranslate ? s.skipped : (settings.for_you_do_not_translate_langs == null ? null : new HashSet<>(settings.for_you_do_not_translate_langs));
         boolean changed = include != s.includeArchive || !filter.equals(s.folders) || settings.open_added != s.openAdded
-            || enabled != s.translateEnabled || enabled && !to.equals(s.translateTarget)
+            || enabled != s.translateEnabled || (enabled && !TextUtils.equals(to, s.translateTarget))
             || (skip == null ? s.skipped != null : !skip.equals(s.skipped));
         if (!changed) return;
         s.includeArchive = include;
         s.folders.clear();
         s.folders.addAll(filter);
         s.openAdded = settings.open_added;
-        s.translateEnabled = enabled;
-        if (enabled) s.translateTarget = to;
-        s.skipped = skip;
+        if (!keepLocalTranslate) {
+            s.translateEnabled = enabled;
+            if (enabled) s.translateTarget = to;
+            s.skipped = skip;
+        }
         s.write(account);
         NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.newsSettingsUpdated);
     }
@@ -168,6 +171,12 @@ public class NewsSettings {
     /** Saves For you's translation as cached: the target while it is on, and the Don't translate list. */
     public static void saveForYou(int account, Utilities.Callback<Boolean> done) {
         NewsSettings s = get(account);
+        if (!org.telegram.messenger.UserConfig.getInstance(account).isPremium() && NewsTranslator.usesCustomProvider()) {
+            s.write(account);
+            NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.newsSettingsUpdated);
+            if (done != null) done.run(true);
+            return;
+        }
         TL_feed.TL_feed_setForYouSettings req = new TL_feed.TL_feed_setForYouSettings();
         if (s.translateEnabled) req.translate_to_lang = NewsTranslator.target(account);
         req.do_not_translate_langs = s.skipped == null ? new ArrayList<>() : new ArrayList<>(s.skipped);

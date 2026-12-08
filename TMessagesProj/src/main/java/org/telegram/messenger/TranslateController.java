@@ -300,7 +300,7 @@ public class TranslateController extends BaseController {
             newsTranslations.put(dialogId + "_" + m.id, t);
         }
         android.util.Log.d("NEWSTR", "premium=" + getUserConfig().isPremium() + " chatTr=" + isChatTranslateEnabled() + " avail=" + isFeatureAvailable(dialogId) + " hasSetting=" + translatingDialogs.indexOfKey(dialogId) + " hidden=" + isTranslateDialogHidden(dialogId) + " restricted=" + isLanguageRestricted(from) + " chatTo=" + getDialogTranslateTo(dialogId));
-        if (!getUserConfig().isPremium() || !isChatTranslateEnabled() || !isFeatureAvailable(dialogId)) return;
+        if ((!getUserConfig().isPremium() && NekoConfig.translationProvider.Int() == Translator.providerTelegram) || !isChatTranslateEnabled() || !isFeatureAvailable(dialogId)) return;
         if (translatingDialogs.indexOfKey(dialogId) >= 0 || isTranslateDialogHidden(dialogId) || isLanguageRestricted(from)) return;
         synchronized (this) {
             translatableDialogs.add(dialogId);

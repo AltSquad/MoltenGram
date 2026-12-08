@@ -1638,8 +1638,8 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
 
     private FeedPromptCell.Prompt translatePrompt() {
         if (NewsHints.isTranslateAnswered(currentAccount) && !translateFolding) return null;
-        // [NEWS-TRANSLATE] translation is Premium's
-        if (!translateFolding && !getUserConfig().isPremium()) return null;
+        // [NEWS-TRANSLATE] available with Premium or third-party MoltenGram translator
+        if (!translateFolding && !NewsTranslator.canTranslate(currentAccount)) return null;
         FeedPromptCell.Prompt prompt = new FeedPromptCell.Prompt("news_translate", translateStep == 0 ? "ask" : "languages");
         if (translateStep == 0) {
             String target = NewsTranslator.target(currentAccount);
@@ -2451,7 +2451,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
 
     private void haptic() {
         try {
-            if (fragmentView != null) fragmentView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+            if (fragmentView != null && !tw.nekomimi.nekogram.NekoConfig.disableVibration.Bool()) fragmentView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
         } catch (Exception ignore) {}
     }
 

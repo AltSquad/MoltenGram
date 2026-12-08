@@ -241,7 +241,7 @@ public class FeedItemCell extends FrameLayout implements ItemOptions.ScrimView {
         });
         links.setOnLinkLongPressListener(span -> {
             if (host == null || message == null) return;
-            links.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+            if (!tw.nekomimi.nekogram.NekoConfig.disableVibration.Bool()) links.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
             host.onLinkLongPress(links, message, album, span);
         });
         body.setTextSize(TypedValue.COMPLEX_UNIT_DIP, bodyTextSize());
