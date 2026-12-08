@@ -455,16 +455,36 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
         return true;
     }
 
-    @Override
-    public void onInsets(int left, int top, int right, int bottom) {
+    protected int getListTopExtraPadding() {
+        return 0;
+    }
+
+    private void applyListViewInsets(int top, int bottom) {
         if (listView != null) {
             if (needActionBarBlur()) {
-                org.telegram.utils.glass.BaseFragmentSimpleGlass.setListViewParams(listView, top, bottom, ActionBar.getCurrentActionBarHeight(), 0);
+                int safeTop = (actionBar != null && actionBar.getOccupyStatusBar())
+                        ? Math.max(top, AndroidUtilities.statusBarHeight)
+                        : top;
+                int headerHeight = ActionBar.getCurrentActionBarHeight()
+                        + (actionBar != null ? actionBar.getExtraHeight() : 0)
+                        + getListTopExtraPadding();
+                org.telegram.utils.glass.BaseFragmentSimpleGlass.setListViewParams(listView, safeTop, bottom, headerHeight, 0);
             } else {
                 listView.setPadding(0, 0, 0, bottom);
             }
             listView.setClipToPadding(false);
         }
+    }
+
+    @Override
+    protected void onViewCreated(View view) {
+        super.onViewCreated(view);
+        applyListViewInsets(mSystemInsets.top, mSystemInsets.bottom);
+    }
+
+    @Override
+    public void onInsets(int left, int top, int right, int bottom) {
+        applyListViewInsets(top, bottom);
     }
 
     private class BlurContentView extends SizeNotifierFrameLayout {

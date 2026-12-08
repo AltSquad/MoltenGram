@@ -3,7 +3,7 @@ package org.telegram.ui.Components;
 import static org.telegram.messenger.AndroidUtilities.dp;
 
 import android.content.Context;
-import android.graphics.Color;
+import android.os.SystemClock;
 import android.view.ContextThemeWrapper;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -23,16 +23,29 @@ import org.telegram.ui.ActionBar.ThemeBind;
 
 /** Pull-to-refresh overlay that leaves horizontal feed paging to the parent. */
 public class FeedRefreshLayout extends FrameLayout implements Theme.Colorable {
+    private static final long MIN_REFRESH_DISPLAY_MS = 650L;
+
     private Theme.ResourcesProvider themeResourcesProvider;
     private int themedProgressColor;
+    private int themedContainerColor;
+
+    private int resolveContainerColor(int progressColor) {
+        final int surface = Theme.getColor(Theme.key_windowBackgroundWhite, themeResourcesProvider);
+        final float tintAlpha = Theme.isCurrentThemeDark() ? 0.22f : 0.14f;
+        return Theme.blendOver(surface, Theme.multAlpha(progressColor, tintAlpha));
+    }
 
     @Override
     public void updateColors() {
         try {
             if (loadingIndicator != null) {
                 final int color = Theme.getColor(Theme.key_featuredStickers_addButton, themeResourcesProvider);
+                final int containerColor = resolveContainerColor(color);
                 if (color != themedProgressColor) {
                     loadingIndicator.setIndicatorColor(themedProgressColor = color);
+                }
+                if (containerColor != themedContainerColor) {
+                    loadingIndicator.setContainerColor(themedContainerColor = containerColor);
                 }
             }
         } catch (Exception e) {
@@ -47,6 +60,9 @@ public class FeedRefreshLayout extends FrameLayout implements Theme.Colorable {
     private final int touchSlop;
     private float downX, downY, pull;
     private boolean eligible, dragging, refreshing;
+    private boolean pullShown;
+    private long refreshStartedAt;
+    private Runnable pendingHideRunnable;
     private int pointerId = -1;
 
     public FeedRefreshLayout(Context context, View scrollingChild, Theme.ResourcesProvider resourcesProvider, Runnable onRefresh) {
@@ -63,14 +79,15 @@ public class FeedRefreshLayout extends FrameLayout implements Theme.Colorable {
 
         themeResourcesProvider = resourcesProvider;
         themedProgressColor = Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider);
+        themedContainerColor = resolveContainerColor(themedProgressColor);
 
-        // Use official Material 3 Expressive LoadingIndicator from com.google.android.material:material:1.14.0
+        // Official Material 3 Expressive Contained LoadingIndicator (material:1.14.0)
         Context m3Context = new ContextThemeWrapper(context, com.google.android.material.R.style.Theme_Material3_DayNight);
         loadingIndicator = new LoadingIndicator(m3Context);
-        loadingIndicator.setContainerColor(Color.TRANSPARENT);
+        loadingIndicator.setContainerColor(themedContainerColor);
         loadingIndicator.setContainerWidth(dp(48));
         loadingIndicator.setContainerHeight(dp(48));
-        loadingIndicator.setIndicatorSize(dp(38));
+        loadingIndicator.setIndicatorSize(dp(34));
         loadingIndicator.setIndicatorColor(themedProgressColor);
         indicator.addView(loadingIndicator, LayoutHelper.createFrame(48, 48, Gravity.CENTER));
 
@@ -142,9 +159,19 @@ public class FeedRefreshLayout extends FrameLayout implements Theme.Colorable {
                     finishPull(false);
                     break;
                 }
+                cancelPendingHide();
                 pull = Math.min(dp(112), Math.max(0, (event.getY(index) - downY - touchSlop) * .5f));
                 indicator.animate().cancel();
-                indicator.setVisibility(VISIBLE);
+                if (!pullShown) {
+                    pullShown = true;
+                    indicator.setVisibility(VISIBLE);
+                    loadingIndicator.setVisibility(VISIBLE);
+                    if (loadingIndicator.getDrawable() != null) {
+                        // LoadingIndicator.onVisibilityChanged() auto-starts morphing when made visible.
+                        // Cancel the auto-animator once on drag start so the shape stays static while pulling.
+                        loadingIndicator.getDrawable().setVisible(true, true, false);
+                    }
+                }
                 indicator.setAlpha(Math.min(1f, pull / dp(48)));
                 indicator.setTranslationY((pull - dp(48)) / 2f);
                 scrollingChild.animate().cancel();
@@ -189,13 +216,35 @@ public class FeedRefreshLayout extends FrameLayout implements Theme.Colorable {
         indicator.requestLayout();
     }
 
-    public void setRefreshing(boolean refreshing) {
-        boolean wasRefreshing = this.refreshing;
-        this.refreshing = refreshing;
+    private void cancelPendingHide() {
+        if (pendingHideRunnable != null) {
+            removeCallbacks(pendingHideRunnable);
+            pendingHideRunnable = null;
+        }
+    }
+
+    private void hideIndicator() {
+        pendingHideRunnable = null;
         indicator.animate().cancel();
         scrollingChild.animate().cancel();
         loadingIndicator.animate().cancel();
+        scrollingChild.animate().translationY(0).setDuration(180).start();
+        indicator.animate().translationY(-dp(20)).alpha(0).setDuration(180)
+                .withEndAction(this::resetIndicator).start();
+    }
+
+    public void setRefreshing(boolean refreshing) {
+        boolean wasRefreshing = this.refreshing;
+        this.refreshing = refreshing;
+        cancelPendingHide();
         if (refreshing) {
+            pullShown = true;
+            if (!wasRefreshing) {
+                refreshStartedAt = SystemClock.uptimeMillis();
+            }
+            indicator.animate().cancel();
+            scrollingChild.animate().cancel();
+            loadingIndicator.animate().cancel();
             indicator.setVisibility(VISIBLE);
             loadingIndicator.setVisibility(VISIBLE);
             loadingIndicator.animate().scaleX(1f).scaleY(1f).rotation(0f).setDuration(180).start();
@@ -205,13 +254,18 @@ public class FeedRefreshLayout extends FrameLayout implements Theme.Colorable {
             indicator.animate().translationY(dp(16)).alpha(1).setDuration(180).start();
             scrollingChild.animate().translationY(dp(72)).setDuration(180).start();
         } else {
-            scrollingChild.animate().translationY(0).setDuration(180).start();
-            indicator.animate().translationY(-dp(20)).alpha(0).setDuration(180)
-                    .withEndAction(this::resetIndicator).start();
+            long elapsed = SystemClock.uptimeMillis() - refreshStartedAt;
+            if (wasRefreshing && elapsed < MIN_REFRESH_DISPLAY_MS) {
+                pendingHideRunnable = this::hideIndicator;
+                postDelayed(pendingHideRunnable, MIN_REFRESH_DISPLAY_MS - elapsed);
+            } else {
+                hideIndicator();
+            }
         }
     }
 
     private void resetIndicator() {
+        pullShown = false;
         indicator.setVisibility(INVISIBLE);
         indicator.setTranslationY(-dp(56));
         indicator.setAlpha(0);
@@ -236,6 +290,7 @@ public class FeedRefreshLayout extends FrameLayout implements Theme.Colorable {
 
     @Override
     protected void onDetachedFromWindow() {
+        cancelPendingHide();
         if (loadingIndicator.getDrawable() != null) {
             loadingIndicator.getDrawable().setVisible(false, false, false);
         }

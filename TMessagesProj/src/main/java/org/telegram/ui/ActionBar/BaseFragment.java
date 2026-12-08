@@ -1832,6 +1832,9 @@ public abstract class BaseFragment {
         if (simpleActionBar != null && simpleActionBar.getOccupyStatusBar()) {
             return Math.max(mSystemInsets.top, AndroidUtilities.statusBarHeight);
         }
+        if (actionBar != null && actionBar.getOccupyStatusBar()) {
+            return Math.max(mSystemInsets.top, AndroidUtilities.statusBarHeight);
+        }
         return mSystemInsets.top;
     }
 

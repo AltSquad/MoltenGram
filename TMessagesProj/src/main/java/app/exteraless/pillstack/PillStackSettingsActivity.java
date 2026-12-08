@@ -175,6 +175,11 @@ public class PillStackSettingsActivity extends BaseNekoSettingsActivity implemen
     }
 
     @Override
+    protected int getListTopExtraPadding() {
+        return AndroidUtilities.dp(8);
+    }
+
+    @Override
     public View createView(Context context) {
         View view = super.createView(context);
         new ItemTouchHelper(new ReorderCallback()).attachToRecyclerView(listView);
