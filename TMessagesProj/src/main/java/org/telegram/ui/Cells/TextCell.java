@@ -208,7 +208,10 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
             subtitleView.measure(MeasureSpec.makeMeasureSpec(width - dp(71 + leftPadding) - valueWidth, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(20), MeasureSpec.EXACTLY));
         }
         if (imageView.getVisibility() == VISIBLE) {
-            if (isIcon) {
+            if (imageView.getBackground() instanceof SettingsActivity.SettingCell.Background) {
+                int boxSize = dp(app.exteraless.appearance.AppearanceConfig.m3ListItems() ? 40 : 28);
+                imageView.measure(MeasureSpec.makeMeasureSpec(boxSize, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(boxSize, MeasureSpec.EXACTLY));
+            } else if (isIcon) {
                 imageView.measure(MeasureSpec.makeMeasureSpec(dp(24), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(31), MeasureSpec.EXACTLY));
             } else {
                 imageView.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(height, MeasureSpec.AT_MOST));
@@ -290,7 +293,11 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
             textView.layout(viewLeft, viewTop, viewLeft + textView.getMeasuredWidth(), viewTop + textView.getMeasuredHeight());
         }
         if (imageView.getVisibility() == VISIBLE) {
-            viewTop = dp(heightDp > 50 ? 0 : 2) + (height - imageView.getMeasuredHeight()) / 2 - imageView.getPaddingTop() + dp(1);
+            if (imageView.getBackground() instanceof SettingsActivity.SettingCell.Background) {
+                viewTop = (height - imageView.getMeasuredHeight()) / 2;
+            } else {
+                viewTop = dp(heightDp > 50 ? 0 : 2) + (height - imageView.getMeasuredHeight()) / 2 - imageView.getPaddingTop() + dp(1);
+            }
             viewLeft = !LocaleController.isRTL ? dp(imageLeft) : width - imageView.getMeasuredWidth() - dp(imageLeft);
             imageView.layout(viewLeft, viewTop, viewLeft + imageView.getMeasuredWidth(), viewTop + imageView.getMeasuredHeight());
         }
@@ -404,6 +411,8 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         iconKeyColors = false;
         ThemeBind.colorFilter(imageView, inDialogs ? Theme.key_dialogIcon : Theme.key_windowBackgroundWhiteGrayIcon, resourcesProvider, PorterDuff.Mode.SRC_IN);
         imageView.setBackground(null);
+        imageView.setScaleType(ImageView.ScaleType.CENTER);
+        imageView.setTranslationX(0);
         if (emojiDrawable != null) {
             emojiDrawable.set((Drawable) null, false);
         }
@@ -715,10 +724,16 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
     }
 
     public void setColorfulIcon(int colorTop, int colorBottom, int resId) {
-        offsetFromImage = getOffsetFromImage(true);
+        boolean isM3 = app.exteraless.appearance.AppearanceConfig.m3ListItems();
+        offsetFromImage = isM3 ? 72 : getOffsetFromImage(true);
+        if (isM3) {
+            imageLeft = 16;
+        }
         imageView.setVisibility(VISIBLE);
-        imageView.setPadding(dp(2), dp(2), dp(2), dp(2));
-        imageView.setTranslationX(dp(LocaleController.isRTL ? 0 : -3));
+        imageView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        int pad = dp(isM3 ? 8 : 4);
+        imageView.setPadding(pad, pad, pad, pad);
+        imageView.setTranslationX(isM3 ? 0 : dp(LocaleController.isRTL ? 0 : -3));
         imageView.setImageResource(resId);
         iconKeyColors = false;
 

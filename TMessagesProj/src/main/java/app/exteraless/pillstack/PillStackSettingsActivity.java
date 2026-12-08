@@ -554,8 +554,10 @@ public class PillStackSettingsActivity extends BaseNekoSettingsActivity implemen
                     if (info != null) {
                         cell.setTextAndValueAndColorfulIcon(info.name.toString(), "", false,
                                 info.iconRes, info.iconColorTop, info.iconColorBottom, divider);
-                        cell.setImageLeft(21);
-                        cell.setOffsetFromImage(65);
+                        if (!app.exteraless.appearance.AppearanceConfig.m3ListItems()) {
+                            cell.setImageLeft(21);
+                            cell.setOffsetFromImage(65);
+                        }
                     }
                     break;
                 }
