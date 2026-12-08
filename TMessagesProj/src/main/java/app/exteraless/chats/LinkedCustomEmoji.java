@@ -39,6 +39,27 @@ public final class LinkedCustomEmoji {
         return entity instanceof TLRPC.TL_messageEntityTextUrl && entity.url != null && entity.url.startsWith(PREFIX);
     }
 
+    public static long parseDocumentId(String url) {
+        if (url == null || !url.startsWith(PREFIX)) {
+            return 0;
+        }
+        try {
+            String idStr = url.substring(PREFIX.length()).trim();
+            int end = 0;
+            while (end < idStr.length() && Character.isDigit(idStr.charAt(end))) {
+                end++;
+            }
+            if (end == 0) {
+                return 0;
+            }
+            long documentId = Long.parseLong(idStr.substring(0, end));
+            return documentId > 0 ? documentId : 0;
+        } catch (Exception e) {
+            FileLog.e(e);
+            return 0;
+        }
+    }
+
     public static TLRPC.TL_messageEntityTextUrl toLink(TLRPC.TL_messageEntityCustomEmoji emoji) {
         TLRPC.TL_messageEntityTextUrl link = new TLRPC.TL_messageEntityTextUrl();
         link.offset = emoji.offset;

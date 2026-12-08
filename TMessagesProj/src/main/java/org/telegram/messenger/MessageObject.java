@@ -6791,11 +6791,20 @@ public class MessageObject {
         } else if (text instanceof TL_iv.textSpoiler) {
             formatRichText(text.text, isOut, photoViewer, maxLength, out, flags | TextStyleSpan.FLAG_STYLE_SPOILER);
         } else if (text instanceof TL_iv.textUrl) {
-            formatRichText(text.text, isOut, photoViewer, maxLength, out, flags);
-            if (out.length() > start) {
-                final TextStyleSpan.TextStyleRun run = new TextStyleSpan.TextStyleRun();
-                run.flags = flags;
-                out.setSpan(new URLSpanBrowser(text.url, run), start, out.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            final long linkedEmojiId = LinkedCustomEmoji.parseDocumentId(text.url);
+            if (linkedEmojiId != 0) {
+                formatRichText(text.text, isOut, photoViewer, maxLength, out, flags);
+                if (out.length() == start) {
+                    out.append("😀");
+                }
+                out.setSpan(new AnimatedEmojiSpan(linkedEmojiId, null), start, out.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            } else {
+                formatRichText(text.text, isOut, photoViewer, maxLength, out, flags);
+                if (out.length() > start) {
+                    final TextStyleSpan.TextStyleRun run = new TextStyleSpan.TextStyleRun();
+                    run.flags = flags;
+                    out.setSpan(new URLSpanBrowser(text.url, run), start, out.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                }
             }
         } else if (text instanceof TL_iv.textEmail) {
             formatRichText(text.text, isOut, photoViewer, maxLength, out, flags);

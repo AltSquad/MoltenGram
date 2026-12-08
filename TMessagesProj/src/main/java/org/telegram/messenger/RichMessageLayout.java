@@ -2337,8 +2337,30 @@ public class RichMessageLayout {
             formatTextAndSetSpan(text.text, out, flags, new StyleSpan(this, flags));
         } else if (text instanceof TL_iv.textUrl) {
             final TL_iv.textUrl textUrl = (TL_iv.textUrl) text;
-            formatTextAndSetSpan(text.text, out, flags,
-                new URLSpanReplacement(textUrl.url, getTextStyleRun(TextStyleSpan.FLAG_STYLE_TEXT_URL)));
+            final long linkedEmojiId = app.exteraless.chats.LinkedCustomEmoji.parseDocumentId(textUrl.url);
+            if (linkedEmojiId != 0) {
+                final int start = out.length();
+                formatText(text.text, out, flags);
+                if (out.length() == start) {
+                    out.append("😀");
+                }
+                final int end = out.length();
+                final boolean inButton = BitwiseUtils.hasFlag(flags, TEXT_FLAG_BLOCK_BUTTON);
+                final int block = flags & TEXT_FLAG_BLOCKS;
+                final AnimatedEmojiSpan emojiSpan;
+                if (block >= TEXT_FLAG_BLOCK_HEADING1 && block <= TEXT_FLAG_BLOCK_HEADING6) {
+                    final TextPaint headingPaint = new TextPaint(textPaint);
+                    new StyleSpan(this, flags, true).applyStyle(headingPaint);
+                    emojiSpan = new AnimatedEmojiSpan(linkedEmojiId, .85f, headingPaint.getFontMetricsInt());
+                } else {
+                    emojiSpan = new AnimatedEmojiSpan(linkedEmojiId, inButton ? 1 : 1.2f, null)
+                        .setSize(dp(4 + fontSize + (inButton ? -2 : 4)));
+                }
+                out.setSpan(emojiSpan, start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            } else {
+                formatTextAndSetSpan(text.text, out, flags,
+                    new URLSpanReplacement(textUrl.url, getTextStyleRun(TextStyleSpan.FLAG_STYLE_TEXT_URL)));
+            }
         } else if (text instanceof TL_iv.textEmail) {
             final TL_iv.textEmail textEmail = (TL_iv.textEmail) text;
             formatTextAndSetSpan(text.text, out, flags,
