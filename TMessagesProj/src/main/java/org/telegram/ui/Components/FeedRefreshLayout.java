@@ -156,9 +156,6 @@ public class FeedRefreshLayout extends FrameLayout implements Theme.Colorable {
                 loadingIndicator.setScaleX(scale);
                 loadingIndicator.setScaleY(scale);
                 loadingIndicator.setRotation(dragPercent * 120f + overPull * 60f);
-                if (loadingIndicator.getDrawable() != null) {
-                    loadingIndicator.getDrawable().setVisible(true, false, false);
-                }
                 break;
             case MotionEvent.ACTION_UP:
                 finishPull(pull >= dp(72));
@@ -200,9 +197,10 @@ public class FeedRefreshLayout extends FrameLayout implements Theme.Colorable {
         loadingIndicator.animate().cancel();
         if (refreshing) {
             indicator.setVisibility(VISIBLE);
+            loadingIndicator.setVisibility(VISIBLE);
             loadingIndicator.animate().scaleX(1f).scaleY(1f).rotation(0f).setDuration(180).start();
-            if (loadingIndicator.getDrawable() != null) {
-                loadingIndicator.getDrawable().setVisible(true, !wasRefreshing, true);
+            if (!wasRefreshing && loadingIndicator.getDrawable() != null) {
+                loadingIndicator.getDrawable().setVisible(true, true, true);
             }
             indicator.animate().translationY(dp(16)).alpha(1).setDuration(180).start();
             scrollingChild.animate().translationY(dp(72)).setDuration(180).start();

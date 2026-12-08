@@ -706,6 +706,15 @@ public final class ClientNewsFeedLoader {
 
         Runnable onAllRecsDone = () -> {
             ArrayList<TLRPC.Chat> recList = new ArrayList<>(recMap.values());
+            if (recList.isEmpty() && !subscribed.isEmpty()) {
+                // Non-Premium fallback: if Telegram returns no unsubscribed recommendations,
+                // populate For You from non-disliked subscribed channels so the feed is never empty.
+                for (SubscribedChannel sc : subscribed) {
+                    if (sc.chat != null && sc.chat.access_hash != 0 && !isChannelDisliked(account, sc.chat.id)) {
+                        recList.add(sc.chat);
+                    }
+                }
+            }
             if (!recList.isEmpty()) {
                 mc.putChats(recList, false);
             }
