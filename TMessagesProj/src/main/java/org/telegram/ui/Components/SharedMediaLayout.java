@@ -167,7 +167,6 @@ import org.telegram.ui.LocationActivity;
 import org.telegram.ui.PhotoViewer;
 import org.telegram.ui.PremiumPreviewFragment;
 import org.telegram.ui.ProfileActivity;
-import org.telegram.ui.ProfileActivity2;
 import org.telegram.ui.ProfileStoriesCollectionTabs;
 import org.telegram.ui.SelectStoriesBottomSheet;
 import org.telegram.ui.Stars.StarsController;
@@ -920,22 +919,6 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 dialogId = mediaActivity.getDialogId();
             } else if (fragment instanceof DialogsActivity) {
                 dialogId = fragment.getUserConfig().getClientUserId();
-            } else if (fragment instanceof ProfileActivity2) {
-                final ProfileActivity2 profileActivity = (ProfileActivity2) fragment;
-                dialogId = profileActivity.getDialogId();
-                topicId = profileActivity.getTopicId();
-
-                if (dialogId != fragment.getUserConfig().getClientUserId()) {
-                    fragment.getMessagesController().getSavedMessagesController().hasSavedMessages(dialogId, hasMessages -> {
-                        this.hasSavedMessages = hasMessages;
-                        this.checkedHasSavedMessages = true;
-                        if (hasSavedMessages) {
-                            for (int a = 0, N = delegates.size(); a < N; a++) {
-                                delegates.get(a).mediaCountUpdated();
-                            }
-                        }
-                    });
-                }
             }
 
             if (mergeDialogId == 0 && DialogObject.isChatDialog(dialogId)) {
@@ -1679,7 +1662,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         this.viewType = viewType;
         this.resourcesProvider = resourcesProvider;
 
-        globalGradientView = new FlickerLoadingView(context);
+        globalGradientView = new FlickerLoadingView(context, resourcesProvider);
         globalGradientView.setIsSingleCell(true);
 
         TLRPC.User user = parent.getMessagesController().getUser(did);
@@ -1776,7 +1759,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         for (int a = 0; a < 10; a++) {
             //cellCache.add(new SharedPhotoVideoCell(context));
             if (initialTab == MediaDataController.MEDIA_MUSIC) {
-                SharedAudioCell cell = new SharedAudioCell(context) {
+                SharedAudioCell cell = new SharedAudioCell(context, SharedAudioCell.VIEW_TYPE_DEFAULT, resourcesProvider) {
                     @Override
                     public boolean needPlayMessage(MessageObject messageObject) {
                         if (messageObject.isVoice() || messageObject.isRoundVideo()) {
@@ -2377,6 +2360,9 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                     updateOptionsSearch(true);
                 }
             };
+            if (tabsGlassFactory != null) {
+                giftsContainer.setButtonGlass(tabsGlassFactory, tabsGlassColors);
+            }
             updateGiftsPaddingTop();
 
             storiesContainer = new ProfileStoriesCollectionTabs(
@@ -2419,7 +2405,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                         ItemOptions o = ItemOptions.makeOptions(profileActivity, view)
                             .setScrimViewBackground(new Drawable() {
                                 private final Drawable bg = Theme.createRoundRectDrawable(dp(16), dp(16), Theme.blendOver(
-                                    Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider),
+                                    Theme.getCardColor(resourcesProvider),
                                     Theme.multAlpha(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider), 0.04f)
                                 ));
                                 private final Rect bgBounds = new Rect();
@@ -2448,7 +2434,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                         o.add(R.drawable.msg_delete, getString(R.string.StoriesAlbumMenuDeleteAlbum), true, () -> openDeleteStoriesAlbumAlert(profileActivity, dialog_id, albumId));
                         o.show();
                     }
-                }) {
+                }, resourcesProvider) {
 
                 @Override
                 protected void updatedReordering(boolean reordering) {
@@ -2782,8 +2768,9 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                                 if (archivedHintPaint == null) {
                                     archivedHintPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
                                     archivedHintPaint.setTextSize(dp(14));
-                                    archivedHintPaint.setColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText2));
                                 }
+                                // the content's colours may change while it is shown
+                                archivedHintPaint.setColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText2));
                                 int width = getMeasuredWidth() - dp(60);
                                 if (archivedHintLayout == null || archivedHintLayout.getWidth() != width) {
                                     boolean isChannel = profileActivity != null && ChatObject.isChannelAndNotMegaGroup(profileActivity.getMessagesController().getChat(-dialog_id));
@@ -3201,6 +3188,9 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                         final TLRPC.Chat currentChat = profileActivity.getMessagesController().getChat(did);
 
                         ItemOptions o = ItemOptions.makeOptions(mediaPage, resourcesProvider, cell);
+                        if (profileActivity != null && profileActivity.getItemOptionsGlassColors() != null) {
+                            o.setMenuGlassLook(profileActivity.getItemOptionsGlassColors());
+                        }
                         o.offsetByContainer();
                         o.setGravity(messageObject.isOutOwner() ? Gravity.RIGHT : Gravity.LEFT);
                         o.add(R.drawable.msg_message, getString(R.string.AccDescrGoToMessage), () -> {
@@ -3394,7 +3384,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             mediaPages[a].animatingImageView.setVisibility(View.GONE);
             mediaPages[a].listView.addOverlayView(mediaPages[a].animatingImageView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
-            mediaPages[a].progressView = new FlickerLoadingView(context) {
+            mediaPages[a].progressView = new FlickerLoadingView(context, resourcesProvider) {
 
                 @Override
                 public int getColumnsCount() {
@@ -3427,8 +3417,11 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
                 @Override
                 protected void onDraw(Canvas canvas) {
-                    backgroundPaint.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
-                    canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), backgroundPaint);
+                    // a host drawing the screen's background itself: the placeholders only
+                    if (pagesBackground == null) {
+                        backgroundPaint.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
+                        canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), backgroundPaint);
+                    }
                     super.onDraw(canvas);
                 }
             };
@@ -3444,7 +3437,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 mediaPages[a].setVisibility(View.GONE);
             }
 
-            mediaPages[a].emptyView = new StickerEmptyView(context, mediaPages[a].progressView, StickerEmptyView.STICKER_TYPE_SEARCH) {
+            mediaPages[a].emptyView = new StickerEmptyView(context, mediaPages[a].progressView, StickerEmptyView.STICKER_TYPE_SEARCH, resourcesProvider) {
                 @Override
                 protected void onVisibilityChange(float factor) {
                     super.onVisibilityChange(factor);
@@ -3453,6 +3446,12 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             };
             mediaPages[a].emptyView.setVisibility(View.GONE, false);
             mediaPages[a].emptyView.setAnimateLayoutChange(true);
+            // its least height depends on the content's
+            mediaPages[a].emptyView.linearLayout.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+                if (b - t != ob - ot && lastVisibleHeight != 0) {
+                    v.post(() -> setVisibleHeight(lastVisibleHeight));
+                }
+            });
             mediaPages[a].addView(mediaPages[a].emptyView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
             mediaPages[a].emptyView.setOnTouchListener((v, event) -> true);
             mediaPages[a].emptyView.showProgress(true, false);
@@ -4306,7 +4305,8 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                     return false;
                 }
                 final ItemOptions o = ItemOptions.makeOptions(profileActivity, view);
-                o.setScrimViewBackground(Theme.createRoundRectDrawable(dp(24), Theme.getColor(Theme.key_windowBackgroundWhite)));
+                // under the lifted tab: the card colour of the content (see-through over a profile's colours)
+                o.setScrimViewBackground(Theme.createRoundRectDrawable(dp(24), Theme.getCardColor(resourcesProvider)));
                 o.add(R.drawable.tabs_reorder, getString(R.string.ProfileTabSetAsMain), () -> {
                     if (profileActivity == null) return;
                     final TLObject r;
@@ -5905,14 +5905,25 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
     }
 
     private int lastVisibleHeight;
+    /**
+     * The least visible height the page's empty view is centred in: its content clear of the tabs above (the stories and
+     * their albums have a row of their own); with less of the page on the screen it goes on below, not up under the tabs.
+     * The content is in the middle of the empty view's height, less its paddings, 15dp up (its 30dp bottom margin).
+     */
+    private int getEmptyViewMinHeight(MediaPage page) {
+        final StickerEmptyView emptyView = page.emptyView;
+        final boolean stories = page.selectedType == TAB_STORIES || isStoryAlbumPageType(page.selectedType);
+        final int above = pagesTabsTop + dp(48) + (stories ? dp(42) : 0) + dp(12);
+        final int content = emptyView.linearLayout.getMeasuredHeight() > 0 ? emptyView.linearLayout.getMeasuredHeight() : dp(stories ? 160 : 96);
+        return 2 * above + content - (emptyView.getPaddingTop() - emptyView.getPaddingBottom()) + dp(30);
+    }
+
     public void setVisibleHeight(int height) {
         lastVisibleHeight = height;
         for (int a = 0; a < mediaPages.length; a++) {
-            final int minHeight = pagesFullscreen
-                ? getEmptyViewPaddingTop(mediaPages[a].selectedType) + getEmptyViewPaddingBottom(mediaPages[a].selectedType) + dp(80)
-                : dp(mediaPages[a].selectedType == TAB_STORIES ? 280 : 120);
-            float t = -(getMeasuredHeight() - Math.max(height, minHeight)) / 2f;
-            mediaPages[a].emptyView.setTranslationY(t);
+            final StickerEmptyView emptyView = mediaPages[a].emptyView;
+            float t = -(getMeasuredHeight() - Math.max(height, getEmptyViewMinHeight(mediaPages[a]))) / 2f;
+            emptyView.setTranslationY(t);
             mediaPages[a].progressView.setTranslationY(-t);
         }
         if (botPreviewsContainer != null) {
@@ -9813,7 +9824,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         @NonNull
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            DialogCell cell = new DialogCell(null, mContext, false, true) {
+            DialogCell cell = new DialogCell(null, mContext, false, true, profileActivity.getCurrentAccount(), resourcesProvider) {
                 @Override
                 public boolean isForumCell() {
                     return false;
@@ -10047,7 +10058,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         @NonNull
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            DialogCell cell = new DialogCell(null, mContext, false, true) {
+            DialogCell cell = new DialogCell(null, mContext, false, true, profileActivity.getCurrentAccount(), resourcesProvider) {
                 @Override
                 public boolean isForumCell() {
                     return false;
@@ -10158,7 +10169,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 });
                 view = cell;
             } else {
-                view = new ProfileSearchCell(mContext, resourcesProvider);
+                view = new ProfileSearchCell(mContext, resourcesProvider).useCustomPaints();
             }
             view.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             return new RecyclerListView.Holder(view);
@@ -10264,8 +10275,8 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             try {
                 if (gradientView != null && gradientView.getBackground() instanceof GradientDrawable) {
                     ((GradientDrawable) gradientView.getBackground()).setColors(new int[] {
-                        Theme.multAlpha(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider), .4f),
-                        Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider)
+                        Theme.multAlpha(Theme.getCardColor(resourcesProvider), .4f),
+                        Theme.getCardColor(resourcesProvider)
                     });
                 }
             } catch (Exception e) {
@@ -10284,14 +10295,14 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             this.currentAccount = currentAccount;
             this.resourcesProvider = resourcesProvider;
 
-            channelCell = new ProfileSearchCell(context, resourcesProvider);
+            channelCell = new ProfileSearchCell(context, resourcesProvider).useCustomPaints();
             ThemeBind.selectorBackground(channelCell, Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector, resourcesProvider), Theme.RIPPLE_MASK_ALL), null, ThemeBind.of(Theme.key_listSelector), resourcesProvider);
             addView(channelCell, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
             gradientView = new View(context);
             gradientView.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] {
-                Theme.multAlpha(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider), .4f),
-                Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider)
+                Theme.multAlpha(Theme.getCardColor(resourcesProvider), .4f),
+                Theme.getCardColor(resourcesProvider)
             }));
             addView(gradientView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 60));
 
@@ -10418,7 +10429,13 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             View view;
             switch (viewType) {
                 case VIEW_TYPE_GROUP:
-                    view = new ProfileSearchCell(mContext, resourcesProvider);
+                    view = new ProfileSearchCell(mContext, resourcesProvider).useCustomPaints();
+                    break;
+                case VIEW_TYPE_GROUP_CREATE:
+                    ManageChatTextCell createCell = new ManageChatTextCell(mContext, resourcesProvider);
+                    createCell.setColors(Theme.key_windowBackgroundWhiteBlueIcon, Theme.key_windowBackgroundWhiteBlueButton);
+                    createCell.setTextLeft(AndroidUtilities.leftBaseline);
+                    view = createCell;
                     break;
                 case VIEW_TYPE_GROUP_EMPTY:
                     View emptyStubView = createEmptyStubView(mContext, 6, dialog_id, resourcesProvider);
@@ -11876,6 +11893,85 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
     /* Pages under the glass of the host */
 
+    /**
+     * The host's own background under the pages, e.g. the profile's colours on the whole screen: the pages' gray goes out
+     * as it comes, the cards of their lists are drawn by the host.
+     */
+    public interface PagesBackground {
+        /** 0: the pages' own background, 1: the host's. */
+        float getProgress();
+
+        /** A card of a list of the pages, in the list's coordinates. */
+        void drawCard(Canvas canvas, View list, RectF rect, float topRadius, float bottomRadius, float alpha);
+    }
+
+    private PagesBackground pagesBackground;
+
+    /** The tabs' texts take the colours of the provider again. */
+    public void updateTabsColors() {
+        if (scrollSlidingTextTabStrip != null) {
+            scrollSlidingTextTabStrip.updateColors();
+        }
+        // the player above the tabs: its colours and its glass (the spans of its title keep the colour they were made with)
+        if (fragmentContextView != null) {
+            fragmentContextView.updateColors();
+        }
+        if (topPanelLayout != null) {
+            topPanelLayout.invalidate();
+        }
+    }
+
+    /** Another glass under the tabs, e.g. of the colours of a profile's cards. */
+    public void setTabsGlass(BlurredBackgroundDrawableViewFactory factory, BlurredBackgroundProvider colors) {
+        if (scrollSlidingTextTabStrip == null || customTabs()) {
+            return;
+        }
+        final BlurredBackgroundDrawable background = factory.create(scrollSlidingTextTabStrip, colors);
+        background.setRadius(dp(18));
+        background.setPadding(dp(6.666f));
+        scrollSlidingTextTabStrip.setBlurredBackground(background);
+        scrollSlidingTextTabStrip.invalidate();
+        if (topPanelLayout != null) {
+            // the player above the tabs is on the same glass
+            final BlurredBackgroundDrawable panelBackground = factory.create(topPanelLayout, colors);
+            panelBackground.setRadius(dp(24));
+            panelBackground.setPadding(dp(7));
+            topPanelLayout.setBlurredBackground(panelBackground);
+            topPanelLayout.invalidate();
+        }
+        tabsGlassFactory = factory;
+        tabsGlassColors = colors;
+        if (giftsContainer != null) {
+            giftsContainer.setButtonGlass(factory, colors);
+        }
+    }
+
+    private BlurredBackgroundDrawableViewFactory tabsGlassFactory;
+    private BlurredBackgroundProvider tabsGlassColors;
+
+
+    /** The host's background changed its progress: the pages draw the gray going out over it themselves. */
+    public void invalidatePagesBackground() {
+        for (MediaPage page : mediaPages) {
+            if (page != null) {
+                page.invalidate();
+                if (page.progressView != null) {
+                    page.progressView.invalidate();
+                }
+            }
+        }
+    }
+
+    public void setPagesBackground(PagesBackground background) {
+        pagesBackground = background;
+        for (MediaPage page : mediaPages) {
+            if (page != null) {
+                updatePageBackground(page);
+                page.invalidate();
+            }
+        }
+    }
+
     /** The host draws its glass over the pages: they draw their own background and their lists overscan this layout. */
     private boolean pagesFullscreen;
     private int pagesTabsTop;
@@ -11951,8 +12047,8 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
     /** The pages over the host's header: the top of this layout is not the top of a card. */
     @Override
-    public boolean hasSectionContentAboveTop() {
-        return pagesFullscreen && pagesVisibleOverscanTop > 0;
+    public int getSectionContentAboveTop() {
+        return pagesFullscreen ? Math.min(pagesVisibleOverscanTop, pagesOverscanTop) : 0;
     }
 
     private @Nullable GlassEngine pagesGlassEngine;
@@ -12034,10 +12130,22 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
      */
     private void updatePageBackground(MediaPage page) {
         final boolean sections = page.listView.hasSections();
-        if (sections) {
-            page.listView.setSectionsDrawBackground(pagesFullscreen);
+        if (pagesBackground != null) {
+            // the page's gray going out over the host's background, the cards from the host
+            if (sections) {
+                page.listView.setSectionsDrawBackground(false);
+                final RecyclerListView listView = page.listView;
+                listView.setSectionsBackgroundDrawer((canvas, rect, topRadius, bottomRadius, alpha) ->
+                    pagesBackground.drawCard(canvas, listView, rect, topRadius, bottomRadius, alpha));
+            }
+            // the host draws the screen's background under the pages: none of their own
+            page.setDrawPageBackground(false);
+        } else {
+            if (sections) {
+                page.listView.setSectionsDrawBackground(pagesFullscreen);
+            }
+            page.setDrawPageBackground(pagesFullscreen && !sections && page.selectedType != TAB_POLL);
         }
-        page.setDrawPageBackground(pagesFullscreen && !sections && page.selectedType != TAB_POLL);
         if (page.selectedType == TAB_POLL) {
             final Drawable wallpaper = PreviewView.getBackgroundDrawable(
                 page.wallpaper != null ? page.wallpaper : page.getBackground(),

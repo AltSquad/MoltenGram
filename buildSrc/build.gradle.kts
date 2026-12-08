@@ -8,6 +8,10 @@ gradlePlugin {
             id = "org.telegram.lottie-meta"
             implementationClass = "org.telegram.lottie.LottieMetaPlugin"
         }
+        register("schemeTests") {
+            id = "org.telegram.scheme-tests"
+            implementationClass = "org.telegram.schemetests.SchemeTestsPlugin" 
+        }
     }
 }
 
@@ -15,6 +19,9 @@ repositories {
     google()
     mavenCentral()
     gradlePluginPortal()
+}
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+    incremental = false
 }
 
 dependencies {
