@@ -15578,6 +15578,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             updateSearchArray();
         }
 
+        public SearchResult[] getSearchArray() {
+            ensureInitialized();
+            return searchArray;
+        }
+
         private void updateSearchArray() {
             HashMap<Integer, SearchResult> resultHashMap = new HashMap<>();
             for (int a = 0; a < searchArray.length; a++) {

@@ -2257,7 +2257,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     private ProfileActivity.SearchAdapter createUpgradedSearchAdapter(Context context) {
         return new ProfileActivity.SearchAdapter(this, context) {
-            private SearchResult[] reflectedSearchArray;
             private ArrayList<SearchResult> customResults = new ArrayList<>();
             private ArrayList<MessagesController.FaqSearchResult> customFaqResults = new ArrayList<>();
             private ArrayList<CharSequence> customResultNames = new ArrayList<>();
@@ -2266,27 +2265,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             private String customLastQuery;
 
             {
-                try {
-                    for (java.lang.reflect.Field f : ProfileActivity.SearchAdapter.class.getDeclaredFields()) {
-                        if (f.getType() == SearchResult[].class) {
-                            f.setAccessible(true);
-                            reflectedSearchArray = (SearchResult[]) f.get(this);
-                            break;
-                        }
-                    }
-                } catch (Exception e) {
-                    FileLog.e(e);
-                }
-                if (reflectedSearchArray == null) {
-                    ArrayList<tw.nekomimi.nekogram.helpers.SettingsSearchResult> fallbackList = SettingsHelper.onCreateSearchArray(
-                            fragment -> AndroidUtilities.runOnUIThread(() -> presentFragment(fragment, false, false))
-                    );
-                    reflectedSearchArray = new SearchResult[fallbackList.size()];
-                    for (int i = 0; i < fallbackList.size(); i++) {
-                        tw.nekomimi.nekogram.helpers.SettingsSearchResult r = fallbackList.get(i);
-                        reflectedSearchArray[i] = new SearchResult(r.guid, r.searchTitle, null, r.path1, r.path2, r.iconResId, r.openRunnable);
-                    }
-                }
                 reRunSearchRunnable = () -> runSearch(customLastQuery != null ? customLastQuery : "", 0);
             }
 
@@ -2318,7 +2296,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 }
                 final int algo = SettingsHelper.getSearchAlgorithm();
                 final int highlightColor = getThemedColor(Theme.key_windowBackgroundWhiteBlueText4);
-                final SearchResult[] arrSnapshot = reflectedSearchArray;
+                final SearchResult[] arrSnapshot = getSearchArray();
                 final ArrayList<MessagesController.FaqSearchResult> mcFaq = MessagesController.getInstance(currentAccount).faqSearchArray;
                 final ArrayList<MessagesController.FaqSearchResult> faqSnapshot = (faqWebPage != null && mcFaq != null) ? new ArrayList<>(mcFaq) : null;
 
