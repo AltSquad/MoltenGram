@@ -135,6 +135,17 @@ object CustomEmojiStatusHelper {
     @JvmStatic
     fun cleanBio(text: String?): String {
         if (text.isNullOrEmpty()) return ""
+        var hasSpecial = false
+        for (i in 0 until text.length) {
+            val c = text[i].code
+            if ((c in 0xFE00..0xFE0F) || (c in 0x200B..0x200F) || (c in 0x2060..0x206E) || c == 0xFEFF) {
+                hasSpecial = true
+                break
+            }
+        }
+        if (!hasSpecial && !text.contains("tg://emoji")) {
+            return text.trim()
+        }
         var cleaned = ProfileInvisibleMetadata.stripAllTags(text)
         cleaned = FRAMED_TAG_REGEX.replace(cleaned, "")
         cleaned = LEGACY_VS_REGEX.replace(cleaned, "")
@@ -159,8 +170,8 @@ object CustomEmojiStatusHelper {
             return if (cached != 0L) cached else null
         }
         val prefId = OpenExteraConfig.getPreferences().getLong(KEY_PREFIX_USER + userId, 0L)
+        statusCache[userId] = prefId
         if (prefId != 0L) {
-            statusCache[userId] = prefId
             val isColl = OpenExteraConfig.getPreferences().getBoolean(KEY_COLLECTIBLE_PREFIX + userId, false)
             collectibleCache[userId] = isColl
             return prefId

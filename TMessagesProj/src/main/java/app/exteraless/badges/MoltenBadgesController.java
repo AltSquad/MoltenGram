@@ -110,7 +110,7 @@ public final class MoltenBadgesController {
     private static final AtomicBoolean syncingRegistry = new AtomicBoolean(false);
     private static final AtomicBoolean resolvingPack = new AtomicBoolean(false);
 
-    private static LongSparseArray<BadgeInfo> badgesMap = new LongSparseArray<>();
+    private static volatile LongSparseArray<BadgeInfo> badgesMap = new LongSparseArray<>();
     private static HashMap<String, Integer> roleToPackIndex = new HashMap<>();
     private static HashMap<String, Long> roleToDocumentId = new HashMap<>();
     private static HashMap<String, String> roleToPack = new HashMap<>();
@@ -192,9 +192,7 @@ public final class MoltenBadgesController {
         }
         ensureInitialized();
         long id = normalizeEntityId(rawEntityId);
-        synchronized (LOCK) {
-            return badgesMap.get(id);
-        }
+        return badgesMap.get(id);
     }
 
     public static long resolveDocumentId(BadgeInfo info) {

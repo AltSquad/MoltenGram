@@ -10047,7 +10047,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 updateProfileData(false);
             }
         } else if (id == NotificationCenter.updateSearchSettings) {
-            if (searchAdapter != null) {
+            if (searchAdapter != null && searchAdapter.isInitialized()) {
                 searchAdapter.searchArray = searchAdapter.onCreateSearchArray(ProfileActivity.this);
                 searchAdapter.recentSearches.clear();
                 searchAdapter.updateSearchArray();
@@ -13575,6 +13575,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     private Animator searchExpandTransition(boolean enter) {
         if (enter) {
+            if (searchAdapter != null) {
+                searchAdapter.ensureInitialized();
+            }
             AndroidUtilities.requestAdjustResize(getParentActivity(), classGuid);
             AndroidUtilities.setAdjustResizeToNothing(getParentActivity(), classGuid);
         }
@@ -15538,7 +15541,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             }
         }
 
-        private SearchResult[] searchArray;
+        private SearchResult[] searchArray = new SearchResult[0];
+        private boolean searchArrayLoaded;
         private ArrayList<MessagesController.FaqSearchResult> faqSearchArray = new ArrayList<>();
 
         private final BaseFragment fragment;
@@ -15559,6 +15563,17 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             this.fragment = fragment;
             this.currentAccount = fragment.getCurrentAccount();
             mContext = context;
+        }
+
+        public boolean isInitialized() {
+            return searchArrayLoaded;
+        }
+
+        public void ensureInitialized() {
+            if (searchArrayLoaded) {
+                return;
+            }
+            searchArrayLoaded = true;
             searchArray = onCreateSearchArray(fragment);
             updateSearchArray();
         }
@@ -16190,6 +16205,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
 
         public void search(String text) {
+            ensureInitialized();
             lastSearchString = text;
             if (searchRunnable != null) {
                 Utilities.searchQueue.cancelRunnable(searchRunnable);
