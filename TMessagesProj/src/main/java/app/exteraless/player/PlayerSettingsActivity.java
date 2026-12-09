@@ -299,7 +299,7 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
             };
             showSelector(getString(R.string.OEAppearancePlayerVideoSeekbarMode), options, which -> {
                 AppearanceConfig.videoSeekbarMode.setConfigInt(which);
-                updateRowsId();
+                updateRows();
                 if (listAdapter != null) listAdapter.notifyDataSetChanged();
             });
         } else if (position == videoSeekbarIndicatorRow) {
