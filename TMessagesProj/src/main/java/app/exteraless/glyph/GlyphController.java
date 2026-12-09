@@ -1,5 +1,7 @@
 package app.exteraless.glyph;
 
+import java.util.concurrent.CopyOnWriteArrayList;
+
 import android.content.ComponentName;
 import android.content.Context;
 import android.graphics.Bitmap;
