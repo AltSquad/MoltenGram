@@ -269,4 +269,14 @@
 <string name="OESleepFadeOut">Плавное затухание</string>
 <string name="OESleepFadeOutDesc">Последние 10 сек</string>
 <string name="OESleepStart">Старт</string>
+    <string name="OEAppearancePlayerVideoSeekbarHeader">Ползунок видеоплеера</string>
+    <string name="OEAppearancePlayerVideoSeekbarMode">Стиль ползунка видео</string>
+    <string name="OEAppearancePlayerVideoSeekbarFollowAudio">Как в музыкальном плеере</string>
+    <string name="OEAppearancePlayerVideoSeekbarDefault">Стандартный</string>
+    <string name="OEAppearancePlayerVideoSeekbarMd3">Material 3</string>
+    <string name="OEAppearancePlayerVideoSeekbarWavy">Волнистый</string>
+    <string name="OEAppearancePlayerVideoSeekbarThickness">Толщина ползунка видео</string>
+    <string name="OEAppearancePlayerVideoSeekbarIndicator">Индикатор ползунка видео</string>
+    <string name="OEAppearancePlayerVideoWaveAmplitude">Амплитуда волны видео</string>
+    <string name="OEAppearancePlayerVideoWaveSpeed">Скорость волны видео</string>
 </resources>

@@ -269,4 +269,14 @@
 <string name="OESleepFadeOut">Fade out</string>
 <string name="OESleepFadeOutDesc">Last 10 sec</string>
 <string name="OESleepStart">Start</string>
+    <string name="OEAppearancePlayerVideoSeekbarHeader">Video Player Seekbar</string>
+    <string name="OEAppearancePlayerVideoSeekbarMode">Video seekbar style</string>
+    <string name="OEAppearancePlayerVideoSeekbarFollowAudio">Same as music player</string>
+    <string name="OEAppearancePlayerVideoSeekbarDefault">Default</string>
+    <string name="OEAppearancePlayerVideoSeekbarMd3">Material 3</string>
+    <string name="OEAppearancePlayerVideoSeekbarWavy">Wavy</string>
+    <string name="OEAppearancePlayerVideoSeekbarThickness">Video seekbar thickness</string>
+    <string name="OEAppearancePlayerVideoSeekbarIndicator">Video seekbar indicator</string>
+    <string name="OEAppearancePlayerVideoWaveAmplitude">Video wave amplitude</string>
+    <string name="OEAppearancePlayerVideoWaveSpeed">Video wave speed</string>
 </resources>

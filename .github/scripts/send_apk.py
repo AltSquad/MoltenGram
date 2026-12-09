@@ -93,7 +93,7 @@ def caption(download_url=None):
     run_url = os.environ.get('RUN_URL', '')
     tail = f"`{sha}`\n{run_url}"
     if download_url:
-        tail += f"\n\n🔗 Прямая ссылка: {download_url}"
+        tail += f"\n\nПрямая ссылка: {download_url}"
 
     entries = get_entries()
     skipped = 0
@@ -157,9 +157,9 @@ async def send_file_to_targets(apk_path, cap_text, download_url=None):
     tokens = [t for t in FALLBACK_BOT_TOKENS if t]
 
     # 1. Сначала гарантированно отправляем текстовое уведомление со ссылкой по обычному HTTPS API
-    msg_body = f"🧪 **{TITLE}**\n\n"
+    msg_body = f"**{TITLE}**\n\n"
     if download_url:
-        msg_body += f"📥 **[Скачать тестовый APK файл]({download_url})**\n\n"
+        msg_body += f"**[Скачать тестовый APK файл]({download_url})**\n\n"
     msg_body += cap_text
 
     for token in tokens:

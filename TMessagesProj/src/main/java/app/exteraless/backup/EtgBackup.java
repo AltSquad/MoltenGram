@@ -804,6 +804,11 @@ public final class EtgBackup {
                 value -> value.matches("^[a-z_,]{1,128}$"));
         bool(list, Category.PLAYER, "OEAppearanceChatMediaSeekbarEnabled", AppearanceConfig.chatMediaSeekbarEnabled);
         bool(list, Category.PLAYER, "OEAppearanceClassicPlayerSeekbarEnabled", AppearanceConfig.classicPlayerSeekbarEnabled);
+        integer(list, Category.PLAYER, "OEAppearanceVideoSeekbarMode", AppearanceConfig.videoSeekbarMode, 0, 3);
+        integer(list, Category.PLAYER, "OEAppearanceVideoWaveAmplitude", AppearanceConfig.videoWaveAmplitude, 1, 16);
+        integer(list, Category.PLAYER, "OEAppearanceVideoWaveSpeed", AppearanceConfig.videoWaveSpeed, 1, 20);
+        integer(list, Category.PLAYER, "OEAppearanceVideoSeekbarThickness", AppearanceConfig.videoSeekbarThickness, 2, 16);
+        integer(list, Category.PLAYER, "OEAppearanceVideoSeekbarIndicator", AppearanceConfig.videoSeekbarIndicator, 0, 2);
     }
 
     private static void addGlyphEntries(List<Entry> list) {

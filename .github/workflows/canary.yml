@@ -147,19 +147,18 @@ jobs:
           prerelease: true
           make_latest: false
           body: |
-            ## 🔥 MoltenGram ${{ steps.release_meta.outputs.version }} Caramel · Canary `#${{ github.run_number }}` (`${{ steps.release_meta.outputs.short_sha }}`)
-            - **Коммит / Commit:** [`${{ steps.release_meta.outputs.short_sha }}`](${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}) — ${{ github.event.head_commit.message }}
-            - **База и AI / Core & AI:** Telegram **${{ steps.release_meta.outputs.version }}** (layer 237), интеграция Ленты каналов с переводчиком и настройками MoltenGram, Gemini Nano & Dictation AI, Android System STT, исправления для Android 17 и устранение утечек памяти/OOM — [Основные](tg://moltengram/general) и [Инструменты](tg://moltengram/tools)
+            ## MoltenGram ${{ steps.release_meta.outputs.version }} Caramel · Canary `#${{ github.run_number }}` (`${{ steps.release_meta.outputs.short_sha }}`)
+            - **Коммит:** [`${{ steps.release_meta.outputs.short_sha }}`](${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}) — ${{ github.event.head_commit.message }}
+            - **База Telegram ${{ steps.release_meta.outputs.version }} (layer 237):** ускоренное открытие профилей, встроенный Tor без Orbot, объединённый переводчик Ленты и исправленный OTA-апдейтер — [Основные](tg://moltengram/general) и [Инструменты](tg://moltengram/tools)
 
-            ## 🎨 Интерфейс и оформление / UI & Appearance
-            - **Material 3 & Monet:** настройка уровня контрастности Monet, доработанный UI/FAB/M3, контурный шрифт для мемов, боковая панель для каждого форума, широкие посты в каналах, кастомные пиллы (PillStack) и стеклянные меню — [Оформление](tg://moltengram/appearance) и [Пиллы](tg://moltengram/appearance?r=pillStack)
+            ## Плеер и Видео
+            - **Ползунок видеоплеера:** режимы «Как в музыкальном плеере», стандартный, Material 3 и волнистый с настройкой толщины, индикатора, амплитуды и скорости — [Плеер](tg://moltengram/player)
 
-            ## 💬 Чаты, Лента и Медиа / Beta 16 Parity
-            - **Лента и навигация:** категории в Ленте каналов с сохранением позиции прокрутки, быстрые вычисления `=`, пересылка между аккаунтами, локальные кастомные эмодзи для иконок папок и стартовая папка
-            - **Чаты и медиа:** отключение Markdown, улучшения Ghost Mode, полоса перемотки GIF, автовыбор качества видео и очистка незавершённых загрузок — [Чаты](tg://moltengram/chats)
+            ## Оформление и Лента
+            - **Material 3 Expressive и Monet:** темы Monet/Telemone, синхронизированные иконки Solar/Remix, официальный Material 3 Expressive LoadingIndicator и Лента без Premium — [Оформление](tg://moltengram/appearance) и [Чаты](tg://moltengram/chats)
 
-            ## 🧩 Плагины и приватность / Plugins & Privacy
-            - **SDK 1.4.6.5:** полная совместимость с SDK 1.4.6.5, усиление песочницы плагинов, а также исправления приватности ботов и карт Geo/OSM — [Плагины](tg://moltengram/plugins)
+            ## Плагины и Безопасность
+            - **Песочница и магазин:** усиленная изоляция на Android 17, сохранение своих источников, `MoltenPluginRepo` и мгновенный поиск — [Плагины](tg://moltengram/plugins)
           files: |
             TMessagesProj/build/outputs/apk/staging/*.apk
 
@@ -191,7 +190,7 @@ jobs:
         env:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT_ID: "8451302032, 8673163423"
-          RELEASE_TITLE: "🧪 MoltenGram Canary (Private Test Build)"
+          RELEASE_TITLE: "MoltenGram Canary (Private Test Build)"
           COMMIT_SHA: ${{ github.sha }}
           COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
           COMMITS_JSON: ${{ toJSON(github.event.commits) }}

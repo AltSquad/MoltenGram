@@ -83,6 +83,11 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
     private int classicPlayerSeekbarRow;
     private int mediaSeekbarStyleRow;
     private int mediaSeekbarIndicatorRow;
+    private int videoSeekbarModeRow;
+    private int videoSeekbarWaveAmplitudeRow;
+    private int videoSeekbarWaveSpeedRow;
+    private int videoSeekbarThicknessRow;
+    private int videoSeekbarIndicatorRow;
     private int appearanceShadowRow;
 
     private int lyricsHeaderRow;
@@ -161,6 +166,22 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
         classicPlayerSeekbarRow = addRow("classicPlayerSeekbar");
         mediaSeekbarStyleRow = addRow("mediaSeekbarStyle");
         mediaSeekbarIndicatorRow = addRow("mediaSeekbarIndicator");
+        videoSeekbarModeRow = addRow("videoSeekbarMode");
+        int videoMode = AppearanceConfig.videoSeekbarMode();
+        if (videoMode == VideoSeekBarConfig.MODE_WAVY) {
+            videoSeekbarWaveAmplitudeRow = addRow("videoSeekbarWaveAmplitude");
+            videoSeekbarWaveSpeedRow = addRow("videoSeekbarWaveSpeed");
+        } else {
+            videoSeekbarWaveAmplitudeRow = -1;
+            videoSeekbarWaveSpeedRow = -1;
+        }
+        if (videoMode == VideoSeekBarConfig.MODE_MD3 || videoMode == VideoSeekBarConfig.MODE_WAVY) {
+            videoSeekbarThicknessRow = addRow("videoSeekbarThickness");
+            videoSeekbarIndicatorRow = addRow("videoSeekbarIndicator");
+        } else {
+            videoSeekbarThicknessRow = -1;
+            videoSeekbarIndicatorRow = -1;
+        }
         appearanceShadowRow = addRow();
 
         // Lyrics
@@ -268,6 +289,28 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
             showSelector(getString(R.string.OEAppearancePlayerMediaSeekbarIndicator), options, which -> {
                 AppearanceConfig.mediaSeekbarIndicator.setConfigInt(which);
                 if (listAdapter != null) listAdapter.notifyItemChanged(mediaSeekbarIndicatorRow);
+            });
+        } else if (position == videoSeekbarModeRow) {
+            CharSequence[] options = {
+                    getString(R.string.OEAppearancePlayerVideoSeekbarFollowAudio),
+                    getString(R.string.OEAppearancePlayerVideoSeekbarDefault),
+                    getString(R.string.OEAppearancePlayerVideoSeekbarMd3),
+                    getString(R.string.OEAppearancePlayerVideoSeekbarWavy)
+            };
+            showSelector(getString(R.string.OEAppearancePlayerVideoSeekbarMode), options, which -> {
+                AppearanceConfig.videoSeekbarMode.setConfigInt(which);
+                updateRowsId();
+                if (listAdapter != null) listAdapter.notifyDataSetChanged();
+            });
+        } else if (position == videoSeekbarIndicatorRow) {
+            CharSequence[] options = {
+                    getString(R.string.OEPlayerSeekbarIndicatorDot),
+                    getString(R.string.OEPlayerSeekbarIndicatorBar),
+                    getString(R.string.OEPlayerSeekbarIndicatorNone)
+            };
+            showSelector(getString(R.string.OEAppearancePlayerVideoSeekbarIndicator), options, which -> {
+                AppearanceConfig.videoSeekbarIndicator.setConfigInt(which);
+                if (listAdapter != null) listAdapter.notifyItemChanged(videoSeekbarIndicatorRow);
             });
         } else if (position == pauseOnMuteRow) {
             boolean nextVal = !AppearanceConfig.playerPauseOnMute();
@@ -514,7 +557,7 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
                 return TYPE_HEADER;
             } else if (position == lyricsStyleRow) {
                 return TYPE_DETAIL_SETTINGS;
-            } else if (position == seekbarThicknessRow || position == seekbarWaveAmplitudeRow || position == seekbarWaveSpeedRow) {
+            } else if (position == seekbarThicknessRow || position == seekbarWaveAmplitudeRow || position == seekbarWaveSpeedRow || position == videoSeekbarThicknessRow || position == videoSeekbarWaveAmplitudeRow || position == videoSeekbarWaveSpeedRow) {
                 return TYPE_SLIDER;
             } else if (position == swipeTrackRow || position == cropCoverRow || position == keepScreenOnRow
                     || position == seekbarWavyRow || position == miniPlayerWavyRow || position == chatMediaSeekbarRow || position == classicPlayerSeekbarRow
@@ -523,7 +566,7 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
                     || position == lyricsTranslateRow || position == lyricsAutoscrollRow || position == crossfadeRow) {
                 return TYPE_CHECK;
             } else if (position == bgStyleRow || position == colorStyleRow || position == monetPaletteRow || position == coverShapeRow || position == miniCoverShapeRow
-                    || position == actionButtonsRow || position == seekbarIndicatorRow || position == mediaSeekbarStyleRow || position == mediaSeekbarIndicatorRow
+                    || position == actionButtonsRow || position == seekbarIndicatorRow || position == mediaSeekbarStyleRow || position == mediaSeekbarIndicatorRow || position == videoSeekbarModeRow || position == videoSeekbarIndicatorRow
                     || position == lyricsSourcesRow || position == lyricsPriorityRow || position == lyricsAlignmentRow
                     || position == lyricsTextSizeRow || position == crossfadeDurationRow || position == playlistsRow || position == sleepTimerRow) {
                 return TYPE_SETTINGS;
@@ -575,6 +618,33 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
                     cell.set(AppearanceConfig.playerWaveSpeed(), options, newValue -> {
                         AppearanceConfig.playerWaveSpeed.setConfigInt(newValue);
                         refreshPlayerUi();
+                    });
+                } else if (position == videoSeekbarThicknessRow) {
+                    SlideIntChooseView cell = (SlideIntChooseView) holder.itemView;
+                    SlideIntChooseView.Options options = SlideIntChooseView.Options.make(0, 2, 16, val -> val + " dp");
+                    String thickLabel = getString(R.string.OEAppearancePlayerVideoSeekbarThickness);
+                    options.toString = (typ, val) -> typ == 0 ? (thickLabel + ": " + val + " dp") : (val + " dp");
+                    cell.setLabel(thickLabel);
+                    cell.set(AppearanceConfig.videoSeekbarThickness(), options, newValue -> {
+                        AppearanceConfig.videoSeekbarThickness.setConfigInt(newValue);
+                    });
+                } else if (position == videoSeekbarWaveAmplitudeRow) {
+                    SlideIntChooseView cell = (SlideIntChooseView) holder.itemView;
+                    SlideIntChooseView.Options options = SlideIntChooseView.Options.make(0, 1, 16, val -> val + " dp");
+                    String ampLabel = getString(R.string.OEAppearancePlayerVideoWaveAmplitude);
+                    options.toString = (typ, val) -> typ == 0 ? (ampLabel + ": " + val + " dp") : (val + " dp");
+                    cell.setLabel(ampLabel);
+                    cell.set(AppearanceConfig.videoWaveAmplitude(), options, newValue -> {
+                        AppearanceConfig.videoWaveAmplitude.setConfigInt(newValue);
+                    });
+                } else if (position == videoSeekbarWaveSpeedRow) {
+                    SlideIntChooseView cell = (SlideIntChooseView) holder.itemView;
+                    SlideIntChooseView.Options options = SlideIntChooseView.Options.make(0, 1, 20, String::valueOf);
+                    String spdLabel = getString(R.string.OEAppearancePlayerVideoWaveSpeed);
+                    options.toString = (typ, val) -> typ == 0 ? (spdLabel + ": " + val) : String.valueOf(val);
+                    cell.setLabel(spdLabel);
+                    cell.set(AppearanceConfig.videoWaveSpeed(), options, newValue -> {
+                        AppearanceConfig.videoWaveSpeed.setConfigInt(newValue);
                     });
                 }
             } else if (type == TYPE_HEADER) {
@@ -655,7 +725,27 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
                 } else if (position == mediaSeekbarIndicatorRow) {
                     int ind = AppearanceConfig.mediaSeekbarIndicator();
                     String indName = ind == 1 ? getString(R.string.OEPlayerSeekbarIndicatorDot) : ind == 2 ? getString(R.string.OEPlayerSeekbarIndicatorNone) : getString(R.string.OEPlayerSeekbarIndicatorBar);
-                    cell.setTextAndValue(getString(R.string.OEAppearancePlayerMediaSeekbarIndicator), indName, false);
+                    cell.setTextAndValue(getString(R.string.OEAppearancePlayerMediaSeekbarIndicator), indName, true);
+                } else if (position == videoSeekbarModeRow) {
+                    int mode = AppearanceConfig.videoSeekbarMode();
+                    String modeName;
+                    if (mode == VideoSeekBarConfig.MODE_DEFAULT) {
+                        modeName = getString(R.string.OEAppearancePlayerVideoSeekbarDefault);
+                    } else if (mode == VideoSeekBarConfig.MODE_MD3) {
+                        modeName = getString(R.string.OEAppearancePlayerVideoSeekbarMd3);
+                    } else if (mode == VideoSeekBarConfig.MODE_WAVY) {
+                        modeName = getString(R.string.OEAppearancePlayerVideoSeekbarWavy);
+                    } else {
+                        modeName = getString(R.string.OEAppearancePlayerVideoSeekbarFollowAudio);
+                    }
+                    boolean hasMore = videoSeekbarIndicatorRow != -1 || videoSeekbarThicknessRow != -1;
+                    cell.setTextAndValue(getString(R.string.OEAppearancePlayerVideoSeekbarMode), modeName, hasMore);
+                } else if (position == videoSeekbarIndicatorRow) {
+                    int ind = AppearanceConfig.videoSeekbarIndicator();
+                    String indName = ind == VideoSeekBarConfig.INDICATOR_BAR ? getString(R.string.OEPlayerSeekbarIndicatorBar)
+                            : ind == VideoSeekBarConfig.INDICATOR_HIDDEN ? getString(R.string.OEPlayerSeekbarIndicatorNone)
+                            : getString(R.string.OEPlayerSeekbarIndicatorDot);
+                    cell.setTextAndValue(getString(R.string.OEAppearancePlayerVideoSeekbarIndicator), indName, false);
                 } else if (position == colorStyleRow) {
                     int colorStyle = AppearanceConfig.playerColorStyle();
                     String colorName = colorStyle == 1 ? getString(R.string.OEAppearancePlayerColorStyleTheme) : getString(R.string.OEAppearancePlayerColorStyleCover);
