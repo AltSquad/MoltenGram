@@ -1127,11 +1127,16 @@ public class Md3FabAppearanceActivity extends BaseNekoSettingsActivity {
         private final LinearLayout[] tabPanels = new LinearLayout[3];
         private int selectedTab = TAB_APPEARANCE;
 
+        // Animated segmented tab bar
+        private FrameLayout segWrapper;
+        private View tabIndicator;
+        private ValueAnimator tabIndicatorAnimator;
+        private float tabIndicatorPos = 0f;
+
         // Tab 1: Appearance
         private int selectedMode = MODE_RESTING;
         private final LinearLayout[] modeChips = new LinearLayout[3];
         private TextView shapeTitleView;
-        private TextView shapeSubtitleView;
         private RecyclerListView carouselView;
         private LinearLayoutManager carouselLayoutManager;
         private ShapeCarouselAdapter carouselAdapter;
@@ -1143,7 +1148,8 @@ public class Md3FabAppearanceActivity extends BaseNekoSettingsActivity {
         // Tab 2: Motion & Layout
         private Switch showFabSwitch;
         private Switch speedDialSwitch;
-        private Switch glassFabSwitch;
+        private LinearLayout placeCard;
+        private LinearLayout animCard;
         private TextView alignRightChip;
         private TextView alignLeftChip;
         private TextView cameraCenterChip;
@@ -1161,10 +1167,22 @@ public class Md3FabAppearanceActivity extends BaseNekoSettingsActivity {
             tabBarContainer = new FrameLayout(context);
             tabBarContainer.setPadding(dp(14), dp(4), dp(14), dp(10));
 
+            segWrapper = new FrameLayout(context) {
+                @Override
+                protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+                    super.onLayout(changed, left, top, right, bottom);
+                    updateTabIndicatorGeometry();
+                }
+            };
+            segWrapper.setPadding(dp(4), dp(4), dp(4), dp(4));
+            tabBarContainer.addView(segWrapper, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 42));
+
+            tabIndicator = new View(context);
+            segWrapper.addView(tabIndicator, LayoutHelper.createFrame(0, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.TOP));
+
             LinearLayout segGroup = new LinearLayout(context);
             segGroup.setOrientation(LinearLayout.HORIZONTAL);
-            segGroup.setPadding(dp(4), dp(4), dp(4), dp(4));
-            tabBarContainer.addView(segGroup, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 42));
+            segWrapper.addView(segGroup, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
             int[] tabTitles = {R.string.OEFabTabAppearance, R.string.OEFabTabMotion, R.string.OEFabTabMenu};
             for (int i = 0; i < 3; i++) {
@@ -1175,7 +1193,12 @@ public class Md3FabAppearanceActivity extends BaseNekoSettingsActivity {
                 btn.setGravity(Gravity.CENTER);
                 btn.setSingleLine(true);
                 btn.setEllipsize(TextUtils.TruncateAt.END);
-                btn.setOnClickListener(v -> selectTab(tabIdx));
+                btn.setOnClickListener(v -> {
+                    if (selectedTab != tabIdx) {
+                        v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    }
+                    selectTab(tabIdx, true);
+                });
                 tabButtons[i] = btn;
                 segGroup.addView(btn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
             }
@@ -1291,7 +1314,7 @@ public class Md3FabAppearanceActivity extends BaseNekoSettingsActivity {
                 tv.setSingleLine(true);
                 chip.addView(tv, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL));
 
-                chip.setOnClickListener(v -> selectMode(idx, true));
+                chip.setOnClickListener(v -> { pulseView(v); selectMode(idx, true); });
                 modeChips[i] = chip;
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34));
                 if (i < 2) lp.rightMargin = dp(8);
@@ -1300,19 +1323,13 @@ public class Md3FabAppearanceActivity extends BaseNekoSettingsActivity {
             modeScroll.addView(modeRow);
             card.addView(modeScroll, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 12));
 
-            // Shape title & subtitle
+            // Shape title (clean, without redundant metadata subtitle)
             shapeTitleView = new TextView(context);
-            shapeTitleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
+            shapeTitleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
             shapeTitleView.setTypeface(AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM));
             shapeTitleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
             shapeTitleView.setGravity(Gravity.CENTER);
-            card.addView(shapeTitleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 16, 0, 16, 0));
-
-            shapeSubtitleView = new TextView(context);
-            shapeSubtitleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-            shapeSubtitleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText2));
-            shapeSubtitleView.setGravity(Gravity.CENTER);
-            card.addView(shapeSubtitleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 16, 2, 16, 10));
+            card.addView(shapeTitleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 16, 0, 16, 8));
 
             // 44-shape carousel
             carouselView = new RecyclerListView(context) {
@@ -1352,8 +1369,6 @@ public class Md3FabAppearanceActivity extends BaseNekoSettingsActivity {
             card.addView(carouselView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 84));
 
             // Dynamic-range size sliders (36..96 dp for Main, 28..72 dp for Camera)
-            card.addView(createSectionLabel(context, R.string.OEFabSectionSize),
-                    LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 18, 12, 18, 0));
 
             mainSizeSeekBar = new AvatarCornersSeekBar(context, value -> {
                 applySizeForCurrentMode(value);
@@ -1420,6 +1435,7 @@ public class Md3FabAppearanceActivity extends BaseNekoSettingsActivity {
                     !NaConfig.INSTANCE.getDisableDialogsFloatingButton().Bool(),
                     show -> {
                         NaConfig.INSTANCE.getDisableDialogsFloatingButton().setConfigBool(!show);
+                        updateMotionCardsVisibility(true);
                         liveStage.syncFromConfig(true);
                         notifyFabChanged();
                     }, swRef));
@@ -1429,6 +1445,7 @@ public class Md3FabAppearanceActivity extends BaseNekoSettingsActivity {
                     AppearanceConfig.md3FabSpeedDial(),
                     enabled -> {
                         AppearanceConfig.md3FabSpeedDial.setConfigBool(enabled);
+                        updateMotionCardsVisibility(true);
                         liveStage.syncFromConfig(true);
                         if (enabled) {
                             liveStage.replayOpenAnimation();
@@ -1436,19 +1453,10 @@ public class Md3FabAppearanceActivity extends BaseNekoSettingsActivity {
                         notifyFabChanged();
                     }, swRef));
             speedDialSwitch = swRef[0];
-
-            visCard.addView(createToggleRow(context, R.string.OEFabGlassEffect,
-                    LiquidGlassConfig.glassFab,
-                    enabled -> {
-                        LiquidGlassConfig.putBoolean("glassFab", enabled);
-                        liveStage.syncFromConfig(true);
-                        notifyFabChanged();
-                    }, swRef));
-            glassFabSwitch = swRef[0];
             panel.addView(visCard, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 12, 0, 12, 12));
 
             // Card B: Placement & Alignment
-            LinearLayout placeCard = createCard(context);
+            placeCard = createCard(context);
             placeCard.addView(createSectionLabel(context, R.string.OEFabSectionPlacement),
                     LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 18, 0, 18, 10));
 
@@ -1512,7 +1520,7 @@ public class Md3FabAppearanceActivity extends BaseNekoSettingsActivity {
             panel.addView(placeCard, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 12, 0, 12, 12));
 
             // Card C: Speed-Dial Animation Curve & Speed
-            LinearLayout animCard = createCard(context);
+            animCard = createCard(context);
             animCard.addView(createSectionLabel(context, R.string.OEFabSectionAnimation),
                     LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 18, 0, 18, 10));
 
@@ -1688,13 +1696,17 @@ public class Md3FabAppearanceActivity extends BaseNekoSettingsActivity {
 
         void bindAll() {
             tabBarContainer.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
-            LinearLayout segGroup = (LinearLayout) tabBarContainer.getChildAt(0);
             GradientDrawable segBg = new GradientDrawable();
             segBg.setCornerRadius(dp(21));
             segBg.setColor(Theme.multAlpha(getThemedColor(Theme.key_windowBackgroundWhiteBlackText), 0.06f));
-            segGroup.setBackground(segBg);
+            segWrapper.setBackground(segBg);
 
-            selectTab(selectedTab);
+            GradientDrawable indBg = new GradientDrawable();
+            indBg.setCornerRadius(dp(17));
+            indBg.setColor(accentColor());
+            tabIndicator.setBackground(indBg);
+
+            selectTab(selectedTab, false);
             selectMode(selectedMode, false);
             updateAlignmentChips();
             updateCurveChips();
@@ -1705,9 +1717,7 @@ public class Md3FabAppearanceActivity extends BaseNekoSettingsActivity {
             if (speedDialSwitch != null) {
                 speedDialSwitch.setChecked(AppearanceConfig.md3FabSpeedDial(), false);
             }
-            if (glassFabSwitch != null) {
-                glassFabSwitch.setChecked(LiquidGlassConfig.glassFab, false);
-            }
+            updateMotionCardsVisibility(false);
             if (animSpeedSeekBar != null) {
                 animSpeedSeekBar.setValue(getFabAnimSpeedPercent());
             }
@@ -1716,26 +1726,124 @@ public class Md3FabAppearanceActivity extends BaseNekoSettingsActivity {
             }
         }
 
-        private void selectTab(int tabIdx) {
-            selectedTab = tabIdx;
+        private void updateTabIndicatorGeometry() {
+            if (segWrapper == null || tabIndicator == null) return;
+            int innerW = segWrapper.getWidth() - segWrapper.getPaddingLeft() - segWrapper.getPaddingRight();
+            if (innerW <= 0) return;
+            int tabW = innerW / 3;
+            ViewGroup.LayoutParams lp = tabIndicator.getLayoutParams();
+            if (lp.width != tabW) {
+                lp.width = tabW;
+                tabIndicator.setLayoutParams(lp);
+            }
+            tabIndicator.setTranslationX(tabIndicatorPos * tabW);
+        }
+
+        private void updateTabButtonColors(float pos) {
             int accent = accentColor();
             int onAccent = UIUtil.getOnAccentColor(accent);
             int textColor = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
-
             for (int i = 0; i < 3; i++) {
-                boolean active = (i == tabIdx);
-                tabPanels[i].setVisibility(active ? View.VISIBLE : View.GONE);
-                if (active) {
-                    GradientDrawable gd = new GradientDrawable();
-                    gd.setCornerRadius(dp(17));
-                    gd.setColor(accent);
-                    tabButtons[i].setBackground(gd);
-                    tabButtons[i].setTextColor(onAccent);
-                    tabButtons[i].setTypeface(AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM));
+                float dist = Math.min(1f, Math.abs(pos - i));
+                tabButtons[i].setTextColor(ColorUtils.blendARGB(onAccent, textColor, dist));
+                tabButtons[i].setTypeface(AndroidUtilities.getTypeface(
+                        dist < 0.5f ? AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM : AndroidUtilities.TYPEFACE_ROBOTO_REGULAR));
+            }
+        }
+
+        private void updateMotionCardsVisibility(boolean animated) {
+            boolean showFab = !NaConfig.INSTANCE.getDisableDialogsFloatingButton().Bool();
+            boolean speedDial = AppearanceConfig.md3FabSpeedDial();
+            setCardVisible(placeCard, showFab, animated);
+            setCardVisible(animCard, showFab && speedDial, animated);
+        }
+
+        private void setCardVisible(@Nullable View card, boolean visible, boolean animated) {
+            if (card == null) return;
+            if (!animated) {
+                card.animate().cancel();
+                card.setAlpha(visible ? 1f : 0f);
+                card.setVisibility(visible ? View.VISIBLE : View.GONE);
+                return;
+            }
+            if (visible) {
+                if (card.getVisibility() != View.VISIBLE) {
+                    card.setVisibility(View.VISIBLE);
+                    card.setAlpha(0f);
+                    card.setTranslationY(dp(8));
+                }
+                card.animate().cancel();
+                card.animate().alpha(1f).translationY(0f).setDuration(220)
+                        .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
+                        .setListener(null).start();
+            } else if (card.getVisibility() == View.VISIBLE) {
+                card.animate().cancel();
+                card.animate().alpha(0f).translationY(-dp(6)).setDuration(160)
+                        .setInterpolator(CubicBezierInterpolator.EASE_IN)
+                        .setListener(new AnimatorListenerAdapter() {
+                            @Override
+                            public void onAnimationEnd(Animator animation) {
+                                card.setVisibility(View.GONE);
+                                card.setTranslationY(0f);
+                            }
+                        }).start();
+            }
+        }
+
+        private void selectTab(int tabIdx) {
+            selectTab(tabIdx, false);
+        }
+
+        private void selectTab(int tabIdx, boolean animated) {
+            int prevTab = selectedTab;
+            selectedTab = tabIdx;
+
+            if (tabIndicatorAnimator != null) {
+                tabIndicatorAnimator.cancel();
+                tabIndicatorAnimator = null;
+            }
+
+            if (animated && prevTab != tabIdx) {
+                float startPos = tabIndicatorPos;
+                float endPos = tabIdx;
+                tabIndicatorAnimator = ValueAnimator.ofFloat(startPos, endPos);
+                tabIndicatorAnimator.setDuration(280);
+                tabIndicatorAnimator.setInterpolator(new OvershootInterpolator(0.75f));
+                tabIndicatorAnimator.addUpdateListener(anim -> {
+                    tabIndicatorPos = (float) anim.getAnimatedValue();
+                    updateTabIndicatorGeometry();
+                    updateTabButtonColors(Math.max(0f, Math.min(2f, tabIndicatorPos)));
+                });
+                tabIndicatorAnimator.start();
+            } else {
+                tabIndicatorPos = tabIdx;
+                updateTabIndicatorGeometry();
+                updateTabButtonColors(tabIdx);
+            }
+
+            int dir = tabIdx >= prevTab ? 1 : -1;
+            for (int i = 0; i < 3; i++) {
+                View panel = tabPanels[i];
+                panel.animate().cancel();
+                if (i == tabIdx) {
+                    panel.setVisibility(View.VISIBLE);
+                    if (animated && prevTab != tabIdx) {
+                        panel.setAlpha(0f);
+                        panel.setTranslationX(dir * dp(16));
+                        panel.animate()
+                                .alpha(1f)
+                                .translationX(0f)
+                                .setDuration(230)
+                                .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
+                                .start();
+                    } else {
+                        panel.setAlpha(1f);
+                        panel.setTranslationX(0f);
+                    }
                 } else {
-                    tabButtons[i].setBackground(null);
-                    tabButtons[i].setTextColor(textColor);
-                    tabButtons[i].setTypeface(AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_REGULAR));
+                    panel.setVisibility(View.GONE);
+                    panel.setAlpha(1f);
+                    panel.setTranslationX(0f);
                 }
             }
 
@@ -1805,16 +1913,16 @@ public class Md3FabAppearanceActivity extends BaseNekoSettingsActivity {
 
         private void updateShapeLabels() {
             int shape = getShapeForCurrentMode();
-            int size = getSizeForCurrentMode();
-            int descRes = selectedMode == MODE_ACTIVE ? R.string.OEFabStateExpandedDesc
-                    : (selectedMode == MODE_CAMERA ? R.string.OEFabStateCameraDesc : R.string.OEFabStateRestingDesc);
-            shapeTitleView.setText(Md3AvatarShapesActivity.getShapeName(shape));
-            shapeSubtitleView.setText(LocaleController.formatString(
-                    R.string.OEFabShapeSubtitle,
-                    shape + 1,
-                    Md3AvatarShapes.SHAPES_COUNT,
-                    getString(descRes),
-                    size));
+            CharSequence nextTitle = Md3AvatarShapesActivity.getShapeName(shape);
+            if (!TextUtils.equals(shapeTitleView.getText(), nextTitle)) {
+                shapeTitleView.animate().cancel();
+                shapeTitleView.setText(nextTitle);
+                shapeTitleView.setAlpha(0.55f);
+                shapeTitleView.setScaleX(0.96f);
+                shapeTitleView.setScaleY(0.96f);
+                shapeTitleView.animate().alpha(1f).scaleX(1f).scaleY(1f)
+                        .setDuration(180).setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT).start();
+            }
         }
 
         private void styleChip(TextView chip, boolean active) {
@@ -1865,25 +1973,37 @@ public class Md3FabAppearanceActivity extends BaseNekoSettingsActivity {
             }
         }
 
+        private void pulseView(View v) {
+            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            v.animate().cancel();
+            v.setScaleX(0.92f);
+            v.setScaleY(0.92f);
+            v.animate().scaleX(1f).scaleY(1f).setDuration(180)
+                    .setInterpolator(new OvershootInterpolator(1.2f)).start();
+        }
+
         private void rebuildColorSwatches() {
             bgColorSwatches.removeAllViews();
             Context context = bgColorSwatches.getContext();
-            int[] presets = new int[]{
+            int[] basePresets = new int[]{
                     UIUtil.FAB_COLOR_DEFAULT,
-                    UIUtil.FAB_COLOR_MONET_PRIMARY,
                     UIUtil.FAB_COLOR_MONET_PRIMARY_CONTAINER,
                     UIUtil.FAB_COLOR_MONET_SECONDARY,
-                    UIUtil.FAB_COLOR_MONET_SECONDARY_CONTAINER,
                     UIUtil.FAB_COLOR_MONET_TERTIARY,
-                    UIUtil.FAB_COLOR_MONET_TERTIARY_CONTAINER,
-                    UIUtil.FAB_COLOR_MONET_SURFACE,
-                    0xFF5DA8FF, 0xFFE28EFF, 0xFFCE93D8, 0xFFFF85B3, 0xFFFF9E80,
-                    0xFFFFD54F, 0xFF81C784, 0xFF4DD0E1, 0xFF9FA8DA,
-                    0xFF00305C, 0xFF4A005C, 0xFFC62828, 0xFFD81B60, 0xFFFB8C00,
-                    0xFF2E7D32, 0xFF00897B, 0xFF1E88E5, 0xFF263238
+                    UIUtil.FAB_COLOR_MONET_SURFACE
             };
             int curCode = getColorForCurrentMode();
             int defBg = accentColor();
+
+            List<Integer> presets = new ArrayList<>();
+            boolean matchedPreset = false;
+            for (int code : basePresets) {
+                presets.add(code);
+                if (code == curCode) matchedPreset = true;
+            }
+            if (!matchedPreset && curCode != 0) {
+                presets.add(curCode);
+            }
 
             for (int code : presets) {
                 final int c = code;
@@ -1901,6 +2021,7 @@ public class Md3FabAppearanceActivity extends BaseNekoSettingsActivity {
                     sw.addView(ck, LayoutHelper.createFrame(18, 18, Gravity.CENTER));
                 }
                 sw.setOnClickListener(v -> {
+                    pulseView(v);
                     applyColorForCurrentMode(c);
                     rebuildColorSwatches();
                     rebuildIconColorSwatches();
@@ -1955,6 +2076,7 @@ public class Md3FabAppearanceActivity extends BaseNekoSettingsActivity {
             }
             autoChip.setBackground(chipBg);
             autoChip.setOnClickListener(v -> {
+                pulseView(v);
                 applyIconColorForCurrentMode(0);
                 rebuildIconColorSwatches();
                 liveStage.syncFromConfig(true);
@@ -1962,7 +2084,12 @@ public class Md3FabAppearanceActivity extends BaseNekoSettingsActivity {
             });
             iconColorSwatches.addView(autoChip, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 36, Gravity.CENTER_VERTICAL, 0, 0, 10, 0));
 
-            int[] iconPresets = {0xFF00305C, 0xFF4A005C, 0xFF1C1B1F, 0xFFFFFFFF, 0xFFD0E4FF, 0xFFEEDBFF, 0xFFFFD54F};
+            List<Integer> iconPresets = new ArrayList<>();
+            iconPresets.add(0xFFFFFFFF);
+            iconPresets.add(0xFF1C1B1F);
+            if (curIcon != 0 && curIcon != 0xFFFFFFFF && curIcon != 0xFF1C1B1F) {
+                iconPresets.add(curIcon);
+            }
             for (int col : iconPresets) {
                 final int c = col;
                 FrameLayout sw = new FrameLayout(context);
@@ -1978,6 +2105,7 @@ public class Md3FabAppearanceActivity extends BaseNekoSettingsActivity {
                     sw.addView(ck, LayoutHelper.createFrame(18, 18, Gravity.CENTER));
                 }
                 sw.setOnClickListener(v -> {
+                    pulseView(v);
                     applyIconColorForCurrentMode(c);
                     rebuildIconColorSwatches();
                     liveStage.syncFromConfig(true);
