@@ -10226,8 +10226,16 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         videoPreviewFrameAnimation.start();
     }
 
+    public void invalidateVideoSeekbar() {
+        if (videoPlayerSeekbarView != null) {
+            videoPlayerSeekbarView.invalidate();
+        }
+    }
+
     private void createVideoControlsInterface() {
         videoPlayerControlFrameLayout = new VideoPlayerControlFrameLayout(containerView.getContext());
+        videoPlayerControlFrameLayout.setClipChildren(false);
+        videoPlayerControlFrameLayout.setClipToPadding(false);
         containerView.addView(videoPlayerControlFrameLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.BOTTOM | Gravity.LEFT));
 
         final VideoPlayerSeekBar.SeekBarDelegate seekBarDelegate = new VideoPlayerSeekBar.SeekBarDelegate() {

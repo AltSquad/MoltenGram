@@ -279,4 +279,14 @@
     <string name="OEAppearancePlayerVideoSeekbarIndicator">Индикатор ползунка видео</string>
     <string name="OEAppearancePlayerVideoWaveAmplitude">Амплитуда волны видео</string>
     <string name="OEAppearancePlayerVideoWaveSpeed">Скорость волны видео</string>
+    <string name="OEPlayerTabPlayer">Плеер</string>
+    <string name="OEPlayerTabSeekbars">Ползунки</string>
+    <string name="OEPlayerTabLyrics">Тексты</string>
+    <string name="OEPlayerTabAudio">Аудио</string>
+    <string name="OEPlayerSeekbarsVideoHeader">Видеоплеер</string>
+    <string name="OEPlayerSeekbarsMusicHeader">Музыкальный плеер</string>
+    <string name="OEPlayerSeekbarsChatHeader">Чаты и классический плеер</string>
+    <string name="OEPlayerLyricsRecognitionHeader">Распознавание (SongRec)</string>
+    <string name="OEPlayerVideoPreviewTitle">Предпросмотр видео</string>
+    <string name="OEPlayerVideoPreviewTapHint">Нажмите для паузы</string>
 </resources>

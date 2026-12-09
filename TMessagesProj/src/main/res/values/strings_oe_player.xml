@@ -279,4 +279,14 @@
     <string name="OEAppearancePlayerVideoSeekbarIndicator">Video seekbar indicator</string>
     <string name="OEAppearancePlayerVideoWaveAmplitude">Video wave amplitude</string>
     <string name="OEAppearancePlayerVideoWaveSpeed">Video wave speed</string>
+    <string name="OEPlayerTabPlayer">Player</string>
+    <string name="OEPlayerTabSeekbars">Seekbars</string>
+    <string name="OEPlayerTabLyrics">Lyrics</string>
+    <string name="OEPlayerTabAudio">Audio</string>
+    <string name="OEPlayerSeekbarsVideoHeader">Video player</string>
+    <string name="OEPlayerSeekbarsMusicHeader">Music player</string>
+    <string name="OEPlayerSeekbarsChatHeader">Chats and classic player</string>
+    <string name="OEPlayerLyricsRecognitionHeader">Recognition (SongRec)</string>
+    <string name="OEPlayerVideoPreviewTitle">Video preview</string>
+    <string name="OEPlayerVideoPreviewTapHint">Tap to play or pause</string>
 </resources>
