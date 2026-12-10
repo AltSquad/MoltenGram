@@ -760,8 +760,6 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
 
         private final View seekBarView;
         private final VideoPlayerSeekBar seekBar;
-        private final TextView timeView;
-        private final View centerPauseOverlay;
         private boolean isPlayingPreview = true;
         private boolean isDragging = false;
         private float currentProgress = 0.38f;
@@ -782,7 +780,6 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
                         currentProgress -= 1f;
                     }
                     seekBar.setProgress(currentProgress);
-                    updateTimeText();
                     seekBarView.invalidate();
                 }
                 lastTickMs = now;
@@ -799,60 +796,13 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
             final int radiusDp = Math.max(14, Math.min(18, AppearanceConfig.sectionRadius()));
 
             FrameLayout card = new FrameLayout(context);
-            card.setClipToOutline(true);
-            card.setOutlineProvider(new android.view.ViewOutlineProvider() {
-                @Override
-                public void getOutline(View view, android.graphics.Outline outline) {
-                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(radiusDp));
-                }
-            });
+            card.setClipChildren(false);
+            card.setClipToPadding(false);
             GradientDrawable cardBg = new GradientDrawable();
             cardBg.setColor(0xFF141519);
             cardBg.setCornerRadius(dp(radiusDp));
             cardBg.setStroke(Math.max(1, dp(0.66f)), 0x18FFFFFF);
             card.setBackground(cardBg);
-
-            // Clean bottom gradient scrim matching Telegram PhotoViewer video overlay
-            View bottomScrim = new View(context);
-            GradientDrawable scrimBg = new GradientDrawable(
-                    GradientDrawable.Orientation.TOP_BOTTOM,
-                    new int[]{0x00000000, 0x99000000}
-            );
-            bottomScrim.setBackground(scrimBg);
-            card.addView(bottomScrim, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 68, Gravity.BOTTOM));
-
-            // Single centered play indicator visible only when paused
-            final android.graphics.Paint iconPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-            iconPaint.setColor(0xF2FFFFFF);
-            iconPaint.setStyle(android.graphics.Paint.Style.FILL);
-            final android.graphics.Path bigPlayPath = new android.graphics.Path();
-            centerPauseOverlay = new View(context) {
-                @Override
-                protected void onDraw(Canvas canvas) {
-                    float cx = getWidth() / 2f;
-                    float cy = getHeight() / 2f;
-                    bigPlayPath.rewind();
-                    float s = dp(8f);
-                    float ox = dp(1.5f);
-                    bigPlayPath.moveTo(cx - s * 0.7f + ox, cy - s);
-                    bigPlayPath.lineTo(cx + s + ox, cy);
-                    bigPlayPath.lineTo(cx - s * 0.7f + ox, cy + s);
-                    bigPlayPath.close();
-                    canvas.drawPath(bigPlayPath, iconPaint);
-                }
-            };
-            GradientDrawable centerBg = new GradientDrawable();
-            centerBg.setColor(0x52000000);
-            centerBg.setShape(GradientDrawable.OVAL);
-            centerPauseOverlay.setBackground(centerBg);
-            centerPauseOverlay.setAlpha(0f);
-            centerPauseOverlay.setScaleX(0.82f);
-            centerPauseOverlay.setScaleY(0.82f);
-            card.addView(centerPauseOverlay, LayoutHelper.createFrame(42, 42, Gravity.CENTER, 0, 0, 0, 14));
-
-            FrameLayout barRow = new FrameLayout(context);
-            barRow.setClipChildren(false);
-            barRow.setClipToPadding(false);
 
             seekBarView = new View(context) {
                 @Override
@@ -898,30 +848,19 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
                 public void onSeekBarDrag(float progress) {
                     currentProgress = progress;
                     isDragging = false;
-                    updateTimeText();
                 }
 
                 @Override
                 public void onSeekBarContinuousDrag(float progress) {
                     currentProgress = progress;
-                    updateTimeText();
                 }
             });
 
-            timeView = new TextView(context);
-            timeView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
-            timeView.setTypeface(AndroidUtilities.bold());
-            timeView.setTextColor(0xCCFFFFFF);
-            timeView.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
-
-            barRow.addView(seekBarView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.CENTER_VERTICAL | Gravity.START, 10, 0, 84, 0));
-            barRow.addView(timeView, LayoutHelper.createFrame(74, 48, Gravity.CENTER_VERTICAL | Gravity.END, 0, 0, 14, 0));
-            card.addView(barRow, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 52, Gravity.BOTTOM, 0, 0, 0, 6));
+            card.addView(seekBarView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.CENTER_VERTICAL, 14, 0, 14, 0));
 
             card.setOnClickListener(v -> {
                 isPlayingPreview = !isPlayingPreview;
                 seekBar.setPlaying(isPlayingPreview);
-                updatePlaybackUi(true);
                 seekBarView.invalidate();
                 if (isPlayingPreview) {
                     lastTickMs = 0L;
@@ -932,9 +871,7 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
                 }
             });
 
-            addView(card, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 118));
-            updateTimeText();
-            updatePlaybackUi(false);
+            addView(card, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 64));
         }
 
         @Override
@@ -952,30 +889,6 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
             super.onDetachedFromWindow();
             removeCallbacks(playbackTicker);
             lastTickMs = 0L;
-        }
-
-        private void updateTimeText() {
-            int sec = Math.min(16, Math.max(0, Math.round(currentProgress * 16f)));
-            timeView.setText(String.format(java.util.Locale.US, "00:%02d / 00:16", sec));
-        }
-
-        private void updatePlaybackUi(boolean animate) {
-            float targetAlpha = isPlayingPreview ? 0f : 1f;
-            float targetScale = isPlayingPreview ? 0.82f : 1f;
-            if (animate) {
-                centerPauseOverlay.animate().cancel();
-                centerPauseOverlay.animate()
-                        .alpha(targetAlpha)
-                        .scaleX(targetScale)
-                        .scaleY(targetScale)
-                        .setDuration(180)
-                        .setInterpolator(new DecelerateInterpolator(1.5f))
-                        .start();
-            } else {
-                centerPauseOverlay.setAlpha(targetAlpha);
-                centerPauseOverlay.setScaleX(targetScale);
-                centerPauseOverlay.setScaleY(targetScale);
-            }
         }
 
         public void invalidateSeekBar() {

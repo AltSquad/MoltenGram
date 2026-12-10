@@ -1123,15 +1123,9 @@ public class Md3FabAppearanceActivity extends BaseNekoSettingsActivity {
         final FrameLayout tabBarContainer;
         final LinearLayout contentHost;
 
-        private final TextView[] tabButtons = new TextView[3];
         private final LinearLayout[] tabPanels = new LinearLayout[3];
         private int selectedTab = TAB_APPEARANCE;
-
-        // Animated segmented tab bar
-        private FrameLayout segWrapper;
-        private View tabIndicator;
-        private ValueAnimator tabIndicatorAnimator;
-        private float tabIndicatorPos = 0f;
+        private final MoltenTabBar tabBar;
 
         // Tab 1: Appearance
         private int selectedMode = MODE_RESTING;
@@ -1165,43 +1159,21 @@ public class Md3FabAppearanceActivity extends BaseNekoSettingsActivity {
 
         StudioTabsController(Context context) {
             tabBarContainer = new FrameLayout(context);
-            tabBarContainer.setPadding(dp(14), dp(4), dp(14), dp(10));
+            tabBarContainer.setPadding(0, 0, 0, 0);
 
-            segWrapper = new FrameLayout(context) {
-                @Override
-                protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
-                    super.onLayout(changed, left, top, right, bottom);
-                    updateTabIndicatorGeometry();
-                }
-            };
-            segWrapper.setPadding(dp(4), dp(4), dp(4), dp(4));
-            tabBarContainer.addView(segWrapper, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 42));
-
-            tabIndicator = new View(context);
-            segWrapper.addView(tabIndicator, LayoutHelper.createFrame(0, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.TOP));
-
-            LinearLayout segGroup = new LinearLayout(context);
-            segGroup.setOrientation(LinearLayout.HORIZONTAL);
-            segWrapper.addView(segGroup, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-
-            int[] tabTitles = {R.string.OEFabTabAppearance, R.string.OEFabTabMotion, R.string.OEFabTabMenu};
-            for (int i = 0; i < 3; i++) {
-                final int tabIdx = i;
-                TextView btn = new TextView(context);
-                btn.setText(getString(tabTitles[i]));
-                btn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-                btn.setGravity(Gravity.CENTER);
-                btn.setSingleLine(true);
-                btn.setEllipsize(TextUtils.TruncateAt.END);
-                btn.setOnClickListener(v -> {
-                    if (selectedTab != tabIdx) {
-                        v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                    }
-                    selectTab(tabIdx, true);
-                });
-                tabButtons[i] = btn;
-                segGroup.addView(btn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
-            }
+            tabBar = new MoltenTabBar(context, getResourceProvider());
+            tabBar.setEqualWidth(true);
+            tabBar.setShowBottomDivider(false);
+            tabBar.setTabs(java.util.Arrays.asList(
+                    new MoltenTabBar.TabItem(TAB_APPEARANCE, getString(R.string.OEFabTabAppearance)),
+                    new MoltenTabBar.TabItem(TAB_MOTION, getString(R.string.OEFabTabMotion)),
+                    new MoltenTabBar.TabItem(TAB_MENU, getString(R.string.OEFabTabMenu))
+            ), selectedTab);
+            tabBar.setOnTabSelectedListener((index, item) -> {
+                tabBar.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                selectTab(index, true);
+            });
+            tabBarContainer.addView(tabBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, tabBar.getRecommendedHeightDp()));
 
             contentHost = new LinearLayout(context);
             contentHost.setOrientation(LinearLayout.VERTICAL);
@@ -1696,15 +1668,13 @@ public class Md3FabAppearanceActivity extends BaseNekoSettingsActivity {
 
         void bindAll() {
             tabBarContainer.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
-            GradientDrawable segBg = new GradientDrawable();
-            segBg.setCornerRadius(dp(21));
-            segBg.setColor(Theme.multAlpha(getThemedColor(Theme.key_windowBackgroundWhiteBlackText), 0.06f));
-            segWrapper.setBackground(segBg);
-
-            GradientDrawable indBg = new GradientDrawable();
-            indBg.setCornerRadius(dp(17));
-            indBg.setColor(accentColor());
-            tabIndicator.setBackground(indBg);
+            tabBar.refreshStyle();
+            ViewGroup.LayoutParams tlp = tabBar.getLayoutParams();
+            int targetH = dp(tabBar.getRecommendedHeightDp());
+            if (tlp != null && tlp.height != targetH) {
+                tlp.height = targetH;
+                tabBar.setLayoutParams(tlp);
+            }
 
             selectTab(selectedTab, false);
             selectMode(selectedMode, false);
@@ -1723,31 +1693,6 @@ public class Md3FabAppearanceActivity extends BaseNekoSettingsActivity {
             }
             if (menuItemsAdapter != null) {
                 menuItemsAdapter.reloadFromConfig();
-            }
-        }
-
-        private void updateTabIndicatorGeometry() {
-            if (segWrapper == null || tabIndicator == null) return;
-            int innerW = segWrapper.getWidth() - segWrapper.getPaddingLeft() - segWrapper.getPaddingRight();
-            if (innerW <= 0) return;
-            int tabW = innerW / 3;
-            ViewGroup.LayoutParams lp = tabIndicator.getLayoutParams();
-            if (lp.width != tabW) {
-                lp.width = tabW;
-                tabIndicator.setLayoutParams(lp);
-            }
-            tabIndicator.setTranslationX(tabIndicatorPos * tabW);
-        }
-
-        private void updateTabButtonColors(float pos) {
-            int accent = accentColor();
-            int onAccent = UIUtil.getOnAccentColor(accent);
-            int textColor = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
-            for (int i = 0; i < 3; i++) {
-                float dist = Math.min(1f, Math.abs(pos - i));
-                tabButtons[i].setTextColor(ColorUtils.blendARGB(onAccent, textColor, dist));
-                tabButtons[i].setTypeface(AndroidUtilities.getTypeface(
-                        dist < 0.5f ? AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM : AndroidUtilities.TYPEFACE_ROBOTO_REGULAR));
             }
         }
 
@@ -1798,28 +1743,7 @@ public class Md3FabAppearanceActivity extends BaseNekoSettingsActivity {
             int prevTab = selectedTab;
             selectedTab = tabIdx;
 
-            if (tabIndicatorAnimator != null) {
-                tabIndicatorAnimator.cancel();
-                tabIndicatorAnimator = null;
-            }
-
-            if (animated && prevTab != tabIdx) {
-                float startPos = tabIndicatorPos;
-                float endPos = tabIdx;
-                tabIndicatorAnimator = ValueAnimator.ofFloat(startPos, endPos);
-                tabIndicatorAnimator.setDuration(280);
-                tabIndicatorAnimator.setInterpolator(new OvershootInterpolator(0.75f));
-                tabIndicatorAnimator.addUpdateListener(anim -> {
-                    tabIndicatorPos = (float) anim.getAnimatedValue();
-                    updateTabIndicatorGeometry();
-                    updateTabButtonColors(Math.max(0f, Math.min(2f, tabIndicatorPos)));
-                });
-                tabIndicatorAnimator.start();
-            } else {
-                tabIndicatorPos = tabIdx;
-                updateTabIndicatorGeometry();
-                updateTabButtonColors(tabIdx);
-            }
+            tabBar.setSelectedIndex(tabIdx, animated && prevTab != tabIdx);
 
             int dir = tabIdx >= prevTab ? 1 : -1;
             for (int i = 0; i < 3; i++) {

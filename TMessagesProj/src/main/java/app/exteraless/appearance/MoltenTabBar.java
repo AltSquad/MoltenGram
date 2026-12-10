@@ -9,10 +9,8 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
-import android.graphics.Path;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
-import android.graphics.RectF;
 import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -20,6 +18,7 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.LinearInterpolator;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
@@ -30,6 +29,8 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.graphics.ColorUtils;
 
+import com.exteragram.messenger.ExteraConfig;
+
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.CubicBezierInterpolator;
@@ -39,10 +40,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Reusable tab bar matching Telegram chat folders:
- * - Classic underline indicator tabs when MD3 Folder Chips are disabled.
- * - Full MD3 Folder Chips styling (colors, corner radii, spacing, press squish,
- *   and animated active pill via {@link Md3ChipTabHelper}) when MD3 Folder Chips are enabled.
+ * Reusable tab bar matching chat folders 1-to-1:
+ * - Default exteraGram chat folder pill selector (alpha 31 tinted pill with ExteraConfig pill radius)
+ *   when MD3 Folder Chips are disabled.
+ * - Native MD3 Folder Chips via {@link Md3ChipTabHelper} with linear rawT physics and clean press
+ *   squish (no rectangular ripple overlay) when MD3 Folder Chips are enabled.
  */
 public class MoltenTabBar extends FrameLayout {
 
@@ -86,14 +88,8 @@ public class MoltenTabBar extends FrameLayout {
     private ValueAnimator transitionAnimator;
     private OnTabSelectedListener listener;
 
-    private final Paint classicIndicatorPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint dividerPaint = new Paint();
-    private final Path classicIndicatorPath = new Path();
-    private final RectF classicIndicatorRect = new RectF();
-    private final float[] classicIndicatorRadii = new float[]{
-            dp(3), dp(3), dp(3), dp(3), 0f, 0f, 0f, 0f
-    };
-
+    private final GradientDrawable exteraSelectorDrawable = new GradientDrawable();
     private final GradientDrawable md3SelectorDrawable = new GradientDrawable();
     private final GradientDrawable md3InactiveDrawable = new GradientDrawable();
     private final float[] radiiFrom = new float[8];
@@ -219,7 +215,7 @@ public class MoltenTabBar extends FrameLayout {
         selectedIndex = clamped;
 
         boolean md3 = Md3ChipTabHelper.isEnabled();
-        long duration = md3 ? Md3ChipTabHelper.getIndicatorDurationMs(320L) : 260L;
+        long duration = md3 ? Md3ChipTabHelper.getIndicatorDurationMs(320L) : 320L;
         if (!animate || duration <= 0L) {
             fromIndex = selectedIndex;
             transitionProgress = 1f;
@@ -232,9 +228,8 @@ public class MoltenTabBar extends FrameLayout {
         transitionProgress = 0f;
         transitionAnimator = ValueAnimator.ofFloat(0f, 1f);
         transitionAnimator.setDuration(duration);
-        if (!md3) {
-            transitionAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-        }
+        // Critical: FilterTabsView feeds linear rawT (0..1) into Md3ChipTabHelper curves.
+        transitionAnimator.setInterpolator(md3 ? new LinearInterpolator() : CubicBezierInterpolator.EASE_OUT_QUINT);
         transitionAnimator.addUpdateListener(anim -> {
             transitionProgress = (float) anim.getAnimatedValue();
             updateTabColors();
@@ -257,7 +252,7 @@ public class MoltenTabBar extends FrameLayout {
     public void refreshStyle() {
         updateStylePadding();
         for (int i = 0; i < tabViews.size(); i++) {
-            applyTabItemLayoutAndRipple(tabViews.get(i), i);
+            applyTabItemLayout(tabViews.get(i), i);
         }
         updateTabColors();
         tabsStrip.requestLayout();
@@ -271,7 +266,7 @@ public class MoltenTabBar extends FrameLayout {
             int side = equalWidth ? dp(10) : dp(12);
             tabsStrip.setPadding(side, dp(6), side, dp(6));
         } else {
-            int side = equalWidth ? dp(4) : dp(10);
+            int side = equalWidth ? dp(8) : dp(10);
             tabsStrip.setPadding(side, 0, side, 0);
         }
         scrollView.setFillViewport(equalWidth);
@@ -295,16 +290,15 @@ public class MoltenTabBar extends FrameLayout {
             });
             tabViews.add(tabView);
             tabsStrip.addView(tabView);
-            applyTabItemLayoutAndRipple(tabView, index);
+            applyTabItemLayout(tabView, index);
         }
         updateTabColors();
         tabsStrip.invalidate();
     }
 
-    private void applyTabItemLayoutAndRipple(TabItemView tabView, int index) {
+    private void applyTabItemLayout(TabItemView tabView, int index) {
         boolean md3 = Md3ChipTabHelper.isEnabled();
         int count = items.size();
-        int activeColor = getActiveAccentColor();
 
         LinearLayout.LayoutParams lp;
         if (equalWidth) {
@@ -313,33 +307,29 @@ public class MoltenTabBar extends FrameLayout {
             lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, md3 ? dp(36) : ViewGroup.LayoutParams.MATCH_PARENT);
         }
 
+        // Match FilterTabsView: no heavy rectangular ripple background on tabs.
+        tabView.setBackground(null);
+
         if (md3) {
             int halfGap = Md3ChipTabHelper.getSpacingHalfPx();
             lp.leftMargin = index == 0 ? 0 : halfGap;
             lp.rightMargin = index == count - 1 ? 0 : halfGap;
             int padH = equalWidth ? dp(8) : dp(14);
             tabView.setPadding(padH, 0, padH, 0);
-            tabView.setBackground(Md3ChipTabHelper.createTransparentChipRipple(
-                    activeColor,
-                    Md3ChipTabHelper.getCornerRadii(false, index, count),
-                    0,
-                    0
-            ));
         } else {
             lp.leftMargin = 0;
             lp.rightMargin = 0;
-            int padH = equalWidth ? dp(6) : dp(14);
+            int padH = equalWidth ? dp(8) : dp(14);
             tabView.setPadding(padH, 0, padH, 0);
-            tabView.setBackground(Theme.createSelectorDrawable(
-                    Theme.multAlpha(activeColor, 0.12f),
-                    Theme.RIPPLE_MASK_ALL
-            ));
         }
         tabView.setLayoutParams(lp);
     }
 
     private int getActiveAccentColor() {
-        int c = Theme.getColor(Theme.key_windowBackgroundWhiteBlueText2, resourcesProvider);
+        int c = Theme.getColor(Theme.key_actionBarTabActiveText, resourcesProvider);
+        if (c == 0) {
+            c = Theme.getColor(Theme.key_windowBackgroundWhiteBlueText2, resourcesProvider);
+        }
         if (c == 0) {
             c = Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider);
         }
@@ -347,9 +337,9 @@ public class MoltenTabBar extends FrameLayout {
     }
 
     private int getInactiveTextColor() {
-        int c = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider);
+        int c = Theme.getColor(Theme.key_actionBarTabUnactiveText, resourcesProvider);
         if (c == 0) {
-            c = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider);
+            c = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider);
         }
         return c != 0 ? c : 0xFF888888;
     }
@@ -485,24 +475,31 @@ public class MoltenTabBar extends FrameLayout {
 
                 super.dispatchDraw(canvas);
             } else {
+                // Default exteraGram chat folder tabs: soft tinted pill (alpha 31, ExteraConfig pill radius)
+                float fromLeft = fromView.getPillLeft();
+                float fromRight = fromView.getPillRight();
+                float toLeft = toView.getPillLeft();
+                float toRight = toView.getPillRight();
+
+                float pillLeft = fromLeft + (toLeft - fromLeft) * transitionProgress;
+                float pillRight = fromRight + (toRight - fromRight) * transitionProgress;
+                int h = getHeight();
+                int pillH = dp(28);
+                int pillTop = (h - pillH) / 2;
+
+                float rad = AndroidUtilities.dpf2(ExteraConfig.getPillRadius(14));
+                exteraSelectorDrawable.setColor(activeTheme);
+                exteraSelectorDrawable.setCornerRadius(rad);
+                exteraSelectorDrawable.setAlpha(31);
+                exteraSelectorDrawable.setBounds(
+                        Math.round(pillLeft),
+                        pillTop,
+                        Math.round(pillRight),
+                        pillTop + pillH
+                );
+                exteraSelectorDrawable.draw(canvas);
+
                 super.dispatchDraw(canvas);
-
-                // Classic Telegram chat folder underline indicator
-                float fromLeft = fromView.getIndicatorLeft();
-                float fromRight = fromView.getIndicatorRight();
-                float toLeft = toView.getIndicatorLeft();
-                float toRight = toView.getIndicatorRight();
-
-                float indLeft = fromLeft + (toLeft - fromLeft) * transitionProgress;
-                float indRight = fromRight + (toRight - fromRight) * transitionProgress;
-                float h = getHeight();
-                float indH = dp(3);
-
-                classicIndicatorPaint.setColor(activeTheme);
-                classicIndicatorRect.set(indLeft, h - indH, indRight, h);
-                classicIndicatorPath.rewind();
-                classicIndicatorPath.addRoundRect(classicIndicatorRect, classicIndicatorRadii, Path.Direction.CW);
-                canvas.drawPath(classicIndicatorPath, classicIndicatorPaint);
 
                 if (showBottomDivider) {
                     int divColor = Theme.getColor(Theme.key_divider, resourcesProvider);
@@ -559,14 +556,14 @@ public class MoltenTabBar extends FrameLayout {
             }
         }
 
-        float getIndicatorLeft() {
+        float getPillLeft() {
             int contentLeft = iconView != null ? iconView.getLeft() : textView.getLeft();
-            return getLeft() + Math.max(dp(4), contentLeft - dp(4));
+            return getLeft() + Math.max(dp(2), contentLeft - dp(10));
         }
 
-        float getIndicatorRight() {
+        float getPillRight() {
             int contentRight = textView.getRight();
-            return getLeft() + Math.min(getWidth() - dp(4), contentRight + dp(4));
+            return getLeft() + Math.min(getWidth() - dp(2), contentRight + dp(10));
         }
 
         @Override
