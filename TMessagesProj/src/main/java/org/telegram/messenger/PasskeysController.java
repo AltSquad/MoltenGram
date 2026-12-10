@@ -168,7 +168,7 @@ public class PasskeysController {
 
         final int defaultApiId = NekoXConfig.currentAppId();
         if (defaultApiId != 6 && defaultApiId != 4) {
-            return null;
+            ConnectionsManager.getInstance(currentAccount).setAppId(6);
         }
 
         final CredentialManager credentialManager = CredentialManager.create(context);
