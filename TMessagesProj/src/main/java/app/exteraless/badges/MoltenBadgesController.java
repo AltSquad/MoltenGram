@@ -363,16 +363,15 @@ public final class MoltenBadgesController {
         if (fragment == null || fragment.getParentActivity() == null) return;
         BadgeInfo info = getBadge(rawEntityId);
         if (info == null) return;
-        String desc = formatDescription(info, entityName, isChat);
-        String roleLabel = !TextUtils.isEmpty(info.role) ? info.role : "VERIFIED";
-        String body = desc + "\n\nРоль: " + roleLabel + "\nИсточник: открытый реестр AltSquad/MoltenGram-Badges";
-        AlertDialog.Builder builder = new AlertDialog.Builder(fragment.getParentActivity(), fragment.getResourceProvider());
-        builder.setTitle("MoltenGram Badges");
-        builder.setMessage(body);
-        builder.setPositiveButton("Открыть реестр", (dialog, which) ->
-                Browser.openUrl(fragment.getParentActivity(), REGISTRY_HTML_URL));
-        builder.setNegativeButton("Закрыть", null);
-        fragment.showDialog(builder.create());
+        MoltenBadgeSheet.show(
+                fragment,
+                rawEntityId,
+                entityName,
+                isChat,
+                resolveDocumentId(info),
+                fragment.getResourceProvider(),
+                UserConfig.selectedAccount
+        );
     }
 
     public static void forceSync(Runnable onComplete) {

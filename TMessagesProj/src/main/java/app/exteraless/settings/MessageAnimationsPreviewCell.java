@@ -8,14 +8,14 @@ import android.animation.AnimatorSet;
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.content.Context;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.drawable.GradientDrawable;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
-import android.view.animation.AccelerateInterpolator;
-import android.view.animation.DecelerateInterpolator;
+import android.view.animation.LinearInterpolator;
 import android.view.animation.OvershootInterpolator;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -25,27 +25,21 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.graphics.ColorUtils;
 
+import app.exteraless.chats.ChatsConfig;
 import app.exteraless.player.MessageAnimConfig;
 
-import org.telegram.messenger.AndroidUtilities;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.LayoutHelper;
 
-import app.exteraless.chats.ChatsConfig;
+import java.util.ArrayList;
+import java.util.Random;
 
 /**
  * Looped live preview of incoming, outgoing, and delete message animations.
- * Incoming message: "параллелограмм" -> Outgoing message: "параллелепипед" -> Both delete -> Loop.
+ * Uses the exact same transforms, pivots, durations, and interpolators as ChatListItemAnimator.
  */
 public class MessageAnimationsPreviewCell extends FrameLayout {
-
-    private static final int ANIM_DEFAULT = 0;
-    private static final int ANIM_NONE = 1;
-    private static final int ANIM_FADE = 2;
-    private static final int ANIM_SLIDE = 3;
-    private static final int ANIM_SCALE = 4;
-    private static final int ANIM_POP = 5;
 
     private final Theme.ResourcesProvider resourcesProvider;
     private final FrameLayout previewCard;
@@ -55,6 +49,10 @@ public class MessageAnimationsPreviewCell extends FrameLayout {
     private final TextView incomingTime;
     private final TextView outgoingText;
     private final TextView outgoingTime;
+    private final DissolveOverlayView dissolveOverlay;
+
+    private int inBubbleColor;
+    private int outBubbleColor;
 
     private AnimatorSet activeAnimator;
     private int loopGeneration = 0;
@@ -109,6 +107,10 @@ public class MessageAnimationsPreviewCell extends FrameLayout {
         previewCard.addView(outgoingBubble, LayoutHelper.createFrame(
                 LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END, 0, 0, 0, 4));
 
+        dissolveOverlay = new DissolveOverlayView(context);
+        previewCard.addView(dissolveOverlay, LayoutHelper.createFrame(
+                LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+
         previewCard.setOnClickListener(v -> restartAnimation());
 
         addView(previewCard, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 128));
@@ -119,7 +121,7 @@ public class MessageAnimationsPreviewCell extends FrameLayout {
     public void applyThemeColors() {
         boolean dark = Theme.isCurrentThemeDark();
         int surface = getThemedColor(Theme.key_windowBackgroundWhite);
-        int bg = ColorUtils.blendARGB(surface, dark ? Color.BLACK : Color.BLACK, dark ? 0.30f : 0.05f);
+        int bg = ColorUtils.blendARGB(surface, Color.BLACK, dark ? 0.30f : 0.05f);
         int stroke = ColorUtils.setAlphaComponent(dark ? Color.WHITE : Color.BLACK, dark ? 20 : 14);
 
         GradientDrawable cardBg = new GradientDrawable();
@@ -128,8 +130,8 @@ public class MessageAnimationsPreviewCell extends FrameLayout {
         cardBg.setStroke(Math.max(1, dp(0.66f)), stroke);
         previewCard.setBackground(cardBg);
 
-        int inBubbleColor = getThemedColor(Theme.key_chat_inBubble);
-        int outBubbleColor = getThemedColor(Theme.key_chat_outBubble);
+        inBubbleColor = getThemedColor(Theme.key_chat_inBubble);
+        outBubbleColor = getThemedColor(Theme.key_chat_outBubble);
         if (inBubbleColor == 0) inBubbleColor = dark ? 0xFF212B36 : 0xFFFFFFFF;
         if (outBubbleColor == 0) outBubbleColor = dark ? 0xFF2B5278 : 0xFFEFFEDD;
 
@@ -173,9 +175,11 @@ public class MessageAnimationsPreviewCell extends FrameLayout {
             activeAnimator.cancel();
             activeAnimator = null;
         }
+        dissolveOverlay.clear();
     }
 
     private void resetBubblesHidden() {
+        dissolveOverlay.clear();
         resetBubbleState(incomingBubble, true);
         resetBubbleState(outgoingBubble, true);
     }
@@ -224,9 +228,20 @@ public class MessageAnimationsPreviewCell extends FrameLayout {
         if (!attached || gen != loopGeneration) return;
         int style = MessageAnimConfig.getDeleteAnimationStyle();
         AnimatorSet set = new AnimatorSet();
-        AnimatorSet inDel = buildDeleteAnimator(incomingBubble, false, style);
-        AnimatorSet outDel = buildDeleteAnimator(outgoingBubble, true, style);
-        set.playTogether(inDel, outDel);
+        if (style == MessageAnimConfig.DELETE_ANIM_DISSOLVE) {
+            dissolveOverlay.spawnFromBubbles(incomingBubble, inBubbleColor, outgoingBubble, outBubbleColor);
+            incomingBubble.setVisibility(INVISIBLE);
+            outgoingBubble.setVisibility(INVISIBLE);
+            ValueAnimator dust = ValueAnimator.ofFloat(0f, 1f);
+            dust.setDuration(460L);
+            dust.setInterpolator(new LinearInterpolator());
+            dust.addUpdateListener(a -> dissolveOverlay.setProgress((float) a.getAnimatedValue()));
+            set.play(dust);
+        } else {
+            AnimatorSet inDel = buildDeleteAnimator(incomingBubble, false, style);
+            AnimatorSet outDel = buildDeleteAnimator(outgoingBubble, true, style);
+            set.playTogether(inDel, outDel);
+        }
         activeAnimator = set;
         set.addListener(new AnimatorListenerAdapter() {
             @Override
@@ -244,74 +259,78 @@ public class MessageAnimationsPreviewCell extends FrameLayout {
 
     private AnimatorSet buildEnterAnimator(View bubble, boolean isOut, int style) {
         resetBubbleState(bubble, false);
-        bubble.setPivotX(isOut ? bubble.getWidth() : 0f);
-        bubble.setPivotY(bubble.getHeight());
+        float w = bubble.getWidth() > 0 ? bubble.getWidth() : dp(160);
+        float h = bubble.getHeight() > 0 ? bubble.getHeight() : dp(38);
+        bubble.setPivotX(isOut ? w : 0f);
+        bubble.setPivotY(h);
         AnimatorSet set = new AnimatorSet();
 
         switch (style) {
-            case ANIM_NONE: {
+            case ChatsConfig.MESSAGE_ANIM_NONE: {
                 bubble.setAlpha(1f);
                 ValueAnimator noop = ValueAnimator.ofFloat(0f, 1f);
                 noop.setDuration(80L);
                 set.play(noop);
                 break;
             }
-            case ANIM_FADE: {
+            case ChatsConfig.MESSAGE_ANIM_FADE: {
+                // Exact match with ChatListItemAnimator: alpha 0 -> 1, 240ms, CubicBezierInterpolator.DEFAULT
                 bubble.setAlpha(0f);
                 set.play(ObjectAnimator.ofFloat(bubble, View.ALPHA, 0f, 1f));
-                set.setDuration(260L);
-                set.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+                set.setDuration(240L);
+                set.setInterpolator(CubicBezierInterpolator.DEFAULT);
                 break;
             }
-            case ANIM_SLIDE: {
-                float dx = isOut ? dp(56) : -dp(56);
+            case ChatsConfig.MESSAGE_ANIM_SLIDE: {
+                // Exact match with ChatListItemAnimator: tx ±160dp -> 0, alpha 0 -> 1, 260ms, EASE_OUT_QUINT
+                float dx = isOut ? dp(160) : -dp(160);
                 bubble.setAlpha(0f);
                 bubble.setTranslationX(dx);
                 set.playTogether(
                         ObjectAnimator.ofFloat(bubble, View.ALPHA, 0f, 1f),
                         ObjectAnimator.ofFloat(bubble, View.TRANSLATION_X, dx, 0f)
                 );
-                set.setDuration(300L);
+                set.setDuration(260L);
                 set.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
                 break;
             }
-            case ANIM_SCALE: {
-                bubble.setAlpha(0f);
-                bubble.setScaleX(0.75f);
-                bubble.setScaleY(0.75f);
-                set.playTogether(
-                        ObjectAnimator.ofFloat(bubble, View.ALPHA, 0f, 1f),
-                        ObjectAnimator.ofFloat(bubble, View.SCALE_X, 0.75f, 1f),
-                        ObjectAnimator.ofFloat(bubble, View.SCALE_Y, 0.75f, 1f)
-                );
-                set.setDuration(280L);
-                set.setInterpolator(new DecelerateInterpolator(1.8f));
-                break;
-            }
-            case ANIM_POP: {
+            case ChatsConfig.MESSAGE_ANIM_SCALE: {
+                // Exact match with ChatListItemAnimator: scale 0.55 -> 1, alpha 0 -> 1, 260ms, EASE_OUT
                 bubble.setAlpha(0f);
                 bubble.setScaleX(0.55f);
                 bubble.setScaleY(0.55f);
-                bubble.setTranslationY(dp(12));
                 set.playTogether(
                         ObjectAnimator.ofFloat(bubble, View.ALPHA, 0f, 1f),
                         ObjectAnimator.ofFloat(bubble, View.SCALE_X, 0.55f, 1f),
-                        ObjectAnimator.ofFloat(bubble, View.SCALE_Y, 0.55f, 1f),
-                        ObjectAnimator.ofFloat(bubble, View.TRANSLATION_Y, dp(12), 0f)
-                );
-                set.setDuration(340L);
-                set.setInterpolator(new OvershootInterpolator(1.35f));
-                break;
-            }
-            case ANIM_DEFAULT:
-            default: {
-                bubble.setAlpha(0f);
-                bubble.setTranslationY(dp(20));
-                set.playTogether(
-                        ObjectAnimator.ofFloat(bubble, View.ALPHA, 0f, 1f),
-                        ObjectAnimator.ofFloat(bubble, View.TRANSLATION_Y, dp(20), 0f)
+                        ObjectAnimator.ofFloat(bubble, View.SCALE_Y, 0.55f, 1f)
                 );
                 set.setDuration(260L);
+                set.setInterpolator(CubicBezierInterpolator.EASE_OUT);
+                break;
+            }
+            case ChatsConfig.MESSAGE_ANIM_POP: {
+                // Exact match with ChatListItemAnimator: scale 0.35 -> 1, alpha 0 -> 1, 320ms, Overshoot(1.4f)
+                bubble.setAlpha(0f);
+                bubble.setScaleX(0.35f);
+                bubble.setScaleY(0.35f);
+                set.playTogether(
+                        ObjectAnimator.ofFloat(bubble, View.ALPHA, 0f, 1f),
+                        ObjectAnimator.ofFloat(bubble, View.SCALE_X, 0.35f, 1f),
+                        ObjectAnimator.ofFloat(bubble, View.SCALE_Y, 0.35f, 1f)
+                );
+                set.setDuration(320L);
+                set.setInterpolator(new OvershootInterpolator(1.4f));
+                break;
+            }
+            case ChatsConfig.MESSAGE_ANIM_DEFAULT:
+            default: {
+                // Exact match with ChatListItemAnimator default bottom enter:
+                // slides up from below with alpha 1, 250ms, EASE_OUT_QUINT
+                float enterY = h + dp(16);
+                bubble.setAlpha(1f);
+                bubble.setTranslationY(enterY);
+                set.play(ObjectAnimator.ofFloat(bubble, View.TRANSLATION_Y, enterY, 0f));
+                set.setDuration(250L);
                 set.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
                 break;
             }
@@ -320,8 +339,10 @@ public class MessageAnimationsPreviewCell extends FrameLayout {
     }
 
     private AnimatorSet buildDeleteAnimator(View bubble, boolean isOut, int style) {
-        bubble.setPivotX(bubble.getWidth() * 0.5f);
-        bubble.setPivotY(bubble.getHeight() * 0.5f);
+        float w = bubble.getWidth() > 0 ? bubble.getWidth() : dp(160);
+        float h = bubble.getHeight() > 0 ? bubble.getHeight() : dp(38);
+        bubble.setPivotX(w * 0.5f);
+        bubble.setPivotY(h * 0.5f);
         AnimatorSet set = new AnimatorSet();
 
         switch (style) {
@@ -333,72 +354,69 @@ public class MessageAnimationsPreviewCell extends FrameLayout {
                 break;
             }
             case MessageAnimConfig.DELETE_ANIM_MD3_SPRING: {
+                // Exact match with ChatListItemAnimator: pivot at bubble edge, scale -> 0.82, ty -> -6dp, alpha -> 0, 240ms EASE_OUT_QUINT
+                bubble.setPivotX(isOut ? w : 0f);
+                bubble.setPivotY(h * 0.5f);
                 set.playTogether(
-                        ObjectAnimator.ofFloat(bubble, View.SCALE_X, 1f, 1.05f, 0.72f),
-                        ObjectAnimator.ofFloat(bubble, View.SCALE_Y, 1f, 1.05f, 0.72f),
-                        ObjectAnimator.ofFloat(bubble, View.TRANSLATION_Y, 0f, -dp(8)),
-                        ObjectAnimator.ofFloat(bubble, View.ALPHA, 1f, 1f, 0f)
+                        ObjectAnimator.ofFloat(bubble, View.ALPHA, 1f, 0f),
+                        ObjectAnimator.ofFloat(bubble, View.SCALE_X, 1f, 0.82f),
+                        ObjectAnimator.ofFloat(bubble, View.SCALE_Y, 1f, 0.82f),
+                        ObjectAnimator.ofFloat(bubble, View.TRANSLATION_Y, 0f, -dp(6))
                 );
-                set.setDuration(340L);
+                set.setDuration(240L);
                 set.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
                 break;
             }
-            case MessageAnimConfig.DELETE_ANIM_DISSOLVE: {
-                set.playTogether(
-                        ObjectAnimator.ofFloat(bubble, View.ALPHA, 1f, 0.55f, 0f),
-                        ObjectAnimator.ofFloat(bubble, View.SCALE_X, 1f, 1.08f),
-                        ObjectAnimator.ofFloat(bubble, View.SCALE_Y, 1f, 0.94f),
-                        ObjectAnimator.ofFloat(bubble, View.TRANSLATION_Y, 0f, -dp(6))
-                );
-                set.setDuration(360L);
-                set.setInterpolator(new DecelerateInterpolator(1.5f));
-                break;
-            }
             case MessageAnimConfig.DELETE_ANIM_FADE: {
+                // Exact match with ChatListItemAnimator: alpha -> 0, 180ms EASE_OUT
                 set.play(ObjectAnimator.ofFloat(bubble, View.ALPHA, 1f, 0f));
-                set.setDuration(260L);
-                set.setInterpolator(new DecelerateInterpolator());
+                set.setDuration(180L);
+                set.setInterpolator(CubicBezierInterpolator.EASE_OUT);
                 break;
             }
             case MessageAnimConfig.DELETE_ANIM_SLIDE: {
-                float dx = isOut ? dp(72) : -dp(72);
+                // Exact match with ChatListItemAnimator: tx -> ±180dp, alpha -> 0, 220ms EASE_OUT_QUINT
+                float dx = isOut ? dp(180) : -dp(180);
                 set.playTogether(
-                        ObjectAnimator.ofFloat(bubble, View.TRANSLATION_X, 0f, dx),
-                        ObjectAnimator.ofFloat(bubble, View.ALPHA, 1f, 0f)
+                        ObjectAnimator.ofFloat(bubble, View.ALPHA, 1f, 0f),
+                        ObjectAnimator.ofFloat(bubble, View.TRANSLATION_X, 0f, dx)
                 );
-                set.setDuration(280L);
-                set.setInterpolator(new AccelerateInterpolator(1.4f));
+                set.setDuration(220L);
+                set.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
                 break;
             }
             case MessageAnimConfig.DELETE_ANIM_SHRINK: {
+                // Exact match with ChatListItemAnimator: scale -> 0.35, alpha -> 0, 220ms EASE_IN
                 set.playTogether(
-                        ObjectAnimator.ofFloat(bubble, View.SCALE_X, 1f, 0.25f),
-                        ObjectAnimator.ofFloat(bubble, View.SCALE_Y, 1f, 0.25f),
-                        ObjectAnimator.ofFloat(bubble, View.ALPHA, 1f, 0f)
+                        ObjectAnimator.ofFloat(bubble, View.ALPHA, 1f, 0f),
+                        ObjectAnimator.ofFloat(bubble, View.SCALE_X, 1f, 0.35f),
+                        ObjectAnimator.ofFloat(bubble, View.SCALE_Y, 1f, 0.35f)
                 );
-                set.setDuration(280L);
-                set.setInterpolator(new AccelerateInterpolator(1.3f));
+                set.setDuration(220L);
+                set.setInterpolator(CubicBezierInterpolator.EASE_IN);
                 break;
             }
             case MessageAnimConfig.DELETE_ANIM_DROP: {
+                // Exact match with ChatListItemAnimator: ty -> +48dp, rot -> ±4deg, alpha -> 0, 230ms EASE_IN
                 set.playTogether(
-                        ObjectAnimator.ofFloat(bubble, View.TRANSLATION_Y, 0f, dp(36)),
-                        ObjectAnimator.ofFloat(bubble, View.ROTATION, 0f, isOut ? 5f : -5f),
-                        ObjectAnimator.ofFloat(bubble, View.ALPHA, 1f, 0f)
+                        ObjectAnimator.ofFloat(bubble, View.ALPHA, 1f, 0f),
+                        ObjectAnimator.ofFloat(bubble, View.TRANSLATION_Y, 0f, dp(48)),
+                        ObjectAnimator.ofFloat(bubble, View.ROTATION, 0f, isOut ? 4f : -4f)
                 );
-                set.setDuration(320L);
-                set.setInterpolator(new AccelerateInterpolator(1.6f));
+                set.setDuration(230L);
+                set.setInterpolator(CubicBezierInterpolator.EASE_IN);
                 break;
             }
             case MessageAnimConfig.DELETE_ANIM_POP_OUT:
             default: {
+                // Exact match with ChatListItemAnimator: scale -> 1.16, alpha -> 0, 200ms EASE_OUT_QUINT
                 set.playTogether(
-                        ObjectAnimator.ofFloat(bubble, View.SCALE_X, 1f, 1.12f, 0.4f),
-                        ObjectAnimator.ofFloat(bubble, View.SCALE_Y, 1f, 1.12f, 0.4f),
-                        ObjectAnimator.ofFloat(bubble, View.ALPHA, 1f, 1f, 0f)
+                        ObjectAnimator.ofFloat(bubble, View.ALPHA, 1f, 0f),
+                        ObjectAnimator.ofFloat(bubble, View.SCALE_X, 1f, 1.16f),
+                        ObjectAnimator.ofFloat(bubble, View.SCALE_Y, 1f, 1.16f)
                 );
-                set.setDuration(320L);
-                set.setInterpolator(CubicBezierInterpolator.EASE_BOTH);
+                set.setDuration(200L);
+                set.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
                 break;
             }
         }
@@ -417,5 +435,90 @@ public class MessageAnimationsPreviewCell extends FrameLayout {
         super.onDetachedFromWindow();
         attached = false;
         cancelCurrent();
+    }
+
+    /**
+     * Lightweight particle dissolve overlay matching Telegram's ThanosEffect visual for delete preview.
+     */
+    private static final class DissolveOverlayView extends View {
+        private static final class Particle {
+            float x, y, vx, vy, radius, delay;
+            int color;
+        }
+
+        private final ArrayList<Particle> particles = new ArrayList<>();
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Random random = new Random();
+        private float progress = 0f;
+
+        DissolveOverlayView(Context context) {
+            super(context);
+        }
+
+        void clear() {
+            particles.clear();
+            progress = 0f;
+            invalidate();
+        }
+
+        void spawnFromBubbles(View inView, int inColor, View outView, int outColor) {
+            particles.clear();
+            progress = 0f;
+            addParticlesForView(inView, inColor, -1f);
+            addParticlesForView(outView, outColor, 1f);
+            invalidate();
+        }
+
+        private void addParticlesForView(View v, int baseColor, float dirBias) {
+            int w = v.getWidth();
+            int h = v.getHeight();
+            if (w <= 0 || h <= 0) return;
+            float left = v.getX();
+            float top = v.getY();
+            int cols = Math.max(10, w / dp(8));
+            int rows = Math.max(4, h / dp(8));
+            for (int r = 0; r < rows; r++) {
+                for (int c = 0; c < cols; c++) {
+                    Particle p = new Particle();
+                    float nx = (c + 0.5f) / cols;
+                    float ny = (r + 0.5f) / rows;
+                    p.x = left + nx * w + (random.nextFloat() - 0.5f) * dp(3);
+                    p.y = top + ny * h + (random.nextFloat() - 0.5f) * dp(3);
+                    p.vx = (dirBias * (0.35f + random.nextFloat() * 0.9f) + (random.nextFloat() - 0.5f) * 0.7f) * dp(26);
+                    p.vy = (-0.4f - random.nextFloat() * 0.9f) * dp(22);
+                    p.radius = dp(1.5f) + random.nextFloat() * dp(1.8f);
+                    p.delay = (dirBias > 0 ? nx : (1f - nx)) * 0.25f + random.nextFloat() * 0.15f;
+                    p.color = baseColor;
+                    particles.add(p);
+                }
+            }
+        }
+
+        void setProgress(float p) {
+            progress = p;
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(@NonNull Canvas canvas) {
+            if (particles.isEmpty()) return;
+            for (int i = 0, n = particles.size(); i < n; i++) {
+                Particle p = particles.get(i);
+                float local = (progress - p.delay) / Math.max(0.01f, 1f - p.delay);
+                if (local <= 0f) {
+                    paint.setColor(p.color);
+                    paint.setAlpha(255);
+                    canvas.drawCircle(p.x, p.y, p.radius, paint);
+                } else if (local < 1f) {
+                    float ease = 1f - (1f - local) * (1f - local);
+                    float cx = p.x + p.vx * ease;
+                    float cy = p.y + p.vy * ease;
+                    float r = p.radius * (1f - 0.45f * local);
+                    paint.setColor(p.color);
+                    paint.setAlpha((int) (255 * (1f - local)));
+                    canvas.drawCircle(cx, cy, r, paint);
+                }
+            }
+        }
     }
 }

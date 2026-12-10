@@ -13066,6 +13066,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 Drawable leftIcon = currentEncryptedChat != null ? getLockIconDrawable() : null;
                 boolean rightIconIsPremium = false, rightIconIsStatus = false;
                 nameTextView.setRightDrawableOutside(false);
+                nameTextView.setRightDrawableOnClick(null);
                 BadgeDTO userBadge = BadgesController.INSTANCE.getBadge(user);
                 nameTextView.setRightDrawable2OnClick(null);
                 if (user.scam || user.fake) {
@@ -16172,8 +16173,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             }
         }
 
-        private SearchResult[] searchArray = new SearchResult[0];
-        private boolean searchArrayLoaded;
+        private volatile SearchResult[] searchArray = new SearchResult[0];
+        private volatile boolean searchArrayLoaded;
+        private final Object searchArrayLock = new Object();
         private ArrayList<MessagesController.FaqSearchResult> faqSearchArray = new ArrayList<>();
 
         private final BaseFragment fragment;
@@ -16204,9 +16206,22 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             if (searchArrayLoaded) {
                 return;
             }
-            searchArrayLoaded = true;
-            searchArray = onCreateSearchArray(fragment);
-            updateSearchArray();
+            synchronized (searchArrayLock) {
+                if (searchArrayLoaded) {
+                    return;
+                }
+                SearchResult[] built = onCreateSearchArray(fragment);
+                searchArray = built;
+                updateSearchArray();
+                searchArrayLoaded = true;
+            }
+        }
+
+        public void ensureInitializedAsync() {
+            if (searchArrayLoaded) {
+                return;
+            }
+            Utilities.searchQueue.postRunnable(this::ensureInitialized);
         }
 
         public SearchResult[] getSearchArray() {
@@ -16862,6 +16877,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 return;
             }
             Utilities.searchQueue.postRunnable(searchRunnable = () -> {
+                ensureInitialized();
                 ArrayList<SearchResult> results = new ArrayList<>();
                 ArrayList<MessagesController.FaqSearchResult> faqResults = new ArrayList<>();
                 ArrayList<CharSequence> names = new ArrayList<>();

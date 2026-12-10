@@ -3075,8 +3075,10 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                     } else if (url.startsWith("tg:settings") || url.startsWith("tg://settings")) {
                                         if (url.startsWith("tg://settings/neko") || url.startsWith("tg:settings/neko")
                                                 || url.startsWith("tg://settings/moltengram") || url.startsWith("tg:settings/moltengram")
+                                                || url.startsWith("tg://settings/molten") || url.startsWith("tg:settings/molten")
                                                 || url.startsWith("tg://settings/exteraless") || url.startsWith("tg:settings/exteraless")
-                                                || url.startsWith("tg://settings/exterams") || url.startsWith("tg:settings/exterams")) {
+                                                || url.startsWith("tg://settings/exterams") || url.startsWith("tg:settings/exterams")
+                                                || url.startsWith("tg://settings/extera") || url.startsWith("tg:settings/extera")) {
                                             String prefix = url.startsWith("tg://settings/") ? url.substring(14) : (url.startsWith("tg:settings/") ? url.substring(12) : url.substring(url.indexOf('/') + 1));
                                             data = Uri.parse("https://t.me/" + prefix);
                                             if (!restore) {
@@ -3154,8 +3156,11 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                             || url.startsWith("tg:nasettings") || url.startsWith("tg://nasettings")
                                             || url.startsWith("tg:mgsettings") || url.startsWith("tg://mgsettings")
                                             || url.startsWith("tg:moltengram") || url.startsWith("tg://moltengram")
+                                            || url.startsWith("tg:molten") || url.startsWith("tg://molten")
+                                            || url.startsWith("tg:exterasettings") || url.startsWith("tg://exterasettings")
                                             || url.startsWith("tg:exteraless") || url.startsWith("tg://exteraless")
                                             || url.startsWith("tg:exterams") || url.startsWith("tg://exterams")
+                                            || url.startsWith("tg:extera") || url.startsWith("tg://extera")
                                             || url.startsWith("tg:ms") || url.startsWith("tg://ms")) {
                                         String prefix;
                                         if (url.startsWith("tg://")) {
@@ -3173,10 +3178,16 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                             prefix = "moltengram" + prefix.substring(10);
                                         } else if (prefix.startsWith("moltengram")) {
                                             prefix = "moltengram" + prefix.substring(10);
+                                        } else if (prefix.startsWith("molten")) {
+                                            prefix = "moltengram" + prefix.substring(6);
+                                        } else if (prefix.startsWith("exterasettings")) {
+                                            prefix = "moltengram" + prefix.substring(14);
                                         } else if (prefix.startsWith("exteraless")) {
                                             prefix = "moltengram" + prefix.substring(10);
                                         } else if (prefix.startsWith("exterams")) {
                                             prefix = "moltengram" + prefix.substring(8);
+                                        } else if (prefix.startsWith("extera")) {
+                                            prefix = "moltengram" + prefix.substring(6);
                                         }
                                         data = Uri.parse("https://t.me/" + prefix);
                                         if (!restore) {

@@ -470,6 +470,7 @@ public class SettingsHelper {
         }
         String prefix0 = segments.get(0).toLowerCase();
         boolean hasHostPrefix = HOST_MOLTENGRAM.equals(prefix0) || HOST_MGSETTINGS.equals(prefix0)
+                || "molten".equals(prefix0) || "extera".equals(prefix0)
                 || HOST_EXTERAMS.equals(prefix0) || HOST_EXTERALESS.equals(prefix0)
                 || HOST_EXTERASETTINGS.equals(prefix0)
                 || HOST_NAGRAM.equals(prefix0) || "neko".equals(prefix0) || "ms".equals(prefix0);
@@ -495,8 +496,12 @@ public class SettingsHelper {
             row = uri.getQueryParameter("row");
         }
         if (rawScreen == null && TextUtils.isEmpty(row)) {
-            unknown.run();
-            return;
+            if (hasHostPrefix) {
+                rawScreen = "settings";
+            } else {
+                unknown.run();
+                return;
+            }
         }
         if ("playerSettings".equals(row)) {
             row = "md3Player";
@@ -508,6 +513,7 @@ public class SettingsHelper {
         BaseNekoSettingsActivity neko_fragment = null;
         BaseNekoXSettingsActivity nekox_fragment = null;
         OpenExteraAppNavigationActivity navigation_fragment = null;
+        app.exteraless.settings.LiquidGlassSettingsActivity glass_fragment = null;
         final String screen = nagramScreen(rawScreen, row);
         if (screen != null) {
             switch (screen) {
@@ -629,8 +635,25 @@ public class SettingsHelper {
                 case "liquid_glass":
                 case "liquidglass":
                 case "glass":
-                    fragment = new app.exteraless.settings.LiquidGlassSettingsActivity();
+                    fragment = glass_fragment = new app.exteraless.settings.LiquidGlassSettingsActivity();
                     break;
+                case "about":
+                    fragment = new NekoAboutActivity();
+                    break;
+                case "emoji":
+                    fragment = neko_fragment = new NekoEmojiSettingsActivity();
+                    break;
+                case "translator":
+                case "translate":
+                case "t":
+                    fragment = nekox_fragment = new NekoTranslatorSettingsActivity();
+                    break;
+                case "passcode":
+                    fragment = neko_fragment = new NekoPasscodeSettingsActivity();
+                    break;
+                case "send_logs":
+                    sendLogs(activity, false);
+                    return;
                 case "vosk":
                 case "vosk_settings":
                     fragment = neko_fragment = new app.exteraless.speech.VoskSettingsActivity();
@@ -817,17 +840,26 @@ public class SettingsHelper {
             var rowFinal = row;
             if (neko_fragment != null) {
                 BaseNekoSettingsActivity finalNeko_fragment = neko_fragment;
-                AndroidUtilities.runOnUIThread(() -> finalNeko_fragment.scrollToRow(rowFinal, unknown));
+                AndroidUtilities.runOnUIThread(() -> finalNeko_fragment.scrollToRow(rowFinal, unknown), 180);
             } else if (navigation_fragment != null) {
                 OpenExteraAppNavigationActivity finalNavigation_fragment = navigation_fragment;
-                AndroidUtilities.runOnUIThread(() -> finalNavigation_fragment.scrollToRow(rowFinal, unknown));
+                AndroidUtilities.runOnUIThread(() -> finalNavigation_fragment.scrollToRow(rowFinal, unknown), 180);
+            } else if (glass_fragment != null) {
+                app.exteraless.settings.LiquidGlassSettingsActivity finalGlass = glass_fragment;
+                AndroidUtilities.runOnUIThread(() -> {
+                    try {
+                        int itemId = Integer.parseInt(rowFinal);
+                        finalGlass.scrollToItemId(itemId);
+                    } catch (Throwable ignore) {
+                    }
+                }, 180);
             } else if (nekox_fragment != null) {
                 BaseNekoXSettingsActivity finalNekoX_fragment = nekox_fragment;
                 if (!TextUtils.isEmpty(value)) {
                     String finalValue = value;
-                    AndroidUtilities.runOnUIThread(() -> finalNekoX_fragment.importToRow(rowFinal, finalValue, unknown));
+                    AndroidUtilities.runOnUIThread(() -> finalNekoX_fragment.importToRow(rowFinal, finalValue, unknown), 180);
                 } else {
-                    AndroidUtilities.runOnUIThread(() -> finalNekoX_fragment.scrollToRow(rowFinal, unknown));
+                    AndroidUtilities.runOnUIThread(() -> finalNekoX_fragment.scrollToRow(rowFinal, unknown), 180);
                 }
             }
         }
@@ -839,7 +871,7 @@ public class SettingsHelper {
             return moved != null ? moved : "settings";
         }
         String fallback;
-        switch (segment) {
+        switch (segment.toLowerCase(Locale.ROOT)) {
             case "settings":
             case "s":
                 fallback = "settings";
@@ -1012,7 +1044,51 @@ public class SettingsHelper {
                 fallback = "pillstackweather";
                 break;
             case "iconpacks":
+            case "icon_packs":
+            case "icons":
                 fallback = "iconpacks";
+                break;
+            case "weather":
+                fallback = "pillstackweather";
+                break;
+            case "fonts":
+            case "custom_fonts":
+                fallback = "fonts";
+                break;
+            case "inline_results":
+            case "inline_math":
+                fallback = "inline_results";
+                break;
+            case "swipe_actions":
+            case "swipe":
+                fallback = "swipe_actions";
+                break;
+            case "app_icons":
+            case "app_icon":
+                fallback = "app_icons";
+                break;
+            case "custom_commands":
+                fallback = "custom_commands";
+                break;
+            case "regex_filters":
+                fallback = "regex_filters";
+                break;
+            case "about":
+                fallback = "about";
+                break;
+            case "emoji":
+                fallback = "emoji";
+                break;
+            case "translator":
+            case "translate":
+            case "t":
+                fallback = "translator";
+                break;
+            case "passcode":
+                fallback = "passcode";
+                break;
+            case "send_logs":
+                fallback = "send_logs";
                 break;
             default:
                 return null;
@@ -1580,6 +1656,7 @@ public class SettingsHelper {
                 for (String cand : candidates) {
                     for (String word : titleWords) {
                         if (word.isEmpty()) continue;
+                        if (Math.abs(cand.length() - word.length()) <= maxDist) {
                         int dl = damerauLevenshtein(cand, word);
                         if (dl <= maxDist) {
                             int maxLen = Math.max(cand.length(), word.length());
@@ -1588,6 +1665,7 @@ public class SettingsHelper {
                             if (s > tokenBest) {
                                 tokenBest = s;
                             }
+                        }
                         }
                         double jw = jaroWinkler(cand, word);
                         if (jw >= jwThreshold) {

@@ -236,7 +236,8 @@ public final class Md3ChipTabHelper {
         }
         float overlap = Math.max(0f, Math.min(chipRight, pillRight) - Math.max(chipLeft, pillLeft));
         float width = chipRight - chipLeft;
-        return (overlap / width) > 0.02f ? 0f : 1f;
+        float coverage = Math.min(1f, overlap / width);
+        return Math.max(0f, Math.min(1f, 1f - coverage));
     }
 
     public static void drawInactiveChip(
@@ -466,7 +467,20 @@ public final class Md3ChipTabHelper {
     }
 
     public static float getPillTransitionAlpha(float rawT, boolean manualDrag) {
-        return 1f;
+        if (!isEnabled() || rawT <= 0f || rawT >= 1f) {
+            return 1f;
+        }
+        if (getAnimMode() != ANIM_PRESS) {
+            return 1f;
+        }
+        float t = Math.max(0f, Math.min(1f, rawT));
+        float threshold = manualDrag ? 0.5f : 0.28f;
+        if (t < threshold) {
+            float k = t / threshold;
+            return 1f - 0.72f * k * k;
+        }
+        float k = (t - threshold) / (1f - threshold);
+        return Math.min(1f, 0.32f + 0.68f * (float) Math.pow(k, 0.45));
     }
 
     public static float getTextTransitionProgress(float rawT, boolean manualDrag) {

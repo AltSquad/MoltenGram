@@ -207,6 +207,14 @@ public final class BadgesController {
     private void showMoltenBadgeBulletin(BaseFragment fragment, BadgeDTO badge, long id, String name, boolean isChat,
                                          Theme.ResourcesProvider resourcesProvider, int account,
                                          FrameLayout containerLayout) {
+        if (fragment != null && fragment.getParentActivity() != null) {
+            app.exteraless.badges.MoltenBadgeSheet.show(
+                    fragment, id, name, isChat,
+                    badge != null ? badge.getDocumentId() : 0L,
+                    resourcesProvider, account
+            );
+            return;
+        }
         app.exteraless.badges.MoltenBadgesController.BadgeInfo info =
                 app.exteraless.badges.MoltenBadgesController.getBadge(id);
         CharSequence text = info != null

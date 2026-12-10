@@ -384,6 +384,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         search = createUpgradedSearchAdapter(context);
         search.loadFaqWebPage();
+        search.ensureInitializedAsync();
 
         listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onLongClick);
         listView.setCaptureSectionsDecoratorAllowed(true);
@@ -2295,11 +2296,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 }
                 final int algo = SettingsHelper.getSearchAlgorithm();
                 final int highlightColor = getThemedColor(Theme.key_windowBackgroundWhiteBlueText4);
-                final SearchResult[] arrSnapshot = getSearchArray();
                 final ArrayList<MessagesController.FaqSearchResult> mcFaq = MessagesController.getInstance(currentAccount).faqSearchArray;
                 final ArrayList<MessagesController.FaqSearchResult> faqSnapshot = (faqWebPage != null && mcFaq != null) ? new ArrayList<>(mcFaq) : null;
 
                 org.telegram.messenger.Utilities.searchQueue.postRunnable(customSearchRunnable = () -> {
+                    final SearchResult[] arrSnapshot = getSearchArray();
                     final class ScoredItem {
                         final Object item;
                         final double score;
