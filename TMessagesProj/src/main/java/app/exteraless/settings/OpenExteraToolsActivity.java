@@ -154,12 +154,25 @@ public class OpenExteraToolsActivity extends BaseNekoSettingsActivity {
                             cell.setTextAndIcon(getString(R.string.DeviceSpoofing), R.drawable.msg2_devices, true);
                         }
                     } else if (position == shizukuRow) {
-                        String statusStr = app.exteraless.shizuku.ShizukuController.getInstance().hasPermission()
-                                ? getString(R.string.ShizukuStatusConnected)
-                                : (app.exteraless.shizuku.ShizukuController.getInstance().isAvailable()
-                                ? getString(R.string.ShizukuStatusPermissionRequired)
-                                : getString(R.string.ShizukuStatusDisconnected));
-                        cell.setTextAndValueAndIcon(getString(R.string.ShizukuSettings), statusStr, R.drawable.msg_permissions, false);
+                        app.exteraless.shizuku.ShizukuController sc = app.exteraless.shizuku.ShizukuController.getInstance();
+                        boolean hasRoot = sc.hasRootPermission();
+                        boolean hasShizuku = sc.hasShizukuPermission();
+                        String statusStr;
+                        if (hasRoot && hasShizuku) {
+                            statusStr = getString(R.string.ShizukuStatusConnected) + " (Shizuku + " + sc.getRootManagerName() + ")";
+                        } else if (hasRoot) {
+                            statusStr = getString(R.string.ShizukuStatusConnected) + " (" + sc.getRootManagerName() + ")";
+                        } else if (hasShizuku) {
+                            statusStr = getString(R.string.ShizukuStatusConnected);
+                        } else if (sc.isShizukuAvailable()) {
+                            statusStr = getString(R.string.ShizukuStatusPermissionRequired);
+                        } else {
+                            statusStr = getString(R.string.ShizukuStatusDisconnected);
+                        }
+                        String lang = org.telegram.messenger.LocaleController.getInstance().getCurrentLocaleInfo() != null
+                                ? org.telegram.messenger.LocaleController.getInstance().getCurrentLocaleInfo().pluralLangCode : "en";
+                        boolean ru = "ru".equals(lang) || "uk".equals(lang) || "be".equals(lang);
+                        cell.setTextAndValueAndIcon(ru ? "Shizuku и Root" : "Shizuku & Root", statusStr, hasRoot ? R.drawable.msg_root_su : R.drawable.msg_permissions, false);
                     }
                     cell.setImageLeft(21);
                     cell.setOffsetFromImage(71);

@@ -24,7 +24,7 @@ import org.telegram.ui.ActionBar.Theme;
  * поверх корпуса выбранного смартфона Nothing и анимирует каждую световую зону
  * в точном соответствии с выбранным стилем анимации (Message, Call, Recording).
  */
-public class GlyphDevicePreviewCell extends View {
+public class GlyphDevicePreviewCell extends View implements GlyphController.PreviewListener {
 
     private String currentModel;
     private Drawable phoneDrawable;
@@ -50,6 +50,13 @@ public class GlyphDevicePreviewCell extends View {
     private boolean animRunning = false;
     /** 0 = Новое сообщение, 1 = Звонок, 2 = Запись голосового/видео, 3 = Только красный индикатор записи (Rec. Light) */
     private int activePreviewType = 0;
+
+    // Реальное состояние аппаратных глифов / матрицы из GlyphController (1-в-1 зеркало)
+    private int[] liveMatrixFrame;
+    private int liveMatrixSize = 0;
+    private int[] liveStripChannels;
+    private boolean liveRedActive = false;
+    private boolean hasLiveHardwareSignal = false;
 
     public GlyphDevicePreviewCell(Context context) {
         super(context);
@@ -169,14 +176,46 @@ public class GlyphDevicePreviewCell extends View {
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         ensureDrawableLoaded();
+        GlyphController.addPreviewListener(this);
     }
 
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        GlyphController.removePreviewListener(this);
         if (pulseAnimator != null) {
             pulseAnimator.cancel();
         }
+    }
+
+    @Override
+    public void onMatrixFrame(int[] frame, int gridSize) {
+        hasLiveHardwareSignal = true;
+        liveMatrixFrame = frame;
+        liveMatrixSize = gridSize;
+        invalidate();
+    }
+
+    @Override
+    public void onStripChannels(int[] channels, String deviceCode) {
+        hasLiveHardwareSignal = true;
+        liveStripChannels = channels;
+        invalidate();
+    }
+
+    @Override
+    public void onRedIndicatorChanged(boolean active) {
+        hasLiveHardwareSignal = true;
+        liveRedActive = active;
+        invalidate();
+    }
+
+    @Override
+    public void onClear() {
+        liveMatrixFrame = null;
+        liveMatrixSize = 0;
+        liveStripChannels = null;
+        invalidate();
     }
 
     @Override
@@ -242,6 +281,21 @@ public class GlyphDevicePreviewCell extends View {
      * глифов выбранного телефона была отчётливо видна на карточке.
      */
     private float computeZoneIntensity(int zoneIndex, int totalZones) {
+        if (liveStripChannels != null && liveStripChannels.length > 0) {
+            int n = liveStripChannels.length;
+            int start = (zoneIndex * n) / Math.max(1, totalZones);
+            int end = Math.max(start + 1, ((zoneIndex + 1) * n) / Math.max(1, totalZones));
+            int peak = 0;
+            for (int i = start; i < Math.min(end, n); i++) {
+                if (liveStripChannels[i] > peak) {
+                    peak = liveStripChannels[i];
+                }
+            }
+            return Math.max(0.06f, Math.min(1.0f, peak / 4095f));
+        }
+        if (hasLiveHardwareSignal && GlyphController.getInstance().isHardwareReady()) {
+            return 0.14f;
+        }
         if (!animRunning) {
             return 0.25f;
         }
@@ -459,7 +513,9 @@ public class GlyphDevicePreviewCell extends View {
             return;
         }
         float intensity;
-        if (animRunning && activePreviewType == 3) {
+        if (hasLiveHardwareSignal && GlyphController.getInstance().isHardwareReady()) {
+            intensity = liveRedActive ? 1.0f : 0.18f;
+        } else if (animRunning && activePreviewType == 3) {
             float blink = (animProgress * 3.0f) % 1.0f;
             intensity = 0.55f + 0.45f * (float) Math.sin(blink * Math.PI);
         } else if (!animRunning) {
@@ -504,10 +560,49 @@ public class GlyphDevicePreviewCell extends View {
      * Отрисовывает круглый матричный экран Glyph Matrix (на Phone 3 и Phone 4a Pro)
      * с пиксельной сеткой и живой анимацией выбранного стиля.
      */
-    private void drawMatrixOverlay(Canvas canvas, float cx, float cy, float radius, int gridN) {
+    private void drawMatrixOverlay(Canvas canvas, float cx, float cy, float radius, int fallbackGridN) {
+        // 1. Приоритет: живой 1-в-1 кадр из GlyphController (точные пиксели заднего экрана)
+        if (liveMatrixFrame != null && liveMatrixSize > 0) {
+            final int n = liveMatrixSize;
+            canvas.drawCircle(cx, cy, radius * 0.95f, matrixBgPaint);
+            float cellStep = (radius * 1.68f) / n;
+            float dotRadius = Math.max(0.65f, cellStep * 0.38f);
+            float half = (n - 1) / 2.0f;
+            float maxDist = half + 0.35f;
+
+            for (int r = 0; r < n; r++) {
+                float dr = r - half;
+                float py = cy + dr * cellStep;
+                int rowOff = r * n;
+                for (int c = 0; c < n; c++) {
+                    float dc = c - half;
+                    if (dr * dr + dc * dc > maxDist * maxDist) continue;
+                    int val = liveMatrixFrame[rowOff + c];
+                    float px = cx + dc * cellStep;
+                    if (val > 24) {
+                        float alpha = Math.min(1.0f, val / 4095f);
+                        matrixPixelPaint.setAlpha(Math.max(36, Math.min(255, Math.round(alpha * 255f))));
+                        canvas.drawCircle(px, py, dotRadius, matrixPixelPaint);
+                    } else {
+                        matrixPixelPaint.setAlpha(18);
+                        canvas.drawCircle(px, py, dotRadius * 0.72f, matrixPixelPaint);
+                    }
+                }
+            }
+            return;
+        }
+
+        // На реальном Nothing Phone с готовым GlyphController не рисуем фейковую анимацию поверх пустой матрицы
+        if (hasLiveHardwareSignal && GlyphController.getInstance().isHardwareReady()) {
+            canvas.drawCircle(cx, cy, radius * 0.95f, matrixBgPaint);
+            return;
+        }
+
+        // 2. Фолбэк-симуляция для устройств без аппаратного GlyphController
         if (!animRunning || activePreviewType == 3) {
             return;
         }
+        int gridN = fallbackGridN;
         canvas.drawCircle(cx, cy, radius * 0.94f, matrixBgPaint);
 
         float cellStep = (radius * 1.62f) / gridN;

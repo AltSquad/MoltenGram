@@ -433,13 +433,13 @@ public class VideoPlayerSeekBar {
             loopBack = 0;
         }
 
-        if (isWavyStyle && (timestamps == null || timestamps.isEmpty())) {
+        if (isWavyStyle) {
             drawWavySeekBar(canvas, currentLineHeight, currentThumbX);
             drawTimestampLabel(canvas);
             return;
         }
 
-        if (md3 && (timestamps == null || timestamps.isEmpty())) {
+        if (md3) {
             float effectiveLineHeight = AndroidUtilities.lerp(currentLineHeight, smallLineHeight, transitionProgress);
             float centerY = AndroidUtilities.lerp(height / 2f, height - AndroidUtilities.dp(3) - smallLineHeight / 2f, transitionProgress);
             float trackTop = centerY - effectiveLineHeight / 2f;
@@ -450,7 +450,7 @@ public class VideoPlayerSeekBar {
             float thumbCenter = horizontalPadding + AndroidUtilities.lerp(thumbWidth / 2f + (pressed ? draggingThumbX : currentThumbX), (parentView.getWidth() - horizontalPadding * 2f) * getProgress(), transitionProgress);
 
             int indicator = VideoSeekBarConfig.getEffectiveIndicator();
-            float md3ThumbWidth = AndroidUtilities.dp(3.5f);
+            float md3ThumbWidth = Math.max(AndroidUtilities.dp(3.5f), Math.min(AndroidUtilities.dp(5.5f), effectiveLineHeight * 0.55f));
             float targetThumbHeight = AndroidUtilities.dp(pressed ? 34 : 28);
             if (md3ThumbHeightCurrent == 0) {
                 md3ThumbHeightCurrent = targetThumbHeight;
@@ -460,7 +460,7 @@ public class VideoPlayerSeekBar {
                     parentView.invalidate();
                 }
             }
-            float md3ThumbHeight = md3ThumbHeightCurrent * (1f - transitionProgress);
+            float md3ThumbHeight = Math.max(effectiveLineHeight + AndroidUtilities.dp(8), md3ThumbHeightCurrent) * (1f - transitionProgress);
             float md3Gap = AndroidUtilities.dp(4) * (1f - transitionProgress);
             float circleIndicatorRadius = Math.max(effectiveLineHeight / 2f + AndroidUtilities.dp(2.5f), AndroidUtilities.dp(pressed ? 8 : 6)) * (1f - transitionProgress);
             float thumbHalfExtent = indicator == VideoSeekBarConfig.INDICATOR_HIDDEN ? 0f
@@ -675,7 +675,9 @@ public class VideoPlayerSeekBar {
         waveLastFrameTime = now;
 
         boolean flattenWave = !playing || pressed || pressedDelayed || transitionProgress > 0.05f || LiteMode.isPowerSaverApplied();
-        float maxAmpPx = AndroidUtilities.dp(VideoSeekBarConfig.getEffectiveAmplitudeDp());
+        float configuredAmpPx = AndroidUtilities.dp(VideoSeekBarConfig.getEffectiveAmplitudeDp());
+        float maxSafeAmpPx = height > 0 ? Math.max(AndroidUtilities.dp(2), (height - currentLineHeight) / 2f - AndroidUtilities.dp(1)) : configuredAmpPx;
+        float maxAmpPx = Math.min(configuredAmpPx, maxSafeAmpPx);
         float targetAmp = flattenWave ? 0f : maxAmpPx;
         waveAmplitude += (targetAmp - waveAmplitude) * (1f - (float) Math.pow(0.85, dt / 0.04f));
         if (Math.abs(waveAmplitude - targetAmp) < AndroidUtilities.dpf2(0.05f)) {
@@ -696,7 +698,8 @@ public class VideoPlayerSeekBar {
         float thumbCenter = horizontalPadding + AndroidUtilities.lerp(thumbWidth / 2f + (pressed ? draggingThumbX : currentThumbX), (parentView.getWidth() - horizontalPadding * 2f) * getProgress(), transitionProgress);
 
         int indicator = VideoSeekBarConfig.getEffectiveIndicator();
-        float thumbW = pressed ? AndroidUtilities.dp(3.5f) : AndroidUtilities.dp(4.5f);
+        float baseThumbW = Math.max(AndroidUtilities.dp(3.5f), Math.min(AndroidUtilities.dp(5.5f), strokeW * 0.55f));
+        float thumbW = pressed ? Math.max(AndroidUtilities.dp(3f), baseThumbW - AndroidUtilities.dp(0.8f)) : baseThumbW;
         float targetThumbHeight = AndroidUtilities.dp(pressed ? 30 : 24);
         if (md3ThumbHeightCurrent == 0) {
             md3ThumbHeightCurrent = targetThumbHeight;

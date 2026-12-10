@@ -2,6 +2,8 @@ package com.exteragram.messenger.badges;
 
 import android.content.SharedPreferences;
 import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.View;
 import android.widget.FrameLayout;
 
 import com.exteragram.messenger.api.dto.BadgeDTO;
@@ -16,6 +18,7 @@ import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
+import org.telegram.ui.Components.Bulletin;
 import org.telegram.ui.Components.BulletinFactory;
 
 import java.util.function.Consumer;
@@ -170,17 +173,29 @@ public final class BadgesController {
 
     public void showBadgeBulletin(BaseFragment fragment, BadgeDTO badge, TLRPC.Chat chat,
                                   Theme.ResourcesProvider resourcesProvider, int account) {
-        showBadgeBulletin(fragment, badge, chat, resourcesProvider, account, null, Boolean.FALSE);
+        showBadgeBulletin(fragment, badge, chat, resourcesProvider, account, null, Boolean.FALSE, null);
+    }
+
+    public void showBadgeBulletin(BaseFragment fragment, BadgeDTO badge, TLRPC.Chat chat,
+                                  Theme.ResourcesProvider resourcesProvider, int account,
+                                  View anchorView) {
+        showBadgeBulletin(fragment, badge, chat, resourcesProvider, account, null, Boolean.FALSE, anchorView);
     }
 
     public void showBadgeBulletin(BaseFragment fragment, BadgeDTO badge, TLRPC.Chat chat,
                                   Theme.ResourcesProvider resourcesProvider, int account,
                                   FrameLayout containerLayout, Boolean showButton) {
+        showBadgeBulletin(fragment, badge, chat, resourcesProvider, account, containerLayout, showButton, null);
+    }
+
+    public void showBadgeBulletin(BaseFragment fragment, BadgeDTO badge, TLRPC.Chat chat,
+                                  Theme.ResourcesProvider resourcesProvider, int account,
+                                  FrameLayout containerLayout, Boolean showButton, View anchorView) {
         if (chat == null || badge == null) {
             return;
         }
         if (app.exteraless.badges.MoltenBadgesController.getBadge(chat.id) != null) {
-            showMoltenBadgeBulletin(fragment, badge, chat.id, chat.title, true, resourcesProvider, account, containerLayout);
+            showMoltenBadgeBulletin(fragment, badge, chat.id, chat.title, true, resourcesProvider, account, containerLayout, anchorView);
             return;
         }
         showBadgeBulletin(fragment, badge, formatBadgeText(badge, chat.title), resourcesProvider, account, containerLayout);
@@ -188,17 +203,29 @@ public final class BadgesController {
 
     public void showBadgeBulletin(BaseFragment fragment, BadgeDTO badge, TLRPC.User user,
                                   Theme.ResourcesProvider resourcesProvider, int account) {
-        showBadgeBulletin(fragment, badge, user, resourcesProvider, account, null, Boolean.FALSE);
+        showBadgeBulletin(fragment, badge, user, resourcesProvider, account, null, Boolean.FALSE, null);
+    }
+
+    public void showBadgeBulletin(BaseFragment fragment, BadgeDTO badge, TLRPC.User user,
+                                  Theme.ResourcesProvider resourcesProvider, int account,
+                                  View anchorView) {
+        showBadgeBulletin(fragment, badge, user, resourcesProvider, account, null, Boolean.FALSE, anchorView);
     }
 
     public void showBadgeBulletin(BaseFragment fragment, BadgeDTO badge, TLRPC.User user,
                                   Theme.ResourcesProvider resourcesProvider, int account,
                                   FrameLayout containerLayout, Boolean showButton) {
+        showBadgeBulletin(fragment, badge, user, resourcesProvider, account, containerLayout, showButton, null);
+    }
+
+    public void showBadgeBulletin(BaseFragment fragment, BadgeDTO badge, TLRPC.User user,
+                                  Theme.ResourcesProvider resourcesProvider, int account,
+                                  FrameLayout containerLayout, Boolean showButton, View anchorView) {
         if (user == null || badge == null) {
             return;
         }
         if (app.exteraless.badges.MoltenBadgesController.getBadge(user.id) != null) {
-            showMoltenBadgeBulletin(fragment, badge, user.id, UserObject.getUserName(user), false, resourcesProvider, account, containerLayout);
+            showMoltenBadgeBulletin(fragment, badge, user.id, UserObject.getUserName(user), false, resourcesProvider, account, containerLayout, anchorView);
             return;
         }
         showBadgeBulletin(fragment, badge, formatBadgeText(badge, UserObject.getUserName(user)), resourcesProvider, account, containerLayout);
@@ -206,9 +233,18 @@ public final class BadgesController {
 
     private void showMoltenBadgeBulletin(BaseFragment fragment, BadgeDTO badge, long id, String name, boolean isChat,
                                          Theme.ResourcesProvider resourcesProvider, int account,
-                                         FrameLayout containerLayout) {
+                                         FrameLayout containerLayout, View anchorView) {
         app.exteraless.badges.MoltenBadgesController.BadgeInfo info =
                 app.exteraless.badges.MoltenBadgesController.getBadge(id);
+        if (app.exteraless.badges.MoltenBadgesController.isSupporterRole(info)
+                && fragment != null && fragment.getParentActivity() != null) {
+            app.exteraless.badges.MoltenBadgeSheet.show(
+                    fragment, id, name, isChat,
+                    badge != null ? badge.getDocumentId() : 0L,
+                    resourcesProvider, account, anchorView
+            );
+            return;
+        }
         CharSequence text = info != null
                 ? app.exteraless.badges.MoltenBadgesController.formatDescriptionSpannable(info, name, isChat)
                 : formatBadgeText(badge, name);
@@ -218,16 +254,11 @@ public final class BadgesController {
         if (factory == null) {
             return;
         }
-        TLRPC.Document doc = AnimatedEmojiDrawable.findDocument(account, badge.getDocumentId());
-        if (doc != null) {
-            factory.createEmojiBulletin(doc, text)
-                    .wrapContent()
-                    .show();
-        } else {
-            factory.createEmojiBulletin(badge.getDocumentId(), text.toString(), "")
-                    .wrapContent()
-                    .show();
+        long docId = badge != null ? badge.getDocumentId() : 0L;
+        if (docId == 0L && info != null) {
+            docId = app.exteraless.badges.MoltenBadgesController.resolveDocumentId(info);
         }
+        showCustomEmojiBadgeBulletin(factory, account, docId, text, resourcesProvider);
     }
 
     public void showBadgeBulletin(BaseFragment fragment, TLRPC.User user,
@@ -242,10 +273,47 @@ public final class BadgesController {
         BulletinFactory factory = containerLayout != null
                 ? BulletinFactory.of(containerLayout, resourcesProvider)
                 : BulletinFactory.of(fragment);
-        if (factory == null) {
+        if (factory == null || badge == null) {
             return;
         }
-        factory.createEmojiBulletin(AnimatedEmojiDrawable.findDocument(account, badge.getDocumentId()), text)
+        showCustomEmojiBadgeBulletin(factory, account, badge.getDocumentId(), text, resourcesProvider);
+    }
+
+    private void showCustomEmojiBadgeBulletin(BulletinFactory factory, int account, long documentId,
+                                              CharSequence text, Theme.ResourcesProvider resourcesProvider) {
+        TLRPC.Document doc = documentId != 0L ? AnimatedEmojiDrawable.findDocument(account, documentId) : null;
+        if (doc != null) {
+            factory.createEmojiBulletin(doc, text)
+                    .wrapContent()
+                    .show();
+            return;
+        }
+        if (documentId != 0L && factory.getContext() != null) {
+            Bulletin.LottieLayout layout = new Bulletin.LottieLayout(factory.getContext(), resourcesProvider);
+            AnimatedEmojiDrawable emojiDrawable = new AnimatedEmojiDrawable(
+                    AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES_LARGE, account, documentId);
+            layout.imageView.setImageDrawable(emojiDrawable);
+            layout.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                @Override
+                public void onViewAttachedToWindow(View v) {
+                    emojiDrawable.addView(layout.imageView);
+                }
+
+                @Override
+                public void onViewDetachedFromWindow(View v) {
+                    emojiDrawable.removeView(layout.imageView);
+                }
+            });
+            layout.textView.setText(text);
+            layout.textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+            layout.textView.setSingleLine(false);
+            layout.textView.setMaxLines(3);
+            factory.create(layout, Bulletin.DURATION_LONG)
+                    .wrapContent()
+                    .show();
+            return;
+        }
+        factory.createSimpleBulletin(org.telegram.messenger.R.raw.info, text)
                 .wrapContent()
                 .show();
     }

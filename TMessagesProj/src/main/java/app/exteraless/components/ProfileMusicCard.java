@@ -205,12 +205,13 @@ public class ProfileMusicCard extends FrameLayout {
         TLRPC.PhotoSize thumb = FileLoader.getClosestPhotoSizeWithSize(document.thumbs, 1000);
         ImageLocation location = thumb != null ? ImageLocation.getForDocument(thumb, document) : null;
         String artworkUrl = location == null ? MessageObject.getArtworkUrl(document, false) : null;
+        Drawable placeholder = createNoCoverPlaceholder();
         if (location != null) {
-            imageView.setImage(location, null, (Drawable) null, 0, document);
+            imageView.setImage(location, null, placeholder, 0, document);
         } else if (!TextUtils.isEmpty(artworkUrl)) {
-            imageView.setImage(ImageLocation.getForPath(artworkUrl), "300_300", (Drawable) null, 0, null);
+            imageView.setImage(ImageLocation.getForPath(artworkUrl), "300_300", placeholder, 0, null);
         } else {
-            imageView.setImageResource(R.drawable.nocover_big, getThemedColor(Theme.key_player_button));
+            imageView.setImageDrawable(placeholder);
         }
         applyThemeColors();
     }
@@ -275,6 +276,18 @@ public class ProfileMusicCard extends FrameLayout {
                 applyColors();
             });
         });
+    }
+
+    private Drawable createNoCoverPlaceholder() {
+        Drawable drawable = androidx.core.content.ContextCompat.getDrawable(getContext(), R.drawable.nocover);
+        if (drawable != null) {
+            drawable = drawable.mutate();
+            drawable.setColorFilter(new android.graphics.PorterDuffColorFilter(
+                    getThemedColor(Theme.key_windowBackgroundWhiteBlackText),
+                    android.graphics.PorterDuff.Mode.SRC_IN
+            ));
+        }
+        return drawable;
     }
 
     private void applyThemeColors() {

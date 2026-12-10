@@ -12,6 +12,8 @@ import android.graphics.Shader;
 import android.opengl.GLES20;
 import android.opengl.GLUtils;
 
+import app.exteraless.badges.MoltenBadgeEngraving;
+
 import org.telegram.messenger.R;
 import org.telegram.messenger.SvgHelper;
 import org.telegram.messenger.Utilities;
@@ -86,6 +88,7 @@ public class Icon3D {
 
     Bitmap texture;
     Bitmap backgroundBitmap;
+    public MoltenBadgeEngraving engraving;
 
     public final int N;
     public final int type;
@@ -95,9 +98,13 @@ public class Icon3D {
     public static final int TYPE_GOLDEN_STAR = 2;
     public static final int TYPE_DEAL = 3;
     public static final int TYPE_DIAMOND = 4;
+    public static final int TYPE_MOLTEN_BADGE = 5;
 
     private static final String[] starModel = new String[] {
         "models/star.binobj"
+    };
+    private static final String[] moltenBadgeModel = new String[] {
+        "models/molten_badge.binobj"
     };
     private static final String[] coinModel = new String[] {
         "models/coin_outer.binobj",
@@ -130,6 +137,10 @@ public class Icon3D {
             modelPaths = dealModel;
         } else if (type == TYPE_STAR || type == TYPE_GOLDEN_STAR) {
             modelPaths = starModel;
+        } else if (type == TYPE_MOLTEN_BADGE) {
+            modelPaths = moltenBadgeModel;
+            normalSpec = 0.04f;
+            engraving = new MoltenBadgeEngraving();
         } else {
             modelPaths = new String[0];
         }
@@ -165,7 +176,9 @@ public class Icon3D {
         int[] linked = new int[1];
 
         String fragmentShaderSource;
-        if (type == TYPE_STAR || type == TYPE_GOLDEN_STAR) {
+        if (type == TYPE_MOLTEN_BADGE) {
+            fragmentShaderSource = "shaders/fragment_molten_badge.glsl";
+        } else if (type == TYPE_STAR || type == TYPE_GOLDEN_STAR) {
             fragmentShaderSource = "shaders/fragment4.glsl";
         } else {
             fragmentShaderSource = "shaders/fragment3.glsl";
@@ -218,6 +231,9 @@ public class Icon3D {
         typeHandle = GLES20.glGetUniformLocation(mProgramObject, "type");
         nightHandle = GLES20.glGetUniformLocation(mProgramObject, "night");
         timeHandle = GLES20.glGetUniformLocation(mProgramObject, "time");
+        if (engraving != null) {
+            engraving.init(mProgramObject);
+        }
 
         buffers = new int[3 * N];
         GLES20.glGenBuffers(3 * N, buffers, 0);
@@ -278,6 +294,9 @@ public class Icon3D {
             bitmap = getBitmapFromAsset(context, "models/coin_border.png");
         } else if (type == TYPE_DEAL) {
             bitmap = getBitmapFromAsset(context, "models/deal_border.png");
+        } else if (type == TYPE_MOLTEN_BADGE) {
+            bitmap = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888);
+            bitmap.eraseColor(Color.WHITE);
         }
         if (bitmap != null) {
             final int[] texture = new int[1];
@@ -360,6 +379,9 @@ public class Icon3D {
 
         time += dt;
         GLES20.glUniform1f(timeHandle, time);
+        if (engraving != null) {
+            engraving.apply();
+        }
 
         for (int i = 0; i < N; ++i) {
             drawModel(i);
@@ -451,6 +473,9 @@ public class Icon3D {
             diamondRenderer.destroy();
             diamondRenderer = null;
         } else {
+            if (engraving != null) {
+                engraving.destroy();
+            }
             GLES20.glDeleteProgram(mProgramObject);
         }
     }

@@ -211,16 +211,8 @@ public class OpenExteraAppNavigationActivity extends BaseFragment {
         }
 
         items.add(UItem.asHeader(getString(R.string.OEFabHeader)));
-        items.add(UItem.asButton(ID_FAB_APPEARANCE, R.drawable.msg_customize, getString(R.string.OEFabStudioTitle),
-                getString(R.string.OEFabStudioSubtitle)));
-
-        items.add(UItem.asCheck(ID_FAB_SPEED_DIAL, getString(R.string.OEAppearanceMd3SpeedDial))
-                .setChecked(AppearanceConfig.md3FabSpeedDial()));
-        if (AppearanceConfig.md3FabSpeedDial()) {
-            items.add(UItem.asButton(ID_FAB_CUSTOMIZE, getString(R.string.OEAppearanceMd3FabItems),
-                    app.exteraless.components.Md3SpeedDialView.getItemsSummary()));
-        }
-        items.add(UItem.asShadow(getString(R.string.OEFabSectionInfo)));
+        items.add(UItem.asButton(ID_FAB_APPEARANCE, R.drawable.msg_customize, getString(R.string.OEFabStudioTitle)));
+        items.add(UItem.asShadow(null));
 
         items.add(UItem.asHeader(getString(R.string.OEAppNavigation)));
         items.add(UItem.asCheck(ID_DRAWER, getString(R.string.OENavigationDrawer))

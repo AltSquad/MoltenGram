@@ -51,15 +51,15 @@
 <string name="OEAppearancePlayerSwipeTrackDesc">Свайп влево или вправо по обложке для переключения трека</string>
 <string name="OEAppearancePlayerCropCover">Обрезать обложку альбома</string>
 <string name="OEAppearancePlayerCropCoverDesc">Принудительно использовать квадратное соотношение сторон</string>
-<string name="OEAppearancePlayerKeepScreenOn">Не выключать экран при развернутом плеере</string>
+<string name="OEAppearancePlayerKeepScreenOn">Не выключать экран</string>
 <string name="OEAppearancePlayerKeepScreenOnDesc">Предотвращает отключение экрана во время прослушивания музыки с открытым плеером</string>
-<string name="OEAppearancePlayerCoverShape">Форма обложки альбома (Основной плеер)</string>
-<string name="OEAppearancePlayerCoverShapeFollow">Как в основном плеере</string>
+<string name="OEAppearancePlayerCoverShape">Форма обложки</string>
+<string name="OEAppearancePlayerCoverShapeFollow">Как в плеере</string>
 <string name="OEAppearancePlayerCoverShapeDisabled">Выключено (Классическая)</string>
 <string name="OEAppearancePlayerCoverShapeCycle">Поочерёдно</string>
 <string name="OEAppearancePlayerCoverShapeRandom">Случайно</string>
 <string name="OEAppearancePlayerCoverShapeCustom">Выбрать фигуру…</string>
-<string name="OEAppearancePlayerMiniCoverShape">Форма обложки в мини-плеере</string>
+<string name="OEAppearancePlayerMiniCoverShape">Обложка мини-плеера</string>
 <string name="OEAppearancePlayerVideoCover">Видео-обложки (Canvas)</string>
 <string name="OEAppearancePlayerVideoCoverDesc">Заменять обложку на видеоклип при обнаружении</string>
 <string name="OEAppearancePlayerAudioHeader">Воспроизведение и аудио</string>
@@ -240,7 +240,7 @@
 <string name="OEPlayerSeekbarThicknessThin">Тонкая</string>
 <string name="OEPlayerSeekbarThicknessNormal">Стандартная</string>
 <string name="OEPlayerSeekbarThicknessThick">Толстая</string>
-<string name="OEPlayerMiniWavy">Волнистая линия</string>
+<string name="OEPlayerMiniWavy">Волна в мини-плеере</string>
 <string name="OEPlayerMiniWavyDesc">Анимировать прогресс волной снизу мини-плеера</string>
 <string name="OEAppearancePlayerLyricsAudioRecognition">Распознавание трека (SongRec)</string>
 <string name="OEAppearancePlayerLyricsAudioRecognitionDesc">Разбивать трек на части для распознавания и поиска текста</string>
@@ -250,7 +250,7 @@
 <string name="OEPlayerDragToReorder">Перетащите, чтобы изменить порядок</string>
 <string name="OEAppearancePlayerChatSeekbar">MD3-ползунок на медиа в чатах</string>
 <string name="OEAppearancePlayerChatSeekbarDesc">Волнистая или прямая MD3-линия прогресса для аудиозаписей в чатах</string>
-<string name="OEAppearancePlayerClassicSeekbar">MD3-ползунок в классическом плеере</string>
+<string name="OEAppearancePlayerClassicSeekbar">MD3 в классическом плеере</string>
 <string name="OEAppearancePlayerClassicSeekbarDesc">Волнистая или прямая MD3-линия прогресса в классическом плеере</string>
 <string name="OEAppearancePlayerMediaSeekbarStyle">Вид линии медиаползунка</string>
 <string name="OEAppearancePlayerMediaSeekbarIndicator">Индикатор медиаползунка</string>
@@ -279,4 +279,18 @@
     <string name="OEAppearancePlayerVideoSeekbarIndicator">Индикатор ползунка видео</string>
     <string name="OEAppearancePlayerVideoWaveAmplitude">Амплитуда волны видео</string>
     <string name="OEAppearancePlayerVideoWaveSpeed">Скорость волны видео</string>
+    <string name="OEPlayerTabPlayer">Плеер</string>
+    <string name="OEPlayerTabSeekbars">Ползунки</string>
+    <string name="OEPlayerTabLyrics">Тексты</string>
+    <string name="OEPlayerTabAudio">Аудио</string>
+    <string name="OEPlayerSeekbarsVideoHeader">Видеоплеер</string>
+    <string name="OEPlayerSeekbarsMusicHeader">Музыкальный плеер</string>
+    <string name="OEPlayerSeekbarsChatHeader">Чаты и классический плеер</string>
+    <string name="OEPlayerLyricsRecognitionHeader">Распознавание (SongRec)</string>
+    <string name="OEPlayerVideoPreviewTitle">Предпросмотр видео</string>
+    <string name="OEPlayerVideoPreviewTapHint">Нажмите для паузы</string>
+    <string name="OEPlayerVideoChipMusic">Музыка</string>
+    <string name="OEPlayerVideoChipClassic">Обычный</string>
+    <string name="OEPlayerVideoChipWave">Волна</string>
+    <string name="OEPlayerVideoCustomSeekbar">Кастомный ползунок</string>
 </resources>

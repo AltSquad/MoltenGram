@@ -1081,7 +1081,7 @@ public class FilterTabsView extends FrameLayout implements NotificationCenter.No
                 animationTime = 1.0f;
             }
             final float progress = md3 ? Md3ChipTabHelper.getStandardProgress(animationTime) : interpolator.getInterpolation(animationTime);
-            if (animationTime >= 1.0f || progress >= 1.0f) {
+            if (animationTime >= 1.0f || (!md3 && progress >= 1.0f)) {
                 animationTime = 1.0f;
                 animatingIndicator = false;
                 setEnabled(true);
@@ -1089,7 +1089,7 @@ public class FilterTabsView extends FrameLayout implements NotificationCenter.No
             } else {
                 setAnimationIdicatorProgress(progress);
                 if (animatingIndicator) {
-                    AndroidUtilities.runOnUIThread(animationRunnable);
+                    postOnAnimation(animationRunnable);
                 } else {
                     setEnabled(true);
                 }
@@ -1511,6 +1511,7 @@ public class FilterTabsView extends FrameLayout implements NotificationCenter.No
     }
 
     public void stopAnimatingIndicator() {
+        removeCallbacks(animationRunnable);
         AndroidUtilities.cancelRunOnUIThread(animationRunnable);
         animatingIndicator = false;
         setEnabled(true);
@@ -1538,6 +1539,7 @@ public class FilterTabsView extends FrameLayout implements NotificationCenter.No
         selectedTabId = tab.id;
 
         if (animatingIndicator) {
+            removeCallbacks(animationRunnable);
             AndroidUtilities.cancelRunOnUIThread(animationRunnable);
             animatingIndicator = false;
         }
@@ -1565,7 +1567,8 @@ public class FilterTabsView extends FrameLayout implements NotificationCenter.No
         animatingIndicator = true;
         setEnabled(false);
 
-        AndroidUtilities.runOnUIThread(animationRunnable, 16);
+        removeCallbacks(animationRunnable);
+        postOnAnimation(animationRunnable);
 
         if (delegate != null) {
             delegate.onPageSelected(tab, scrollingForward);
@@ -2275,6 +2278,15 @@ public class FilterTabsView extends FrameLayout implements NotificationCenter.No
         int position = idToPosition.get(id, -1);
         if (position < 0) {
             return;
+        }
+        if (animatingIndicator) {
+            if (id == selectedTabId) {
+                if (progress >= 1.0f) {
+                    scrollToChild(position);
+                }
+                return;
+            }
+            stopAnimatingIndicator();
         }
         if (progress < 0) {
             progress = 0;

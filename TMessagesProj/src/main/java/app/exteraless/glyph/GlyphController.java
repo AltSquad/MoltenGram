@@ -1,5 +1,7 @@
 package app.exteraless.glyph;
 
+import java.util.concurrent.CopyOnWriteArrayList;
+
 import android.content.ComponentName;
 import android.content.Context;
 import android.graphics.Bitmap;
@@ -54,6 +56,114 @@ import java.util.List;
  * - Nothing Phone (4a) Pro (25111p, A069P): Glyph Matrix 13x13
  */
 public final class GlyphController {
+
+    /**
+     * Слушатель реальных аппаратных кадров глифов/матрицы для 1-в-1 синхронизации предпросмотра.
+     */
+    public interface PreviewListener {
+        void onMatrixFrame(int[] frame, int gridSize);
+        void onStripChannels(int[] channels, String deviceCode);
+        void onRedIndicatorChanged(boolean active);
+        void onClear();
+    }
+
+    private static final CopyOnWriteArrayList<PreviewListener> previewListeners = new CopyOnWriteArrayList<>();
+    private static volatile int[] lastPreviewMatrixFrame;
+    private static volatile int lastPreviewMatrixSize;
+    private static volatile int[] lastPreviewStripChannels;
+    private static volatile String lastPreviewStripDevice;
+    private static volatile boolean lastPreviewRedActive;
+
+    public boolean isHardwareReady() {
+        return initialized && (stripSessionOpen || matrixRegistered);
+    }
+
+    public static void addPreviewListener(PreviewListener listener) {
+        if (listener == null) return;
+        previewListeners.addIfAbsent(listener);
+        final int[] mf = lastPreviewMatrixFrame;
+        final int ms = lastPreviewMatrixSize;
+        final int[] sc = lastPreviewStripChannels;
+        final String sd = lastPreviewStripDevice;
+        final boolean red = lastPreviewRedActive;
+        org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
+            if (mf != null && ms > 0) {
+                listener.onMatrixFrame(mf, ms);
+            }
+            if (sc != null && sc.length > 0) {
+                listener.onStripChannels(sc, sd);
+            }
+            if (red) {
+                listener.onRedIndicatorChanged(true);
+            }
+        });
+    }
+
+    public static void removePreviewListener(PreviewListener listener) {
+        if (listener != null) {
+            previewListeners.remove(listener);
+        }
+    }
+
+    private static void notifyPreviewMatrixFrame(int[] rendered) {
+        if (rendered == null || rendered.length == 0) {
+            notifyPreviewClear();
+            return;
+        }
+        int grid = (int) Math.round(Math.sqrt(rendered.length));
+        if (grid * grid != rendered.length) {
+            return;
+        }
+        final int[] copy = rendered.clone();
+        lastPreviewMatrixFrame = copy;
+        lastPreviewMatrixSize = grid;
+        if (previewListeners.isEmpty()) return;
+        org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
+            for (PreviewListener l : previewListeners) {
+                try { l.onMatrixFrame(copy, grid); } catch (Throwable ignored) {}
+            }
+        });
+    }
+
+    private static void notifyPreviewStripFrame(GlyphFrame frame, String deviceCode) {
+        if (frame == null) return;
+        int[] ch = null;
+        try {
+            ch = frame.getChannel();
+        } catch (Throwable ignored) {}
+        if (ch == null || ch.length == 0) return;
+        final int[] copy = ch.clone();
+        lastPreviewStripChannels = copy;
+        lastPreviewStripDevice = deviceCode;
+        if (previewListeners.isEmpty()) return;
+        org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
+            for (PreviewListener l : previewListeners) {
+                try { l.onStripChannels(copy, deviceCode); } catch (Throwable ignored) {}
+            }
+        });
+    }
+
+    private static void notifyPreviewRedIndicator(boolean active) {
+        lastPreviewRedActive = active;
+        if (previewListeners.isEmpty()) return;
+        org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
+            for (PreviewListener l : previewListeners) {
+                try { l.onRedIndicatorChanged(active); } catch (Throwable ignored) {}
+            }
+        });
+    }
+
+    private static void notifyPreviewClear() {
+        lastPreviewMatrixFrame = null;
+        lastPreviewMatrixSize = 0;
+        lastPreviewStripChannels = null;
+        if (previewListeners.isEmpty()) return;
+        org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
+            for (PreviewListener l : previewListeners) {
+                try { l.onClear(); } catch (Throwable ignored) {}
+            }
+        });
+    }
 
     private static volatile GlyphController instance;
 
@@ -144,7 +254,9 @@ public final class GlyphController {
                 }
                 String targetDev = resolveStripDevice();
                 buildWaveStepChannels(b, targetDev, callWaveStep);
-                stripManager.toggle(b.build());
+                GlyphFrame wf = b.build();
+                notifyPreviewStripFrame(wf, targetDev);
+                stripManager.toggle(wf);
             } catch (Throwable t) {
                 FileLog.e(t);
             }
@@ -417,7 +529,7 @@ public final class GlyphController {
         try {
             if (stripManager != null) {
                 try {
-                    stripManager.turnOff();
+                    { notifyPreviewClear(); stripManager.turnOff(); }
                 } catch (Throwable ignored) {}
                 try {
                     stripManager.closeSession();
@@ -431,7 +543,7 @@ public final class GlyphController {
         try {
             if (matrixManager != null) {
                 try {
-                    matrixManager.closeAppMatrix();
+                    { notifyPreviewClear(); matrixManager.closeAppMatrix(); }
                 } catch (Throwable ignored) {}
                 matrixManager.unInit();
             }
@@ -629,6 +741,7 @@ public final class GlyphController {
      * или привилегированную команду Shizuku / su (если доступно).
      */
     public static void setRedRecordingIndicatorHardware(boolean active) {
+        notifyPreviewRedIndicator(active);
         Context context = ApplicationLoader.applicationContext;
         if (context != null) {
             try {
@@ -914,7 +1027,7 @@ public final class GlyphController {
             handler.removeCallbacks(callWaveRunnable);
             if (stripManager != null && stripSessionOpen) {
                 try {
-                    stripManager.turnOff();
+                    { notifyPreviewClear(); stripManager.turnOff(); }
                 } catch (Throwable t) {
                     FileLog.e(t);
                 }
@@ -1194,7 +1307,7 @@ public final class GlyphController {
                     builder.buildPeriod(120)
                             .buildCycles(3)
                             .buildInterval(40);
-                    stripManager.animate(builder.build());
+                    { GlyphFrame _f = builder.build(); notifyPreviewStripFrame(_f, resolveStripDevice()); stripManager.animate(_f); }
                 }
             } catch (Throwable t) {
                 FileLog.e(t);
@@ -1817,12 +1930,12 @@ public final class GlyphController {
                     totalDurationMs = 240 * 2 + 80 * 2 + 80;
                     break;
             }
-            stripManager.animate(builder.build());
+            { GlyphFrame _f = builder.build(); notifyPreviewStripFrame(_f, resolveStripDevice()); stripManager.animate(_f); }
             // Страховочное гашение по завершении циклов, чтобы ни один светодиод не остался полузажжённым
             handler.postDelayed(() -> {
                 if (!glyphBusy && stripManager != null && stripSessionOpen) {
                     try {
-                        stripManager.turnOff();
+                        { notifyPreviewClear(); stripManager.turnOff(); }
                     } catch (Throwable ignored) {}
                 }
             }, totalDurationMs);
@@ -1856,7 +1969,7 @@ public final class GlyphController {
                                 .buildCycles(RECORDING_MAX_CYCLES)
                                 .buildInterval(40)
                                 .build();
-                        stripManager.animate(breathingFrame);
+                        { notifyPreviewStripFrame(breathingFrame, resolveStripDevice()); stripManager.animate(breathingFrame); }
                     }
                     break;
                 }
@@ -1870,7 +1983,7 @@ public final class GlyphController {
                                 .buildCycles(RECORDING_MAX_CYCLES)
                                 .buildInterval(140)
                                 .build();
-                        stripManager.animate(pulseFrame);
+                        { notifyPreviewStripFrame(pulseFrame, resolveStripDevice()); stripManager.animate(pulseFrame); }
                     }
                     break;
                 }
@@ -1960,7 +2073,7 @@ public final class GlyphController {
                             .buildInterval(40);
                     break;
             }
-            stripManager.animate(builder.build());
+            { GlyphFrame _f = builder.build(); notifyPreviewStripFrame(_f, resolveStripDevice()); stripManager.animate(_f); }
         } catch (Throwable t) {
             FileLog.e(t);
             flashDirectFallback();
@@ -2120,6 +2233,9 @@ public final class GlyphController {
     }
 
     private void pushMatrixFrame(int[] rendered) {
+        if (rendered != null && rendered.length > 0) {
+            notifyPreviewMatrixFrame(rendered);
+        }
         if (matrixManager == null || !matrixRegistered || rendered == null || rendered.length == 0) {
             return;
         }
@@ -2271,7 +2387,7 @@ public final class GlyphController {
                 try { matrixManager.setAppMatrixFrame(empty); } catch (Throwable ignored) {}
                 try { matrixManager.setMatrixFrame(empty); } catch (Throwable ignored) {}
             }
-            matrixManager.closeAppMatrix();
+            { notifyPreviewClear(); matrixManager.closeAppMatrix(); }
             try { matrixManager.turnOff(); } catch (Throwable ignored) {}
         } catch (Throwable t) {
             FileLog.e(t);

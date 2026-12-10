@@ -401,9 +401,11 @@ public final class MoltenSettingsIndex {
                 return;
             }
             Theme.ResourcesProvider rp = host.getResourceProvider();
-            final ArrayList<IndexEntry> allEntries = buildIndex(host);
-            final ArrayList<IndexEntry> filtered = new ArrayList<>(allEntries);
+            final ArrayList<IndexEntry> allEntries = new ArrayList<>();
+            final ArrayList<IndexEntry> filtered = new ArrayList<>();
             final String[] currentQuery = new String[]{""};
+            final int[] searchGeneration = new int[]{0};
+            final Runnable[] pendingSearch = new Runnable[1];
 
             final int searchHeight = dp(36);
             final int clearSize = dp(36);
@@ -604,15 +606,29 @@ public final class MoltenSettingsIndex {
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT));
 
             runSearchRef[0] = () -> {
-                String q = searchField.getText() == null ? "" : searchField.getText().toString().trim();
-                currentQuery[0] = q.toLowerCase(Locale.ROOT);
-                filtered.clear();
+                final String q = searchField.getText() == null ? "" : searchField.getText().toString().trim();
+                final String qLower = q.toLowerCase(Locale.ROOT);
+                currentQuery[0] = qLower;
+                searchIcon.setVisibility(q.length() > 20 ? View.GONE : View.VISIBLE);
+                clearButton.setVisibility(q.isEmpty() ? View.GONE : View.VISIBLE);
+
+                final int gen = ++searchGeneration[0];
+                if (pendingSearch[0] != null) {
+                    org.telegram.messenger.Utilities.searchQueue.cancelRunnable(pendingSearch[0]);
+                    pendingSearch[0] = null;
+                }
                 if (q.isEmpty()) {
+                    filtered.clear();
                     filtered.addAll(allEntries);
-                } else {
-                    int algo = SettingsHelper.getSearchAlgorithm();
+                    adapter.notifyDataSetChanged();
+                    return;
+                }
+                final ArrayList<IndexEntry> snapshot = new ArrayList<>(allEntries);
+                final int algo = SettingsHelper.getSearchAlgorithm();
+                org.telegram.messenger.Utilities.searchQueue.postRunnable(pendingSearch[0] = () -> {
                     ArrayList<Pair<Double, IndexEntry>> scored = new ArrayList<>();
-                    for (IndexEntry item : allEntries) {
+                    for (int i = 0, n = snapshot.size(); i < n; i++) {
+                        IndexEntry item = snapshot.get(i);
                         String[] pathParts = item.path2 != null
                                 ? new String[]{item.path1, item.path2, item.keywords}
                                 : new String[]{item.path1, item.keywords};
@@ -623,13 +639,17 @@ public final class MoltenSettingsIndex {
                         }
                     }
                     Collections.sort(scored, (a, b) -> Double.compare(b.first, a.first));
-                    for (Pair<Double, IndexEntry> pair : scored) {
-                        filtered.add(pair.second);
+                    ArrayList<IndexEntry> out = new ArrayList<>(scored.size());
+                    for (int i = 0, n = scored.size(); i < n; i++) {
+                        out.add(scored.get(i).second);
                     }
-                }
-                adapter.notifyDataSetChanged();
-                searchIcon.setVisibility(q.length() > 20 ? View.GONE : View.VISIBLE);
-                clearButton.setVisibility(q.isEmpty() ? View.GONE : View.VISIBLE);
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (gen != searchGeneration[0]) return;
+                        filtered.clear();
+                        filtered.addAll(out);
+                        adapter.notifyDataSetChanged();
+                    });
+                }, 50);
             };
 
             searchField.addTextChangedListener(new TextWatcher() {
@@ -656,6 +676,15 @@ public final class MoltenSettingsIndex {
             clearButton.setVisibility(View.GONE);
 
             host.showDialog(dialog);
+
+            org.telegram.messenger.Utilities.searchQueue.postRunnable(() -> {
+                final ArrayList<IndexEntry> built = buildIndex(host);
+                AndroidUtilities.runOnUIThread(() -> {
+                    allEntries.clear();
+                    allEntries.addAll(built);
+                    runSearchRef[0].run();
+                });
+            });
         } catch (Throwable ignore) {
         }
     }

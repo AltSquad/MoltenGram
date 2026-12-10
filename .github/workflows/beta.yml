@@ -118,11 +118,11 @@ jobs:
           export BUILD_TIMESTAMP=$(date +%s)
           echo "build_timestamp=$BUILD_TIMESTAMP" >> "$GITHUB_OUTPUT"
           export NATIVE_TARGET=arm64-v8a
-          ./gradlew TMessagesProj:assembleStaging -PSTAGING_CODENAME=Caramel -PSTAGING_CHANNEL=Beta
+          ./gradlew TMessagesProj:assembleStaging -PSTAGING_CODENAME=Saffron -PSTAGING_CHANNEL=Beta
       - name: Upload arm64-v8a Artifact
         uses: actions/upload-artifact@v7
         with:
-          name: Beta-Caramel
+          name: Beta-Saffron
           path: |
             TMessagesProj/build/outputs/apk/staging/*.apk
 
@@ -130,27 +130,29 @@ jobs:
         uses: softprops/action-gh-release@v2
         if: ${{ success() && !contains(github.event.head_commit.message, '[skip publish]') }}
         with:
-          tag_name: v13.4.6-beta-caramel
+          tag_name: v13.4.6-beta-saffron
           target_commitish: ${{ github.sha }}
-          name: MoltenGram v13.4.6 Beta «Caramel»
+          name: MoltenGram v13.4.6 Beta «Saffron»
           prerelease: true
           make_latest: false
           generate_release_notes: false
           body: |
-            ## MoltenGram 13.4.6 Caramel · Beta
-            - **База Telegram 13.4.6 (layer 237):** актуальный апстрим, ускоренное открытие профилей без фризов, исправленный поиск в настройках и стабильный OTA-апдейтер без цикла самообновления — [Основные](tg://moltengram/general) и [Инструменты](tg://moltengram/tools)
-            - **Встроенный Tor:** ускоренный запуск с сохранением кэша и без зависимостей от Orbot
+            ## MoltenGram 13.4.6 Saffron · Beta
+            - **База Telegram 13.4.6 (layer 237):** актуальный апстрим, быстрое открытие профилей без фризов, встроенный Tor без Orbot и стабильный OTA-апдейтер — [Основные](tg://moltengram/general) и [Инструменты](tg://moltengram/tools)
+            - **Поддержка Root (Magisk, KernelSU, KernelSU-Next, APatch) наравне с Shizuku:** все системные твики (тихие OTA-обновления и установка APK, снятие ограничений фона, ускорение уведомлений, очистка кэша, DEX-оптимизация и Nothing Glyph) теперь работают напрямую через Root без Shizuku
+            - **Вход по ключу доступа (Passkeys):** исправлена авторизация через Passkey при использовании собственного APP_ID
+            - **Глубокие ссылки настроек:** исправлены ссылки `t.me/moltengram/custom_fonts` (включая `ndotFontHeaders` и `useSystemFonts`), а также разделы шрифтов, погоды, наборов иконок и спуфинга устройства — [Шрифты](tg://moltengram/custom_fonts)
 
-            ## Плеер и Видео
-            - **Ползунок видеоплеера:** настройка стиля прямо в параметрах плеера — как в музыкальном плеере, стандартный, Material 3 или волнистый, с регулировкой толщины, индикатора, амплитуды и скорости волны — [Плеер](tg://moltengram/player)
-            - **Контрастность элементов:** улучшена читаемость активного индикатора скорости воспроизведения на тёмных темах Monet и Telemone
+            ## Значки и 3D-бейдж
+            - **Интерактивный 3D-значок саппортера:** новая выпукло-вогнутая модель актуального логотипа MoltenGram со скруглёнными гранями и гравировкой личного номера на обратной стороне
+            - **Плавный вылет и отдельная нумерация:** бейдж вылетает напрямую из значка рядом с именем (скрывая оригинал на время анимации), саппортеры нумеруются отдельно от других типов значков, а для остальных значков и кастомных эмодзи открывается компактное нижнее уведомление
 
-            ## Оформление и Лента
-            - **Material 3 Expressive и Monet:** классические темы Monet и роли поверхностей Telemone, официальный Material 3 Expressive LoadingIndicator в Ленте, синхронизированные иконки Solar/Remix, исправленные углы секций и отступы Pill Stack — [Оформление](tg://moltengram/appearance) и [Чаты](tg://moltengram/chats)
-            - **Лента каналов и переводчик:** работа Ленты без Premium, объединённые настройки перевода Ленты с MoltenGram Translator и поддержка LinkedCustomEmoji в rich-сообщениях — [Переводчик](tg://moltengram/translator)
+            ## Плеер, Видео и Медиа
+            - **Обновлённые настройки плеера:** сегментированные вкладки с физикой переключения вкладок чатов, живой предпросмотр ползунка видеоплеера с полным набором параметров музыкального плеера, встроенная карусель формы обложек и пресеты таймера сна — [Плеер](tg://moltengram/player)
+            - **Исправления медиа и профиля:** починен ползунок в просмотрщике видео (`PhotoViewer`), убрано наложение иконки звонка в шапке чата и исправлена заглушка винила в музыкальной карточке профиля
 
-            ## Плагины и Безопасность
-            - **Магазин плагинов и песочница:** быстрый поиск с переходом в магазин, сохранение своих источников, ссылки `MoltenPluginRepo`, корректное удаление плагинов и усиленная изоляция песочницы на Android 17 — [Плагины](tg://moltengram/plugins)
-            - **Значки и анимации:** кастомные значки поддержки и анимации удаления сообщений
+            ## Интерфейс, Вкладки и Nothing Glyph
+            - **Плавность вкладок и навигации:** устранён статтер `FilterTabsView` при свайпе и убраны лишние полупрозрачные подложки, доработан редактор FAB и настроек навигации с анимированной панелью вкладок и палитрой Monet — [Оформление](tg://moltengram/appearance) и [Чаты](tg://moltengram/chats)
+            - **Предпросмотр и Glyph:** синхронизирован предпросмотр Nothing Glyph с реальными кадрами контроллера, исправлены анимации превью сообщений, прозрачность вкладок, перекрытие шапки, задержки поиска экспорт скриншотов карусели и полноценная отправка красивых скриншотов стикером, фото или файлом внутри клиента, а также устранено мелькание серых заглушек и задержки подгрузки реакций в чатах
           files: |
             TMessagesProj/build/outputs/apk/staging/*.apk

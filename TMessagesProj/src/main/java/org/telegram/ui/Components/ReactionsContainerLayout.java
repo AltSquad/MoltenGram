@@ -2220,21 +2220,27 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
                     lockIconView.setAnimatedEmojiDrawable(null);
                 }
             } else {
-                pressedBackupImageView.getImageReceiver().clearImage();
-                loopImageView.getImageReceiver().clearImage();
-                AnimatedEmojiDrawable pressedDrawable = new AnimatedEmojiDrawable(AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW_LARGE, currentAccount, currentReaction.documentId);
-                AnimatedEmojiDrawable loopDrawable = new AnimatedEmojiDrawable(AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW, currentAccount, currentReaction.documentId);
-                if (type == TYPE_STORY || type == TYPE_STORY_LIKES || type == TYPE_STICKER_SET_EMOJI) {
-                    pressedDrawable.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN));
-                    loopDrawable.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN));
-                } else {
-                    ThemeBind.drawableColorFilter(this, pressedDrawable, Theme.key_windowBackgroundWhiteBlueIcon, resourcesProvider, PorterDuff.Mode.SRC_IN);
-                    ThemeBind.drawableColorFilter(this, loopDrawable, Theme.key_windowBackgroundWhiteBlueIcon, resourcesProvider, PorterDuff.Mode.SRC_IN);
-                }
-                pressedBackupImageView.setAnimatedEmojiDrawable(pressedDrawable);
-                loopImageView.setAnimatedEmojiDrawable(loopDrawable);
-                if (lockIconView != null) {
-                    lockIconView.setAnimatedEmojiDrawable(loopDrawable);
+                AnimatedEmojiDrawable existingLoop = loopImageView.animatedEmojiDrawable;
+                AnimatedEmojiDrawable existingPressed = pressedBackupImageView.animatedEmojiDrawable;
+                boolean sameCustomEmoji = existingLoop != null && existingLoop.getDocumentId() == currentReaction.documentId
+                        && existingPressed != null && existingPressed.getDocumentId() == currentReaction.documentId;
+                if (!sameCustomEmoji) {
+                    pressedBackupImageView.getImageReceiver().clearImage();
+                    loopImageView.getImageReceiver().clearImage();
+                    AnimatedEmojiDrawable pressedDrawable = new AnimatedEmojiDrawable(AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW_LARGE, currentAccount, currentReaction.documentId);
+                    AnimatedEmojiDrawable loopDrawable = new AnimatedEmojiDrawable(AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW, currentAccount, currentReaction.documentId);
+                    if (type == TYPE_STORY || type == TYPE_STORY_LIKES || type == TYPE_STICKER_SET_EMOJI) {
+                        pressedDrawable.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN));
+                        loopDrawable.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN));
+                    } else {
+                        ThemeBind.drawableColorFilter(this, pressedDrawable, Theme.key_windowBackgroundWhiteBlueIcon, resourcesProvider, PorterDuff.Mode.SRC_IN);
+                        ThemeBind.drawableColorFilter(this, loopDrawable, Theme.key_windowBackgroundWhiteBlueIcon, resourcesProvider, PorterDuff.Mode.SRC_IN);
+                    }
+                    pressedBackupImageView.setAnimatedEmojiDrawable(pressedDrawable);
+                    loopImageView.setAnimatedEmojiDrawable(loopDrawable);
+                    if (lockIconView != null) {
+                        lockIconView.setAnimatedEmojiDrawable(loopDrawable);
+                    }
                 }
             }
             setFocusable(true);

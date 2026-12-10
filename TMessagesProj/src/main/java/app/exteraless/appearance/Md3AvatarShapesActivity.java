@@ -266,8 +266,7 @@ public class Md3AvatarShapesActivity extends BaseNekoSettingsActivity {
         };
 
         private int selectedCategoryIndex = 0;
-        private final LinearLayout chipsContainer;
-        private final View[] chipViews = new View[CATEGORIES.length];
+        private final MoltenTabBar categoryTabBar;
         private final BigMorphingShapeView bigPreview;
         private final TextView titleView;
         private final TextView subtitleView;
@@ -280,47 +279,18 @@ public class Md3AvatarShapesActivity extends BaseNekoSettingsActivity {
             setOrientation(VERTICAL);
             setPadding(0, AndroidUtilities.dp(14), 0, AndroidUtilities.dp(14));
 
-            // 1. Horizontal chips bar
-            HorizontalScrollView chipsScrollView = new HorizontalScrollView(context);
-            chipsScrollView.setHorizontalScrollBarEnabled(false);
-            chipsScrollView.setClipToPadding(false);
-            chipsScrollView.setPadding(AndroidUtilities.dp(16), 0, AndroidUtilities.dp(16), 0);
-
-            chipsContainer = new LinearLayout(context);
-            chipsContainer.setOrientation(HORIZONTAL);
-            chipsScrollView.addView(chipsContainer, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
-
+            // 1. Unified folder-style / MD3 chip category tabs
+            categoryTabBar = new MoltenTabBar(context, getResourceProvider());
+            categoryTabBar.setEqualWidth(false);
+            categoryTabBar.setShowBottomDivider(true);
+            java.util.ArrayList<MoltenTabBar.TabItem> tabItems = new java.util.ArrayList<>(CATEGORIES.length);
             for (int i = 0; i < CATEGORIES.length; i++) {
-                final int idx = i;
-                final PeerCategory cat = CATEGORIES[i];
-
-                LinearLayout chip = new LinearLayout(context);
-                chip.setOrientation(HORIZONTAL);
-                chip.setGravity(Gravity.CENTER_VERTICAL);
-                chip.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(7), AndroidUtilities.dp(14), AndroidUtilities.dp(7));
-
-                ImageView chipIcon = new ImageView(context);
-                chipIcon.setImageResource(cat.iconRes);
-                chipIcon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-                chip.addView(chipIcon, LayoutHelper.createLinear(18, 18, Gravity.CENTER_VERTICAL, 0, 0, 7, 0));
-
-                TextView chipText = new TextView(context);
-                chipText.setText(cat.title);
-                chipText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
-                chipText.setSingleLine(true);
-                chip.addView(chipText, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL));
-
-                chip.setOnClickListener(v -> selectCategory(idx, true));
-
-                chipViews[i] = chip;
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, AndroidUtilities.dp(36));
-                if (i < CATEGORIES.length - 1) {
-                    lp.rightMargin = AndroidUtilities.dp(8);
-                }
-                chipsContainer.addView(chip, lp);
+                PeerCategory cat = CATEGORIES[i];
+                tabItems.add(new MoltenTabBar.TabItem(cat.peerType, cat.title, cat.iconRes));
             }
-
-            addView(chipsScrollView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+            categoryTabBar.setTabs(tabItems, selectedCategoryIndex);
+            categoryTabBar.setOnTabSelectedListener((index, item) -> selectCategory(index, true));
+            addView(categoryTabBar, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, categoryTabBar.getRecommendedHeightDp()));
 
             // 2. Big Morphing Shape View
             bigPreview = new BigMorphingShapeView(context);
@@ -393,35 +363,7 @@ public class Md3AvatarShapesActivity extends BaseNekoSettingsActivity {
         private void selectCategory(int index, boolean animate) {
             selectedCategoryIndex = index;
             PeerCategory cat = CATEGORIES[index];
-
-            int accentColor = Theme.getColor(Theme.key_featuredStickers_addButton);
-            if (accentColor == 0) {
-                accentColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlueText);
-            }
-            int textColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);
-
-            for (int i = 0; i < CATEGORIES.length; i++) {
-                LinearLayout chip = (LinearLayout) chipViews[i];
-                ImageView icon = (ImageView) chip.getChildAt(0);
-                TextView text = (TextView) chip.getChildAt(1);
-
-                GradientDrawable chipBg = new GradientDrawable();
-                chipBg.setCornerRadius(AndroidUtilities.dp(18));
-
-                if (i == index) {
-                    chipBg.setColor(accentColor);
-                    int onAccent = app.exteraless.utils.UIUtil.getOnAccentColor(accentColor);
-                    icon.setColorFilter(new PorterDuffColorFilter(onAccent, PorterDuff.Mode.SRC_IN));
-                    text.setTextColor(onAccent);
-                    text.setTypeface(AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM));
-                } else {
-                    chipBg.setColor(Theme.multAlpha(textColor, 0.06f));
-                    icon.setColorFilter(new PorterDuffColorFilter(textColor, PorterDuff.Mode.SRC_IN));
-                    text.setTextColor(textColor);
-                    text.setTypeface(AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_REGULAR));
-                }
-                chip.setBackground(chipBg);
-            }
+            categoryTabBar.setSelectedIndex(index, animate);
 
             int currentShape = getPeerShape(cat.peerType);
             bigPreview.setPeerIcon(cat.iconRes);
@@ -464,7 +406,7 @@ public class Md3AvatarShapesActivity extends BaseNekoSettingsActivity {
     /**
      * Large interactive avatar shape view featuring real-time morphing animation and centered peer icon.
      */
-    private static class BigMorphingShapeView extends View {
+    public static class BigMorphingShapeView extends View {
 
         private int fromShapeId = 0;
         private int targetShapeId = 0;
@@ -587,10 +529,14 @@ public class Md3AvatarShapesActivity extends BaseNekoSettingsActivity {
     }
 
     public static void openShapePicker(Context context, Theme.ResourcesProvider resourceProvider, String title, int currentShape, Utilities.Callback<Integer> onSelected) {
-        openShapePicker(context, resourceProvider, title, currentShape, false, onSelected);
+        openShapePicker(context, resourceProvider, title, currentShape, false, false, onSelected);
     }
 
     public static void openShapePicker(Context context, Theme.ResourcesProvider resourceProvider, String title, int currentShape, boolean allowCycling, Utilities.Callback<Integer> onSelected) {
+        openShapePicker(context, resourceProvider, title, currentShape, allowCycling, false, onSelected);
+    }
+
+    public static void openShapePicker(Context context, Theme.ResourcesProvider resourceProvider, String title, int currentShape, boolean allowCycling, boolean allowFollow, Utilities.Callback<Integer> onSelected) {
         if (context == null) return;
 
         BottomSheet.Builder builder = new BottomSheet.Builder(context);
@@ -598,76 +544,107 @@ public class Md3AvatarShapesActivity extends BaseNekoSettingsActivity {
 
         LinearLayout contentLayout = new LinearLayout(context);
         contentLayout.setOrientation(LinearLayout.VERTICAL);
-        contentLayout.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(8), AndroidUtilities.dp(16), AndroidUtilities.dp(16));
+        contentLayout.setPadding(0, AndroidUtilities.dp(6), 0, AndroidUtilities.dp(16));
 
         final BottomSheet[] sheetRef = new BottomSheet[1];
+        final int[] selectedRef = new int[]{currentShape};
+
+        int accentColor = Theme.getColor(Theme.key_featuredStickers_addButton, resourceProvider);
+        if (accentColor == 0) accentColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlueText, resourceProvider);
+        if (accentColor == 0) accentColor = 0xff3390ec;
+        final int accent = accentColor;
+        final int onAccent = app.exteraless.utils.UIUtil.getOnAccentColor(accent);
+        final int blackText = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourceProvider);
+        final int grayText = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2, resourceProvider);
+
+        BigMorphingShapeView bigPreview = new BigMorphingShapeView(context);
+        bigPreview.setPeerIcon(R.drawable.msg_filled_data_music);
+        bigPreview.setShape(currentShape >= 0 ? currentShape : 1, false);
+        bigPreview.setAlpha(currentShape == AppearanceConfig.COVER_SHAPE_DISABLED ? 0.45f : 1f);
+        contentLayout.addView(bigPreview, LayoutHelper.createLinear(108, 108, Gravity.CENTER_HORIZONTAL, 0, 6, 0, 6));
+
+        TextView shapeTitleView = new TextView(context);
+        shapeTitleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
+        shapeTitleView.setTypeface(AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM));
+        shapeTitleView.setTextColor(blackText);
+        shapeTitleView.setGravity(Gravity.CENTER);
+        contentLayout.addView(shapeTitleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 16, 0, 16, 12));
+
+        Runnable updateHeader = () -> {
+            int val = selectedRef[0];
+            if (val == AppearanceConfig.COVER_SHAPE_FOLLOW) {
+                shapeTitleView.setText(LocaleController.getString("OEAppearancePlayerCoverShapeFollow", R.string.OEAppearancePlayerCoverShapeFollow));
+                bigPreview.setAlpha(1f);
+            } else if (val == AppearanceConfig.COVER_SHAPE_DISABLED) {
+                shapeTitleView.setText(LocaleController.getString("OEAppearancePlayerCoverShapeDisabled", R.string.OEAppearancePlayerCoverShapeDisabled));
+                bigPreview.setShape(1, true);
+                bigPreview.setAlpha(0.45f);
+            } else if (val == AppearanceConfig.COVER_SHAPE_CYCLE) {
+                shapeTitleView.setText(LocaleController.getString("OEAppearancePlayerCoverShapeCycle", R.string.OEAppearancePlayerCoverShapeCycle));
+                bigPreview.setAlpha(1f);
+            } else if (val == AppearanceConfig.COVER_SHAPE_RANDOM) {
+                shapeTitleView.setText(LocaleController.getString("OEAppearancePlayerCoverShapeRandom", R.string.OEAppearancePlayerCoverShapeRandom));
+                bigPreview.setAlpha(1f);
+            } else {
+                shapeTitleView.setText(getShapeName(val));
+                bigPreview.setShape(val, true);
+                bigPreview.setAlpha(1f);
+            }
+        };
+        updateHeader.run();
 
         if (allowCycling) {
-            LinearLayout cyclingLayout = new LinearLayout(context);
-            cyclingLayout.setOrientation(LinearLayout.HORIZONTAL);
-            cyclingLayout.setPadding(0, 0, 0, AndroidUtilities.dp(12));
+            int[] modes = allowFollow
+                    ? new int[]{AppearanceConfig.COVER_SHAPE_FOLLOW, AppearanceConfig.COVER_SHAPE_DISABLED, AppearanceConfig.COVER_SHAPE_CYCLE, AppearanceConfig.COVER_SHAPE_RANDOM}
+                    : new int[]{AppearanceConfig.COVER_SHAPE_DISABLED, AppearanceConfig.COVER_SHAPE_CYCLE, AppearanceConfig.COVER_SHAPE_RANDOM};
+            int[] labels = allowFollow
+                    ? new int[]{R.string.OEAppearancePlayerCoverShapeFollow, R.string.OEAppearancePlayerCoverShapeDisabled, R.string.OEAppearancePlayerCoverShapeCycle, R.string.OEAppearancePlayerCoverShapeRandom}
+                    : new int[]{R.string.OEAppearancePlayerCoverShapeDisabled, R.string.OEAppearancePlayerCoverShapeCycle, R.string.OEAppearancePlayerCoverShapeRandom};
+            int[] icons = allowFollow
+                    ? new int[]{0, 0, R.drawable.msg_repeat, R.drawable.player_new_repeat_shuffle}
+                    : new int[]{0, R.drawable.msg_repeat, R.drawable.player_new_repeat_shuffle};
 
-            TextView cycleBtn = new TextView(context);
-            cycleBtn.setText(LocaleController.getString("OEAppearancePlayerCoverShapeCycle", R.string.OEAppearancePlayerCoverShapeCycle));
-            cycleBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            cycleBtn.setTypeface(AndroidUtilities.bold());
-            cycleBtn.setGravity(Gravity.CENTER);
-            cycleBtn.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(8), AndroidUtilities.dp(12), AndroidUtilities.dp(8));
-            GradientDrawable cycleBg = new GradientDrawable();
-            cycleBg.setCornerRadius(AndroidUtilities.dp(16));
-            int accent = Theme.getColor(Theme.key_featuredStickers_addButton, resourceProvider);
-            if (accent == 0) accent = 0xff00d2b4;
-            cycleBg.setColor(currentShape == AppearanceConfig.COVER_SHAPE_CYCLE ? accent : Theme.multAlpha(accent, 0.15f));
-            cycleBtn.setBackground(cycleBg);
-            cycleBtn.setTextColor(currentShape == AppearanceConfig.COVER_SHAPE_CYCLE ? app.exteraless.utils.UIUtil.getOnAccentColor(accent) : accent);
-            cycleBtn.setOnClickListener(v -> {
-                if (onSelected != null) onSelected.run(AppearanceConfig.COVER_SHAPE_CYCLE);
+            int initialModeIdx = -1;
+            java.util.ArrayList<MoltenTabBar.TabItem> modeItems = new java.util.ArrayList<>(modes.length);
+            for (int i = 0; i < modes.length; i++) {
+                modeItems.add(new MoltenTabBar.TabItem(modes[i], LocaleController.getString(labels[i]), icons[i]));
+                if (currentShape == modes[i]) {
+                    initialModeIdx = i;
+                }
+            }
+
+            MoltenTabBar modeTabBar = new MoltenTabBar(context, resourceProvider);
+            modeTabBar.setEqualWidth(false);
+            modeTabBar.setShowBottomDivider(false);
+            modeTabBar.setTabs(modeItems, initialModeIdx);
+            modeTabBar.setOnTabSelectedListener((index, item) -> {
+                selectedRef[0] = item.id;
+                updateHeader.run();
+                if (onSelected != null) onSelected.run(item.id);
                 if (sheetRef[0] != null) sheetRef[0].dismiss();
             });
-
-            TextView randomBtn = new TextView(context);
-            randomBtn.setText(LocaleController.getString("OEAppearancePlayerCoverShapeRandom", R.string.OEAppearancePlayerCoverShapeRandom));
-            randomBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            randomBtn.setTypeface(AndroidUtilities.bold());
-            randomBtn.setGravity(Gravity.CENTER);
-            randomBtn.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(8), AndroidUtilities.dp(12), AndroidUtilities.dp(8));
-            GradientDrawable randBg = new GradientDrawable();
-            randBg.setCornerRadius(AndroidUtilities.dp(16));
-            randBg.setColor(currentShape == AppearanceConfig.COVER_SHAPE_RANDOM ? accent : Theme.multAlpha(accent, 0.15f));
-            randomBtn.setBackground(randBg);
-            randomBtn.setTextColor(currentShape == AppearanceConfig.COVER_SHAPE_RANDOM ? app.exteraless.utils.UIUtil.getOnAccentColor(accent) : accent);
-            randomBtn.setOnClickListener(v -> {
-                if (onSelected != null) onSelected.run(AppearanceConfig.COVER_SHAPE_RANDOM);
-                if (sheetRef[0] != null) sheetRef[0].dismiss();
-            });
-
-            LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            lp1.rightMargin = AndroidUtilities.dp(6);
-            cyclingLayout.addView(cycleBtn, lp1);
-
-            LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            lp2.leftMargin = AndroidUtilities.dp(6);
-            cyclingLayout.addView(randomBtn, lp2);
-
-            contentLayout.addView(cyclingLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+            contentLayout.addView(modeTabBar, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, modeTabBar.getRecommendedHeightDp(), 0, 0, 0, 8));
         }
 
-        RecyclerListView gridView = new RecyclerListView(context);
-        int columns = AndroidUtilities.isTablet() ? 6 : 4;
-        gridView.setLayoutManager(new GridLayoutManager(context, columns));
-
-        gridView.setAdapter(new RecyclerView.Adapter<RecyclerListView.Holder>() {
+        RecyclerListView carouselView = new RecyclerListView(context);
+        carouselView.setClipToPadding(false);
+        carouselView.setPadding(AndroidUtilities.dp(12), 0, AndroidUtilities.dp(12), 0);
+        carouselView.setHorizontalScrollBarEnabled(false);
+        carouselView.setItemAnimator(null);
+        LinearLayoutManager lm = new LinearLayoutManager(context, LinearLayoutManager.HORIZONTAL, false);
+        carouselView.setLayoutManager(lm);
+        carouselView.setAdapter(new RecyclerView.Adapter<RecyclerListView.Holder>() {
             @NonNull
             @Override
             public RecyclerListView.Holder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-                ShapeItemCell cell = new ShapeItemCell(parent.getContext(), false);
+                ShapeItemCell cell = new ShapeItemCell(parent.getContext(), true);
                 return new RecyclerListView.Holder(cell);
             }
 
             @Override
             public void onBindViewHolder(@NonNull RecyclerListView.Holder holder, int position) {
                 ShapeItemCell cell = (ShapeItemCell) holder.itemView;
-                cell.setShape(position, position == currentShape);
+                cell.setShape(position, position == selectedRef[0]);
             }
 
             @Override
@@ -675,8 +652,12 @@ public class Md3AvatarShapesActivity extends BaseNekoSettingsActivity {
                 return Md3AvatarShapes.SHAPES_COUNT;
             }
         });
-
-        gridView.setOnItemClickListener((view, position) -> {
+        if (currentShape >= 0 && currentShape < Md3AvatarShapes.SHAPES_COUNT) {
+            lm.scrollToPositionWithOffset(currentShape, AndroidUtilities.dp(16));
+        }
+        carouselView.setOnItemClickListener((view, position) -> {
+            selectedRef[0] = position;
+            updateHeader.run();
             if (onSelected != null) {
                 onSelected.run(position);
             }
@@ -684,13 +665,9 @@ public class Md3AvatarShapesActivity extends BaseNekoSettingsActivity {
                 sheetRef[0].dismiss();
             }
         });
+        contentLayout.addView(carouselView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 84));
 
-        gridView.setNestedScrollingEnabled(false);
-        contentLayout.addView(gridView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-
-        android.widget.ScrollView scrollView = new android.widget.ScrollView(context);
-        scrollView.addView(contentLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-        builder.setCustomView(scrollView);
+        builder.setCustomView(contentLayout);
         sheetRef[0] = builder.create();
         sheetRef[0].show();
     }
@@ -699,7 +676,7 @@ public class Md3AvatarShapesActivity extends BaseNekoSettingsActivity {
      * Item cell for the shape picker grid or horizontal carousel displaying shape preview and label.
      * Clean, borderless Material 3 design without harsh strokes.
      */
-    static class ShapeItemCell extends LinearLayout {
+    public static class ShapeItemCell extends LinearLayout {
 
         private final ShapePreviewView previewView;
         private final TextView textView;

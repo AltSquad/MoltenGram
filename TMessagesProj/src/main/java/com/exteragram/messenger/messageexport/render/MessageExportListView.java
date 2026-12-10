@@ -661,8 +661,11 @@ public final class MessageExportListView extends RecyclerListView {
         drawingToBitmap = value;
         for (int i = 0; i < getChildCount(); i++) {
             View child = getChildAt(i);
-            if (child instanceof ChatMessageCell) {
-                ((ChatMessageCell) child).drawingToBitmap = value;
+            if (child instanceof ChatMessageCell cell) {
+                cell.drawingToBitmap = value;
+                if (value && cell.isMediaCarouselMessage() && cell.getMd3MediaCarouselView() != null) {
+                    cell.getMd3MediaCarouselView().prepareForBitmapExport();
+                }
             }
         }
     }
@@ -688,11 +691,22 @@ public final class MessageExportListView extends RecyclerListView {
                 if (cell.isSiblingGroupCarouselMessage()) {
                     continue;
                 }
-                if (cell.getMessageObject() == null || isLoading(cell.getPhotoImage()) || isLoading(cell.getAvatarImage())) {
+                if (cell.getMessageObject() == null || isLoading(cell.getAvatarImage())) {
                     return false;
                 }
-                if (!hasFirstFrame(cell.getPhotoImage())) {
-                    return false;
+                if (cell.isMediaCarouselMessage()) {
+                    app.exteraless.appearance.Md3MediaCarouselView carousel = cell.getMd3MediaCarouselView();
+                    if (carousel == null) {
+                        return false;
+                    }
+                    carousel.prepareForBitmapExport();
+                    if (!carousel.isExportContentReady()) {
+                        return false;
+                    }
+                } else {
+                    if (isLoading(cell.getPhotoImage()) || !hasFirstFrame(cell.getPhotoImage())) {
+                        return false;
+                    }
                 }
                 if (cell.animatedEmojiStack != null) {
                     for (int j = 0; j < cell.animatedEmojiStack.holders.size(); j++) {

@@ -54,7 +54,7 @@ public class SleepTimerSheet extends BottomSheet {
     private final AnimatedTextView valueText;
     private final AnimatedTextView stopsAtText;
     private final DialView dial;
-    private final TextView[] chips = new TextView[PRESETS.length];
+    private final app.exteraless.appearance.MoltenTabBar presetTabBar;
 
     public SleepTimerSheet(Context context, Theme.ResourcesProvider rp) {
         super(context, false, rp);
@@ -144,29 +144,27 @@ public class SleepTimerSheet extends BottomSheet {
         stopsAtText.setGravity(Gravity.CENTER);
         root.addView(stopsAtText, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 22, 0, 8, 0, 16));
 
-        // ---- Chips ----
-        HorizontalScrollView scroll = new HorizontalScrollView(context);
-        scroll.setHorizontalScrollBarEnabled(false);
-        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        LinearLayout chipRow = new LinearLayout(context);
-        chipRow.setOrientation(LinearLayout.HORIZONTAL);
+        // ---- Preset Tabs (MoltenTabBar matching chat folder chips) ----
+        java.util.ArrayList<app.exteraless.appearance.MoltenTabBar.TabItem> presetItems = new java.util.ArrayList<>(PRESETS.length);
+        int initialPresetIdx = -1;
         for (int i = 0; i < PRESETS.length; i++) {
-            final int value = PRESETS[i];
-            TextView chip = new TextView(context);
-            chip.setText(value >= 60 && value % 60 == 0 ? (value / 60) + "h" : value + "m");
-            chip.setTypeface(Typeface.MONOSPACE);
-            chip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            chip.setGravity(Gravity.CENTER);
-            chip.setPadding(dp(16), 0, dp(16), 0);
-            chip.setOnClickListener(v -> {
-                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                setMinutes(value, true);
-            });
-            chips[i] = chip;
-            chipRow.addView(chip, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 38, 0, 0, 8, 0));
+            int value = PRESETS[i];
+            String label = value >= 60 && value % 60 == 0 ? (value / 60) + "h" : value + "m";
+            presetItems.add(new app.exteraless.appearance.MoltenTabBar.TabItem(value, label));
+            if (value == minutes) {
+                initialPresetIdx = i;
+            }
         }
-        scroll.addView(chipRow);
-        root.addView(scroll, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 38, 0, 0, 0, 18));
+        presetTabBar = new app.exteraless.appearance.MoltenTabBar(context, rp);
+        presetTabBar.setEqualWidth(false);
+        presetTabBar.setShowBottomDivider(false);
+        presetTabBar.setEdgePaddingDp(0);
+        presetTabBar.setTabs(presetItems, initialPresetIdx);
+        presetTabBar.setOnTabSelectedListener((index, item) -> {
+            presetTabBar.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            setMinutes(item.id, true);
+        });
+        root.addView(presetTabBar, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, presetTabBar.getRecommendedHeightDp(), 0, 0, 0, 14));
 
         // ---- Toggles ----
         root.addView(toggleRow(context, rp, PlayerIcon.NOTE, getString(R.string.OESleepFinishSong), getString(R.string.OESleepFinishSongDesc),
@@ -291,11 +289,14 @@ public class SleepTimerSheet extends BottomSheet {
         SpannableStringBuilder sb = new SpannableStringBuilder(prefix + time);
         sb.setSpan(new StyleSpan(Typeface.BOLD), prefix.length(), sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         stopsAtText.setText(sb, animated);
-        for (int i = 0; i < chips.length; i++) {
-            boolean sel = PRESETS[i] == value;
-            chips[i].setTextColor(sel ? onAccent : textColor);
-            chips[i].setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(19), sel ? accent : Theme.multAlpha(textColor, 0.06f), Theme.multAlpha(textColor, 0.12f)));
+        int matchIdx = -1;
+        for (int i = 0; i < PRESETS.length; i++) {
+            if (PRESETS[i] == value) {
+                matchIdx = i;
+                break;
+            }
         }
+        presetTabBar.setSelectedIndex(matchIdx, animated);
         dial.setValue(value, animated);
     }
 

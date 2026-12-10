@@ -303,13 +303,13 @@
 <string name="ShizukuApplyingUpdate">Применение обновления… Приложение сейчас перезапустится</string>
 <string name="ShizukuInstallSuccess">Обновление успешно установлено!</string>
 <string name="ShizukuInstallFailed">Ошибка установки через Shizuku: %s</string>
-<string name="CustomCommandsTitle">Пользовательские команды</string>
+<string name="CustomCommandsTitle">Свои команды</string>
 <string name="CustomCommandsDesc">Собственные подсказки команд для автодополнения (.id, .tagall и т.д.)</string>
 <string name="CustomCommandsAdd">Добавить команду</string>
 <string name="CustomCommandsEdit">Изменить команду</string>
 <string name="CustomCommandsDelete">Удалить команду</string>
 <string name="CustomCommandsDeleteConfirm">Удалить эту команду?</string>
-<string name="CustomCommandsEmpty">Нет пользовательских команд</string>
+<string name="CustomCommandsEmpty">Нет</string>
 <string name="CustomCommandsEmptyDesc">Добавьте команды с описанием для быстрого автодополнения в чатах.</string>
 <string name="CustomCommandName">Команда</string>
 <string name="CustomCommandNameHint">например .id или .tagall</string>

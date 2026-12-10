@@ -506,25 +506,23 @@ public class WhatsNewSheet extends BottomSheet {
         if (ru) {
             String header = "## MoltenGram " + verLabel + channelSuffix + "\n";
             return header
-                    + "- **База Telegram 13.4.6 (layer 237):** ускоренное открытие профилей без фризов, исправленный поиск в настройках, встроенный Tor без Orbot и стабильный OTA-апдейтер — [Основные](tg://moltengram/general) и [Инструменты](tg://moltengram/tools)\n\n"
+                    + "- **База Telegram 13.4.6 (layer 237):** исправлен вход по Passkey с кастомным APP_ID, починены глубокие ссылки настроек (`custom_fonts`, погода, иконки, спуфинг), поддержка Root (Magisk, KernelSU, APatch) для всех системных твиков наравне с Shizuku, встроенный Tor без Orbot и стабильный OTA-апдейтер — [Основные](tg://moltengram/general) и [Шрифты](tg://moltengram/custom_fonts)\n\n"
+                    + "## Значки и 3D-бейдж\n"
+                    + "- **3D-значок саппортера:** новая выпукло-вогнутая модель актуального логотипа MoltenGram с гравировкой личного номера на обратной стороне, плавным вылетом из профиля, отдельной нумерацией саппортеров и нижним уведомлением для кастомных эмодзи-значков\n\n"
                     + "## Плеер и Видео\n"
-                    + "- **Ползунок видеоплеера:** настройка стиля прямо в параметрах плеера (как в музыкальном плеере, стандартный, Material 3 или волнистый) с регулировкой толщины, индикатора, амплитуды и скорости волны — [Плеер](tg://moltengram/player)\n\n"
-                    + "## Оформление и Лента\n"
-                    + "- **Material 3 Expressive и Monet:** классические темы Monet и роли поверхностей Telemone, официальный Material 3 Expressive LoadingIndicator в Ленте и синхронизированные иконки Solar/Remix — [Оформление](tg://moltengram/appearance) и [Чаты](tg://moltengram/chats)\n"
-                    + "- **Лента каналов и переводчик:** Лента без Premium, объединённые настройки перевода с MoltenGram Translator и поддержка LinkedCustomEmoji — [Переводчик](tg://moltengram/translator)\n\n"
-                    + "## Плагины и Безопасность\n"
-                    + "- **Магазин и песочница:** быстрый поиск, сохранение своих источников, ссылки `MoltenPluginRepo`, кастомные значки поддержки и усиленная изоляция на Android 17 — [Плагины](tg://moltengram/plugins)";
+                    + "- **Настройки плеера:** сегментированные вкладки, живой предпросмотр ползунка видеоплеера с параметрами музыкального плеера, карусель формы обложек, пресеты таймера сна и исправленный ползунок в просмотрщике — [Плеер](tg://moltengram/player)\n\n"
+                    + "## Интерфейс и Nothing Glyph\n"
+                    + "- **Навигация и анимации:** плавный свайп вкладок без статтера и лишних подложек, обновлённый редактор FAB и палитра Monet, синхронизированный предпросмотр Nothing Glyph исправленные анимации превью сообщений и мгновенная отрисовка реакций без мелькания серых заглушек — [Оформление](tg://moltengram/appearance) и [Чаты](tg://moltengram/chats)";
         }
         String header = "## MoltenGram " + verLabel + channelSuffix + "\n";
         return header
-                + "- **Telegram 13.4.6 Base (layer 237):** instant profile opening without freezes, fixed settings search, faster built-in Tor without Orbot, and reliable OTA updates — [General](tg://moltengram/general) and [Tools](tg://moltengram/tools)\n\n"
+                + "- **Telegram 13.4.6 Base (layer 237):** fixed Passkey login with custom APP_ID, repaired settings deep links (`custom_fonts`, weather, icon packs, device spoofing), universal Root support (Magisk, KernelSU, APatch) for all system tweaks alongside Shizuku, built-in Tor without Orbot, and reliable OTA updates — [General](tg://moltengram/general) and [Fonts](tg://moltengram/custom_fonts)\n\n"
+                + "## Badges & 3D Supporter Badge\n"
+                + "- **Interactive 3D Badge:** new curved meniscus-lens model of the current MoltenGram logo with back-face number engraving, smooth fly-out animation from the profile badge, separate supporter numbering, and compact bottom bulletins for custom emoji badges\n\n"
                 + "## Player & Video\n"
-                + "- **Video Player Seekbar:** customize style right in Player settings (Same as music player, Default, Material 3, or Wavy) with thickness, indicator, wave amplitude, and speed controls — [Player](tg://moltengram/player)\n\n"
-                + "## Appearance & Channel Feed\n"
-                + "- **Material 3 Expressive & Monet:** Classic Monet and Telemone surface roles, official Material 3 Expressive LoadingIndicator in Feed, and synced Solar/Remix icons — [Appearance](tg://moltengram/appearance) and [Chats](tg://moltengram/chats)\n"
-                + "- **Channel Feed & Translator:** non-Premium Feed support, unified Feed translation settings in MoltenGram Translator, and LinkedCustomEmoji rich messages — [Translator](tg://moltengram/translator)\n\n"
-                + "## Plugins & Security\n"
-                + "- **Store & Sandbox:** quick store search, persistent custom sources, `MoltenPluginRepo` links, custom supporter badges, and hardened Android 17 sandbox — [Plugins](tg://moltengram/plugins)";
+                + "- **Redesigned Player Settings:** segmented tabs, live video seekbar preview matching music seekbar controls, inline cover-shape carousel, sleep timer presets, and fixed PhotoViewer seekbar — [Player](tg://moltengram/player)\n\n"
+                + "## Interface & Nothing Glyph\n"
+                + "- **Navigation & Animations:** stutter-free tab swipes without stray chip backdrops, polished FAB Editor with curated Monet palette, 1:1 synced Nothing Glyph preview, smoother message preview animations, and instant reaction rendering without grey placeholder flicker — [Appearance](tg://moltengram/appearance) and [Chats](tg://moltengram/chats)";
     }
 
     private static List<Section> parseSections(String markdown) {

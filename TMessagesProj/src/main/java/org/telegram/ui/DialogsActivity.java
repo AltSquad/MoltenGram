@@ -4137,6 +4137,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                             dialogStoriesCell.setLogoTitle(actionBarTitleNax, true, animated, forward);
                         }
                     }
+                    int curScrollY = (int) -scrollYOffset;
+                    int maxNoSearch = getMaxScrollYOffsetWithoutSearch();
+                    int maxWithSearch = getMaxScrollYOffset();
+                    if (maxNoSearch < curScrollY && curScrollY < maxWithSearch) {
+                        int s = curScrollY - maxNoSearch;
+                        snapScrollYOffsetTo(s < dp(SEARCH_FIELD_HEIGHT) / 2 ? -maxNoSearch : -maxWithSearch);
+                    }
                 }
             });
         }
@@ -6132,26 +6139,45 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }, 200);
     }
 
+    private void snapScrollYOffsetTo(float target) {
+        if (Math.abs(scrollYOffset - target) < 0.5f) {
+            setScrollY(target);
+            return;
+        }
+        ObjectAnimator anim = ObjectAnimator.ofFloat(this, SCROLL_Y, target);
+        anim.setDuration(200);
+        anim.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        anim.start();
+    }
+
     private boolean checkAutoscrollToStories(ViewPage viewPage) {
         if (!rightSlidingDialogContainer.hasFragment()) {
             int scrollY = (int) -scrollYOffset;
             int actionBarHeight = getMaxScrollYOffset();
             int actionBarHeightNoSearch = getMaxScrollYOffsetWithoutSearch();
             if (scrollY != 0 && scrollY != actionBarHeight && scrollY != actionBarHeightNoSearch) {
-                if (!viewPage.listView.canScrollVertically(-1)) {
-                    return false;
-                }
-
                 if (actionBarHeightNoSearch < scrollY && scrollY < actionBarHeight) {
                     int h = dp(SEARCH_FIELD_HEIGHT);
                     int s = scrollY - actionBarHeightNoSearch;
-                    if (s < h / 2) {
+                    boolean snapToShown = s < h / 2;
+                    if (!viewPage.listView.canScrollVertically(-1)) {
+                        snapScrollYOffsetTo(-actionBarHeightNoSearch);
+                        return true;
+                    }
+                    if (!snapToShown && !viewPage.listView.canScrollVertically(1)) {
+                        snapScrollYOffsetTo(-actionBarHeight);
+                        return true;
+                    }
+                    if (snapToShown) {
                         viewPage.scroller.smoothScrollBy(-s);
-                        // viewPage.listView.smoothScrollBy(0, -s);
                     } else {
                         viewPage.scroller.smoothScrollBy(h - s);
-                        // viewPage.listView.smoothScrollBy(0, h - s);
                     }
+                    return true;
+                }
+
+                if (!viewPage.listView.canScrollVertically(-1)) {
+                    snapScrollYOffsetTo(0f);
                     return true;
                 }
 
@@ -7557,6 +7583,27 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (speedDialView != null) {
             speedDialView.updateColors();
         }
+        additionNavigationBarHeight = hasMainTabs && MainTabsLayout.isBottomNavigationVisible() && !MainTabsLayout.isBottomNavigationFloating() && !MainTabsLayout.isBottomNavigationExpressive() ? dp(app.exteraless.appearance.MainTabsUiHelper.getTabsViewHeightDp()) : 0;
+        additionFloatingButtonOffset = hasMainTabs && MainTabsLayout.isBottomNavigationVisible() ? dp(app.exteraless.appearance.MainTabsUiHelper.getTabsFabOffsetDp()) : 0;
+        updateDrawerButton();
+        if (fragmentSearchField != null) {
+            fragmentSearchField.updateColors();
+        }
+        if (filterTabsView != null) {
+            filterTabsView.invalidate();
+            filterTabsView.requestLayout();
+        }
+        if (viewPages != null && viewPages[0] != null) {
+            int curScrollY = (int) -scrollYOffset;
+            int maxNoSearch = getMaxScrollYOffsetWithoutSearch();
+            int maxWithSearch = getMaxScrollYOffset();
+            if (maxNoSearch < curScrollY && curScrollY < maxWithSearch) {
+                snapScrollYOffsetTo((curScrollY - maxNoSearch) < dp(SEARCH_FIELD_HEIGHT) / 2 ? -maxNoSearch : -maxWithSearch);
+            }
+        }
+        checkUi_searchFieldVisibility();
+        checkUi_menuItems();
+        checkUi_mainTabsVisible();
         updateFloatingButtonOffset();
         if (rightSlidingDialogContainer != null) {
             rightSlidingDialogContainer.onResume();
@@ -14909,7 +14956,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
 
         final int maxScrollWithoutSearch = getMaxScrollYOffsetWithoutSearch();
-        final float alphaByScrollOffset = shouldShowIdleSearchField() ? 1f - MathUtils.clamp((-scrollYOffset - maxScrollWithoutSearch) / dp(SEARCH_FIELD_HEIGHT), 0, 1) : 0f;
+        final float fadeRange = Math.max(1f, dp(SEARCH_FIELD_HEIGHT) * 0.65f);
+        final float alphaByScrollOffset = shouldShowIdleSearchField() ? 1f - MathUtils.clamp((-scrollYOffset - maxScrollWithoutSearch) / fadeRange, 0f, 1f) : 0f;
 
         final float actionModeVisible = Math.max(progressToActionMode, animatorActionModeVisible.getFloatValue());
         final float searchFieldVisible = animatorSearchVisible.getFloatValue();
@@ -14918,10 +14966,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         final float factor1 = (1f - actionModeVisible) * (1f - animatorDoneButtonVisible.getFloatValue());
         final float factor2 = Math.max(searchFieldVisible, alphaByScrollOffset * (1f - getRightSlidingProgress()));
 
-        final float alpha = factor0 * factor1 * factor2;
+        final float rawAlpha = factor0 * factor1 * factor2;
+        final float alpha = rawAlpha < 0.01f ? 0f : rawAlpha;
 
         fragmentSearchField.setAlpha(alpha);
-        fragmentSearchField.setVisibility(alpha > 0 ? View.VISIBLE : View.GONE);
+        fragmentSearchField.setVisibility(alpha > 0f ? View.VISIBLE : View.GONE);
         animatorSearchButtonVisible.setValue(alpha <= 0.01f, true);
     }
 

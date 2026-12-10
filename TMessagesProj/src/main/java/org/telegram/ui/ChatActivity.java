@@ -21440,17 +21440,7 @@ public class ChatActivity extends BaseFragment implements
                     showSearchAsIcon = false;
                 }
                 showSearchAsIcon = showSearchAsIcon && !isTitleCentered();
-                if (showSearchAsIcon || showAudioCallAsIcon || UserObject.isBotForumWithEditableTopics(currentUser)) {
-                    if (avatarContainer != null && avatarContainer.getLayoutParams() != null) {
-                        // a saved chat has no menu button, but may have the sidebar's button next to the search
-                        final boolean oneIcon = chatMode == MODE_SAVED && (topicsPanelItem == null || topicsPanelItem.getVisibility() != View.VISIBLE);
-                        ((ViewGroup.MarginLayoutParams) avatarContainer.getLayoutParams()).rightMargin = isTitleCentered() ? 0 : AndroidUtilities.dp(oneIcon ? 52 : 92);
-                    }
-                } else {
-                    if (avatarContainer != null && avatarContainer.getLayoutParams() != null) {
-                        ((ViewGroup.MarginLayoutParams) avatarContainer.getLayoutParams()).rightMargin = isTitleCentered() ? 0 : AndroidUtilities.dp(52);
-                    }
-                }
+                updateAvatarContainerRightMargin();
                 if (showSearchAsIcon) {
                     if (!actionBar.isSearchFieldVisible() && searchIconItem != null) {
                         searchIconItem.setVisibility(View.VISIBLE);
@@ -22066,6 +22056,30 @@ public class ChatActivity extends BaseFragment implements
                 }
             } else {
                 VoIPHelper.permissionDenied(getParentActivity(), null, requestCode);
+            }
+        }
+    }
+
+    private void updateAvatarContainerRightMargin() {
+        if (avatarContainer == null || avatarContainer.getLayoutParams() == null) {
+            return;
+        }
+        final int targetRightMargin;
+        if (isTitleCentered()) {
+            targetRightMargin = 0;
+        } else if (showSearchAsIcon || showAudioCallAsIcon || UserObject.isBotForumWithEditableTopics(currentUser)) {
+            // a saved chat has no menu button, but may have the sidebar's button next to the search
+            final boolean oneIcon = chatMode == MODE_SAVED && (topicsPanelItem == null || topicsPanelItem.getVisibility() != View.VISIBLE);
+            targetRightMargin = AndroidUtilities.dp(oneIcon ? 52 : 92);
+        } else {
+            targetRightMargin = AndroidUtilities.dp(52);
+        }
+        ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) avatarContainer.getLayoutParams();
+        if (lp.rightMargin != targetRightMargin) {
+            lp.rightMargin = targetRightMargin;
+            avatarContainer.requestLayout();
+            if (actionBar != null) {
+                actionBar.invalidate();
             }
         }
     }
@@ -27788,6 +27802,7 @@ public class ChatActivity extends BaseFragment implements
                             audioCallIconItem.setVisibility(View.GONE);
                         }
                     }
+                    updateAvatarContainerRightMargin();
                 }
                 checkActionBarMenu(fragmentOpened);
                 if (!inMenuMode && !loadingPinnedMessagesList && !pinnedMessageIds.isEmpty() && userInfo.pinned_msg_id > pinnedMessageIds.get(0)) {
@@ -34039,6 +34054,7 @@ public class ChatActivity extends BaseFragment implements
         if (avatarContainer != null) {
             avatarContainer.setOccupyStatusBar(!value);
             avatarContainer.setLayoutParams(LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.TOP | Gravity.LEFT, !inPreviewMode ? 52 : 0, 0, isTitleCentered() ? 0 : 52, 0));
+            updateAvatarContainerRightMargin();
         }
         if (chatActivityEnterView != null) {
             chatActivityEnterView.setVisibility(!value ? View.VISIBLE : View.INVISIBLE);

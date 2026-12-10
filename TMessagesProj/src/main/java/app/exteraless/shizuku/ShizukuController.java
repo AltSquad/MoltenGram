@@ -9,6 +9,7 @@ import android.text.TextUtils;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
+import org.telegram.messenger.Utilities;
 import org.telegram.messenger.browser.Browser;
 
 import java.io.BufferedReader;
@@ -18,6 +19,7 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.concurrent.TimeUnit;
 
 import rikka.shizuku.Shizuku;
 
@@ -52,6 +54,22 @@ public class ShizukuController {
         return instance;
     }
 
+    private static final String[] SU_CANDIDATES = {
+            "su",
+            "/system/bin/su",
+            "/system/xbin/su",
+            "/sbin/su",
+            "/su/bin/su",
+            "/data/adb/ksu/bin/su",
+            "/data/adb/ap/bin/su",
+            "/data/adb/magisk/su"
+    };
+
+    private volatile Boolean rootGranted = null;
+    private volatile String resolvedSuPath = "su";
+    private volatile String rootManagerName = "Root";
+    private volatile boolean rootCheckInFlight = false;
+
     private ShizukuController() {
         try {
             Shizuku.addBinderReceivedListenerSticky(binderReceivedListener);
@@ -59,6 +77,7 @@ public class ShizukuController {
         } catch (Throwable t) {
             FileLog.e(t);
         }
+        refreshRootAsync(null);
     }
 
     public void addListener(Listener l) {
@@ -81,7 +100,7 @@ public class ShizukuController {
         }
     }
 
-    public boolean isAvailable() {
+    public boolean isShizukuAvailable() {
         try {
             return Shizuku.pingBinder();
         } catch (Throwable t) {
@@ -89,34 +108,231 @@ public class ShizukuController {
         }
     }
 
-    public boolean hasPermission() {
+    public boolean hasShizukuPermission() {
         try {
-            if (!isAvailable()) return false;
+            if (!isShizukuAvailable()) return false;
             return Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED;
         } catch (Throwable t) {
             return false;
         }
     }
 
+    public boolean isRootBinaryPresent() {
+        for (int i = 1; i < SU_CANDIDATES.length; i++) {
+            try {
+                File f = new File(SU_CANDIDATES[i]);
+                if (f.exists() && f.canExecute()) {
+                    return true;
+                }
+            } catch (Throwable ignored) {}
+        }
+        try {
+            String pathEnv = System.getenv("PATH");
+            if (!TextUtils.isEmpty(pathEnv)) {
+                for (String dir : pathEnv.split(":")) {
+                    if (TextUtils.isEmpty(dir)) continue;
+                    File f = new File(dir, "su");
+                    if (f.exists() && f.canExecute()) {
+                        return true;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
+    public boolean hasRootPermission() {
+        return Boolean.TRUE.equals(rootGranted);
+    }
+
+    public String getRootManagerName() {
+        return !TextUtils.isEmpty(rootManagerName) ? rootManagerName : "Root";
+    }
+
+    private String detectRootManager(String suBin) {
+        try {
+            Process p = Runtime.getRuntime().exec(new String[]{suBin, "-v"});
+            StringBuilder sb = new StringBuilder();
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
+                String line;
+                while ((line = r.readLine()) != null) sb.append(line).append(' ');
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                p.waitFor(2, TimeUnit.SECONDS);
+            } else {
+                p.waitFor();
+            }
+            String v = sb.toString().toLowerCase();
+            if (v.contains("kernelsu") || v.contains("ksu")) return "KernelSU";
+            if (v.contains("apatch")) return "APatch";
+            if (v.contains("magisk")) return "Magisk";
+            if (v.contains("supersu")) return "SuperSU";
+        } catch (Throwable ignored) {}
+        try {
+            Context ctx = ApplicationLoader.applicationContext;
+            if (ctx != null) {
+                PackageManager pm = ctx.getPackageManager();
+                if (isPkgInstalled(pm, "com.rifsxd.ksunext")) return "KernelSU-Next";
+                if (isPkgInstalled(pm, "me.weishu.kernelsu")) return "KernelSU";
+                if (isPkgInstalled(pm, "me.bmax.apatch")) return "APatch";
+                if (isPkgInstalled(pm, "com.topjohnwu.magisk") || isPkgInstalled(pm, "io.github.huskydg.magisk")) return "Magisk";
+            }
+        } catch (Throwable ignored) {}
+        return "Root";
+    }
+
+    private static boolean isPkgInstalled(PackageManager pm, String pkg) {
+        try {
+            pm.getPackageInfo(pkg, 0);
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    public boolean checkRootSync() {
+        for (String suBin : SU_CANDIDATES) {
+            if (!"su".equals(suBin)) {
+                try {
+                    File f = new File(suBin);
+                    if (!f.exists()) continue;
+                } catch (Throwable ignored) {
+                    continue;
+                }
+            }
+            Process p = null;
+            try {
+                p = Runtime.getRuntime().exec(new String[]{suBin, "-c", "id"});
+                StringBuilder sb = new StringBuilder();
+                try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
+                    String line;
+                    while ((line = r.readLine()) != null) {
+                        sb.append(line);
+                    }
+                }
+                boolean finished;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    finished = p.waitFor(4, TimeUnit.SECONDS);
+                } else {
+                    p.waitFor();
+                    finished = true;
+                }
+                if (finished && p.exitValue() == 0 && sb.toString().contains("uid=0")) {
+                    resolvedSuPath = suBin;
+                    rootManagerName = detectRootManager(suBin);
+                    rootGranted = Boolean.TRUE;
+                    return true;
+                }
+            } catch (Throwable ignored) {
+            } finally {
+                if (p != null) {
+                    try { p.destroy(); } catch (Throwable ignored) {}
+                }
+            }
+        }
+        rootGranted = Boolean.FALSE;
+        return false;
+    }
+
+    public void refreshRootAsync(Utilities.Callback<Boolean> callback) {
+        if (rootCheckInFlight) {
+            if (callback != null) {
+                AndroidUtilities.runOnUIThread(() -> callback.run(hasRootPermission()));
+            }
+            return;
+        }
+        rootCheckInFlight = true;
+        Utilities.globalQueue.postRunnable(() -> {
+            boolean prev = hasRootPermission();
+            boolean granted = checkRootSync();
+            rootCheckInFlight = false;
+            AndroidUtilities.runOnUIThread(() -> {
+                if (prev != granted) {
+                    notifyStateChanged();
+                }
+                if (callback != null) {
+                    callback.run(granted);
+                }
+            });
+        });
+    }
+
+    public void requestRootPermission(Utilities.Callback<Boolean> callback) {
+        Utilities.globalQueue.postRunnable(() -> {
+            boolean granted = checkRootSync();
+            AndroidUtilities.runOnUIThread(() -> {
+                notifyStateChanged();
+                if (callback != null) {
+                    callback.run(granted);
+                }
+            });
+        });
+    }
+
+    public boolean isAvailable() {
+        return isShizukuAvailable() || hasRootPermission() || isRootBinaryPresent();
+    }
+
+    public boolean hasPermission() {
+        return hasShizukuPermission() || hasRootPermission();
+    }
+
     public void requestPermission(int requestCode) {
         try {
-            if (isAvailable()) {
+            if (isShizukuAvailable()) {
                 Shizuku.requestPermission(requestCode);
+            } else {
+                requestRootPermission(null);
             }
         } catch (Throwable t) {
             FileLog.e(t);
         }
     }
 
-    public Process exec(String[] cmd) {
+    private static String shellQuote(String arg) {
+        if (arg == null) return "''";
+        return "'" + arg.replace("'", "'"'"'") + "'";
+    }
+
+    private Process execRoot(String[] cmd) {
+        if (cmd == null || cmd.length == 0) return null;
         try {
-            Method m = Shizuku.class.getDeclaredMethod("newProcess", String[].class, String[].class, String.class);
-            m.setAccessible(true);
-            return (Process) m.invoke(null, cmd, null, null);
+            String script;
+            if (cmd.length == 3 && ("sh".equals(cmd[0]) || "/system/bin/sh".equals(cmd[0])) && "-c".equals(cmd[1])) {
+                script = cmd[2];
+            } else {
+                StringBuilder sb = new StringBuilder();
+                for (int i = 0; i < cmd.length; i++) {
+                    if (i > 0) sb.append(' ');
+                    sb.append(shellQuote(cmd[i]));
+                }
+                script = sb.toString();
+            }
+            String suBin = !TextUtils.isEmpty(resolvedSuPath) ? resolvedSuPath : "su";
+            return Runtime.getRuntime().exec(new String[]{suBin, "-c", script});
         } catch (Throwable t) {
             FileLog.e(t);
             return null;
         }
+    }
+
+    public Process exec(String[] cmd) {
+        if (hasShizukuPermission()) {
+            try {
+                Method m = Shizuku.class.getDeclaredMethod("newProcess", String[].class, String[].class, String.class);
+                m.setAccessible(true);
+                Process p = (Process) m.invoke(null, cmd, null, null);
+                if (p != null) {
+                    return p;
+                }
+            } catch (Throwable t) {
+                FileLog.e(t);
+            }
+        }
+        if (hasRootPermission()) {
+            return execRoot(cmd);
+        }
+        return null;
     }
 
     public String runCommand(String cmd) {
