@@ -534,7 +534,7 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
                         cell.setTextAndIcon(getString(R.string.OEGeneralImportEtgSettings), R.drawable.msg_download, false);
                     } else if (position == glyphRow) {
                         cell.setColors(Theme.key_windowBackgroundWhiteGrayIcon, Theme.key_windowBackgroundWhiteBlackText);
-                        cell.setTextAndValueAndIcon(getString(R.string.OEGlyphTitle),
+                        cell.setTextAndValueAndIcon(org.telegram.ui.Cells.TextCell.applyNewSpan(getString(R.string.OEGlyphTitle)),
                                 app.exteraless.glyph.GlyphConfig.enabled() ? getString(R.string.NotificationsOn) : getString(R.string.NotificationsOff),
                                 R.drawable.deproko_baseline_lamp_filled_24, false);
                     } else if (position == resetSettingsRow) {

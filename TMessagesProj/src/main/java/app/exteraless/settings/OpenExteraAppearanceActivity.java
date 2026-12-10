@@ -1837,7 +1837,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                         String[] v = {getString(R.string.OEAppearanceDividerHidden), getString(R.string.OEAppearanceDividerLine), getString(R.string.OEAppearanceDividerSegments)};
                         cell.setTextAndValue(getString(R.string.OEAppearanceDividerStyle), v[clamp(AppearanceConfig.dividerStyle.Int(), v.length)], false);
                     } else if (position == headerBlurStyleRow) {
-                        cell.setTextAndValue(org.telegram.ui.Cells.TextCell.applyNewSpan(getString(R.string.OEAppearanceHeaderBlurStyle)), getHeaderBlurStyleValue(), true);
+                        cell.setTextAndValue(getString(R.string.OEAppearanceHeaderBlurStyle), getHeaderBlurStyleValue(), true);
                     } else if (position == glassOutlineRow) {
                         String[] v = {getString(R.string.OEAppearanceGlassOutlineGlare), getString(R.string.OEAppearanceGlassOutlineSolid), getString(R.string.OEAppearanceGlassOutlineHidden)};
                         cell.setTextAndValue(getString(R.string.OEAppearanceGlassOutline), v[clamp(AppearanceConfig.glassOutlineStyle.Int(), v.length)], true);
@@ -1937,7 +1937,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                     if (position == appNavigationRow) {
                         cell.setTextAndValueAndIcon(getString(R.string.OEAppearanceNavigation), getString(R.string.OEAppearanceNavigationSub), R.drawable.msg_newphone, true);
                     } else if (position == fabStudioRow) {
-                        cell.setTextAndValueAndIcon(getString(R.string.OEFabStudioTitle), getString(R.string.OEFabStudioSubtitle), R.drawable.msg_customize, true);
+                        cell.setTextAndValueAndIcon(org.telegram.ui.Cells.TextCell.applyNewSpan(getString(R.string.OEFabStudioTitle)), getString(R.string.OEFabStudioSubtitle), R.drawable.msg_customize, true);
                     } else if (position == appIconRow) {
                         LauncherIconController.LauncherIcon currentIcon = LauncherIconController.getCurrentIcon();
                         cell.setTextAndValueAndIcon(getString(R.string.OEAppearanceAppIcon), getString(currentIcon.title), R.drawable.msg_theme, true);
@@ -1950,9 +1950,9 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                         cell.setTextAndValueAndIcon(getString(R.string.EmojiSets), getString(NekoConfig.useSystemEmoji.Bool()
                                 ? R.string.OEAppearanceUseSystemEmoji : R.string.OEAppearanceEmojiSetsInfo), R.drawable.msg_emoji_smiles, true);
                     } else if (position == pillStackRow) {
-                        cell.setTextAndValueAndIcon(org.telegram.ui.Cells.TextCell.applyNewSpan(getString(R.string.OEAppearancePillStack)), getString(R.string.OEAppearancePillStackInfo), R.drawable.outline_header_search, true);
+                        cell.setTextAndValueAndIcon(getString(R.string.OEAppearancePillStack), getString(R.string.OEAppearancePillStackInfo), R.drawable.outline_header_search, true);
                     } else if (position == playerSettingsRow) {
-                        cell.setTextAndValueAndIcon(getString(R.string.OEAppearancePlayerSettings), getString(R.string.OEAppearancePlayerAppearanceHeader), R.drawable.msg_filled_data_music, true);
+                        cell.setTextAndValueAndIcon(org.telegram.ui.Cells.TextCell.applyNewSpan(getString(R.string.OEAppearancePlayerSettings)), getString(R.string.OEAppearancePlayerAppearanceHeader), R.drawable.msg_filled_data_music, true);
                     } else if (position == hideElementsRow) {
                         cell.setTextAndValueAndIcon(getString(R.string.OEAppearanceHiding), getString(R.string.OEAppearanceHidingInfo), R.drawable.msg_archive_hide, false);
                     } else if (position == liquidGlassRow) {

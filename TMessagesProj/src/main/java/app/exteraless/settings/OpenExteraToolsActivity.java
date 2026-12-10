@@ -144,7 +144,7 @@ public class OpenExteraToolsActivity extends BaseNekoSettingsActivity {
                         } else {
                             statusStr = getString(R.string.TorDisabled);
                         }
-                        cell.setTextAndValueAndIcon(getString(R.string.TorSettingsTitle), statusStr, R.drawable.ic_orbot, true);
+                        cell.setTextAndValueAndIcon(TextCell.applyNewSpan(getString(R.string.TorSettingsTitle)), statusStr, R.drawable.ic_orbot, true);
                     } else if (position == deviceSpoofRow) {
                         boolean spoofing = app.exteraless.spoof.DeviceSpoofManager.getInstance().isSpoofingEnabled();
                         String val = spoofing ? app.exteraless.spoof.DeviceSpoofManager.getInstance().getDeviceModel() : null;
@@ -172,7 +172,7 @@ public class OpenExteraToolsActivity extends BaseNekoSettingsActivity {
                         String lang = org.telegram.messenger.LocaleController.getInstance().getCurrentLocaleInfo() != null
                                 ? org.telegram.messenger.LocaleController.getInstance().getCurrentLocaleInfo().pluralLangCode : "en";
                         boolean ru = "ru".equals(lang) || "uk".equals(lang) || "be".equals(lang);
-                        cell.setTextAndValueAndIcon(ru ? "Shizuku и Root" : "Shizuku & Root", statusStr, hasRoot ? R.drawable.msg_root_su : R.drawable.msg_permissions, false);
+                        cell.setTextAndValueAndIcon(TextCell.applyNewSpan(ru ? "Shizuku и Root" : "Shizuku & Root"), statusStr, hasRoot ? R.drawable.msg_root_su : R.drawable.msg_permissions, false);
                     }
                     cell.setImageLeft(21);
                     cell.setOffsetFromImage(71);

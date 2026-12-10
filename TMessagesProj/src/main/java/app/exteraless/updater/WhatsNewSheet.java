@@ -438,16 +438,36 @@ public class WhatsNewSheet extends BottomSheet {
         return Uri.parse("https://t.me/" + path);
     }
 
+    private static boolean matchesCurrentBuild(String text) {
+        if (TextUtils.isEmpty(text)) {
+            return false;
+        }
+        String lower = text.toLowerCase();
+        if (!TextUtils.isEmpty(BuildVars.BUILD_VERSION_STRING)
+                && !lower.contains(BuildVars.BUILD_VERSION_STRING.toLowerCase())) {
+            return false;
+        }
+        if (!TextUtils.isEmpty(BuildVars.BUILD_CHANNEL)
+                && !lower.contains(BuildVars.BUILD_CHANNEL.toLowerCase())) {
+            return false;
+        }
+        if (!TextUtils.isEmpty(BuildVars.BUILD_CODENAME)
+                && !lower.contains(BuildVars.BUILD_CODENAME.toLowerCase())) {
+            return false;
+        }
+        return true;
+    }
+
     private static String resolveVersion(String customVersion) {
         if (!TextUtils.isEmpty(customVersion)) {
             return customVersion;
         }
         String otaVer = MoltenGramOtaManager.getInstance().getDisplayVersion();
-        if (!TextUtils.isEmpty(otaVer)) {
+        if (matchesCurrentBuild(otaVer)) {
             return otaVer;
         }
         String ghVer = GitHubUpdater.getCachedReleaseVersion();
-        if (!TextUtils.isEmpty(ghVer) && ghVer.contains(BuildVars.BUILD_VERSION_STRING)) {
+        if (matchesCurrentBuild(ghVer)) {
             return ghVer;
         }
         StringBuilder sb = new StringBuilder();
@@ -487,11 +507,11 @@ public class WhatsNewSheet extends BottomSheet {
             return customNotes;
         }
         String otaNotes = MoltenGramOtaManager.getInstance().getDisplayChangelog();
-        if (isRichChangelog(otaNotes)) {
+        if (isRichChangelog(otaNotes) && matchesCurrentBuild(otaNotes)) {
             return otaNotes;
         }
         String ghNotes = GitHubUpdater.getCachedReleaseBody();
-        if (isRichChangelog(ghNotes)) {
+        if (isRichChangelog(ghNotes) && matchesCurrentBuild(ghNotes)) {
             return ghNotes;
         }
         return getLocalFallbackChangelog();
@@ -506,23 +526,33 @@ public class WhatsNewSheet extends BottomSheet {
         if (ru) {
             String header = "## MoltenGram " + verLabel + channelSuffix + "\n";
             return header
-                    + "- **База Telegram 13.4.6 (layer 237):** исправлен вход по Passkey с кастомным APP_ID, починены глубокие ссылки настроек (`custom_fonts`, погода, иконки, спуфинг), поддержка Root (Magisk, KernelSU, APatch) для всех системных твиков наравне с Shizuku, встроенный Tor без Orbot и стабильный OTA-апдейтер — [Основные](tg://moltengram/general) и [Шрифты](tg://moltengram/custom_fonts)\n\n"
+                    + "- **База Telegram 13.4.6 (layer 237):** ускоренное открытие профилей без фризов, исправленный вход по Passkey с кастомным APP_ID, стабильный OTA-апдейтер и починенные глубокие ссылки настроек (`custom_fonts`, погода, иконки, спуфинг) — [Основные](tg://moltengram/general), [Шрифты](tg://moltengram/custom_fonts) и [Обновления](tg://moltengram/updates)\n"
+                    + "- **Root наравне с Shizuku и встроенный Tor:** полная поддержка Magisk, KernelSU, KernelSU-Next и APatch для всех системных твиков без Shizuku, а также обновлённый встроенный Tor без Orbot — [Shizuku и Root](tg://moltengram/shizuku) и [Tor](tg://moltengram/tor)\n\n"
                     + "## Значки и 3D-бейдж\n"
-                    + "- **3D-значок саппортера:** новая выпукло-вогнутая модель актуального логотипа MoltenGram с гравировкой личного номера на обратной стороне, плавным вылетом из профиля, отдельной нумерацией саппортеров и нижним уведомлением для кастомных эмодзи-значков\n\n"
+                    + "- **Интерактивный 3D-значок саппортера:** новая выпукло-вогнутая модель актуального логотипа MoltenGram со скруглёнными гранями и гравировкой личного номера на обратной стороне\n"
+                    + "- **Вылет из профиля и кастомные значки:** плавная анимация вылета прямо из бейджа рядом с именем, отдельная нумерация саппортеров и компактные уведомления для кастомных эмодзи-значков\n\n"
                     + "## Плеер и Видео\n"
-                    + "- **Настройки плеера:** сегментированные вкладки, живой предпросмотр ползунка видеоплеера с параметрами музыкального плеера, карусель формы обложек, пресеты таймера сна и исправленный ползунок в просмотрщике — [Плеер](tg://moltengram/player)\n\n"
-                    + "## Интерфейс и Nothing Glyph\n"
-                    + "- **Навигация и анимации:** плавный свайп вкладок без статтера и лишних подложек, обновлённый редактор FAB и палитра Monet, синхронизированный предпросмотр Nothing Glyph исправленные анимации превью сообщений и мгновенная отрисовка реакций без мелькания серых заглушек — [Оформление](tg://moltengram/appearance) и [Чаты](tg://moltengram/chats)";
+                    + "- **Обновлённые настройки плеера:** сегментированные вкладки, живой предпросмотр ползунка видеоплеера с параметрами музыкального плеера, карусель формы обложек, пресеты таймера сна и исправленный ползунок в просмотрщике — [Плеер](tg://moltengram/player)\n\n"
+                    + "## Оформление, Лента и Nothing Glyph\n"
+                    + "- **Навигация, FAB и Monet:** плавный свайп вкладок без статтера и лишних подложек, обновлённый редактор FAB с палитрой Monet и синхронизированные темы Monet/Telemone — [Оформление](tg://moltengram/appearance) и [Навигация](tg://moltengram/navigation)\n"
+                    + "- **Лента и Nothing Glyph:** улучшенная Лента без Premium с индикатором Material 3 Expressive и объединённым переводчиком, синхронизированный предпросмотр Nothing Glyph и мгновенная отрисовка реакций без серых заглушек — [Лента](tg://moltengram/chat_feed), [Чаты](tg://moltengram/chats) и [Nothing Glyph](tg://moltengram/glyph)\n\n"
+                    + "## Плагины и Безопасность\n"
+                    + "- **Песочница и магазин плагинов:** усиленная изоляция на Android 17, сохранение своих источников, `MoltenPluginRepo`, точный поиск и исправленное удаление из карточки плагина — [Плагины](tg://moltengram/plugins) и [Магазин](tg://moltengram/plugin_store)";
         }
         String header = "## MoltenGram " + verLabel + channelSuffix + "\n";
         return header
-                + "- **Telegram 13.4.6 Base (layer 237):** fixed Passkey login with custom APP_ID, repaired settings deep links (`custom_fonts`, weather, icon packs, device spoofing), universal Root support (Magisk, KernelSU, APatch) for all system tweaks alongside Shizuku, built-in Tor without Orbot, and reliable OTA updates — [General](tg://moltengram/general) and [Fonts](tg://moltengram/custom_fonts)\n\n"
+                + "- **Telegram 13.4.6 Base (layer 237):** faster profile opening without stutters, fixed Passkey login with custom APP_ID, reliable OTA updater, and repaired settings deep links (`custom_fonts`, weather, icon packs, device spoofing) — [General](tg://moltengram/general), [Fonts](tg://moltengram/custom_fonts), and [Updates](tg://moltengram/updates)\n"
+                + "- **Root alongside Shizuku & built-in Tor:** full support for Magisk, KernelSU, KernelSU-Next, and APatch for all system tweaks without Shizuku, plus upgraded built-in Tor without Orbot — [Shizuku & Root](tg://moltengram/shizuku) and [Tor](tg://moltengram/tor)\n\n"
                 + "## Badges & 3D Supporter Badge\n"
-                + "- **Interactive 3D Badge:** new curved meniscus-lens model of the current MoltenGram logo with back-face number engraving, smooth fly-out animation from the profile badge, separate supporter numbering, and compact bottom bulletins for custom emoji badges\n\n"
+                + "- **Interactive 3D Badge:** new curved meniscus-lens model of the current MoltenGram logo with rounded bevels and back-face number engraving\n"
+                + "- **Fly-out & Custom Badges:** smooth fly-out animation directly from the profile badge, separate supporter numbering, and compact bulletins for custom emoji badges\n\n"
                 + "## Player & Video\n"
                 + "- **Redesigned Player Settings:** segmented tabs, live video seekbar preview matching music seekbar controls, inline cover-shape carousel, sleep timer presets, and fixed PhotoViewer seekbar — [Player](tg://moltengram/player)\n\n"
-                + "## Interface & Nothing Glyph\n"
-                + "- **Navigation & Animations:** stutter-free tab swipes without stray chip backdrops, polished FAB Editor with curated Monet palette, 1:1 synced Nothing Glyph preview, smoother message preview animations, and instant reaction rendering without grey placeholder flicker — [Appearance](tg://moltengram/appearance) and [Chats](tg://moltengram/chats)";
+                + "## Appearance, Feed & Nothing Glyph\n"
+                + "- **Navigation, FAB & Monet:** stutter-free tab swipes without stray chip backdrops, updated FAB Editor with curated Monet palette, and synced Monet/Telemone themes — [Appearance](tg://moltengram/appearance) and [Navigation](tg://moltengram/navigation)\n"
+                + "- **Feed & Nothing Glyph:** upgraded non-Premium Feed with Material 3 Expressive LoadingIndicator and unified Translator, 1:1 synced Nothing Glyph preview, and instant reaction rendering without grey placeholder flicker — [Feed](tg://moltengram/chat_feed), [Chats](tg://moltengram/chats), and [Nothing Glyph](tg://moltengram/glyph)\n\n"
+                + "## Plugins & Security\n"
+                + "- **Sandbox & Plugin Store:** hardened Android 17 isolation, persistent custom sources, `MoltenPluginRepo`, instant search, and fixed uninstall from plugin details — [Plugins](tg://moltengram/plugins) and [Store](tg://moltengram/plugin_store)";
     }
 
     private static List<Section> parseSections(String markdown) {
