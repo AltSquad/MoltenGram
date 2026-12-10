@@ -118,9 +118,12 @@ public class Md3MediaCarouselView extends FrameLayout implements NotificationCen
             if (vh instanceof CarouselViewHolder) {
                 ImageReceiver r = ((CarouselViewHolder) vh).imageView.getImageReceiver();
                 r.setLayerNum(Integer.MAX_VALUE);
+                r.setAllowStartLottieAnimation(false);
+                r.setAllowDecodeSingleFrame(true);
                 r.setCrossfadeWithOldImage(false);
                 r.setCrossfadeAlpha((byte) 0);
                 r.setCurrentAlpha(1f);
+                r.onAttachedToWindow();
             }
         }
     }
@@ -149,9 +152,12 @@ public class Md3MediaCarouselView extends FrameLayout implements NotificationCen
             RecyclerView.ViewHolder vh = recyclerView.getChildViewHolder(child);
             if (vh instanceof CarouselViewHolder) {
                 ImageReceiver r = ((CarouselViewHolder) vh).imageView.getImageReceiver();
+                r.setAllowStartLottieAnimation(false);
+                r.setAllowDecodeSingleFrame(true);
                 r.setCrossfadeWithOldImage(false);
                 r.setCrossfadeAlpha((byte) 0);
                 r.setCurrentAlpha(1f);
+                r.onAttachedToWindow();
                 if (r.hasImageSet() && !r.hasNotThumbOrOnlyStaticThumb()) {
                     return false;
                 }
