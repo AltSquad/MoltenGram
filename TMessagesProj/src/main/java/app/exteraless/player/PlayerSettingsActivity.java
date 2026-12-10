@@ -76,10 +76,12 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
 
     private static final int TYPE_SLIDER = 101;
     private static final int TYPE_VIDEO_PREVIEW = 102;
+    private static final int TYPE_CHIPS = 103;
 
     private int activeTab = TAB_PLAYER;
 
     // Animated segmented tab bar views
+    private FrameLayout tabBarHost;
     private FrameLayout tabPillContainer;
     private View tabPillIndicator;
     private final TextView[] tabLabels = new TextView[4];
@@ -160,8 +162,8 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
     }
 
     @Override
-    protected boolean needActionBarBlur() {
-        return false;
+    protected int getListTopExtraPadding() {
+        return dp(56);
     }
 
     @Override
@@ -175,15 +177,20 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
         if (root instanceof FrameLayout && listView != null) {
             FrameLayout frameLayout = (FrameLayout) root;
 
-            int topBarHeight = dp(56);
-            FrameLayout tabBarHost = new FrameLayout(context);
-            tabBarHost.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
+            tabBarHost = new FrameLayout(context);
             tabBarHost.setPadding(dp(12), dp(8), dp(12), dp(8));
 
             int surfaceBg = getThemedColor(Theme.key_windowBackgroundWhite);
             int accentColor = getThemedColor(Theme.key_featuredStickers_addButton);
             boolean isDark = Theme.isCurrentThemeDark();
-            int pillBg = ColorUtils.blendARGB(surfaceBg, isDark ? Color.WHITE : Color.BLACK, isDark ? 0.08f : 0.05f);
+            int pillBg = ColorUtils.setAlphaComponent(
+                    ColorUtils.blendARGB(surfaceBg, isDark ? Color.WHITE : Color.BLACK, isDark ? 0.10f : 0.04f),
+                    242
+            );
+            int strokeColor = ColorUtils.setAlphaComponent(
+                    isDark ? Color.WHITE : Color.BLACK,
+                    isDark ? 24 : 18
+            );
 
             tabPillContainer = new FrameLayout(context) {
                 @Override
@@ -195,8 +202,10 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
             GradientDrawable containerBg = new GradientDrawable();
             containerBg.setColor(pillBg);
             containerBg.setCornerRadius(dp(20));
+            containerBg.setStroke(dp(0.66f), strokeColor);
             tabPillContainer.setBackground(containerBg);
             tabPillContainer.setPadding(dp(3), dp(3), dp(3), dp(3));
+            tabPillContainer.setElevation(dp(2));
 
             tabPillIndicator = new View(context);
             GradientDrawable indBg = new GradientDrawable();
@@ -227,31 +236,39 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
                 labelsRow.addView(tv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
             }
             tabPillContainer.addView(labelsRow, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-            tabBarHost.addView(tabPillContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 40));
+            tabBarHost.addView(tabPillContainer, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)));
 
-            listView.ignoreBlurTopPadding = true;
-            listView.blurTopPadding = 0;
-            FrameLayout.LayoutParams lvLp = (FrameLayout.LayoutParams) listView.getLayoutParams();
-            if (lvLp != null) {
-                lvLp.topMargin = topBarHeight;
-                listView.setLayoutParams(lvLp);
-            }
-            listView.setPadding(0, dp(4), 0, listView.getPaddingBottom());
-            listView.setClipToPadding(false);
-            frameLayout.addView(tabBarHost, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, topBarHeight, Gravity.TOP));
+            frameLayout.addView(tabBarHost, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56), Gravity.TOP));
             updateTabLabelColors();
         }
         return root;
     }
 
+    private void updateTabBarTopMargin(int topInset) {
+        if (tabBarHost == null) return;
+        int safeTop = (actionBar != null && actionBar.getOccupyStatusBar())
+                ? Math.max(topInset, AndroidUtilities.statusBarHeight)
+                : topInset;
+        int headerBottom = safeTop
+                + org.telegram.ui.ActionBar.ActionBar.getCurrentActionBarHeight()
+                + (actionBar != null ? actionBar.getExtraHeight() : 0);
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) tabBarHost.getLayoutParams();
+        if (lp != null && lp.topMargin != headerBottom) {
+            lp.topMargin = headerBottom;
+            tabBarHost.setLayoutParams(lp);
+        }
+    }
+
+    @Override
+    protected void onViewCreated(View view) {
+        super.onViewCreated(view);
+        updateTabBarTopMargin(mSystemInsets.top);
+    }
+
     @Override
     public void onInsets(int left, int top, int right, int bottom) {
-        if (listView != null) {
-            listView.ignoreBlurTopPadding = true;
-            listView.blurTopPadding = 0;
-            listView.setPadding(0, dp(4), 0, bottom);
-            listView.setClipToPadding(false);
-        }
+        super.onInsets(left, top, right, bottom);
+        updateTabBarTopMargin(top);
     }
 
     private void updateTabPillBounds(float visualIndex) {
@@ -813,42 +830,116 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
         private final View seekBarView;
         private final VideoPlayerSeekBar seekBar;
         private final TextView timeView;
+        private final TextView modePill;
         private final View playPauseIcon;
+        private final View centerPauseOverlay;
         private boolean isPlayingPreview = true;
-        private float currentProgress = 0.52f;
+        private boolean isDragging = false;
+        private float currentProgress = 0.38f;
+        private long lastTickMs = 0L;
+
+        private final Runnable playbackTicker = new Runnable() {
+            @Override
+            public void run() {
+                if (!isAttachedToWindow() || !isPlayingPreview) {
+                    lastTickMs = 0L;
+                    return;
+                }
+                long now = android.os.SystemClock.uptimeMillis();
+                if (lastTickMs != 0L && !isDragging) {
+                    float dt = Math.min(0.1f, (now - lastTickMs) / 1000f);
+                    currentProgress += dt / 16f;
+                    if (currentProgress >= 1f) {
+                        currentProgress -= 1f;
+                    }
+                    seekBar.setProgress(currentProgress);
+                    updateTimeText();
+                    seekBarView.invalidate();
+                }
+                lastTickMs = now;
+                postOnAnimation(this);
+            }
+        };
 
         public VideoSeekBarPreviewCell(Context context) {
             super(context);
-            setPadding(dp(12), dp(6), dp(12), dp(6));
+            setPadding(dp(12), dp(4), dp(12), dp(8));
             setClipChildren(false);
             setClipToPadding(false);
 
-            FrameLayout card = new FrameLayout(context);
-            card.setClipChildren(false);
-            card.setClipToPadding(false);
-            int radiusDp = Math.max(16, AppearanceConfig.sectionRadius());
+            final int accent = getThemedColor(Theme.key_featuredStickers_addButton);
+            final int radiusDp = Math.max(18, AppearanceConfig.sectionRadius());
+
+            FrameLayout card = new FrameLayout(context) {
+                private final android.graphics.Paint glowPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                private int lastW, lastH;
+
+                @Override
+                protected void onDraw(Canvas canvas) {
+                    super.onDraw(canvas);
+                    int w = getWidth();
+                    int h = getHeight();
+                    if (w > 0 && h > 0) {
+                        if (w != lastW || h != lastH) {
+                            lastW = w;
+                            lastH = h;
+                            glowPaint.setShader(new android.graphics.RadialGradient(
+                                    w * 0.5f, h * 0.42f, Math.max(w, h) * 0.55f,
+                                    ColorUtils.setAlphaComponent(accent, 46),
+                                    0x00000000,
+                                    android.graphics.Shader.TileMode.CLAMP
+                            ));
+                        }
+                        canvas.drawRect(0, 0, w, h, glowPaint);
+                    }
+                }
+            };
+            card.setWillNotDraw(false);
+            card.setClipToOutline(true);
+            card.setOutlineProvider(new android.view.ViewOutlineProvider() {
+                @Override
+                public void getOutline(View view, android.graphics.Outline outline) {
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(radiusDp));
+                }
+            });
             GradientDrawable cardBg = new GradientDrawable(
                     GradientDrawable.Orientation.TL_BR,
-                    new int[]{0xFF181920, 0xFF0E0F14}
+                    new int[]{0xFF171922, 0xFF0C0D12}
             );
             cardBg.setCornerRadius(dp(radiusDp));
-            cardBg.setStroke(dp(1), 0x1AFFFFFF);
+            cardBg.setStroke(dp(1), 0x1EFFFFFF);
             card.setBackground(cardBg);
+
+            // Bottom gradient scrim like real Telegram PhotoViewer video overlay
+            View bottomScrim = new View(context);
+            GradientDrawable scrimBg = new GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{0x00000000, 0xB8000000}
+            );
+            bottomScrim.setBackground(scrimBg);
+            card.addView(bottomScrim, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 76, Gravity.BOTTOM));
 
             LinearLayout topRow = new LinearLayout(context);
             topRow.setOrientation(LinearLayout.HORIZONTAL);
             topRow.setGravity(Gravity.CENTER_VERTICAL);
-            topRow.setPadding(dp(16), dp(12), dp(14), 0);
+            topRow.setPadding(dp(14), dp(12), dp(14), 0);
 
-            TextView titleView = new TextView(context);
-            titleView.setText(getString(R.string.OEPlayerVideoPreviewTitle));
-            titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            titleView.setTypeface(AndroidUtilities.bold());
-            titleView.setTextColor(0xE6FFFFFF);
-            topRow.addView(titleView, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            modePill = new TextView(context);
+            modePill.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
+            modePill.setTypeface(AndroidUtilities.bold());
+            modePill.setTextColor(0xE6FFFFFF);
+            modePill.setPadding(dp(10), dp(4), dp(10), dp(4));
+            GradientDrawable pillBg = new GradientDrawable();
+            pillBg.setColor(0x28FFFFFF);
+            pillBg.setCornerRadius(dp(12));
+            modePill.setBackground(pillBg);
+            topRow.addView(modePill, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+
+            View spacer = new View(context);
+            topRow.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
 
             final android.graphics.Paint iconPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-            iconPaint.setColor(0xE6FFFFFF);
+            iconPaint.setColor(0xF0FFFFFF);
             iconPaint.setStyle(android.graphics.Paint.Style.FILL);
             final android.graphics.Path playPath = new android.graphics.Path();
             playPauseIcon = new View(context) {
@@ -858,14 +949,14 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
                     float cy = getHeight() / 2f;
                     if (isPlayingPreview) {
                         float barW = dp(2.6f);
-                        float barH = dp(10f);
-                        float gap = dp(3.2f);
+                        float barH = dp(10.5f);
+                        float gap = dp(3.4f);
                         float r = dp(1.2f);
                         canvas.drawRoundRect(cx - gap / 2f - barW, cy - barH / 2f, cx - gap / 2f, cy + barH / 2f, r, r, iconPaint);
                         canvas.drawRoundRect(cx + gap / 2f, cy - barH / 2f, cx + gap / 2f + barW, cy + barH / 2f, r, r, iconPaint);
                     } else {
                         playPath.rewind();
-                        float s = dp(5.2f);
+                        float s = dp(5.4f);
                         float ox = dp(1f);
                         playPath.moveTo(cx - s * 0.7f + ox, cy - s);
                         playPath.lineTo(cx + s + ox, cy);
@@ -875,12 +966,39 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
                     }
                 }
             };
-            GradientDrawable badgeBg = new GradientDrawable();
-            badgeBg.setColor(0x22FFFFFF);
-            badgeBg.setShape(GradientDrawable.OVAL);
-            playPauseIcon.setBackground(badgeBg);
-            topRow.addView(playPauseIcon, LayoutHelper.createLinear(28, 28));
+            GradientDrawable btnBg = new GradientDrawable();
+            btnBg.setColor(0x28FFFFFF);
+            btnBg.setShape(GradientDrawable.OVAL);
+            playPauseIcon.setBackground(btnBg);
+            topRow.addView(playPauseIcon, LayoutHelper.createLinear(32, 32));
             card.addView(topRow, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP));
+
+            // Subtle centered play indicator when paused
+            final android.graphics.Path bigPlayPath = new android.graphics.Path();
+            centerPauseOverlay = new View(context) {
+                @Override
+                protected void onDraw(Canvas canvas) {
+                    float cx = getWidth() / 2f;
+                    float cy = getHeight() / 2f;
+                    bigPlayPath.rewind();
+                    float s = dp(8.5f);
+                    float ox = dp(1.5f);
+                    bigPlayPath.moveTo(cx - s * 0.7f + ox, cy - s);
+                    bigPlayPath.lineTo(cx + s + ox, cy);
+                    bigPlayPath.lineTo(cx - s * 0.7f + ox, cy + s);
+                    bigPlayPath.close();
+                    canvas.drawPath(bigPlayPath, iconPaint);
+                }
+            };
+            GradientDrawable centerBg = new GradientDrawable();
+            centerBg.setColor(0x44000000);
+            centerBg.setShape(GradientDrawable.OVAL);
+            centerBg.setStroke(dp(1), 0x2AFFFFFF);
+            centerPauseOverlay.setBackground(centerBg);
+            centerPauseOverlay.setAlpha(0f);
+            centerPauseOverlay.setScaleX(0.8f);
+            centerPauseOverlay.setScaleY(0.8f);
+            card.addView(centerPauseOverlay, LayoutHelper.createFrame(44, 44, Gravity.CENTER, 0, 0, 0, 14));
 
             FrameLayout barRow = new FrameLayout(context);
             barRow.setClipChildren(false);
@@ -904,7 +1022,13 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
 
                 @Override
                 public boolean onTouchEvent(MotionEvent event) {
-                    if (seekBar.onTouch(event.getAction(), event.getX(), event.getY())) {
+                    int act = event.getAction();
+                    if (act == MotionEvent.ACTION_DOWN) {
+                        isDragging = true;
+                    } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
+                        isDragging = false;
+                    }
+                    if (seekBar.onTouch(act, event.getX(), event.getY())) {
                         getParent().requestDisallowInterceptTouchEvent(true);
                         invalidate();
                         return true;
@@ -923,6 +1047,7 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
                 @Override
                 public void onSeekBarDrag(float progress) {
                     currentProgress = progress;
+                    isDragging = false;
                     updateTimeText();
                 }
 
@@ -934,38 +1059,163 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
             });
 
             timeView = new TextView(context);
-            timeView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-            timeView.setTextColor(0xB3FFFFFF);
+            timeView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
+            timeView.setTypeface(AndroidUtilities.bold());
+            timeView.setTextColor(0xCCFFFFFF);
             timeView.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
 
-            barRow.addView(seekBarView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.CENTER_VERTICAL | Gravity.START, 10, 0, 86, 0));
-            barRow.addView(timeView, LayoutHelper.createFrame(76, 48, Gravity.CENTER_VERTICAL | Gravity.END, 0, 0, 14, 0));
-            card.addView(barRow, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 54, Gravity.BOTTOM, 0, 0, 0, 8));
+            barRow.addView(seekBarView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.CENTER_VERTICAL | Gravity.START, 10, 0, 84, 0));
+            barRow.addView(timeView, LayoutHelper.createFrame(74, 48, Gravity.CENTER_VERTICAL | Gravity.END, 0, 0, 14, 0));
+            card.addView(barRow, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 52, Gravity.BOTTOM, 0, 0, 0, 6));
 
             card.setOnClickListener(v -> {
                 isPlayingPreview = !isPlayingPreview;
                 seekBar.setPlaying(isPlayingPreview);
-                updateStateBadge();
+                updatePlaybackUi(true);
                 seekBarView.invalidate();
+                if (isPlayingPreview) {
+                    lastTickMs = 0L;
+                    removeCallbacks(playbackTicker);
+                    postOnAnimation(playbackTicker);
+                } else {
+                    removeCallbacks(playbackTicker);
+                }
             });
 
-            addView(card, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 108));
+            addView(card, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 148));
             updateTimeText();
-            updateStateBadge();
+            updateModePill();
+            updatePlaybackUi(false);
+        }
+
+        @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            if (isPlayingPreview) {
+                lastTickMs = 0L;
+                removeCallbacks(playbackTicker);
+                postOnAnimation(playbackTicker);
+            }
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            super.onDetachedFromWindow();
+            removeCallbacks(playbackTicker);
+            lastTickMs = 0L;
         }
 
         private void updateTimeText() {
-            int sec = Math.round(currentProgress * 16f);
+            int sec = Math.min(16, Math.max(0, Math.round(currentProgress * 16f)));
             timeView.setText(String.format(java.util.Locale.US, "00:%02d / 00:16", sec));
         }
 
-        private void updateStateBadge() {
+        private void updateModePill() {
+            int eff = VideoSeekBarConfig.getEffectiveStyle();
+            String label;
+            if (eff == VideoSeekBarConfig.MODE_WAVY) {
+                label = getString(R.string.OEAppearancePlayerVideoSeekbarWavy) + " · " + VideoSeekBarConfig.getEffectiveThicknessDp() + " dp";
+            } else if (eff == VideoSeekBarConfig.MODE_MD3) {
+                label = getString(R.string.OEAppearancePlayerVideoSeekbarMd3) + " · " + VideoSeekBarConfig.getEffectiveThicknessDp() + " dp";
+            } else {
+                label = getString(R.string.OEAppearancePlayerVideoSeekbarDefault);
+            }
+            modePill.setText(label);
+        }
+
+        private void updatePlaybackUi(boolean animate) {
             playPauseIcon.invalidate();
+            float targetAlpha = isPlayingPreview ? 0f : 1f;
+            float targetScale = isPlayingPreview ? 0.8f : 1f;
+            if (animate) {
+                centerPauseOverlay.animate().cancel();
+                centerPauseOverlay.animate()
+                        .alpha(targetAlpha)
+                        .scaleX(targetScale)
+                        .scaleY(targetScale)
+                        .setDuration(180)
+                        .setInterpolator(new DecelerateInterpolator(1.5f))
+                        .start();
+            } else {
+                centerPauseOverlay.setAlpha(targetAlpha);
+                centerPauseOverlay.setScaleX(targetScale);
+                centerPauseOverlay.setScaleY(targetScale);
+            }
         }
 
         public void invalidateSeekBar() {
+            updateModePill();
             seekBar.setPlaying(isPlayingPreview);
             seekBarView.invalidate();
+        }
+    }
+
+    private class InlineChipsCell extends LinearLayout {
+
+        private final TextView titleView;
+        private final LinearLayout chipsRow;
+        private final View dividerView;
+
+        public InlineChipsCell(Context context) {
+            super(context);
+            setOrientation(VERTICAL);
+            setPadding(dp(16), dp(12), dp(16), 0);
+
+            titleView = new TextView(context);
+            titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+            titleView.setTypeface(AndroidUtilities.bold());
+            titleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
+            addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 10));
+
+            chipsRow = new LinearLayout(context);
+            chipsRow.setOrientation(HORIZONTAL);
+            addView(chipsRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 36, 0, 0, 0, 12));
+
+            dividerView = new View(context);
+            dividerView.setBackgroundColor(getThemedColor(Theme.key_divider));
+            addView(dividerView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 1));
+        }
+
+        public void bind(String title, String[] labels, int selectedIndex, boolean showDivider, Utilities.Callback<Integer> onSelect) {
+            titleView.setText(title);
+            titleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
+            dividerView.setVisibility(showDivider ? VISIBLE : GONE);
+            dividerView.setBackgroundColor(getThemedColor(Theme.key_divider));
+
+            chipsRow.removeAllViews();
+            int accent = getThemedColor(Theme.key_featuredStickers_addButton);
+            int activeText = getThemedColor(Theme.key_featuredStickers_buttonText);
+            int inactiveText = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
+            boolean isDark = Theme.isCurrentThemeDark();
+            int inactiveBg = ColorUtils.setAlphaComponent(isDark ? Color.WHITE : Color.BLACK, isDark ? 22 : 14);
+
+            for (int i = 0; i < labels.length; i++) {
+                final int idx = i;
+                boolean selected = idx == selectedIndex;
+                TextView chip = new TextView(getContext());
+                chip.setText(labels[i]);
+                chip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
+                chip.setTypeface(selected ? AndroidUtilities.bold() : AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM));
+                chip.setGravity(Gravity.CENTER);
+                chip.setSingleLine(true);
+                chip.setEllipsize(TextUtils.TruncateAt.END);
+                chip.setPadding(dp(6), 0, dp(6), 0);
+                chip.setTextColor(selected ? activeText : inactiveText);
+                GradientDrawable bg = new GradientDrawable();
+                bg.setColor(selected ? accent : inactiveBg);
+                bg.setCornerRadius(dp(14));
+                chip.setBackground(bg);
+                chip.setOnClickListener(v -> {
+                    if (idx != selectedIndex && onSelect != null) {
+                        onSelect.run(idx);
+                    }
+                });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+                if (i > 0) {
+                    lp.leftMargin = dp(6);
+                }
+                chipsRow.addView(chip, lp);
+            }
         }
     }
 
@@ -977,7 +1227,7 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
 
         @Override
         protected boolean isSectionContent(int viewType) {
-            if (viewType == TYPE_SLIDER || viewType == TYPE_COLLAPSIBLE_HEADER) {
+            if (viewType == TYPE_SLIDER || viewType == TYPE_CHIPS || viewType == TYPE_COLLAPSIBLE_HEADER) {
                 return true;
             }
             if (viewType == TYPE_VIDEO_PREVIEW) {
@@ -989,7 +1239,7 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
             int type = holder.getItemViewType();
-            if (type == TYPE_VIDEO_PREVIEW || type == TYPE_SLIDER) {
+            if (type == TYPE_VIDEO_PREVIEW || type == TYPE_SLIDER || type == TYPE_CHIPS) {
                 return false;
             }
             return type == TYPE_CHECK || type == TYPE_SETTINGS || type == TYPE_DETAIL_SETTINGS || type == TYPE_COLLAPSIBLE_HEADER || super.isEnabled(holder);
@@ -999,6 +1249,8 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
         public int getItemViewType(int position) {
             if (position == videoPreviewRow) {
                 return TYPE_VIDEO_PREVIEW;
+            } else if (position == videoSeekbarModeRow || position == videoSeekbarIndicatorRow) {
+                return TYPE_CHIPS;
             } else if (position == appearanceHeaderRow || position == videoSeekbarHeaderRow
                     || position == musicSeekbarHeaderRow || position == chatSeekbarHeaderRow
                     || position == lyricsHeaderRow || position == recognitionHeaderRow
@@ -1042,6 +1294,11 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
                 videoPreviewCell.setLayoutParams(new RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT, RecyclerView.LayoutParams.WRAP_CONTENT));
                 return new RecyclerListView.Holder(videoPreviewCell);
             }
+            if (viewType == TYPE_CHIPS) {
+                InlineChipsCell cell = new InlineChipsCell(mContext);
+                cell.setLayoutParams(new RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT, RecyclerView.LayoutParams.WRAP_CONTENT));
+                return new RecyclerListView.Holder(cell);
+            }
             if (viewType == TYPE_SLIDER) {
                 SlideIntChooseView cell = new SlideIntChooseView(mContext, getResourceProvider());
                 cell.setLayoutParams(new RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT, RecyclerView.LayoutParams.WRAP_CONTENT));
@@ -1055,6 +1312,34 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
             int type = holder.getItemViewType();
             if (type == TYPE_VIDEO_PREVIEW) {
                 ((VideoSeekBarPreviewCell) holder.itemView).invalidateSeekBar();
+            } else if (type == TYPE_CHIPS) {
+                InlineChipsCell cell = (InlineChipsCell) holder.itemView;
+                if (position == videoSeekbarModeRow) {
+                    String[] labels = {
+                            getString(R.string.OEPlayerVideoChipMusic),
+                            getString(R.string.OEPlayerVideoChipClassic),
+                            "MD3",
+                            getString(R.string.OEPlayerVideoChipWave)
+                    };
+                    boolean hasMore = videoSeekbarIndicatorRow != -1 || videoSeekbarThicknessRow != -1;
+                    cell.bind(getString(R.string.OEAppearancePlayerVideoSeekbarMode), labels, VideoSeekBarConfig.getMode(), hasMore, which -> {
+                        VideoSeekBarConfig.setMode(which);
+                        updateRows();
+                        if (listAdapter != null) listAdapter.notifyDataSetChanged();
+                        notifyVideoSeekbarChanged();
+                    });
+                } else if (position == videoSeekbarIndicatorRow) {
+                    String[] labels = {
+                            getString(R.string.OEPlayerSeekbarIndicatorDot),
+                            getString(R.string.OEPlayerSeekbarIndicatorBar),
+                            getString(R.string.OEPlayerSeekbarIndicatorNone)
+                    };
+                    cell.bind(getString(R.string.OEAppearancePlayerVideoSeekbarIndicator), labels, VideoSeekBarConfig.getIndicator(), false, which -> {
+                        VideoSeekBarConfig.setIndicator(which);
+                        if (listAdapter != null) listAdapter.notifyItemChanged(videoSeekbarIndicatorRow);
+                        notifyVideoSeekbarChanged();
+                    });
+                }
             } else if (type == TYPE_SLIDER) {
                 if (position == seekbarThicknessRow) {
                     SlideIntChooseView cell = (SlideIntChooseView) holder.itemView;
@@ -1089,21 +1374,23 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
                     });
                 } else if (position == videoSeekbarThicknessRow) {
                     SlideIntChooseView cell = (SlideIntChooseView) holder.itemView;
-                    SlideIntChooseView.Options options = SlideIntChooseView.Options.make(0, 2, 16, val -> val + " dp");
+                    SlideIntChooseView.Options options = SlideIntChooseView.Options.make(0, 2, 10, val -> val + " dp");
                     String thickLabel = getString(R.string.OEAppearancePlayerVideoSeekbarThickness);
                     options.toString = (typ, val) -> typ == 0 ? (thickLabel + ": " + val + " dp") : (val + " dp");
                     cell.setLabel(thickLabel);
-                    cell.set(VideoSeekBarConfig.getThicknessDp(), options, newValue -> {
+                    int curThick = Math.max(2, Math.min(10, VideoSeekBarConfig.getThicknessDp()));
+                    cell.set(curThick, options, newValue -> {
                         VideoSeekBarConfig.setThicknessDp(newValue);
                         notifyVideoSeekbarChanged();
                     });
                 } else if (position == videoSeekbarWaveAmplitudeRow) {
                     SlideIntChooseView cell = (SlideIntChooseView) holder.itemView;
-                    SlideIntChooseView.Options options = SlideIntChooseView.Options.make(0, 1, 16, val -> val + " dp");
+                    SlideIntChooseView.Options options = SlideIntChooseView.Options.make(0, 1, 8, val -> val + " dp");
                     String ampLabel = getString(R.string.OEAppearancePlayerVideoWaveAmplitude);
                     options.toString = (typ, val) -> typ == 0 ? (ampLabel + ": " + val + " dp") : (val + " dp");
                     cell.setLabel(ampLabel);
-                    cell.set(VideoSeekBarConfig.getAmplitudeDp(), options, newValue -> {
+                    int curAmp = Math.max(1, Math.min(8, VideoSeekBarConfig.getAmplitudeDp()));
+                    cell.set(curAmp, options, newValue -> {
                         VideoSeekBarConfig.setAmplitudeDp(newValue);
                         notifyVideoSeekbarChanged();
                     });

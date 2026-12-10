@@ -250,7 +250,7 @@
 <string name="OEPlayerDragToReorder">Drag to reorder</string>
 <string name="OEAppearancePlayerChatSeekbar">MD3 seekbar on chat media</string>
 <string name="OEAppearancePlayerChatSeekbarDesc">Use custom wavy or straight MD3 progress bar on music messages in chats</string>
-<string name="OEAppearancePlayerClassicSeekbar">MD3 seekbar in classic player</string>
+<string name="OEAppearancePlayerClassicSeekbar">MD3 in classic player</string>
 <string name="OEAppearancePlayerClassicSeekbarDesc">Use custom wavy or straight MD3 progress bar in the classic player</string>
 <string name="OEAppearancePlayerMediaSeekbarStyle">Chat &amp; classic seekbar shape</string>
 <string name="OEAppearancePlayerMediaSeekbarIndicator">Chat &amp; classic seekbar thumb</string>
@@ -289,4 +289,7 @@
     <string name="OEPlayerLyricsRecognitionHeader">Recognition (SongRec)</string>
     <string name="OEPlayerVideoPreviewTitle">Video preview</string>
     <string name="OEPlayerVideoPreviewTapHint">Tap to play or pause</string>
+    <string name="OEPlayerVideoChipMusic">Music</string>
+    <string name="OEPlayerVideoChipClassic">Classic</string>
+    <string name="OEPlayerVideoChipWave">Wave</string>
 </resources>
