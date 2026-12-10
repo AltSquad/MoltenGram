@@ -292,4 +292,5 @@
     <string name="OEPlayerVideoChipMusic">Music</string>
     <string name="OEPlayerVideoChipClassic">Classic</string>
     <string name="OEPlayerVideoChipWave">Wave</string>
+    <string name="OEPlayerVideoCustomSeekbar">Custom seekbar</string>
 </resources>

@@ -292,4 +292,5 @@
     <string name="OEPlayerVideoChipMusic">Музыка</string>
     <string name="OEPlayerVideoChipClassic">Обычный</string>
     <string name="OEPlayerVideoChipWave">Волна</string>
+    <string name="OEPlayerVideoCustomSeekbar">Кастомный ползунок</string>
 </resources>
