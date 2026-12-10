@@ -2,8 +2,12 @@ package app.exteraless.badges;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Color;
+import android.view.ViewTreeObserver;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.drawable.ColorDrawable;
@@ -36,8 +40,10 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.BottomSheetWithRecyclerListView;
+import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.LinkSpanDrawable;
 import org.telegram.ui.Components.RecyclerListView;
@@ -57,12 +63,24 @@ public final class MoltenBadgeSheet extends BottomSheetWithRecyclerListView {
     private static final String BADGE_BOT_USERNAME = "Altbadgebot";
     private static final int BOTTOM_FADE = 16;
 
+    private static final long FLY_DURATION_MS = 820L;
+
     private final BaseFragment parentFragment;
     private final MoltenBadge3DView badge3DView;
+    private final View headerSpacer;
     private final ArrayList<View> views = new ArrayList<>();
+    private final float anchorScreenX;
+    private final float anchorScreenY;
+    private final int[] spacerLoc = new int[2];
+    private final int[] containerLoc = new int[2];
     private UniversalAdapter adapter;
     private CharSequence sheetTitle;
     private boolean touched;
+    private boolean flyAnimating = true;
+    private boolean flyStarted = false;
+    private float flyProgress = 0f;
+    private ValueAnimator flyAnimator;
+    private ViewTreeObserver.OnPreDrawListener preDrawListener;
 
     public static void show(
             @Nullable BaseFragment fragment,
@@ -73,8 +91,38 @@ public final class MoltenBadgeSheet extends BottomSheetWithRecyclerListView {
             @Nullable Theme.ResourcesProvider resourcesProvider,
             int account
     ) {
+        show(fragment, rawEntityId, entityName, isChat, documentId, resourcesProvider, account, null);
+    }
+
+    public static void show(
+            @Nullable BaseFragment fragment,
+            long rawEntityId,
+            @Nullable String entityName,
+            boolean isChat,
+            long documentId,
+            @Nullable Theme.ResourcesProvider resourcesProvider,
+            int account,
+            @Nullable View anchorView
+    ) {
         if (fragment == null || fragment.getParentActivity() == null) {
             return;
+        }
+        float ax = Float.NaN;
+        float ay = Float.NaN;
+        if (anchorView != null && anchorView.isAttachedToWindow()) {
+            int[] loc = new int[2];
+            anchorView.getLocationOnScreen(loc);
+            if (anchorView instanceof SimpleTextView) {
+                SimpleTextView stv = (SimpleTextView) anchorView;
+                if (stv.rightDrawable2X > 0 || stv.rightDrawable2Y > 0) {
+                    ax = loc[0] + stv.rightDrawable2X * anchorView.getScaleX();
+                    ay = loc[1] + stv.rightDrawable2Y * anchorView.getScaleY();
+                }
+            }
+            if (Float.isNaN(ax)) {
+                ax = loc[0] + anchorView.getWidth() * anchorView.getScaleX() * 0.5f;
+                ay = loc[1] + anchorView.getHeight() * anchorView.getScaleY() * 0.5f;
+            }
         }
         MoltenBadgesController.BadgeInfo info = MoltenBadgesController.getBadge(rawEntityId);
         MoltenBadgeSheet sheet = new MoltenBadgeSheet(
@@ -83,7 +131,9 @@ public final class MoltenBadgeSheet extends BottomSheetWithRecyclerListView {
                 entityName,
                 isChat,
                 account >= 0 ? account : UserConfig.selectedAccount,
-                resourcesProvider != null ? resourcesProvider : fragment.getResourceProvider()
+                resourcesProvider != null ? resourcesProvider : fragment.getResourceProvider(),
+                ax,
+                ay
         );
         fragment.showDialog(sheet);
     }
@@ -94,11 +144,15 @@ public final class MoltenBadgeSheet extends BottomSheetWithRecyclerListView {
             @Nullable String entityName,
             boolean isChat,
             int account,
-            @Nullable Theme.ResourcesProvider resourcesProvider
+            @Nullable Theme.ResourcesProvider resourcesProvider,
+            float anchorScreenX,
+            float anchorScreenY
     ) {
         super(fragment.getParentActivity(), fragment, false, false, false, true, ActionBarType.FADING, resourcesProvider);
         this.parentFragment = fragment;
         this.currentAccount = account;
+        this.anchorScreenX = anchorScreenX;
+        this.anchorScreenY = anchorScreenY;
 
         final Context context = fragment.getParentActivity();
         occupyNavigationBar = true;
@@ -124,17 +178,34 @@ public final class MoltenBadgeSheet extends BottomSheetWithRecyclerListView {
             }
         });
 
-        // 3D OpenGL header with star particles
+        // Reserve space in RecyclerView; the 3D badge itself lives in the fullscreen
+        // BottomSheet container so it can fly seamlessly out of the profile badge icon
+        // above the rising sheet without clipping or recreating the GL TextureView.
         FrameLayout header = new FrameLayout(context);
         header.setClipChildren(false);
-        badge3DView = new MoltenBadge3DView(context, resourcesProvider);
-        header.addView(badge3DView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 190, Gravity.TOP, 0, 10, 0, 0));
+        headerSpacer = new View(context);
+        header.addView(headerSpacer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 190, Gravity.TOP, 0, 10, 0, 0));
 
+        badge3DView = new MoltenBadge3DView(context, resourcesProvider);
+        badge3DView.setExternalEnterAnimation(true);
         if (info != null && info.number > 0) {
             badge3DView.setEngravingText("#" + info.number);
         } else {
             badge3DView.setEngravingText("ALTSQUAD");
         }
+        container.setClipChildren(false);
+        container.setClipToPadding(false);
+        container.addView(badge3DView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 190, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+
+        preDrawListener = () -> {
+            syncBadge3DPosition();
+            if (!flyStarted && badge3DView.getWidth() > 0 && headerSpacer.isAttachedToWindow()) {
+                flyStarted = true;
+                startFlyInAnimation();
+            }
+            return true;
+        };
+        container.getViewTreeObserver().addOnPreDrawListener(preDrawListener);
 
         final int accentColor = getThemedColor(Theme.key_featuredStickers_addButton);
         final int textColor = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
@@ -225,6 +296,143 @@ public final class MoltenBadgeSheet extends BottomSheetWithRecyclerListView {
             adapter.update(false);
         }
         layoutManager.scrollToPositionWithOffset(0, 0);
+    }
+
+    private void startFlyInAnimation() {
+        if (flyAnimator != null) {
+            flyAnimator.cancel();
+        }
+        flyAnimating = true;
+        flyProgress = 0f;
+        flyAnimator = ValueAnimator.ofFloat(0f, 1f);
+        flyAnimator.setDuration(FLY_DURATION_MS);
+        flyAnimator.addUpdateListener(anim -> {
+            flyProgress = (float) anim.getAnimatedValue();
+            applyFlyTransform(flyProgress);
+            syncBadge3DPosition();
+        });
+        flyAnimator.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                flyAnimating = false;
+                flyProgress = 1f;
+                badge3DView.iconView.setAlpha(1f);
+                badge3DView.iconView.setScaleX(1f);
+                badge3DView.iconView.setScaleY(1f);
+                badge3DView.particlesView.setAlpha(1f);
+                badge3DView.particlesView.setScaleX(1f);
+                badge3DView.particlesView.setScaleY(1f);
+                if (badge3DView.iconView.mRenderer != null) {
+                    badge3DView.iconView.mRenderer.angleX = 0f;
+                    badge3DView.iconView.mRenderer.angleY = 0f;
+                }
+                syncBadge3DPosition();
+                badge3DView.iconView.scheduleIdleAnimation(1800);
+            }
+        });
+        flyAnimator.start();
+    }
+
+    private void applyFlyTransform(float t) {
+        // Quick fade-in right from the tapped badge
+        float iconAlpha = Math.min(1f, t / 0.10f);
+        badge3DView.iconView.setAlpha(iconAlpha);
+
+        // Scale from tiny badge size (0.14x) -> spring overshoot (1.10x) -> settle (1.00x)
+        float scale;
+        if (t < 0.62f) {
+            float u = CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(t / 0.62f);
+            scale = 0.14f + (1.10f - 0.14f) * u;
+        } else {
+            float u = (t - 0.62f) / 0.38f;
+            float settle = 0.5f - 0.5f * (float) Math.cos(Math.PI * u);
+            scale = 1.10f - 0.10f * settle;
+        }
+        badge3DView.iconView.setScaleX(scale);
+        badge3DView.iconView.setScaleY(scale);
+
+        // Star particles burst out around the flying icon and expand into the header
+        float pAlpha = Math.min(1f, Math.max(0f, (t - 0.04f) / 0.32f));
+        float pScale = 0.30f + 0.70f * CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(Math.min(1f, t / 0.85f));
+        badge3DView.particlesView.setAlpha(pAlpha);
+        badge3DView.particlesView.setScaleX(pScale);
+        badge3DView.particlesView.setScaleY(pScale);
+
+        // Cinematic 3D spin in mid-air showing the curved lens profile, settling gently to front
+        if (badge3DView.iconView.mRenderer != null) {
+            float rotT = CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(Math.min(1f, t / 0.90f));
+            float overshoot = (float) Math.sin(Math.PI * Math.max(0f, (t - 0.55f) / 0.45f)) * 9f;
+            badge3DView.iconView.mRenderer.angleX = -390f * (1f - rotT) + overshoot;
+            badge3DView.iconView.mRenderer.angleY = -22f * (1f - rotT);
+        }
+    }
+
+    private void syncBadge3DPosition() {
+        if (badge3DView.getWidth() == 0 || badge3DView.getHeight() == 0) {
+            return;
+        }
+        container.getLocationOnScreen(containerLoc);
+        boolean spacerVisible = headerSpacer.isAttachedToWindow() && headerSpacer.getWidth() > 0;
+        float targetCenterX;
+        float targetCenterY;
+        if (spacerVisible) {
+            headerSpacer.getLocationOnScreen(spacerLoc);
+            targetCenterX = (spacerLoc[0] - containerLoc[0]) + headerSpacer.getWidth() * 0.5f;
+            targetCenterY = (spacerLoc[1] - containerLoc[1]) + headerSpacer.getHeight() * 0.5f;
+        } else {
+            targetCenterX = container.getWidth() * 0.5f;
+            targetCenterY = containerView.getY() + containerView.getTranslationY() + dp(105);
+        }
+
+        if (flyAnimating) {
+            float startX = !Float.isNaN(anchorScreenX) ? (anchorScreenX - containerLoc[0]) : targetCenterX;
+            float startY = !Float.isNaN(anchorScreenY)
+                    ? (anchorScreenY - containerLoc[1])
+                    : Math.max(dp(72), targetCenterY - dp(150));
+            float posT = CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(flyProgress);
+            float arcLift = -dp(30) * (float) Math.sin(Math.PI * posT);
+            float curX = startX + (targetCenterX - startX) * posT;
+            float curY = startY + (targetCenterY - startY) * posT + arcLift;
+            badge3DView.setVisibility(View.VISIBLE);
+            badge3DView.setAlpha(1f);
+            badge3DView.setTranslationX(curX - badge3DView.getWidth() * 0.5f);
+            badge3DView.setTranslationY(curY - badge3DView.getHeight() * 0.5f);
+            return;
+        }
+
+        if (!spacerVisible) {
+            badge3DView.setVisibility(View.INVISIBLE);
+            return;
+        }
+
+        // Follow the header slot smoothly during scroll and sheet dismiss
+        badge3DView.setTranslationX(targetCenterX - badge3DView.getWidth() * 0.5f);
+        badge3DView.setTranslationY(targetCenterY - badge3DView.getHeight() * 0.5f);
+
+        float sheetTop = containerView.getY() + containerView.getTranslationY();
+        float badgeBottom = (targetCenterY + badge3DView.getHeight() * 0.5f);
+        if (badgeBottom < sheetTop + dp(20)) {
+            badge3DView.setVisibility(View.INVISIBLE);
+        } else {
+            float fadeDist = dp(70);
+            float topDelta = (targetCenterY - badge3DView.getHeight() * 0.5f) - sheetTop;
+            float alpha = topDelta < 0f ? Math.max(0f, 1f + topDelta / fadeDist) : 1f;
+            badge3DView.setVisibility(alpha > 0.01f ? View.VISIBLE : View.INVISIBLE);
+            badge3DView.setAlpha(alpha);
+        }
+    }
+
+    @Override
+    public void dismissInternal() {
+        if (flyAnimator != null) {
+            flyAnimator.cancel();
+            flyAnimator = null;
+        }
+        if (preDrawListener != null && container != null) {
+            container.getViewTreeObserver().removeOnPreDrawListener(preDrawListener);
+            preDrawListener = null;
+        }
+        super.dismissInternal();
     }
 
     private View createNumberPill(Context context, String text) {

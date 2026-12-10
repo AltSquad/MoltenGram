@@ -3,6 +3,7 @@ package app.exteraless.badges;
 import android.graphics.Bitmap;
 import android.graphics.BlurMaskFilter;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
 import android.opengl.GLES20;
 import android.opengl.GLUtils;
@@ -13,12 +14,12 @@ import org.telegram.messenger.AndroidUtilities;
 public final class MoltenBadgeEngraving {
 
     private static final int SIZE = 1024;
-    private static final float CENTER_X = .3982f;
-    private static final float CENTER_Y = .5916f;
-    private static final float ANGLE = -8.0f;
-    private static final float TEXT_SIZE = .056f;
+    private static final float CENTER_X = .6135f;
+    private static final float CENTER_Y = .6020f;
+    private static final float ANGLE = 8.0f;
+    private static final float TEXT_SIZE = .058f;
     private static final float LETTER_SPACING = .12f;
-    private static final float BLUR = .0012f;
+    private static final float BLUR = .0014f;
 
     private static final int TEXTURE_UNIT = 3;
 
@@ -29,9 +30,11 @@ public final class MoltenBadgeEngraving {
     private boolean ready;
 
     public static Bitmap createMask(String text) {
-        final Bitmap bitmap = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ALPHA_8);
+        final Bitmap bitmap = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888);
+        bitmap.eraseColor(Color.TRANSPARENT);
         final Canvas canvas = new Canvas(bitmap);
         final TextPaint paint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        paint.setColor(Color.WHITE);
         paint.setTypeface(AndroidUtilities.bold());
         paint.setTextSize(SIZE * TEXT_SIZE);
         paint.setLetterSpacing(LETTER_SPACING);
@@ -72,11 +75,20 @@ public final class MoltenBadgeEngraving {
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE);
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
             GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, mask, 0);
-            GLES20.glUniform1i(samplerHandle, TEXTURE_UNIT);
             GLES20.glActiveTexture(activeTexture[0]);
             ready = true;
         }
-        GLES20.glUniform1f(enabledHandle, ready ? 1f : 0f);
+        if (ready && texture != 0) {
+            final int[] activeTexture = new int[1];
+            GLES20.glGetIntegerv(GLES20.GL_ACTIVE_TEXTURE, activeTexture, 0);
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0 + TEXTURE_UNIT);
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture);
+            GLES20.glUniform1i(samplerHandle, TEXTURE_UNIT);
+            GLES20.glActiveTexture(activeTexture[0]);
+            GLES20.glUniform1f(enabledHandle, 1f);
+        } else {
+            GLES20.glUniform1f(enabledHandle, 0f);
+        }
     }
 
     public void destroy() {

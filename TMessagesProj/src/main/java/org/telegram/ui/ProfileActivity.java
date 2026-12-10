@@ -13077,7 +13077,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     nameTextViewRightDrawable2ContentDescription = LocaleController.getString(R.string.AccDescrVerified);
                 } else if (userBadge != null) {
                     nameTextView.setRightDrawable2(getBadgeDrawable(userBadge, true));
-                    nameTextView.setRightDrawable2OnClick(v -> BadgesController.INSTANCE.showBadgeBulletin(this, userBadge, user, resourcesProvider, currentAccount));
+                    nameTextView.setRightDrawable2OnClick(v -> BadgesController.INSTANCE.showBadgeBulletin(this, userBadge, user, resourcesProvider, currentAccount, v));
                     nameTextViewRightDrawable2ContentDescription = userBadge.getText();
                 } else {
                     nameTextView.setRightDrawable2(null);
@@ -13361,7 +13361,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 } else if (chatBadge != null) {
                     nameTextView.setRightDrawable2(getBadgeDrawable(chatBadge, true));
                     final TLRPC.Chat badgeChat = chat;
-                    nameTextView.setRightDrawable2OnClick(v -> BadgesController.INSTANCE.showBadgeBulletin(this, chatBadge, badgeChat, resourcesProvider, currentAccount));
+                    nameTextView.setRightDrawable2OnClick(v -> BadgesController.INSTANCE.showBadgeBulletin(this, chatBadge, badgeChat, resourcesProvider, currentAccount, v));
                     nameTextViewRightDrawableContentDescription = chatBadge.getText();
                 } else {
                     nameTextView.setRightDrawable2(null);

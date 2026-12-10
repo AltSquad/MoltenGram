@@ -2,6 +2,7 @@ package com.exteragram.messenger.badges;
 
 import android.content.SharedPreferences;
 import android.text.TextUtils;
+import android.view.View;
 import android.widget.FrameLayout;
 
 import com.exteragram.messenger.api.dto.BadgeDTO;
@@ -170,17 +171,29 @@ public final class BadgesController {
 
     public void showBadgeBulletin(BaseFragment fragment, BadgeDTO badge, TLRPC.Chat chat,
                                   Theme.ResourcesProvider resourcesProvider, int account) {
-        showBadgeBulletin(fragment, badge, chat, resourcesProvider, account, null, Boolean.FALSE);
+        showBadgeBulletin(fragment, badge, chat, resourcesProvider, account, null, Boolean.FALSE, null);
+    }
+
+    public void showBadgeBulletin(BaseFragment fragment, BadgeDTO badge, TLRPC.Chat chat,
+                                  Theme.ResourcesProvider resourcesProvider, int account,
+                                  View anchorView) {
+        showBadgeBulletin(fragment, badge, chat, resourcesProvider, account, null, Boolean.FALSE, anchorView);
     }
 
     public void showBadgeBulletin(BaseFragment fragment, BadgeDTO badge, TLRPC.Chat chat,
                                   Theme.ResourcesProvider resourcesProvider, int account,
                                   FrameLayout containerLayout, Boolean showButton) {
+        showBadgeBulletin(fragment, badge, chat, resourcesProvider, account, containerLayout, showButton, null);
+    }
+
+    public void showBadgeBulletin(BaseFragment fragment, BadgeDTO badge, TLRPC.Chat chat,
+                                  Theme.ResourcesProvider resourcesProvider, int account,
+                                  FrameLayout containerLayout, Boolean showButton, View anchorView) {
         if (chat == null || badge == null) {
             return;
         }
         if (app.exteraless.badges.MoltenBadgesController.getBadge(chat.id) != null) {
-            showMoltenBadgeBulletin(fragment, badge, chat.id, chat.title, true, resourcesProvider, account, containerLayout);
+            showMoltenBadgeBulletin(fragment, badge, chat.id, chat.title, true, resourcesProvider, account, containerLayout, anchorView);
             return;
         }
         showBadgeBulletin(fragment, badge, formatBadgeText(badge, chat.title), resourcesProvider, account, containerLayout);
@@ -188,17 +201,29 @@ public final class BadgesController {
 
     public void showBadgeBulletin(BaseFragment fragment, BadgeDTO badge, TLRPC.User user,
                                   Theme.ResourcesProvider resourcesProvider, int account) {
-        showBadgeBulletin(fragment, badge, user, resourcesProvider, account, null, Boolean.FALSE);
+        showBadgeBulletin(fragment, badge, user, resourcesProvider, account, null, Boolean.FALSE, null);
+    }
+
+    public void showBadgeBulletin(BaseFragment fragment, BadgeDTO badge, TLRPC.User user,
+                                  Theme.ResourcesProvider resourcesProvider, int account,
+                                  View anchorView) {
+        showBadgeBulletin(fragment, badge, user, resourcesProvider, account, null, Boolean.FALSE, anchorView);
     }
 
     public void showBadgeBulletin(BaseFragment fragment, BadgeDTO badge, TLRPC.User user,
                                   Theme.ResourcesProvider resourcesProvider, int account,
                                   FrameLayout containerLayout, Boolean showButton) {
+        showBadgeBulletin(fragment, badge, user, resourcesProvider, account, containerLayout, showButton, null);
+    }
+
+    public void showBadgeBulletin(BaseFragment fragment, BadgeDTO badge, TLRPC.User user,
+                                  Theme.ResourcesProvider resourcesProvider, int account,
+                                  FrameLayout containerLayout, Boolean showButton, View anchorView) {
         if (user == null || badge == null) {
             return;
         }
         if (app.exteraless.badges.MoltenBadgesController.getBadge(user.id) != null) {
-            showMoltenBadgeBulletin(fragment, badge, user.id, UserObject.getUserName(user), false, resourcesProvider, account, containerLayout);
+            showMoltenBadgeBulletin(fragment, badge, user.id, UserObject.getUserName(user), false, resourcesProvider, account, containerLayout, anchorView);
             return;
         }
         showBadgeBulletin(fragment, badge, formatBadgeText(badge, UserObject.getUserName(user)), resourcesProvider, account, containerLayout);
@@ -206,17 +231,18 @@ public final class BadgesController {
 
     private void showMoltenBadgeBulletin(BaseFragment fragment, BadgeDTO badge, long id, String name, boolean isChat,
                                          Theme.ResourcesProvider resourcesProvider, int account,
-                                         FrameLayout containerLayout) {
-        if (fragment != null && fragment.getParentActivity() != null) {
+                                         FrameLayout containerLayout, View anchorView) {
+        app.exteraless.badges.MoltenBadgesController.BadgeInfo info =
+                app.exteraless.badges.MoltenBadgesController.getBadge(id);
+        if (app.exteraless.badges.MoltenBadgesController.isSupporterRole(info)
+                && fragment != null && fragment.getParentActivity() != null) {
             app.exteraless.badges.MoltenBadgeSheet.show(
                     fragment, id, name, isChat,
                     badge != null ? badge.getDocumentId() : 0L,
-                    resourcesProvider, account
+                    resourcesProvider, account, anchorView
             );
             return;
         }
-        app.exteraless.badges.MoltenBadgesController.BadgeInfo info =
-                app.exteraless.badges.MoltenBadgesController.getBadge(id);
         CharSequence text = info != null
                 ? app.exteraless.badges.MoltenBadgesController.formatDescriptionSpannable(info, name, isChat)
                 : formatBadgeText(badge, name);

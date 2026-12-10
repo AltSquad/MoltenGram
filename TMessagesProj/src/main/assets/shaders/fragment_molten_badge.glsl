@@ -70,14 +70,14 @@ vec4 arrow(vec3 normal) {
 void main() {
     vec3 normal = vNormal;
     float mask = 0.0;
-    if (engraving > 0.0 && vNormal.z > 0.0) {
-        vec2 uv = vUV;
+    if (engraving > 0.0 && vNormal.z < -0.15) {
+        vec2 uv = vec2(1.0 - vUV.x, vUV.y);
         float d = 1.5 / 1024.0;
         mask = texture2D(u_Engraving, uv).a;
         float dx = texture2D(u_Engraving, uv + vec2(d, 0.0)).a - texture2D(u_Engraving, uv - vec2(d, 0.0)).a;
         float dy = texture2D(u_Engraving, uv + vec2(0.0, d)).a - texture2D(u_Engraving, uv - vec2(0.0, d)).a;
-        normal = normalize(normal + vec3(dx, -dy, 0.0) * (0.0099 / (2.0 * d)));
+        normal = normalize(normal + vec3(-dx, -dy, 0.0) * (0.0135 / (2.0 * d)));
     }
     vec4 color = arrow(normal);
-    gl_FragColor = vec4(color.rgb * (1.0 - 0.14 * mask), color.a);
+    gl_FragColor = vec4(color.rgb * (1.0 - 0.22 * mask), color.a);
 }

@@ -22,19 +22,22 @@ import org.telegram.ui.Components.Premium.StarParticlesView;
 public final class MoltenBadge3DView extends FrameLayout {
 
     public final GLIconTextureView iconView;
+    public final StarParticlesView particlesView;
     public final int color1;
     public final int color2;
+    private boolean externalEnterAnimation;
 
     public MoltenBadge3DView(Context context, Theme.ResourcesProvider resourcesProvider) {
         super(context);
         setClipChildren(false);
+        setClipToPadding(false);
 
         final int particlesCount = switch (SharedConfig.getDevicePerformanceClass()) {
             case SharedConfig.PERFORMANCE_CLASS_HIGH -> 90;
             case SharedConfig.PERFORMANCE_CLASS_AVERAGE -> 50;
             default -> 25;
         };
-        StarParticlesView particlesView = new StarParticlesView(context, particlesCount) {
+        particlesView = new StarParticlesView(context, particlesCount) {
             @Override
             protected void configure() {
                 super.configure();
@@ -58,19 +61,37 @@ public final class MoltenBadge3DView extends FrameLayout {
         addView(iconView, LayoutHelper.createFrame(160, 160, Gravity.CENTER));
     }
 
-    public static GLIconTextureView createIcon(
+    public void setExternalEnterAnimation(boolean enabled) {
+        externalEnterAnimation = enabled;
+        if (enabled) {
+            iconView.setAlpha(0f);
+            iconView.setScaleX(0.14f);
+            iconView.setScaleY(0.14f);
+            particlesView.setAlpha(0f);
+            particlesView.setScaleX(0.32f);
+            particlesView.setScaleY(0.32f);
+            if (iconView.mRenderer != null) {
+                iconView.mRenderer.angleX = -390f;
+                iconView.mRenderer.angleY = -22f;
+            }
+        }
+    }
+
+    private GLIconTextureView createIcon(
             Context context,
             Theme.ResourcesProvider resourcesProvider,
             int color1,
             int color2,
             int edgeColor
     ) {
-        GLIconTextureView iconView = new GLIconTextureView(context, GLIconRenderer.DIALOG_STYLE, Icon3D.TYPE_MOLTEN_BADGE) {
+        GLIconTextureView view = new GLIconTextureView(context, GLIconRenderer.DIALOG_STYLE, Icon3D.TYPE_MOLTEN_BADGE) {
             @Override
             protected void onAttachedToWindow() {
                 super.onAttachedToWindow();
                 setPaused(false);
-                startEnterAnimation(-360, 100);
+                if (!externalEnterAnimation) {
+                    startEnterAnimation(-360, 100);
+                }
             }
 
             @Override
@@ -81,10 +102,10 @@ public final class MoltenBadge3DView extends FrameLayout {
         };
         Bitmap bitmap = Bitmap.createBitmap(50, 50, Bitmap.Config.ARGB_8888);
         new Canvas(bitmap).drawColor(edgeColor);
-        iconView.setBackgroundBitmap(bitmap);
-        iconView.mRenderer.resourcesProvider = resourcesProvider;
-        iconView.mRenderer.setColors(color1, color2);
-        return iconView;
+        view.setBackgroundBitmap(bitmap);
+        view.mRenderer.resourcesProvider = resourcesProvider;
+        view.mRenderer.setColors(color1, color2);
+        return view;
     }
 
     public void setEngravingText(String text) {

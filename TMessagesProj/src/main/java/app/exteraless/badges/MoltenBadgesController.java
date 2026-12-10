@@ -359,19 +359,36 @@ public final class MoltenBadgesController {
         }
     }
 
+    public static boolean isSupporterRole(BadgeInfo info) {
+        return info != null && info.role != null && "SUPPORTER".equalsIgnoreCase(info.role.trim());
+    }
+
     public static void showBadgeInfoDialog(BaseFragment fragment, long rawEntityId, String entityName, boolean isChat) {
         if (fragment == null || fragment.getParentActivity() == null) return;
         BadgeInfo info = getBadge(rawEntityId);
         if (info == null) return;
-        MoltenBadgeSheet.show(
-                fragment,
-                rawEntityId,
-                entityName,
-                isChat,
-                resolveDocumentId(info),
-                fragment.getResourceProvider(),
-                UserConfig.selectedAccount
-        );
+        if (isSupporterRole(info)) {
+            MoltenBadgeSheet.show(
+                    fragment,
+                    rawEntityId,
+                    entityName,
+                    isChat,
+                    resolveDocumentId(info),
+                    fragment.getResourceProvider(),
+                    UserConfig.selectedAccount
+            );
+            return;
+        }
+        String desc = formatDescription(info, entityName, isChat);
+        String roleLabel = !TextUtils.isEmpty(info.role) ? info.role : "VERIFIED";
+        String body = desc + "\n\nРоль: " + roleLabel + "\nИсточник: открытый реестр AltSquad/MoltenGram-Badges";
+        AlertDialog.Builder builder = new AlertDialog.Builder(fragment.getParentActivity(), fragment.getResourceProvider());
+        builder.setTitle("MoltenGram Badges");
+        builder.setMessage(body);
+        builder.setPositiveButton("Открыть реестр", (dialog, which) ->
+                Browser.openUrl(fragment.getParentActivity(), REGISTRY_HTML_URL));
+        builder.setNegativeButton("Закрыть", null);
+        fragment.showDialog(builder.create());
     }
 
     public static void forceSync(Runnable onComplete) {
@@ -786,6 +803,7 @@ public final class MoltenBadgesController {
             LongSparseArray<BadgeInfo> parsed = new LongSparseArray<>();
             JSONArray profiles = root.optJSONArray("profiles");
             if (profiles != null) {
+                int supporterSeq = 0;
                 for (int i = 0; i < profiles.length(); i++) {
                     JSONObject item = profiles.optJSONObject(i);
                     if (item == null || item.optBoolean("deleted", false)) continue;
@@ -797,7 +815,24 @@ public final class MoltenBadgesController {
                     int packIdx = item.has("packIndex") ? item.optInt("packIndex", -1) : (!TextUtils.isEmpty(customPack) ? 0 : -1);
                     long docId = parseDocumentIdField(item);
                     String text = item.optString("text", "");
-                    int number = item.optInt("number", 0);
+                    int number;
+                    if ("SUPPORTER".equals(role)) {
+                        int explicitNum = item.optInt("supporterNumber", 0);
+                        if (explicitNum <= 0) {
+                            explicitNum = item.optInt("number", 0);
+                        }
+                        if (explicitNum > 0) {
+                            number = explicitNum;
+                            if (explicitNum > supporterSeq) {
+                                supporterSeq = explicitNum;
+                            }
+                        } else {
+                            supporterSeq++;
+                            number = supporterSeq;
+                        }
+                    } else {
+                        number = item.optInt("number", 0);
+                    }
                     if (!TextUtils.isEmpty(customPack)) {
                         loadCustomPackCacheLocked(prefs, customPack);
                     }
