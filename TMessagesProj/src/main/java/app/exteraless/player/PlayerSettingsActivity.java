@@ -160,6 +160,11 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
     }
 
     @Override
+    protected boolean needActionBarBlur() {
+        return false;
+    }
+
+    @Override
     protected String getActionBarTitle() {
         return getString(R.string.OEAppearancePlayerSettings);
     }
