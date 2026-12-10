@@ -291,7 +291,7 @@ public class ShizukuController {
 
     private static String shellQuote(String arg) {
         if (arg == null) return "''";
-        return "'" + arg.replace("'", "'"'"'") + "'";
+        return "'" + arg.replace("'", "'\"'\"'") + "'";
     }
 
     private Process execRoot(String[] cmd) {
