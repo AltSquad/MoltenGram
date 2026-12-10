@@ -26,6 +26,7 @@ public class BuildVars {
     public static boolean NO_SCOPED_STORAGE = Build.VERSION.SDK_INT <= 29;
     public static String BUILD_VERSION_STRING = BuildConfig.BUILD_VERSION_STRING;
     public static String BUILD_COMMIT_ID = BuildConfig.BUILD_COMMIT_ID;
+    // Beta Saffron
     public static String BUILD_CODENAME = (BuildConfig.BUILD_CODENAME != null && !BuildConfig.BUILD_CODENAME.isEmpty()) ? BuildConfig.BUILD_CODENAME : "Saffron";
     public static String BUILD_CHANNEL = (BuildConfig.BUILD_CHANNEL != null) ? BuildConfig.BUILD_CHANNEL : "";
 
