@@ -166,23 +166,17 @@ public class PasskeysController {
     public static Runnable login(Context context, int currentAccount, boolean clickedButton, Utilities.Callback3<Long, TLRPC.auth_Authorization, String> done) {
         if (!BuildVars.SUPPORTS_PASSKEYS) return null;
 
-        final int defaultApiId = NekoXConfig.currentAppId();
-        if (defaultApiId != 6 && defaultApiId != 4) {
-            ConnectionsManager.getInstance(currentAccount).setAppId(6);
-        }
-
         final CredentialManager credentialManager = CredentialManager.create(context);
 
         final boolean[] cancelled = new boolean[1];
         final Runnable[] cancel = new Runnable[1];
 
         final TL_account.initPasskeyLogin req = new TL_account.initPasskeyLogin();
-        req.api_id = 6;
-        req.api_hash = "eb06d4abfb49dc3eeb1aeb98ae0f581e";
+        req.api_id = NekoXConfig.currentAppId();
+        req.api_hash = NekoXConfig.currentAppHash();
         final int requestId = ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) -> {
             if (cancelled[0]) return;
             if (err != null) {
-                ConnectionsManager.getInstance(currentAccount).setAppId(defaultApiId);
                 done.run(0L, null, err.text);
                 return;
             }
@@ -202,7 +196,6 @@ public class PasskeysController {
                 clientDataHash = computeClientDataHash(clientDataJSON);
             } catch (Exception e) {
                 FileLog.e(e);
-                ConnectionsManager.getInstance(currentAccount).setAppId(defaultApiId);
                 done.run(0L, null, e.getMessage());
                 return;
             }
@@ -266,7 +259,6 @@ public class PasskeysController {
 
                         } catch (Exception e) {
                             FileLog.e(e);
-                            ConnectionsManager.getInstance(currentAccount).setAppId(defaultApiId);
                             done.run(0L, null, e.getMessage());
                             return;
                         }
@@ -286,7 +278,6 @@ public class PasskeysController {
                         }
 
                         final int requestId = ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req2, AndroidUtilities::runOnUIThread, (auth, err3) -> {
-                            ConnectionsManager.getInstance(currentAccount).setAppId(defaultApiId);
                             progressDialog.dismiss();
                             if (err3 != null) {
                                 done.run(userId, null, err3.text);
@@ -297,14 +288,12 @@ public class PasskeysController {
 
                         progressDialog.setOnCancelListener(d -> {
                             ConnectionsManager.getInstance(currentAccount).cancelRequest(requestId, true);
-                            ConnectionsManager.getInstance(currentAccount).setAppId(defaultApiId);
                             done.run(userId, null, "CANCELLED");
                         });
                     }
 
                     @Override
                     public void onError(@NonNull GetCredentialException err2) {
-                        ConnectionsManager.getInstance(currentAccount).setAppId(defaultApiId);
                         if (err2 instanceof NoCredentialException) {
                             done.run(0L, null, "EMPTY");
                         } else if (err2 instanceof GetCredentialCancellationException) {
@@ -319,7 +308,6 @@ public class PasskeysController {
 
                 cancel[0] = cancellationSignal::cancel;
             } catch (Exception e) {
-                ConnectionsManager.getInstance(currentAccount).setAppId(defaultApiId);
                 done.run(0L, null, e.getMessage());
             }
 
@@ -327,12 +315,10 @@ public class PasskeysController {
 
         cancel[0] = () -> {
             ConnectionsManager.getInstance(currentAccount).cancelRequest(requestId, true);
-            ConnectionsManager.getInstance(currentAccount).setAppId(defaultApiId);
         };
 
         return () -> {
             cancelled[0] = true;
-            ConnectionsManager.getInstance(currentAccount).setAppId(defaultApiId);
             if (cancel[0] != null) {
                 cancel[0].run();
             }
