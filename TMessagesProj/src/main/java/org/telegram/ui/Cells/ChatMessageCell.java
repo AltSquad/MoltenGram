@@ -1171,6 +1171,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         return shouldUseCarousel(currentMessagesGroup) && !isSiblingGroupCarouselMessage();
     }
 
+    public app.exteraless.appearance.Md3MediaCarouselView getMd3MediaCarouselView() {
+        return md3MediaCarouselView;
+    }
+
     public boolean isCarouselSelectionActive() {
         if (checkBoxVisible) {
             return true;

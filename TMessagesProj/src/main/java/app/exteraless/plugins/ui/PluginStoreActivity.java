@@ -381,7 +381,8 @@ public class PluginStoreActivity extends BaseFragment {
     }
 
     private UniversalRecyclerView listView;
-    private LinearLayout chipsLayout;
+    private app.exteraless.appearance.MoltenTabBar chipsLayout;
+    private String lastTabsSignature = "";
     private final List<StorePlugin> allPlugins = new ArrayList<>();
     private final List<NotificationCenter.NotificationCenterDelegate> activeObservers = new ArrayList<>();
     private final PluginStoreConfig config = PluginStoreConfig.getInstance();
@@ -512,18 +513,19 @@ public class PluginStoreActivity extends BaseFragment {
         contentView.setOrientation(LinearLayout.VERTICAL);
         contentView.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
 
-        // Chips bar (MD3 Expressive tabs matching Avatar Shapes style)
-        HorizontalScrollView chipsScroll = new HorizontalScrollView(context);
-        chipsScroll.setHorizontalScrollBarEnabled(false);
-        chipsScroll.setClipToPadding(false);
-        chipsScroll.setPadding(dp(14), dp(10), dp(14), dp(10));
-        chipsScroll.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
-
-        chipsLayout = new LinearLayout(context);
-        chipsLayout.setOrientation(LinearLayout.HORIZONTAL);
-        chipsLayout.setGravity(Gravity.CENTER_VERTICAL);
-        chipsScroll.addView(chipsLayout, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT));
-        contentView.addView(chipsScroll, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        // Unified folder-style / MD3 chip tab bar
+        chipsLayout = new app.exteraless.appearance.MoltenTabBar(context, resourceProvider);
+        chipsLayout.setEqualWidth(false);
+        chipsLayout.setShowBottomDivider(true);
+        chipsLayout.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+        chipsLayout.setOnTabSelectedListener((index, item) -> {
+            if (currentFilter != item.id) {
+                currentFilter = item.id;
+                displayedCount = config.getPageSize();
+                updateRows();
+            }
+        });
+        contentView.addView(chipsLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, chipsLayout.getRecommendedHeightDp()));
         displayedCount = config.getPageSize();
         if (initialFilter >= 0) {
             currentFilter = initialFilter;
@@ -628,8 +630,10 @@ public class PluginStoreActivity extends BaseFragment {
 
     private void buildChips(Context context) {
         if (chipsLayout == null || context == null) return;
-        chipsLayout.removeAllViews();
         int updatesCount = countAvailableUpdates();
+        final boolean showClosed = config.isShowClosedSourceEnabled();
+        String sig = showClosed + ":" + updatesCount + ":" + app.exteraless.appearance.Md3ChipTabHelper.isEnabled();
+
         int[] filterIds = {
                 FILTER_ALL,
                 FILTER_UPDATES,
@@ -664,75 +668,33 @@ public class PluginStoreActivity extends BaseFragment {
                 R.drawable.msg_log
         };
 
-        int accent = Theme.getColor(Theme.key_featuredStickers_addButton);
-        if (accent == 0) accent = 0xff00d2b4;
-        int onAccent = UIUtil.getOnAccentColor(accent);
-        int textColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);
-        int subTextColor = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText);
-
-        final boolean showClosed = config.isShowClosedSourceEnabled();
+        List<app.exteraless.appearance.MoltenTabBar.TabItem> tabItems = new ArrayList<>();
+        int selectedPos = 0;
         for (int i = 0; i < filterIds.length; i++) {
             final int fId = filterIds[i];
             if (fId == FILTER_OPEN_SOURCE && !showClosed) {
                 continue;
             }
-            boolean active = (currentFilter == fId);
-
-            LinearLayout chip = new LinearLayout(context);
-            chip.setOrientation(LinearLayout.HORIZONTAL);
-            chip.setGravity(Gravity.CENTER);
-            chip.setPadding(dp(14), dp(8), dp(14), dp(8));
-
-            int chipBgColor;
-            int chipFgColor;
-            if (active) {
-                chipBgColor = accent;
-                chipFgColor = onAccent;
-            } else if (fId == FILTER_UPDATES && updatesCount > 0) {
-                chipBgColor = Theme.multAlpha(accent, 0.14f);
-                chipFgColor = accent;
-            } else {
-                chipBgColor = Theme.multAlpha(textColor, 0.06f);
-                chipFgColor = subTextColor;
+            if (currentFilter == fId) {
+                selectedPos = tabItems.size();
             }
-
-            chip.setBackground(Theme.createSimpleSelectorRoundRectDrawable(
-                    dp(18),
-                    chipBgColor,
-                    Theme.multAlpha(active ? onAccent : accent, 0.16f)
-            ));
-
-            ImageView chipIcon = new ImageView(context);
-            chipIcon.setImageResource(iconResIds[i]);
-            chipIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            chipIcon.setColorFilter(new PorterDuffColorFilter(chipFgColor, PorterDuff.Mode.SRC_IN));
-            chip.addView(chipIcon, LayoutHelper.createLinear(18, 18, Gravity.CENTER_VERTICAL, 0, 0, 6, 0));
-
-            TextView chipText = new TextView(context);
             String title = getString(titleResIds[i]);
             if (fId == FILTER_UPDATES && updatesCount > 0) {
                 title += " (" + updatesCount + ")";
             }
-            chipText.setText(title);
-            chipText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            chipText.setTypeface(AndroidUtilities.bold());
-            chipText.setTextColor(chipFgColor);
-            chipText.setSingleLine(true);
-            chip.addView(chipText, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL));
+            tabItems.add(new app.exteraless.appearance.MoltenTabBar.TabItem(
+                    fId,
+                    title,
+                    iconResIds[i],
+                    fId == FILTER_UPDATES && updatesCount > 0
+            ));
+        }
 
-            LinearLayout.LayoutParams lp = LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 36);
-            if (i < filterIds.length - 1) {
-                lp.rightMargin = dp(8);
-            }
-            chip.setOnClickListener(v -> {
-                if (currentFilter != fId) {
-                    currentFilter = fId;
-                    displayedCount = config.getPageSize();
-                    buildChips(context);
-                    updateRows();
-                }
-            });
-            chipsLayout.addView(chip, lp);
+        if (!sig.equals(lastTabsSignature)) {
+            lastTabsSignature = sig;
+            chipsLayout.setTabs(tabItems, selectedPos);
+        } else {
+            chipsLayout.setSelectedIndex(selectedPos, true);
         }
     }
 

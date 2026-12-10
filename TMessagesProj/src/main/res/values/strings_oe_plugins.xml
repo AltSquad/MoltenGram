@@ -316,7 +316,7 @@ Source:
 <string name="CustomCommandsEdit">Edit Command</string>
 <string name="CustomCommandsDelete">Delete Command</string>
 <string name="CustomCommandsDeleteConfirm">Delete this custom command?</string>
-<string name="CustomCommandsEmpty">No custom commands yet</string>
+<string name="CustomCommandsEmpty">None</string>
 <string name="CustomCommandsEmptyDesc">Add custom commands with descriptions to quickly autocomplete them in chats.</string>
 <string name="CustomCommandName">Command</string>
 <string name="CustomCommandNameHint">e.g. .id or .tagall</string>

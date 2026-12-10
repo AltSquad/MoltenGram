@@ -266,8 +266,7 @@ public class Md3AvatarShapesActivity extends BaseNekoSettingsActivity {
         };
 
         private int selectedCategoryIndex = 0;
-        private final LinearLayout chipsContainer;
-        private final View[] chipViews = new View[CATEGORIES.length];
+        private final MoltenTabBar categoryTabBar;
         private final BigMorphingShapeView bigPreview;
         private final TextView titleView;
         private final TextView subtitleView;
@@ -280,47 +279,18 @@ public class Md3AvatarShapesActivity extends BaseNekoSettingsActivity {
             setOrientation(VERTICAL);
             setPadding(0, AndroidUtilities.dp(14), 0, AndroidUtilities.dp(14));
 
-            // 1. Horizontal chips bar
-            HorizontalScrollView chipsScrollView = new HorizontalScrollView(context);
-            chipsScrollView.setHorizontalScrollBarEnabled(false);
-            chipsScrollView.setClipToPadding(false);
-            chipsScrollView.setPadding(AndroidUtilities.dp(16), 0, AndroidUtilities.dp(16), 0);
-
-            chipsContainer = new LinearLayout(context);
-            chipsContainer.setOrientation(HORIZONTAL);
-            chipsScrollView.addView(chipsContainer, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
-
+            // 1. Unified folder-style / MD3 chip category tabs
+            categoryTabBar = new MoltenTabBar(context, getResourceProvider());
+            categoryTabBar.setEqualWidth(false);
+            categoryTabBar.setShowBottomDivider(true);
+            java.util.ArrayList<MoltenTabBar.TabItem> tabItems = new java.util.ArrayList<>(CATEGORIES.length);
             for (int i = 0; i < CATEGORIES.length; i++) {
-                final int idx = i;
-                final PeerCategory cat = CATEGORIES[i];
-
-                LinearLayout chip = new LinearLayout(context);
-                chip.setOrientation(HORIZONTAL);
-                chip.setGravity(Gravity.CENTER_VERTICAL);
-                chip.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(7), AndroidUtilities.dp(14), AndroidUtilities.dp(7));
-
-                ImageView chipIcon = new ImageView(context);
-                chipIcon.setImageResource(cat.iconRes);
-                chipIcon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-                chip.addView(chipIcon, LayoutHelper.createLinear(18, 18, Gravity.CENTER_VERTICAL, 0, 0, 7, 0));
-
-                TextView chipText = new TextView(context);
-                chipText.setText(cat.title);
-                chipText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
-                chipText.setSingleLine(true);
-                chip.addView(chipText, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL));
-
-                chip.setOnClickListener(v -> selectCategory(idx, true));
-
-                chipViews[i] = chip;
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, AndroidUtilities.dp(36));
-                if (i < CATEGORIES.length - 1) {
-                    lp.rightMargin = AndroidUtilities.dp(8);
-                }
-                chipsContainer.addView(chip, lp);
+                PeerCategory cat = CATEGORIES[i];
+                tabItems.add(new MoltenTabBar.TabItem(cat.peerType, cat.title, cat.iconRes));
             }
-
-            addView(chipsScrollView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+            categoryTabBar.setTabs(tabItems, selectedCategoryIndex);
+            categoryTabBar.setOnTabSelectedListener((index, item) -> selectCategory(index, true));
+            addView(categoryTabBar, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, categoryTabBar.getRecommendedHeightDp()));
 
             // 2. Big Morphing Shape View
             bigPreview = new BigMorphingShapeView(context);
@@ -393,35 +363,7 @@ public class Md3AvatarShapesActivity extends BaseNekoSettingsActivity {
         private void selectCategory(int index, boolean animate) {
             selectedCategoryIndex = index;
             PeerCategory cat = CATEGORIES[index];
-
-            int accentColor = Theme.getColor(Theme.key_featuredStickers_addButton);
-            if (accentColor == 0) {
-                accentColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlueText);
-            }
-            int textColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);
-
-            for (int i = 0; i < CATEGORIES.length; i++) {
-                LinearLayout chip = (LinearLayout) chipViews[i];
-                ImageView icon = (ImageView) chip.getChildAt(0);
-                TextView text = (TextView) chip.getChildAt(1);
-
-                GradientDrawable chipBg = new GradientDrawable();
-                chipBg.setCornerRadius(AndroidUtilities.dp(18));
-
-                if (i == index) {
-                    chipBg.setColor(accentColor);
-                    int onAccent = app.exteraless.utils.UIUtil.getOnAccentColor(accentColor);
-                    icon.setColorFilter(new PorterDuffColorFilter(onAccent, PorterDuff.Mode.SRC_IN));
-                    text.setTextColor(onAccent);
-                    text.setTypeface(AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM));
-                } else {
-                    chipBg.setColor(Theme.multAlpha(textColor, 0.06f));
-                    icon.setColorFilter(new PorterDuffColorFilter(textColor, PorterDuff.Mode.SRC_IN));
-                    text.setTextColor(textColor);
-                    text.setTypeface(AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_REGULAR));
-                }
-                chip.setBackground(chipBg);
-            }
+            categoryTabBar.setSelectedIndex(index, animate);
 
             int currentShape = getPeerShape(cat.peerType);
             bigPreview.setPeerIcon(cat.iconRes);

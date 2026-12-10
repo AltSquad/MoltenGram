@@ -47,8 +47,10 @@ import tw.nekomimi.nekogram.ui.cells.HeaderCell;
 public class OpenExteraChatFeedSettingsActivity extends BaseNekoSettingsActivity {
 
     private static final int TYPE_WIDE_CHANNEL_PREVIEW = 200;
+    private static final int TYPE_MESSAGE_ANIM_PREVIEW = 201;
 
     private WideChannelPostsPreviewCell wideChannelPostsPreviewCell;
+    private MessageAnimationsPreviewCell messageAnimationsPreviewCell;
 
     // Channel Feed & Forums
     private int channelPostsHeaderRow;
@@ -67,13 +69,18 @@ public class OpenExteraChatFeedSettingsActivity extends BaseNekoSettingsActivity
     private int autoRunWidgetsRow;
     private int commandsDividerRow;
 
-    // Styling & Extras
-    private int stylingHeaderRow;
+    // Message Animations
+    private int animationsHeaderRow;
+    private int messageAnimationsPreviewRow;
     private int textAnimationRow;
-    private int coloredTextRow;
     private int incomingMessageAnimationRow;
     private int outgoingMessageAnimationRow;
     private int deleteMessageAnimationRow;
+    private int animationsDividerRow;
+
+    // Styling & Extras
+    private int stylingHeaderRow;
+    private int coloredTextRow;
     private int customEmojiStatusRow;
     private int freeProfileAppearanceRow;
     private int botProfileSyncRow;
@@ -107,13 +114,18 @@ public class OpenExteraChatFeedSettingsActivity extends BaseNekoSettingsActivity
         autoRunWidgetsRow = addRow("autoRunWidgets");
         commandsDividerRow = addRow();
 
-        // 3. Styling & Extras
-        stylingHeaderRow = addRow("stylingHeader");
+        // 3. Message Animations
+        animationsHeaderRow = addRow("animationsHeader");
+        messageAnimationsPreviewRow = addRow("messageAnimationsPreview");
         textAnimationRow = addRow("textAnimation");
-        coloredTextRow = addRow("coloredText");
         incomingMessageAnimationRow = addRow("incomingMessageAnimation");
         outgoingMessageAnimationRow = addRow("outgoingMessageAnimation");
         deleteMessageAnimationRow = addRow("deleteMessageAnimation");
+        animationsDividerRow = addRow();
+
+        // 4. Styling & Extras
+        stylingHeaderRow = addRow("stylingHeader");
+        coloredTextRow = addRow("coloredText");
         customEmojiStatusRow = addRow("customEmojiStatus");
         freeProfileAppearanceRow = addRow("freeProfileAppearance");
         botProfileSyncRow = addRow("botProfileSync");
@@ -169,18 +181,21 @@ public class OpenExteraChatFeedSettingsActivity extends BaseNekoSettingsActivity
             showOptions(view, messageAnimationOptions(), index -> {
                 ChatsConfig.incomingMessageAnimation.setConfigInt(index);
                 if (listAdapter != null) listAdapter.notifyItemChanged(position);
+                if (messageAnimationsPreviewCell != null) messageAnimationsPreviewCell.restartAnimation();
             });
             return;
         } else if (position == outgoingMessageAnimationRow) {
             showOptions(view, messageAnimationOptions(), index -> {
                 ChatsConfig.outgoingMessageAnimation.setConfigInt(index);
                 if (listAdapter != null) listAdapter.notifyItemChanged(position);
+                if (messageAnimationsPreviewCell != null) messageAnimationsPreviewCell.restartAnimation();
             });
             return;
         } else if (position == deleteMessageAnimationRow) {
             showOptions(view, deleteAnimationOptions(), index -> {
                 app.exteraless.player.MessageAnimConfig.setDeleteAnimationStyle(index);
                 if (listAdapter != null) listAdapter.notifyItemChanged(position);
+                if (messageAnimationsPreviewCell != null) messageAnimationsPreviewCell.restartAnimation();
             });
             return;
         } else if (position == pluginCommandPrefixesRow) {
@@ -397,6 +412,12 @@ public class OpenExteraChatFeedSettingsActivity extends BaseNekoSettingsActivity
                 });
                 return new RecyclerListView.Holder(wideChannelPostsPreviewCell);
             }
+            if (viewType == TYPE_MESSAGE_ANIM_PREVIEW) {
+                messageAnimationsPreviewCell = new MessageAnimationsPreviewCell(mContext, resourcesProvider);
+                messageAnimationsPreviewCell.setLayoutParams(new RecyclerView.LayoutParams(
+                        RecyclerView.LayoutParams.MATCH_PARENT, RecyclerView.LayoutParams.WRAP_CONTENT));
+                return new RecyclerListView.Holder(messageAnimationsPreviewCell);
+            }
             return super.onCreateViewHolder(parent, viewType);
         }
 
@@ -406,12 +427,16 @@ public class OpenExteraChatFeedSettingsActivity extends BaseNekoSettingsActivity
             if (type == TYPE_WIDE_CHANNEL_PREVIEW) {
                 ((WideChannelPostsPreviewCell) holder.itemView)
                         .setWide(ChatsConfig.wideChannelPosts.Bool(), false);
+            } else if (type == TYPE_MESSAGE_ANIM_PREVIEW) {
+                ((MessageAnimationsPreviewCell) holder.itemView).applyThemeColors();
             } else if (type == TYPE_HEADER) {
                 HeaderCell cell = (HeaderCell) holder.itemView;
                 if (position == channelPostsHeaderRow) {
                     cell.setText(getString(R.string.OEChatsChannelPosts));
                 } else if (position == commandsHeaderRow) {
                     cell.setText(getString(R.string.OEBackupSectionPlugins));
+                } else if (position == animationsHeaderRow) {
+                    cell.setText(getString(R.string.OEChatsMessageAnimationsHeader));
                 } else if (position == stylingHeaderRow) {
                     cell.setText(getString(R.string.OEChatsStylingExtrasHeader));
                 }
@@ -447,7 +472,7 @@ public class OpenExteraChatFeedSettingsActivity extends BaseNekoSettingsActivity
                 } else if (position == deleteMessageAnimationRow) {
                     CharSequence[] options = deleteAnimationOptions();
                     cell.setTextAndValue(getString(R.string.OEChatsDeleteMessageAnimation),
-                            options[clampIndex(app.exteraless.player.MessageAnimConfig.getDeleteAnimationStyle(), options.length)], true);
+                            options[clampIndex(app.exteraless.player.MessageAnimConfig.getDeleteAnimationStyle(), options.length)], false);
                 }
             } else if (type == TYPE_CHECK) {
                 TextCheckCell cell = (TextCheckCell) holder.itemView;
@@ -491,7 +516,8 @@ public class OpenExteraChatFeedSettingsActivity extends BaseNekoSettingsActivity
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
             int type = holder.getItemViewType();
-            return type != TYPE_HEADER && type != TYPE_INFO_PRIVACY && type != TYPE_WIDE_CHANNEL_PREVIEW;
+            return type != TYPE_HEADER && type != TYPE_INFO_PRIVACY
+                    && type != TYPE_WIDE_CHANNEL_PREVIEW && type != TYPE_MESSAGE_ANIM_PREVIEW;
         }
 
         @Override
@@ -499,10 +525,15 @@ public class OpenExteraChatFeedSettingsActivity extends BaseNekoSettingsActivity
             if (position == wideChannelPostsPreviewRow) {
                 return TYPE_WIDE_CHANNEL_PREVIEW;
             }
-            if (position == channelPostsHeaderRow || position == commandsHeaderRow || position == stylingHeaderRow) {
+            if (position == messageAnimationsPreviewRow) {
+                return TYPE_MESSAGE_ANIM_PREVIEW;
+            }
+            if (position == channelPostsHeaderRow || position == commandsHeaderRow
+                    || position == animationsHeaderRow || position == stylingHeaderRow) {
                 return TYPE_HEADER;
             }
-            if (position == channelPostsDividerRow || position == commandsDividerRow || position == stylingDividerRow) {
+            if (position == channelPostsDividerRow || position == commandsDividerRow
+                    || position == animationsDividerRow || position == stylingDividerRow) {
                 return TYPE_INFO_PRIVACY;
             }
             if (position == feedSettingsRow || position == chatSettingsRow) {

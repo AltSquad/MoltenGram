@@ -1,8 +1,10 @@
 package app.exteraless.appearance;
 
 import android.content.Context;
+import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Outline;
+import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
@@ -75,6 +77,89 @@ public class Md3MediaCarouselView extends FrameLayout implements NotificationCen
     private int targetItemWidth = AndroidUtilities.dp(200);
     private final ArrayList<CarouselItemObserver> fileObservers = new ArrayList<>();
     private int observedAccount = -1;
+    private final Path softwareClipPath = new Path();
+    private final RectF softwareClipRect = new RectF();
+
+    @Override
+    protected void dispatchDraw(@NonNull Canvas canvas) {
+        if (!canvas.isHardwareAccelerated()) {
+            int w = getWidth();
+            int h = getHeight();
+            if (w > 0 && h > 0) {
+                float radius = AndroidUtilities.dp(Math.max(8, Math.min(24, SharedConfig.bubbleRadius)));
+                softwareClipRect.set(0f, 0f, w, h);
+                softwareClipPath.rewind();
+                softwareClipPath.addRoundRect(softwareClipRect, radius, radius, Path.Direction.CW);
+                canvas.save();
+                canvas.clipPath(softwareClipPath);
+                super.dispatchDraw(canvas);
+                canvas.restore();
+                return;
+            }
+        }
+        super.dispatchDraw(canvas);
+    }
+
+    public void prepareForBitmapExport() {
+        if (recyclerView == null) {
+            return;
+        }
+        if (getWidth() > 0 && getHeight() > 0 && (recyclerView.getChildCount() == 0 || recyclerView.isLayoutRequested())) {
+            recyclerView.measure(
+                    MeasureSpec.makeMeasureSpec(getWidth(), MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(getHeight(), MeasureSpec.EXACTLY)
+            );
+            recyclerView.layout(0, 0, getWidth(), getHeight());
+        }
+        refreshVisibleMasks();
+        for (int i = 0; i < recyclerView.getChildCount(); i++) {
+            View child = recyclerView.getChildAt(i);
+            RecyclerView.ViewHolder vh = recyclerView.getChildViewHolder(child);
+            if (vh instanceof CarouselViewHolder) {
+                ImageReceiver r = ((CarouselViewHolder) vh).imageView.getImageReceiver();
+                r.setLayerNum(Integer.MAX_VALUE);
+                r.setCrossfadeWithOldImage(false);
+                r.setCrossfadeAlpha((byte) 0);
+                r.setCurrentAlpha(1f);
+            }
+        }
+    }
+
+    public boolean isExportContentReady() {
+        if (messages.isEmpty()) {
+            return true;
+        }
+        if (recyclerView == null) {
+            return false;
+        }
+        if (recyclerView.getChildCount() == 0) {
+            if (getWidth() > 0 && getHeight() > 0) {
+                recyclerView.measure(
+                        MeasureSpec.makeMeasureSpec(getWidth(), MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(getHeight(), MeasureSpec.EXACTLY)
+                );
+                recyclerView.layout(0, 0, getWidth(), getHeight());
+            }
+            if (recyclerView.getChildCount() == 0) {
+                return false;
+            }
+        }
+        for (int i = 0; i < recyclerView.getChildCount(); i++) {
+            View child = recyclerView.getChildAt(i);
+            RecyclerView.ViewHolder vh = recyclerView.getChildViewHolder(child);
+            if (vh instanceof CarouselViewHolder) {
+                ImageReceiver r = ((CarouselViewHolder) vh).imageView.getImageReceiver();
+                r.setCrossfadeWithOldImage(false);
+                r.setCrossfadeAlpha((byte) 0);
+                r.setCurrentAlpha(1f);
+                if (r.hasImageSet() && !r.hasNotThumbOrOnlyStaticThumb()) {
+                    return false;
+                }
+            }
+        }
+        refreshVisibleMasks();
+        return true;
+    }
 
     public boolean isScrollingOrDragging() {
         return isHorizontalDrag || recyclerView.getScrollState() != RecyclerView.SCROLL_STATE_IDLE;
@@ -837,6 +922,26 @@ public class Md3MediaCarouselView extends FrameLayout implements NotificationCen
                         }
                     }
                     return super.dispatchTouchEvent(ev);
+                }
+
+                private final Path itemClipPath = new Path();
+
+                @Override
+                protected void dispatchDraw(@NonNull Canvas canvas) {
+                    if (!canvas.isHardwareAccelerated()) {
+                        RectF mask = getMaskRectF();
+                        if (mask != null && !mask.isEmpty()) {
+                            float r = AndroidUtilities.dp(24);
+                            itemClipPath.rewind();
+                            itemClipPath.addRoundRect(mask, r, r, Path.Direction.CW);
+                            canvas.save();
+                            canvas.clipPath(itemClipPath);
+                            super.dispatchDraw(canvas);
+                            canvas.restore();
+                            return;
+                        }
+                    }
+                    super.dispatchDraw(canvas);
                 }
             };
             int itemWidth = targetItemWidth;
