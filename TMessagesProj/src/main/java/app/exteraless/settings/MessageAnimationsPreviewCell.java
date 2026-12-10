@@ -398,7 +398,7 @@ public class MessageAnimationsPreviewCell extends FrameLayout {
                         ObjectAnimator.ofFloat(bubble, View.ALPHA, 1f, 1f, 0f)
                 );
                 set.setDuration(320L);
-                set.setInterpolator(CubicBezierInterpolator.EASE_IN_OUT_QUAD);
+                set.setInterpolator(CubicBezierInterpolator.EASE_BOTH);
                 break;
             }
         }

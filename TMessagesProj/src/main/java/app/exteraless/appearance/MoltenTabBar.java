@@ -320,9 +320,10 @@ public class MoltenTabBar extends FrameLayout {
             int padH = equalWidth ? dp(8) : dp(14);
             tabView.setPadding(padH, 0, padH, 0);
             tabView.setBackground(Md3ChipTabHelper.createTransparentChipRipple(
-                    Theme.multAlpha(activeColor, 0.16f),
-                    index,
-                    count
+                    activeColor,
+                    Md3ChipTabHelper.getCornerRadii(false, index, count),
+                    0,
+                    0
             ));
         } else {
             lp.leftMargin = 0;
