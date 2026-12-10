@@ -2253,14 +2253,13 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             @Override
             public void onOpenCoverShapePicker(boolean mini) {
                 int currentShape = mini ? AppearanceConfig.playerMiniCoverShape() : AppearanceConfig.playerCoverShape();
-                if (currentShape < 0) {
-                    currentShape = 0;
-                }
                 Md3AvatarShapesActivity.openShapePicker(
                         context,
                         resourcesProvider,
                         getString(mini ? R.string.OEAppearancePlayerMiniCoverShape : R.string.OEAppearancePlayerCoverShape),
                         currentShape,
+                        true,
+                        mini,
                         shapeId -> {
                             if (mini) {
                                 AppearanceConfig.playerMiniCoverShape.setConfigInt(shapeId);
