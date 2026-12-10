@@ -594,16 +594,6 @@ public class Md3AvatarShapesActivity extends BaseNekoSettingsActivity {
         updateHeader.run();
 
         if (allowCycling) {
-            HorizontalScrollView modesScroll = new HorizontalScrollView(context);
-            modesScroll.setHorizontalScrollBarEnabled(false);
-            modesScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
-            modesScroll.setClipToPadding(false);
-            modesScroll.setPadding(AndroidUtilities.dp(14), 0, AndroidUtilities.dp(14), 0);
-
-            LinearLayout modesRow = new LinearLayout(context);
-            modesRow.setOrientation(LinearLayout.HORIZONTAL);
-            modesRow.setGravity(Gravity.CENTER_VERTICAL);
-
             int[] modes = allowFollow
                     ? new int[]{AppearanceConfig.COVER_SHAPE_FOLLOW, AppearanceConfig.COVER_SHAPE_DISABLED, AppearanceConfig.COVER_SHAPE_CYCLE, AppearanceConfig.COVER_SHAPE_RANDOM}
                     : new int[]{AppearanceConfig.COVER_SHAPE_DISABLED, AppearanceConfig.COVER_SHAPE_CYCLE, AppearanceConfig.COVER_SHAPE_RANDOM};
@@ -614,48 +604,26 @@ public class Md3AvatarShapesActivity extends BaseNekoSettingsActivity {
                     ? new int[]{0, 0, R.drawable.msg_repeat, R.drawable.player_new_repeat_shuffle}
                     : new int[]{0, R.drawable.msg_repeat, R.drawable.player_new_repeat_shuffle};
 
+            int initialModeIdx = -1;
+            java.util.ArrayList<MoltenTabBar.TabItem> modeItems = new java.util.ArrayList<>(modes.length);
             for (int i = 0; i < modes.length; i++) {
-                final int modeVal = modes[i];
-                final boolean active = currentShape == modeVal;
-                LinearLayout chip = new LinearLayout(context);
-                chip.setOrientation(LinearLayout.HORIZONTAL);
-                chip.setGravity(Gravity.CENTER);
-                chip.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(7), AndroidUtilities.dp(12), AndroidUtilities.dp(7));
-                GradientDrawable bg = new GradientDrawable();
-                bg.setCornerRadius(AndroidUtilities.dp(18));
-                bg.setColor(active ? accent : Theme.multAlpha(blackText, 0.07f));
-                chip.setBackground(bg);
-
-                int fg = active ? onAccent : grayText;
-                if (icons[i] != 0) {
-                    ImageView iv = new ImageView(context);
-                    iv.setImageResource(icons[i]);
-                    iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                    iv.setColorFilter(new PorterDuffColorFilter(fg, PorterDuff.Mode.SRC_IN));
-                    chip.addView(iv, LayoutHelper.createLinear(16, 16, Gravity.CENTER_VERTICAL, 0, 0, 6, 0));
+                modeItems.add(new MoltenTabBar.TabItem(modes[i], LocaleController.getString(labels[i]), icons[i]));
+                if (currentShape == modes[i]) {
+                    initialModeIdx = i;
                 }
-
-                TextView tv = new TextView(context);
-                tv.setText(LocaleController.getString(labels[i]));
-                tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
-                tv.setTypeface(AndroidUtilities.getTypeface(active ? AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM : AndroidUtilities.TYPEFACE_ROBOTO_REGULAR));
-                tv.setTextColor(fg);
-                tv.setSingleLine(true);
-                chip.addView(tv, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
-
-                chip.setOnClickListener(v -> {
-                    selectedRef[0] = modeVal;
-                    if (onSelected != null) onSelected.run(modeVal);
-                    if (sheetRef[0] != null) sheetRef[0].dismiss();
-                });
-
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                if (i > 0) lp.leftMargin = AndroidUtilities.dp(8);
-                modesRow.addView(chip, lp);
             }
 
-            modesScroll.addView(modesRow, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
-            contentLayout.addView(modesScroll, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 12));
+            MoltenTabBar modeTabBar = new MoltenTabBar(context, resourceProvider);
+            modeTabBar.setEqualWidth(false);
+            modeTabBar.setShowBottomDivider(false);
+            modeTabBar.setTabs(modeItems, initialModeIdx);
+            modeTabBar.setOnTabSelectedListener((index, item) -> {
+                selectedRef[0] = item.id;
+                updateHeader.run();
+                if (onSelected != null) onSelected.run(item.id);
+                if (sheetRef[0] != null) sheetRef[0].dismiss();
+            });
+            contentLayout.addView(modeTabBar, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, modeTabBar.getRecommendedHeightDp(), 0, 0, 0, 8));
         }
 
         RecyclerListView carouselView = new RecyclerListView(context);

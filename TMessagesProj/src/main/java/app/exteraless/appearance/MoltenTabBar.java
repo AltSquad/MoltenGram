@@ -82,6 +82,7 @@ public class MoltenTabBar extends FrameLayout {
 
     private boolean equalWidth = false;
     private boolean showBottomDivider = true;
+    private int customEdgePaddingDp = -1;
     private int selectedIndex = 0;
     private int fromIndex = 0;
     private float transitionProgress = 1f;
@@ -169,6 +170,13 @@ public class MoltenTabBar extends FrameLayout {
         invalidate();
     }
 
+    public void setEdgePaddingDp(int dpValue) {
+        this.customEdgePaddingDp = dpValue;
+        updateStylePadding();
+        tabsStrip.requestLayout();
+        tabsStrip.invalidate();
+    }
+
     public void setOnTabSelectedListener(@Nullable OnTabSelectedListener listener) {
         this.listener = listener;
     }
@@ -184,7 +192,9 @@ public class MoltenTabBar extends FrameLayout {
     public void setTabs(@NonNull List<TabItem> newItems, int initialSelectedIndex) {
         items.clear();
         items.addAll(newItems);
-        int clamped = items.isEmpty() ? 0 : Math.max(0, Math.min(initialSelectedIndex, items.size() - 1));
+        int clamped = (items.isEmpty() || initialSelectedIndex < 0)
+                ? -1
+                : Math.min(initialSelectedIndex, items.size() - 1);
         selectedIndex = clamped;
         fromIndex = clamped;
         transitionProgress = 1f;
@@ -194,34 +204,55 @@ public class MoltenTabBar extends FrameLayout {
         }
         updateStylePadding();
         rebuildViews();
-        post(() -> scrollToTab(selectedIndex, false));
+        if (selectedIndex >= 0) {
+            post(() -> scrollToTab(selectedIndex, false));
+        }
     }
 
     public void setSelectedIndex(int index, boolean animate) {
         if (items.isEmpty()) {
             return;
         }
-        int clamped = Math.max(0, Math.min(index, items.size() - 1));
-        if (clamped == selectedIndex && transitionProgress >= 1f) {
+        if (index < 0) {
+            if (transitionAnimator != null) {
+                transitionAnimator.cancel();
+                transitionAnimator = null;
+            }
+            if (selectedIndex == -1 && transitionProgress >= 1f) {
+                return;
+            }
+            selectedIndex = -1;
+            fromIndex = -1;
+            transitionProgress = 1f;
             updateTabColors();
-            scrollToTab(clamped, animate);
+            tabsStrip.invalidate();
+            return;
+        }
+        int clamped = Math.min(index, items.size() - 1);
+        if (clamped == selectedIndex) {
+            if (transitionProgress >= 1f) {
+                updateTabColors();
+                scrollToTab(clamped, animate);
+            }
             return;
         }
         if (transitionAnimator != null) {
             transitionAnimator.cancel();
             transitionAnimator = null;
         }
-        fromIndex = selectedIndex;
+        int prevSelected = selectedIndex;
+        fromIndex = prevSelected >= 0 ? prevSelected : clamped;
         selectedIndex = clamped;
 
         boolean md3 = Md3ChipTabHelper.isEnabled();
+        boolean snapNoAnim = md3 && Md3ChipTabHelper.getAnimMode() == Md3ChipTabHelper.ANIM_NONE;
         long duration = md3 ? Md3ChipTabHelper.getIndicatorDurationMs(320L) : 320L;
-        if (!animate || duration <= 0L) {
+        if (!animate || snapNoAnim || prevSelected < 0 || duration <= 0L) {
             fromIndex = selectedIndex;
             transitionProgress = 1f;
             updateTabColors();
             tabsStrip.invalidate();
-            scrollToTab(selectedIndex, false);
+            scrollToTab(selectedIndex, animate);
             return;
         }
 
@@ -263,10 +294,10 @@ public class MoltenTabBar extends FrameLayout {
     private void updateStylePadding() {
         boolean md3 = Md3ChipTabHelper.isEnabled();
         if (md3) {
-            int side = equalWidth ? dp(10) : dp(12);
+            int side = customEdgePaddingDp >= 0 ? dp(customEdgePaddingDp) : (equalWidth ? dp(10) : dp(12));
             tabsStrip.setPadding(side, dp(6), side, dp(6));
         } else {
-            int side = equalWidth ? dp(8) : dp(10);
+            int side = customEdgePaddingDp >= 0 ? dp(customEdgePaddingDp) : (equalWidth ? dp(8) : dp(10));
             tabsStrip.setPadding(side, 0, side, 0);
         }
         scrollView.setFillViewport(equalWidth);
@@ -344,6 +375,11 @@ public class MoltenTabBar extends FrameLayout {
         return c != 0 ? c : 0xFF888888;
     }
 
+    private int getTabLineColor() {
+        int c = Theme.getColor(Theme.key_actionBarTabLine, resourcesProvider);
+        return c != 0 ? c : getActiveAccentColor();
+    }
+
     private void updateTabColors() {
         boolean md3 = Md3ChipTabHelper.isEnabled();
         int activeTheme = getActiveAccentColor();
@@ -410,8 +446,9 @@ public class MoltenTabBar extends FrameLayout {
 
             int activeTheme = getActiveAccentColor();
             int inactiveTheme = getInactiveTextColor();
-            int safeFrom = Math.max(0, Math.min(fromIndex, count - 1));
-            int safeTo = Math.max(0, Math.min(selectedIndex, count - 1));
+            boolean hasSelection = selectedIndex >= 0 && selectedIndex < count;
+            int safeFrom = hasSelection ? Math.max(0, Math.min(fromIndex >= 0 ? fromIndex : selectedIndex, count - 1)) : 0;
+            int safeTo = hasSelection ? selectedIndex : 0;
             TabItemView fromView = tabViews.get(safeFrom);
             TabItemView toView = tabViews.get(safeTo);
 
@@ -419,7 +456,7 @@ public class MoltenTabBar extends FrameLayout {
                 float rawT = transitionProgress;
                 float travelT = Md3ChipTabHelper.getPillTravelProgress(rawT, false);
                 float widthT = Md3ChipTabHelper.getPillWidthProgress(rawT, false);
-                float cornerT = Md3ChipTabHelper.getStandardProgress(rawT, false);
+                float cornerT = widthT;
 
                 float fromCx = (fromView.getLeft() + fromView.getRight()) * 0.5f;
                 float toCx = (toView.getLeft() + toView.getRight()) * 0.5f;
@@ -435,15 +472,18 @@ public class MoltenTabBar extends FrameLayout {
 
                 float transScaleX = Md3ChipTabHelper.getPillTransitionScaleX(rawT, false);
                 float transScaleY = Md3ChipTabHelper.getPillTransitionScaleY(rawT, false);
-                float pressScaleX = rawT >= 1f ? Md3ChipTabHelper.getViewPressScaleX(toView) : 1f;
-                float pressScaleY = rawT >= 1f ? Md3ChipTabHelper.getViewPressScaleY(toView) : 1f;
-                float pillAlpha = Md3ChipTabHelper.getPillTransitionAlpha(rawT, false);
+                float pressScaleX = Md3ChipTabHelper.getViewPressScaleX(toView);
+                float pressScaleY = Md3ChipTabHelper.getViewPressScaleY(toView);
+                float pillAlpha = hasSelection ? Md3ChipTabHelper.getPillTransitionAlpha(rawT, false) : 0f;
 
                 for (int i = 0; i < count; i++) {
                     TabItemView child = tabViews.get(i);
-                    float overlapAlpha = Md3ChipTabHelper.computeOverlapAlpha(
-                            child.getLeft(), child.getRight(), pillLeft, pillRight
-                    );
+                    float rawOverlapAlpha = hasSelection
+                            ? Md3ChipTabHelper.computeOverlapAlpha(child.getLeft(), child.getRight(), pillLeft, pillRight)
+                            : 1f;
+                    float overlapAlpha = pillAlpha < 1f
+                            ? 1f - (1f - rawOverlapAlpha) * pillAlpha
+                            : rawOverlapAlpha;
                     if (overlapAlpha > 0.01f) {
                         float csx = Md3ChipTabHelper.getViewPressScaleX(child);
                         float csy = Md3ChipTabHelper.getViewPressScaleY(child);
@@ -463,41 +503,45 @@ public class MoltenTabBar extends FrameLayout {
                     }
                 }
 
-                Md3ChipTabHelper.drawActivePill(
-                        canvas, md3SelectorDrawable,
-                        pillLeft, pillTop, pillRight, pillBottom,
-                        transScaleX * pressScaleX, transScaleY * pressScaleY,
-                        curCx, (pillTop + pillBottom) * 0.5f,
-                        activeTheme, pillAlpha,
-                        safeFrom, safeTo, count, cornerT,
-                        radiiFrom, radiiTo, radiiOut
-                );
+                if (hasSelection && pillRight > pillLeft && pillAlpha > 0.01f) {
+                    Md3ChipTabHelper.drawActivePill(
+                            canvas, md3SelectorDrawable,
+                            pillLeft, pillTop, pillRight, pillBottom,
+                            transScaleX * pressScaleX, transScaleY * pressScaleY,
+                            curCx, (pillTop + pillBottom) * 0.5f,
+                            activeTheme, pillAlpha,
+                            safeFrom, safeTo, count, cornerT,
+                            radiiFrom, radiiTo, radiiOut
+                    );
+                }
 
                 super.dispatchDraw(canvas);
             } else {
                 // Default exteraGram chat folder tabs: soft tinted pill (alpha 31, ExteraConfig pill radius)
-                float fromLeft = fromView.getPillLeft();
-                float fromRight = fromView.getPillRight();
-                float toLeft = toView.getPillLeft();
-                float toRight = toView.getPillRight();
-
-                float pillLeft = fromLeft + (toLeft - fromLeft) * transitionProgress;
-                float pillRight = fromRight + (toRight - fromRight) * transitionProgress;
                 int h = getHeight();
-                int pillH = dp(28);
-                int pillTop = (h - pillH) / 2;
+                if (hasSelection) {
+                    float fromLeft = fromView.getPillLeft();
+                    float fromRight = fromView.getPillRight();
+                    float toLeft = toView.getPillLeft();
+                    float toRight = toView.getPillRight();
 
-                float rad = AndroidUtilities.dpf2(ExteraConfig.getPillRadius(14));
-                exteraSelectorDrawable.setColor(activeTheme);
-                exteraSelectorDrawable.setCornerRadius(rad);
-                exteraSelectorDrawable.setAlpha(31);
-                exteraSelectorDrawable.setBounds(
-                        Math.round(pillLeft),
-                        pillTop,
-                        Math.round(pillRight),
-                        pillTop + pillH
-                );
-                exteraSelectorDrawable.draw(canvas);
+                    float pillLeft = fromLeft + (toLeft - fromLeft) * transitionProgress;
+                    float pillRight = fromRight + (toRight - fromRight) * transitionProgress;
+                    int pillH = dp(28);
+                    int pillTop = (h - pillH) / 2;
+
+                    float rad = AndroidUtilities.dpf2(ExteraConfig.getPillRadius(14));
+                    exteraSelectorDrawable.setColor(getTabLineColor());
+                    exteraSelectorDrawable.setCornerRadius(rad);
+                    exteraSelectorDrawable.setAlpha(31);
+                    exteraSelectorDrawable.setBounds(
+                            Math.round(pillLeft),
+                            pillTop,
+                            Math.round(pillRight),
+                            pillTop + pillH
+                    );
+                    exteraSelectorDrawable.draw(canvas);
+                }
 
                 super.dispatchDraw(canvas);
 

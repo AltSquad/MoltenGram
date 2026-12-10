@@ -832,7 +832,9 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
         private final Md3AvatarShapesActivity.BigMorphingShapeView bigPreview;
         private final TextView titleView;
         private final TextView subtitleView;
-        private final LinearLayout modesRow;
+        private final app.exteraless.appearance.MoltenTabBar modeTabBar;
+        private int modeTabTarget = -1;
+        private int[] currentModeValues = new int[0];
         private final RecyclerListView carouselView;
         private final LinearLayoutManager carouselLayoutManager;
         private final CarouselAdapter carouselAdapter;
@@ -894,35 +896,16 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
             subtitleView.setGravity(Gravity.CENTER);
             addView(subtitleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 16, 2, 16, 12));
 
-            android.widget.HorizontalScrollView modesScroll = new android.widget.HorizontalScrollView(context) {
-                private float sx;
-                private float sy;
-
-                @Override
-                public boolean onInterceptTouchEvent(MotionEvent e) {
-                    int action = e.getActionMasked();
-                    if (action == MotionEvent.ACTION_DOWN) {
-                        sx = e.getX();
-                        sy = e.getY();
-                        if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
-                    } else if (action == MotionEvent.ACTION_MOVE) {
-                        float dx = Math.abs(e.getX() - sx);
-                        float dy = Math.abs(e.getY() - sy);
-                        if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(dx >= dy * 0.7f);
-                    }
-                    return super.onInterceptTouchEvent(e);
+            modeTabBar = new app.exteraless.appearance.MoltenTabBar(context, getResourceProvider());
+            modeTabBar.setEqualWidth(false);
+            modeTabBar.setShowBottomDivider(false);
+            modeTabBar.setOnTabSelectedListener((index, item) -> {
+                if (index >= 0 && index < currentModeValues.length) {
+                    modeTabBar.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+                    applyShapeValue(currentModeValues[index]);
                 }
-            };
-            modesScroll.setHorizontalScrollBarEnabled(false);
-            modesScroll.setOverScrollMode(OVER_SCROLL_NEVER);
-            modesScroll.setClipToPadding(false);
-            modesScroll.setPadding(dp(12), 0, dp(12), 0);
-
-            modesRow = new LinearLayout(context);
-            modesRow.setOrientation(HORIZONTAL);
-            modesRow.setGravity(Gravity.CENTER_VERTICAL);
-            modesScroll.addView(modesRow, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
-            addView(modesScroll, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 10));
+            });
+            addView(modeTabBar, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, modeTabBar.getRecommendedHeightDp(), 0, 0, 0, 8));
 
             carouselView = new RecyclerListView(context) {
                 private float startX;
@@ -991,6 +974,7 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
 
         public void bind() {
             targetTabBar.refreshStyle();
+            modeTabBar.refreshStyle();
             selectTarget(selectedTarget, false);
         }
 
@@ -1052,15 +1036,6 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
         }
 
         private void rebuildModeChips(int curMode) {
-            modesRow.removeAllViews();
-            Context ctx = getContext();
-            int accent = Theme.getColor(Theme.key_featuredStickers_addButton, getResourceProvider());
-            if (accent == 0) accent = Theme.getColor(Theme.key_windowBackgroundWhiteBlueText, getResourceProvider());
-            if (accent == 0) accent = 0xff3390ec;
-            int onAccent = app.exteraless.utils.UIUtil.getOnAccentColor(accent);
-            int blackText = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider());
-            int grayText = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2, getResourceProvider());
-
             boolean isMini = selectedTarget == TARGET_MINI;
             int[] modes = isMini
                     ? new int[]{AppearanceConfig.COVER_SHAPE_FOLLOW, AppearanceConfig.COVER_SHAPE_DISABLED, AppearanceConfig.COVER_SHAPE_CYCLE, AppearanceConfig.COVER_SHAPE_RANDOM}
@@ -1072,44 +1047,24 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
                     ? new int[]{0, 0, R.drawable.msg_repeat, R.drawable.player_new_repeat_shuffle}
                     : new int[]{0, R.drawable.msg_repeat, R.drawable.player_new_repeat_shuffle};
 
+            int selectedModeIdx = -1;
             for (int i = 0; i < modes.length; i++) {
-                final int modeVal = modes[i];
-                final boolean active = curMode == modeVal;
-
-                LinearLayout chip = new LinearLayout(ctx);
-                chip.setOrientation(HORIZONTAL);
-                chip.setGravity(Gravity.CENTER);
-                chip.setPadding(dp(12), dp(7), dp(12), dp(7));
-                GradientDrawable bg = new GradientDrawable();
-                bg.setCornerRadius(dp(18));
-                bg.setColor(active ? accent : Theme.multAlpha(blackText, 0.06f));
-                chip.setBackground(bg);
-
-                int fg = active ? onAccent : grayText;
-                if (icons[i] != 0) {
-                    ImageView iv = new ImageView(ctx);
-                    iv.setImageResource(icons[i]);
-                    iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                    iv.setColorFilter(new PorterDuffColorFilter(fg, PorterDuff.Mode.SRC_IN));
-                    chip.addView(iv, LayoutHelper.createLinear(15, 15, Gravity.CENTER_VERTICAL, 0, 0, 6, 0));
+                if (modes[i] == curMode) {
+                    selectedModeIdx = i;
+                    break;
                 }
+            }
 
-                TextView tv = new TextView(ctx);
-                tv.setText(getString(labels[i]));
-                tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
-                tv.setTypeface(AndroidUtilities.getTypeface(active ? AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM : AndroidUtilities.TYPEFACE_ROBOTO_REGULAR));
-                tv.setTextColor(fg);
-                tv.setSingleLine(true);
-                chip.addView(tv, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
-
-                chip.setOnClickListener(v -> {
-                    v.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
-                    applyShapeValue(modeVal);
-                });
-
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                if (i > 0) lp.leftMargin = dp(8);
-                modesRow.addView(chip, lp);
+            if (modeTabTarget != selectedTarget) {
+                modeTabTarget = selectedTarget;
+                currentModeValues = modes;
+                java.util.ArrayList<app.exteraless.appearance.MoltenTabBar.TabItem> items = new java.util.ArrayList<>(modes.length);
+                for (int i = 0; i < modes.length; i++) {
+                    items.add(new app.exteraless.appearance.MoltenTabBar.TabItem(modes[i], getString(labels[i]), icons[i]));
+                }
+                modeTabBar.setTabs(items, selectedModeIdx);
+            } else {
+                modeTabBar.setSelectedIndex(selectedModeIdx, true);
             }
         }
 
