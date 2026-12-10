@@ -178,7 +178,7 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
             int topBarHeight = dp(56);
             FrameLayout tabBarHost = new FrameLayout(context);
             tabBarHost.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
-            tabBarHost.setPadding(dp(16), dp(8), dp(16), dp(8));
+            tabBarHost.setPadding(dp(12), dp(8), dp(12), dp(8));
 
             int surfaceBg = getThemedColor(Theme.key_windowBackgroundWhite);
             int accentColor = getThemedColor(Theme.key_featuredStickers_addButton);
@@ -229,15 +229,29 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
             tabPillContainer.addView(labelsRow, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
             tabBarHost.addView(tabPillContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 40));
 
+            listView.ignoreBlurTopPadding = true;
+            listView.blurTopPadding = 0;
             FrameLayout.LayoutParams lvLp = (FrameLayout.LayoutParams) listView.getLayoutParams();
             if (lvLp != null) {
                 lvLp.topMargin = topBarHeight;
                 listView.setLayoutParams(lvLp);
             }
+            listView.setPadding(0, dp(4), 0, listView.getPaddingBottom());
+            listView.setClipToPadding(false);
             frameLayout.addView(tabBarHost, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, topBarHeight, Gravity.TOP));
             updateTabLabelColors();
         }
         return root;
+    }
+
+    @Override
+    public void onInsets(int left, int top, int right, int bottom) {
+        if (listView != null) {
+            listView.ignoreBlurTopPadding = true;
+            listView.blurTopPadding = 0;
+            listView.setPadding(0, dp(4), 0, bottom);
+            listView.setClipToPadding(false);
+        }
     }
 
     private void updateTabPillBounds(float visualIndex) {
@@ -799,31 +813,32 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
         private final View seekBarView;
         private final VideoPlayerSeekBar seekBar;
         private final TextView timeView;
-        private final TextView stateBadge;
+        private final View playPauseIcon;
         private boolean isPlayingPreview = true;
         private float currentProgress = 0.52f;
 
         public VideoSeekBarPreviewCell(Context context) {
             super(context);
-            setPadding(dp(16), dp(8), dp(16), dp(8));
+            setPadding(dp(12), dp(6), dp(12), dp(6));
             setClipChildren(false);
             setClipToPadding(false);
 
             FrameLayout card = new FrameLayout(context);
             card.setClipChildren(false);
             card.setClipToPadding(false);
+            int radiusDp = Math.max(16, AppearanceConfig.sectionRadius());
             GradientDrawable cardBg = new GradientDrawable(
                     GradientDrawable.Orientation.TL_BR,
-                    new int[]{0xFF1A1C24, 0xFF101218}
+                    new int[]{0xFF181920, 0xFF0E0F14}
             );
-            cardBg.setCornerRadius(dp(20));
-            cardBg.setStroke(dp(1), 0x1FFFFFFF);
+            cardBg.setCornerRadius(dp(radiusDp));
+            cardBg.setStroke(dp(1), 0x1AFFFFFF);
             card.setBackground(cardBg);
 
             LinearLayout topRow = new LinearLayout(context);
             topRow.setOrientation(LinearLayout.HORIZONTAL);
             topRow.setGravity(Gravity.CENTER_VERTICAL);
-            topRow.setPadding(dp(16), dp(12), dp(16), 0);
+            topRow.setPadding(dp(16), dp(12), dp(14), 0);
 
             TextView titleView = new TextView(context);
             titleView.setText(getString(R.string.OEPlayerVideoPreviewTitle));
@@ -832,16 +847,39 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
             titleView.setTextColor(0xE6FFFFFF);
             topRow.addView(titleView, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-            stateBadge = new TextView(context);
-            stateBadge.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
-            stateBadge.setTypeface(AndroidUtilities.bold());
-            stateBadge.setTextColor(0xCCFFFFFF);
-            stateBadge.setPadding(dp(10), dp(4), dp(10), dp(4));
+            final android.graphics.Paint iconPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            iconPaint.setColor(0xE6FFFFFF);
+            iconPaint.setStyle(android.graphics.Paint.Style.FILL);
+            final android.graphics.Path playPath = new android.graphics.Path();
+            playPauseIcon = new View(context) {
+                @Override
+                protected void onDraw(Canvas canvas) {
+                    float cx = getWidth() / 2f;
+                    float cy = getHeight() / 2f;
+                    if (isPlayingPreview) {
+                        float barW = dp(2.6f);
+                        float barH = dp(10f);
+                        float gap = dp(3.2f);
+                        float r = dp(1.2f);
+                        canvas.drawRoundRect(cx - gap / 2f - barW, cy - barH / 2f, cx - gap / 2f, cy + barH / 2f, r, r, iconPaint);
+                        canvas.drawRoundRect(cx + gap / 2f, cy - barH / 2f, cx + gap / 2f + barW, cy + barH / 2f, r, r, iconPaint);
+                    } else {
+                        playPath.rewind();
+                        float s = dp(5.2f);
+                        float ox = dp(1f);
+                        playPath.moveTo(cx - s * 0.7f + ox, cy - s);
+                        playPath.lineTo(cx + s + ox, cy);
+                        playPath.lineTo(cx - s * 0.7f + ox, cy + s);
+                        playPath.close();
+                        canvas.drawPath(playPath, iconPaint);
+                    }
+                }
+            };
             GradientDrawable badgeBg = new GradientDrawable();
             badgeBg.setColor(0x22FFFFFF);
-            badgeBg.setCornerRadius(dp(12));
-            stateBadge.setBackground(badgeBg);
-            topRow.addView(stateBadge, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+            badgeBg.setShape(GradientDrawable.OVAL);
+            playPauseIcon.setBackground(badgeBg);
+            topRow.addView(playPauseIcon, LayoutHelper.createLinear(28, 28));
             card.addView(topRow, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP));
 
             FrameLayout barRow = new FrameLayout(context);
@@ -922,7 +960,7 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
         }
 
         private void updateStateBadge() {
-            stateBadge.setText(isPlayingPreview ? "Play" : "Pause");
+            playPauseIcon.invalidate();
         }
 
         public void invalidateSeekBar() {
@@ -1144,19 +1182,24 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
                 } else if (position == actionButtonsRow) {
                     String active = AppearanceConfig.playerActionButtons();
                     String[] parts = (active != null && !active.isEmpty()) ? active.split(",") : new String[]{"speed", "lyrics", "playlist", "sleep", "queue"};
-                    StringBuilder sb = new StringBuilder();
-                    for (int i = 0; i < parts.length; i++) {
-                        if (i > 0) sb.append(", ");
-                        String a = parts[i].trim();
-                        if ("speed".equals(a)) sb.append(getString(R.string.OEPlayerSpeed));
-                        else if ("lyrics".equals(a)) sb.append(getString(R.string.OEPlayerLyrics));
-                        else if ("playlist".equals(a)) sb.append(getString(R.string.AudioAddToPlaylist));
-                        else if ("sleep".equals(a)) sb.append(getString(R.string.OEAppearancePlayerSleepTimer));
-                        else if ("queue".equals(a)) sb.append(getString(R.string.OEPlayerQueue));
-                        else if ("share".equals(a)) sb.append(getString(R.string.Forward));
-                        else if ("like".equals(a)) sb.append(getString(R.string.AudioSaveToMyProfile));
+                    List<String> names = new ArrayList<>();
+                    for (String raw : parts) {
+                        String a = raw.trim();
+                        if ("speed".equals(a)) names.add(getString(R.string.OEPlayerSpeed));
+                        else if ("lyrics".equals(a)) names.add(getString(R.string.OEPlayerLyrics));
+                        else if ("playlist".equals(a)) names.add(getString(R.string.AudioAddToPlaylist));
+                        else if ("sleep".equals(a)) names.add(getString(R.string.OEAppearancePlayerSleepTimer));
+                        else if ("queue".equals(a)) names.add(getString(R.string.OEPlayerQueue));
+                        else if ("share".equals(a)) names.add(getString(R.string.Forward));
+                        else if ("like".equals(a)) names.add(getString(R.string.AudioSaveToMyProfile));
                     }
-                    cell.setTextAndValue(getString(R.string.OEPlayerActionButtons), sb.toString(), true);
+                    String summary;
+                    if (names.size() <= 2) {
+                        summary = TextUtils.join(", ", names);
+                    } else {
+                        summary = names.get(0) + ", " + names.get(1) + " +" + (names.size() - 2);
+                    }
+                    cell.setTextAndValue(getString(R.string.OEPlayerActionButtons), summary, true);
                 } else if (position == seekbarIndicatorRow) {
                     int ind = AppearanceConfig.playerSeekbarIndicator();
                     String indName = ind == 1 ? getString(R.string.OEPlayerSeekbarIndicatorBar) : ind == 2 ? getString(R.string.OEPlayerSeekbarIndicatorNone) : getString(R.string.OEPlayerSeekbarIndicatorDot);
