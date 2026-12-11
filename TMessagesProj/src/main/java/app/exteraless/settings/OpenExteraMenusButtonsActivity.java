@@ -9,7 +9,21 @@ import android.view.ViewGroup;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
+import android.graphics.Typeface;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.TextUtils;
+
+import androidx.recyclerview.widget.ItemTouchHelper;
+import androidx.recyclerview.widget.LinearLayoutManager;
+
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
+import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.Components.TextStyleSpan;
+import org.telegram.ui.Components.TypefaceSpan;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.CheckBoxCell;
 import org.telegram.ui.Cells.TextCheckCell;
@@ -47,6 +61,18 @@ public class OpenExteraMenusButtonsActivity extends BaseNekoSettingsActivity {
     private int actionBarForwardRow;
     private int actionBarExportImageRow;
     private boolean actionBarButtonsExpanded;
+    private int profileButtonsGroupRow;
+    private int profileBtnMessageRow;
+    private int profileBtnNotificationRow;
+    private int profileBtnCallRow;
+    private int profileBtnVideoRow;
+    private int profileBtnGiftRow;
+    private int profileBtnShareRow;
+    private int profileBtnDiscussRow;
+    private int profileBtnStoryRow;
+    private int profileBtnVoiceChatRow;
+    private int profileBtnLeaveRow;
+    private boolean profileButtonsExpanded;
     private int buttonsDividerRow;
 
     private int menusHeaderRow;
@@ -95,6 +121,7 @@ public class OpenExteraMenusButtonsActivity extends BaseNekoSettingsActivity {
     private boolean messageMenuExpanded;
 
     private int groupedMessageMenuRow;
+    private int textStyleRow;
 
     private int mediaViewerMenuGroupRow;
     private int mediaMenuForwardRow;
@@ -123,6 +150,7 @@ public class OpenExteraMenusButtonsActivity extends BaseNekoSettingsActivity {
     protected java.util.List<CollapsibleGroup> collapsibleGroups() {
         return java.util.Arrays.asList(
                 new CollapsibleGroup(() -> actionBarButtonsExpanded, expanded -> actionBarButtonsExpanded = expanded),
+                new CollapsibleGroup(() -> profileButtonsExpanded, expanded -> profileButtonsExpanded = expanded),
                 new CollapsibleGroup(() -> chatMenuExpanded, expanded -> chatMenuExpanded = expanded),
                 new CollapsibleGroup(() -> messageMenuExpanded, expanded -> messageMenuExpanded = expanded),
                 new CollapsibleGroup(() -> mediaViewerMenuExpanded, expanded -> mediaViewerMenuExpanded = expanded),
@@ -148,6 +176,24 @@ public class OpenExteraMenusButtonsActivity extends BaseNekoSettingsActivity {
         } else {
             actionBarReplyRow = actionBarEditRow = actionBarSelectBetweenRow
                     = actionBarCopyRow = actionBarForwardRow = actionBarExportImageRow = -1;
+        }
+        profileButtonsGroupRow = addRow("profileButtons");
+        if (profileButtonsExpanded) {
+            profileBtnMessageRow = addRow();
+            profileBtnNotificationRow = addRow();
+            profileBtnCallRow = addRow();
+            profileBtnVideoRow = addRow();
+            profileBtnGiftRow = addRow();
+            profileBtnShareRow = addRow();
+            profileBtnDiscussRow = addRow();
+            profileBtnStoryRow = addRow();
+            profileBtnVoiceChatRow = addRow();
+            profileBtnLeaveRow = addRow();
+        } else {
+            profileBtnMessageRow = profileBtnNotificationRow = profileBtnCallRow
+                    = profileBtnVideoRow = profileBtnGiftRow = profileBtnShareRow
+                    = profileBtnDiscussRow = profileBtnStoryRow = profileBtnVoiceChatRow
+                    = profileBtnLeaveRow = -1;
         }
         buttonsDividerRow = addRow();
 
@@ -214,6 +260,7 @@ public class OpenExteraMenusButtonsActivity extends BaseNekoSettingsActivity {
         }
 
         groupedMessageMenuRow = addRow("groupedMessageMenu");
+        textStyleRow = addRow("textStyle", "TextStyle");
 
         mediaViewerMenuGroupRow = addRow("mediaViewerMenu");
         if (mediaViewerMenuExpanded) {
@@ -291,6 +338,13 @@ public class OpenExteraMenusButtonsActivity extends BaseNekoSettingsActivity {
         } else if (position == actionBarButtonsGroupRow) {
             actionBarButtonsExpanded = !actionBarButtonsExpanded;
             reloadList();
+            return;
+        } else if (position == profileButtonsGroupRow) {
+            profileButtonsExpanded = !profileButtonsExpanded;
+            reloadList();
+            return;
+        } else if (position == textStyleRow) {
+            showTextStyleDialog();
             return;
         } else if (position == chatMenuGroupRow) {
             chatMenuExpanded = !chatMenuExpanded;
@@ -375,6 +429,188 @@ public class OpenExteraMenusButtonsActivity extends BaseNekoSettingsActivity {
         if (listAdapter != null && chatMenuGroupRow >= 0) {
             listAdapter.notifyItemChanged(chatMenuGroupRow);
         }
+    }
+
+    private ConfigItem[] profileButtonItems() {
+        return new ConfigItem[]{
+                ChatsConfig.profileButtonMessage,
+                ChatsConfig.profileButtonNotification,
+                ChatsConfig.profileButtonCall,
+                ChatsConfig.profileButtonVideo,
+                ChatsConfig.profileButtonGift,
+                ChatsConfig.profileButtonShare,
+                ChatsConfig.profileButtonDiscuss,
+                ChatsConfig.profileButtonStory,
+                ChatsConfig.profileButtonVoiceChat,
+                ChatsConfig.profileButtonLeave
+        };
+    }
+
+    private static boolean isRussianLocale() {
+        try {
+            String lang = LocaleController.getInstance().getCurrentLocale().getLanguage();
+            return "ru".equalsIgnoreCase(lang) || "uk".equalsIgnoreCase(lang) || "be".equalsIgnoreCase(lang);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private void showTextStyleDialog() {
+        Context ctx = getParentActivity();
+        if (ctx == null) {
+            return;
+        }
+        final class StyleItem {
+            final String key;
+            final CharSequence title;
+            final ConfigItem config;
+
+            StyleItem(String key, CharSequence title, ConfigItem config) {
+                this.key = key;
+                this.title = title;
+                this.config = config;
+            }
+        }
+
+        java.util.ArrayList<StyleItem> items = new java.util.ArrayList<>();
+        items.add(new StyleItem("translate", getString(R.string.Translate), NaConfig.INSTANCE.getShowTextTranslate()));
+        SpannableStringBuilder sb = new SpannableStringBuilder(getString(R.string.Bold));
+        sb.setSpan(new TypefaceSpan(AndroidUtilities.bold()), 0, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        items.add(new StyleItem("bold", sb, NaConfig.INSTANCE.getShowTextBold()));
+        sb = new SpannableStringBuilder(getString(R.string.Italic));
+        sb.setSpan(new TypefaceSpan(AndroidUtilities.getTypeface("fonts/ritalic.ttf")), 0, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        items.add(new StyleItem("italic", sb, NaConfig.INSTANCE.getShowTextItalic()));
+        sb = new SpannableStringBuilder(getString(R.string.Mono));
+        sb.setSpan(new TypefaceSpan(Typeface.MONOSPACE), 0, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        items.add(new StyleItem("mono", sb, NaConfig.INSTANCE.getShowTextMono()));
+        sb = new SpannableStringBuilder(getString(R.string.MonoCode));
+        sb.setSpan(new TypefaceSpan(Typeface.MONOSPACE), 0, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        items.add(new StyleItem("code", sb, NaConfig.INSTANCE.getShowTextMonoCode()));
+        sb = new SpannableStringBuilder(getString(R.string.Strike));
+        TextStyleSpan.TextStyleRun run = new TextStyleSpan.TextStyleRun();
+        run.flags |= TextStyleSpan.FLAG_STYLE_STRIKE;
+        sb.setSpan(new TextStyleSpan(run), 0, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        items.add(new StyleItem("strike", sb, NaConfig.INSTANCE.getShowTextStrikethrough()));
+        sb = new SpannableStringBuilder(getString(R.string.Underline));
+        run = new TextStyleSpan.TextStyleRun();
+        run.flags |= TextStyleSpan.FLAG_STYLE_UNDERLINE;
+        sb.setSpan(new TextStyleSpan(run), 0, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        items.add(new StyleItem("underline", sb, NaConfig.INSTANCE.getShowTextUnderline()));
+        items.add(new StyleItem("quote", getString(R.string.Quote), NaConfig.INSTANCE.getShowTextQuote()));
+        items.add(new StyleItem("spoiler", getString(R.string.Spoiler), NaConfig.INSTANCE.getShowTextSpoiler()));
+        items.add(new StyleItem("link", getString(R.string.CreateLink), NaConfig.INSTANCE.getShowTextCreateLink()));
+        items.add(new StyleItem("mention", getString(R.string.CreateMention), NaConfig.INSTANCE.getShowTextCreateMention()));
+        items.add(new StyleItem("date", getString(R.string.FormattedDate), NaConfig.INSTANCE.getShowTextCreateDate()));
+        items.add(new StyleItem("regular", getString(R.string.Regular), NaConfig.INSTANCE.getShowTextRegular()));
+
+        String orderStr = NaConfig.INSTANCE.getTextStyleOrder().String();
+        java.util.ArrayList<StyleItem> ordered = new java.util.ArrayList<>();
+        if (!TextUtils.isEmpty(orderStr)) {
+            for (String k : orderStr.split(",")) {
+                for (StyleItem it : items) {
+                    if (it.key.equals(k) && !ordered.contains(it)) {
+                        ordered.add(it);
+                    }
+                }
+            }
+            for (StyleItem it : items) {
+                if (!ordered.contains(it)) {
+                    ordered.add(it);
+                }
+            }
+        } else {
+            ordered.addAll(items);
+        }
+
+        RecyclerView rv = new RecyclerView(ctx);
+        rv.setLayoutManager(new LinearLayoutManager(ctx, LinearLayoutManager.VERTICAL, false));
+        final class VH extends RecyclerView.ViewHolder {
+            final TextCheckCell cell;
+            VH(TextCheckCell c) {
+                super(c);
+                cell = c;
+            }
+        }
+        final RecyclerView.Adapter<VH> adapter = new RecyclerView.Adapter<VH>() {
+            @NonNull
+            @Override
+            public VH onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+                TextCheckCell c = new TextCheckCell(ctx);
+                c.setBackground(Theme.getSelectorDrawable(false));
+                return new VH(c);
+            }
+
+            @Override
+            public void onBindViewHolder(@NonNull VH holder, int position) {
+                StyleItem it = ordered.get(position);
+                holder.cell.setTextAndCheck(it.title, it.config.Bool(), false);
+                holder.cell.setOnClickListener(v -> {
+                    int pos = holder.getAdapterPosition();
+                    if (pos < 0 || pos >= ordered.size()) return;
+                    StyleItem ii = ordered.get(pos);
+                    ii.config.toggleConfigBool();
+                    holder.cell.setChecked(ii.config.Bool());
+                    NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
+                });
+            }
+
+            @Override
+            public int getItemCount() {
+                return ordered.size();
+            }
+        };
+        rv.setAdapter(adapter);
+
+        ItemTouchHelper helper = new ItemTouchHelper(new ItemTouchHelper.Callback() {
+            @Override
+            public int getMovementFlags(@NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder viewHolder) {
+                return makeMovementFlags(ItemTouchHelper.UP | ItemTouchHelper.DOWN, 0);
+            }
+
+            @Override
+            public boolean onMove(@NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder viewHolder, @NonNull RecyclerView.ViewHolder target) {
+                int from = viewHolder.getAdapterPosition();
+                int to = target.getAdapterPosition();
+                StyleItem it = ordered.remove(from);
+                ordered.add(to, it);
+                adapter.notifyItemMoved(from, to);
+                return true;
+            }
+
+            @Override
+            public void onSwiped(@NonNull RecyclerView.ViewHolder viewHolder, int direction) {}
+        });
+        helper.attachToRecyclerView(rv);
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(ctx);
+        builder.setTitle(getString(R.string.TextStyle));
+        builder.setView(rv);
+        builder.setPositiveButton(getString(R.string.OK), (d, which) -> {
+            StringBuilder sbOrder = new StringBuilder();
+            for (int i = 0; i < ordered.size(); i++) {
+                if (i > 0) sbOrder.append(",");
+                sbOrder.append(ordered.get(i).key);
+            }
+            NaConfig.INSTANCE.getTextStyleOrder().setConfigString(sbOrder.toString());
+            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
+        });
+        builder.setNegativeButton(getString(R.string.Cancel), null);
+        builder.setNeutralButton(getString(R.string.Reset), (d, which) -> {
+            String def = "translate,bold,italic,mono,code,strike,underline,quote,spoiler,link,mention,date,regular";
+            NaConfig.INSTANCE.getTextStyleOrder().setConfigString(def);
+            ordered.clear();
+            for (String k : def.split(",")) {
+                for (StyleItem it : items) {
+                    if (it.key.equals(k) && !ordered.contains(it)) ordered.add(it);
+                }
+            }
+            for (StyleItem it : items) {
+                if (!ordered.contains(it)) ordered.add(it);
+            }
+            adapter.notifyDataSetChanged();
+            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
+        });
+        builder.create().show();
     }
 
     private ConfigItem[] actionBarItems() {
@@ -478,6 +714,13 @@ public class OpenExteraMenusButtonsActivity extends BaseNekoSettingsActivity {
                 || position == actionBarForwardRow || position == actionBarExportImageRow) {
             return actionBarButtonsGroupRow;
         }
+        if (position == profileBtnMessageRow || position == profileBtnNotificationRow
+                || position == profileBtnCallRow || position == profileBtnVideoRow
+                || position == profileBtnGiftRow || position == profileBtnShareRow
+                || position == profileBtnDiscussRow || position == profileBtnStoryRow
+                || position == profileBtnVoiceChatRow || position == profileBtnLeaveRow) {
+            return profileButtonsGroupRow;
+        }
         if (position == chatMenuAdminsRow || position == chatMenuRecentActionsRow
                 || position == chatMenuStatisticsRow || position == chatMenuPermissionsRow
                 || position == chatMenuMembersRow || position == chatMenuBoostRow
@@ -521,6 +764,17 @@ public class OpenExteraMenusButtonsActivity extends BaseNekoSettingsActivity {
         if (position == actionBarCopyRow) return NaConfig.INSTANCE.getActionBarButtonCopy();
         if (position == actionBarForwardRow) return NaConfig.INSTANCE.getActionBarButtonForward();
         if (position == actionBarExportImageRow) return NaConfig.INSTANCE.getActionBarButtonExportImage();
+
+        if (position == profileBtnMessageRow) return ChatsConfig.profileButtonMessage;
+        if (position == profileBtnNotificationRow) return ChatsConfig.profileButtonNotification;
+        if (position == profileBtnCallRow) return ChatsConfig.profileButtonCall;
+        if (position == profileBtnVideoRow) return ChatsConfig.profileButtonVideo;
+        if (position == profileBtnGiftRow) return ChatsConfig.profileButtonGift;
+        if (position == profileBtnShareRow) return ChatsConfig.profileButtonShare;
+        if (position == profileBtnDiscussRow) return ChatsConfig.profileButtonDiscuss;
+        if (position == profileBtnStoryRow) return ChatsConfig.profileButtonStory;
+        if (position == profileBtnVoiceChatRow) return ChatsConfig.profileButtonVoiceChat;
+        if (position == profileBtnLeaveRow) return ChatsConfig.profileButtonLeave;
 
         if (position == chatMenuAdminsRow) return NaConfig.INSTANCE.getShortcutsAdministrators();
         if (position == chatMenuRecentActionsRow) return NaConfig.INSTANCE.getShortcutsRecentActions();
@@ -634,6 +888,8 @@ public class OpenExteraMenusButtonsActivity extends BaseNekoSettingsActivity {
                     CharSequence[] options = bottomButtonOptions();
                     cell.setTextAndValue(getString(R.string.OEChatsBottomButton),
                             options[clampIndex(ChatsConfig.bottomButton(), options.length)], true);
+                } else if (position == textStyleRow) {
+                    cell.setText(getString(R.string.TextStyle), true);
                 }
             } else if (type == TYPE_CHECK) {
                 TextCheckCell cell = (TextCheckCell) holder.itemView;
@@ -648,8 +904,14 @@ public class OpenExteraMenusButtonsActivity extends BaseNekoSettingsActivity {
                 if (position == actionBarButtonsGroupRow) {
                     ConfigItem[] items = actionBarItems();
                     int selected = countEnabled(items);
-                    cell.setTextAndCheck(getString(R.string.ActionBarButtons), selected > 0, actionBarButtonsExpanded);
+                    cell.setTextAndCheck(getString(R.string.ActionBarButtons), selected > 0, true);
                     cell.setCollapseArrow(selected + "/" + items.length, !actionBarButtonsExpanded, () -> toggleGroup(items));
+                } else if (position == profileButtonsGroupRow) {
+                    ConfigItem[] items = profileButtonItems();
+                    int selected = countEnabled(items);
+                    String label = isRussianLocale() ? "Кнопки профиля" : "Profile buttons";
+                    cell.setTextAndCheck(label, selected > 0, profileButtonsExpanded);
+                    cell.setCollapseArrow(selected + "/" + items.length, !profileButtonsExpanded, () -> toggleGroup(items));
                 } else if (position == chatMenuGroupRow) {
                     ConfigItem[] items = chatMenuItems();
                     int selected = countEnabled(items);
@@ -684,7 +946,27 @@ public class OpenExteraMenusButtonsActivity extends BaseNekoSettingsActivity {
                 } else if (position == actionBarForwardRow) {
                     cell.setText(getString(R.string.Forward), "", NaConfig.INSTANCE.getActionBarButtonForward().Bool(), true, true);
                 } else if (position == actionBarExportImageRow) {
-                    cell.setText(getString(R.string.MessageExport), "", NaConfig.INSTANCE.getActionBarButtonExportImage().Bool(), false, true);
+                    cell.setText(getString(R.string.MessageExport), "", NaConfig.INSTANCE.getActionBarButtonExportImage().Bool(), true, true);
+                } else if (position == profileBtnMessageRow) {
+                    cell.setText(getString(R.string.ProfileActionsMessage), "", ChatsConfig.profileButtonMessage.Bool(), true, true);
+                } else if (position == profileBtnNotificationRow) {
+                    cell.setText(getString(R.string.ProfileButtonMute), "", ChatsConfig.profileButtonNotification.Bool(), true, true);
+                } else if (position == profileBtnCallRow) {
+                    cell.setText(getString(R.string.ProfileActionsCall), "", ChatsConfig.profileButtonCall.Bool(), true, true);
+                } else if (position == profileBtnVideoRow) {
+                    cell.setText(getString(R.string.ProfileActionsVideo), "", ChatsConfig.profileButtonVideo.Bool(), true, true);
+                } else if (position == profileBtnGiftRow) {
+                    cell.setText(getString(R.string.ProfileActionsGift), "", ChatsConfig.profileButtonGift.Bool(), true, true);
+                } else if (position == profileBtnShareRow) {
+                    cell.setText(getString(R.string.ProfileActionsShare), "", ChatsConfig.profileButtonShare.Bool(), true, true);
+                } else if (position == profileBtnDiscussRow) {
+                    cell.setText(getString(R.string.ProfileActionsDiscuss), "", ChatsConfig.profileButtonDiscuss.Bool(), true, true);
+                } else if (position == profileBtnStoryRow) {
+                    cell.setText(getString(R.string.ProfileActionsAddStory), "", ChatsConfig.profileButtonStory.Bool(), true, true);
+                } else if (position == profileBtnVoiceChatRow) {
+                    cell.setText(getString(R.string.ProfileActionsVoiceChat), "", ChatsConfig.profileButtonVoiceChat.Bool(), true, true);
+                } else if (position == profileBtnLeaveRow) {
+                    cell.setText(getString(R.string.ProfileActionsLeave), "", ChatsConfig.profileButtonLeave.Bool(), false, true);
                 } else if (position == chatMenuAdminsRow) {
                     cell.setText(getString(R.string.ChannelAdministrators), "", NaConfig.INSTANCE.getShortcutsAdministrators().Bool(), true, true);
                 } else if (position == chatMenuRecentActionsRow) {
@@ -786,8 +1068,8 @@ public class OpenExteraMenusButtonsActivity extends BaseNekoSettingsActivity {
                 cell.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
             } else if (type == TYPE_INFO_PRIVACY) {
                 TextInfoPrivacyCell cell = (TextInfoPrivacyCell) holder.itemView;
-                cell.setText(null);
                 boolean bottom = position == menusDividerRow;
+                cell.setText(bottom ? getString(R.string.GroupedMessageMenuNotice) : null);
                 cell.setBackground(Theme.getThemedDrawable(mContext,
                         bottom ? R.drawable.greydivider_bottom : R.drawable.greydivider,
                         Theme.key_windowBackgroundGrayShadow));
@@ -808,12 +1090,12 @@ public class OpenExteraMenusButtonsActivity extends BaseNekoSettingsActivity {
             if (position == buttonsDividerRow || position == menusDividerRow) {
                 return TYPE_INFO_PRIVACY;
             }
-            if (position == bottomButtonRow) {
+            if (position == bottomButtonRow || position == textStyleRow) {
                 return TYPE_SETTINGS;
             }
-            if (position == actionBarButtonsGroupRow || position == chatMenuGroupRow
-                    || position == messageMenuGroupRow || position == mediaViewerMenuGroupRow
-                    || position == deleteMenuGroupRow) {
+            if (position == actionBarButtonsGroupRow || position == profileButtonsGroupRow
+                    || position == chatMenuGroupRow || position == messageMenuGroupRow
+                    || position == mediaViewerMenuGroupRow || position == deleteMenuGroupRow) {
                 return TYPE_EXPANDABLE_SWITCH;
             }
             if (groupHeaderFor(position) != -1) {

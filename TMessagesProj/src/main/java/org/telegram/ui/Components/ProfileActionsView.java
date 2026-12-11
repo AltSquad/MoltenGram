@@ -898,6 +898,9 @@ public class ProfileActionsView extends View {
     }
 
     public void set(int key, boolean enabled) {
+        if (enabled && !app.exteraless.chats.ChatsConfig.isProfileActionAllowed(key)) {
+            enabled = false;
+        }
         boolean changed;
         if (enabled) {
             changed = allAvailableActions.add(key);
@@ -912,6 +915,12 @@ public class ProfileActionsView extends View {
     public void setNotifications(boolean enabled) {
         final boolean animated = isNotificationsEnabled != enabled;
         isNotificationsEnabled = enabled;
+        if (!app.exteraless.chats.ChatsConfig.isProfileActionAllowed(KEY_NOTIFICATION)) {
+            if (allAvailableActions.remove(KEY_NOTIFICATION)) {
+                applyVisibleActions();
+            }
+            return;
+        }
         Action notificationAction = find(KEY_NOTIFICATION);
         if (notificationAction != null) {
             updateNotification(notificationAction, animated);
