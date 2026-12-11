@@ -55,12 +55,8 @@ jobs:
           python-version: '3.11'
       - name: Point Chaquopy at that Python
         run: echo "CHAQUOPY_BUILD_PYTHON=$(which python3.11 || which python)" >> $GITHUB_ENV
-      - name: Set up Ccache
-        uses: hendrikmuhs/ccache-action@v1.2.23
-        with:
-          key: android-ndk-ndk29
-          max-size: 4G
       - name: Cache Native Build (.cxx)
+        id: cxx_cache
         uses: actions/cache@v4
         with:
           path: |
@@ -69,6 +65,12 @@ jobs:
           key: cxx-ndk29-${{ hashFiles('TMessagesProj/jni/CMakeLists.txt', 'TMessagesProj/jni/*.c', 'TMessagesProj/jni/*.cpp', 'TMessagesProj/jni/*.h', 'TMessagesProj/build.gradle') }}
           restore-keys: |
             cxx-ndk29-
+      - name: Set up Ccache
+        uses: hendrikmuhs/ccache-action@v1.2.23
+        with:
+          key: android-ndk-ndk29
+          max-size: 4G
+          save: ${{ steps.cxx_cache.outputs.cache-hit != 'true' }}
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
       - name: Set up Android SDK Tools
