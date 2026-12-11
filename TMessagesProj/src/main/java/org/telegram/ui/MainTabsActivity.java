@@ -593,7 +593,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             return;
         }
 
-        final int unreadCount = MessagesStorage.getInstance(currentAccount).getMainUnreadCount();
+        final int unreadCount = NaConfig.INSTANCE.getIgnoreUnreadCount().Int() == NekoConfig.DIALOG_FILTER_EXCLUDE_ALL ? 0 : MessagesStorage.getInstance(currentAccount).getMainUnreadCount();
         if (unreadCount > 0) {
             final String unreadCountFmt = LocaleController.formatNumber(unreadCount, ',');
             tabs[INDEX_CHATS].setCounter(unreadCountFmt, false, animated);
@@ -1514,7 +1514,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (posChats >= 0 && !NaConfig.INSTANCE.getDisableDialogsFloatingButton().Bool()) {
             fabFactor = Math.max(fabFactor, 1f - MathUtils.clamp(Math.abs(posChats - animatedPos), 0f, 1f));
         }
-        if (!isFeedTabEnabled() && !MainTabsHelper.isContactsTabHidden()) {
+        if (!newsTabShown && !isFeedTabEnabled() && !MainTabsHelper.isContactsTabHidden()) {
             final int posContacts = getPositionContacts();
             if (posContacts >= 0) {
                 fabFactor = Math.max(fabFactor, 1f - MathUtils.clamp(Math.abs(posContacts - animatedPos), 0f, 1f));

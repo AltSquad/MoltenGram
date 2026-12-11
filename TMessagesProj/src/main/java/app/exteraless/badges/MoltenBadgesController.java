@@ -52,8 +52,8 @@ public final class MoltenBadgesController {
     public static final String DEFAULT_PACK_SHORT_NAME = "MoltenGram";
 
     private static final String[] REGISTRY_URLS = new String[]{
-            "https://cdn.jsdelivr.net/gh/AltSquad/MoltenGram-Badges@main/badges.json",
-            "https://raw.githubusercontent.com/AltSquad/MoltenGram-Badges/main/badges.json"
+            "https://raw.githubusercontent.com/AltSquad/MoltenGram-Badges/main/badges.json",
+            "https://cdn.jsdelivr.net/gh/AltSquad/MoltenGram-Badges@main/badges.json"
     };
 
     public static final int DISPLAY_MODE_AFTER_NAME = 0;   // emoji_status (exteraGram style)
@@ -67,7 +67,7 @@ public final class MoltenBadgesController {
     private static final String KEY_PACK_DOCS = "pack_doc_ids";
     private static final String KEY_PACK_NAME = "pack_name";
 
-    private static final long SYNC_INTERVAL_MS = 10L * 60L * 1000L;
+    private static final long SYNC_INTERVAL_MS = 2L * 60L * 1000L;
     private static final int HTTP_TIMEOUT_MS = 12_000;
 
     private static final int UPDATE_MASK_BADGE_REFRESH =
@@ -426,8 +426,10 @@ public final class MoltenBadgesController {
                         conn = (HttpURLConnection) url.openConnection();
                         conn.setConnectTimeout(HTTP_TIMEOUT_MS);
                         conn.setReadTimeout(HTTP_TIMEOUT_MS);
+                        conn.setUseCaches(false);
                         conn.setRequestMethod("GET");
                         conn.setRequestProperty("Accept", "application/json");
+                        conn.setRequestProperty("Cache-Control", "no-cache");
                         conn.setRequestProperty("User-Agent", "MoltenGram/" + org.telegram.messenger.BuildVars.BUILD_VERSION_STRING);
                         if (!TextUtils.isEmpty(savedEtag)) {
                             conn.setRequestProperty("If-None-Match", savedEtag);
@@ -737,7 +739,8 @@ public final class MoltenBadgesController {
 
         SharedPreferences prefs = getPrefs();
         if (prefs == null) return;
-        lastSyncMs = prefs.getLong(KEY_LAST_SYNC_MS, 0L);
+        // Keep lastSyncMs = 0 on cold start so a fresh process immediately checks ETag for new badges
+        lastSyncMs = 0L;
 
         String savedPackName = prefs.getString(KEY_PACK_NAME, DEFAULT_PACK_SHORT_NAME);
         if (!TextUtils.isEmpty(savedPackName)) {

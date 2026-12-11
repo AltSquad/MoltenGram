@@ -3610,8 +3610,7 @@ public class MessagesStorage extends BaseController {
             }
             cursor.dispose();
 */
-            cursor = database.queryFinalized("SELECT did, folder_id, unread_count, unread_count_i FROM dialogs WHERE unread_count > 0 OR flags > 0 UNION ALL " +
-                    "SELECT did, folder_id, unread_count, unread_count_i FROM dialogs WHERE unread_count_i > 0");
+            cursor = database.queryFinalized("SELECT did, folder_id, unread_count, unread_count_i FROM dialogs WHERE unread_count > 0 OR (flags & 1) != 0 OR unread_count_i > 0");
             while (cursor.next()) {
                 int folderId = cursor.intValue(1);
                 long did = cursor.longValue(0);
@@ -3783,7 +3782,7 @@ public class MessagesStorage extends BaseController {
                     filter = null;
                     flags = MessagesController.DIALOG_FILTER_FLAG_ALL_CHATS;
                     if (a == N) {
-                        if (!getNotificationsController().showBadgeMuted) {
+                        if (!getNotificationsController().showBadgeMuted || NaConfig.INSTANCE.getIgnoreUnreadCount().Int() == NekoConfig.DIALOG_FILTER_EXCLUDE_MUTED) {
                             flags |= MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_MUTED;
                         }
                         flags |= MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_ARCHIVED;

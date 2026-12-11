@@ -67,6 +67,30 @@ public final class BadgesController {
         return null;
     }
 
+    public BadgeDTO getVerificationBadge(TLObject object) {
+        long id = 0L;
+        boolean isChat = false;
+        if (object instanceof TLRPC.User) {
+            id = ((TLRPC.User) object).id;
+        } else if (object instanceof TLRPC.Chat) {
+            id = ((TLRPC.Chat) object).id;
+            isChat = true;
+        }
+        if (id == 0L) {
+            return null;
+        }
+        long moltenDocId = app.exteraless.badges.MoltenBadgesController.getVerificationBadgeId(id);
+        if (moltenDocId == 0L) {
+            return null;
+        }
+        app.exteraless.badges.MoltenBadgesController.BadgeInfo info =
+                app.exteraless.badges.MoltenBadgesController.getBadge(id);
+        String desc = info != null
+                ? app.exteraless.badges.MoltenBadgesController.formatDescription(info, "", isChat)
+                : null;
+        return new BadgeDTO(moltenDocId, desc);
+    }
+
     public ApiBadgeSource getApiBadgeSource() {
         return apiBadgeSource;
     }

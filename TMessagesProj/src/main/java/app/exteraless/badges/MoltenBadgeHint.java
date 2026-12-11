@@ -87,6 +87,7 @@ public final class MoltenBadgeHint {
         hint.setRoundingWithCornerEffect(false);
         hint.setRounding(16);
         hint.setBgColor(backgroundColor);
+        hint.setAlpha(0.0f);
         if (onClick != null) {
             hint.setOnClickListener(v -> onClick.run());
         }
@@ -125,21 +126,28 @@ public final class MoltenBadgeHint {
             float expanded,
             boolean visible
     ) {
-        if (hint == null || nameView == null || badgeDrawable == null) {
+        if (hint == null || nameView == null) {
             return;
         }
         final int drawableX;
-        if (nameView.getRightDrawable() == badgeDrawable) {
+        if (badgeDrawable == null) {
+            visible = false;
+            drawableX = -1;
+        } else if (nameView.getRightDrawable() == badgeDrawable) {
             drawableX = nameView.getRightDrawableX();
         } else if (nameView.getRightDrawable2() == badgeDrawable) {
             drawableX = nameView.rightDrawable2X;
+        } else if (nameView.getLeftDrawable() == badgeDrawable) {
+            drawableX = nameView.leftDrawableX;
         } else {
             visible = false;
-            drawableX = 0;
+            drawableX = -1;
         }
-        visible &= drawableX >= 0 && drawableX <= nameView.getWidth();
-        hint.setJointPx(0, -hint.getPaddingLeft() + nameView.getX() + drawableX * nameView.getScaleX());
-        hint.setTranslationY(-hint.getPaddingBottom() + nameView.getY() - dp(24) + lerp(dp(6), -dp(12), expanded));
+        visible &= drawableX > 0 && drawableX <= nameView.getWidth();
+        if (drawableX > 0) {
+            hint.setJointPx(0, -hint.getPaddingLeft() + nameView.getX() + drawableX * nameView.getScaleX());
+            hint.setTranslationY(-hint.getPaddingBottom() + nameView.getY() - dp(24) + lerp(dp(6), -dp(12), expanded));
+        }
         hint.setBgColor(ColorUtils.blendARGB(backgroundColor, 0x50000000, expanded));
         final int currentTextColor = ColorUtils.blendARGB(textColor, Color.WHITE, expanded);
         if (appliedTextColor != currentTextColor) {
