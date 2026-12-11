@@ -46,6 +46,7 @@ public class ShizukuController {
     };
 
     public static ShizukuController getInstance() {
+        if (PluginSinkGate.refuseFromPlugin("ShizukuController.getInstance", false)) return null;
         if (instance == null) {
             synchronized (ShizukuController.class) {
                 if (instance == null) {

@@ -487,23 +487,46 @@ _JAVA_CLASS_DENIED = frozenset({
     "java.lang.Process",
     "java.lang.ProcessImpl",
     "java.lang.UNIXProcess",
+    "app.exteraless.shizuku.ShizukuController",
+    "app.exteraless.shizuku.ShizukuConfig",
+    "app.exteraless.shizuku.ShizukuSettingsActivity",
+    "rikka.shizuku.Shizuku",
 })
 
+_JAVA_CLASS_DENIED_PREFIXES = (
+    "app.exteraless.shizuku.",
+    "rikka.shizuku.",
+    "moe.shizuku.",
+)
+
 _DENIED_CLASS_PACKAGES = frozenset(
-    name.rpartition(".")[0] for name in _JAVA_CLASS_DENIED)
+    {name.rpartition(".")[0] for name in _JAVA_CLASS_DENIED}
+    | {p.rstrip(".") for p in _JAVA_CLASS_DENIED_PREFIXES}
+)
+
+
+def _is_denied_java_class(name) -> bool:
+    if type(name) is not str:
+        return False
+    if name in _JAVA_CLASS_DENIED:
+        return True
+    for prefix in _JAVA_CLASS_DENIED_PREFIXES:
+        if name.startswith(prefix):
+            return True
+    return False
 
 
 def _deny_denied_java_class(name, fromlist=()) -> None:
     if type(name) is not str:
         return
-    if name not in _JAVA_CLASS_DENIED and name not in _DENIED_CLASS_PACKAGES:
+    if not _is_denied_java_class(name) and name not in _DENIED_CLASS_PACKAGES:
         return
     candidates = [name]
     if fromlist:
         candidates.extend(f"{name}.{item}" for item in fromlist
                           if isinstance(item, str) and item != "*")
     for candidate in candidates:
-        if candidate not in _JAVA_CLASS_DENIED:
+        if not _is_denied_java_class(candidate):
             continue
         if unsafe_mode() or _engine_lookup():
             return
@@ -615,7 +638,7 @@ def guard_java_class(name):
     """
     if unsafe_mode() or _engine_lookup():
         return True
-    if name in _JAVA_CLASS_DENIED:
+    if _is_denied_java_class(name):
         pid = plugin_frame_owner()
         if pid is not None:
             _log_once(f"{pid}|jclass|{name}",
@@ -682,7 +705,7 @@ def _reflection_verdict_uncached(name):
         name = resolve(name)
     except Exception:
         pass
-    if name in _JAVA_CLASS_DENIED:
+    if _is_denied_java_class(name):
         return "deny"
     if name in _UNSAFE_CLASSES:
         return "native"
@@ -1293,7 +1316,7 @@ def _plain_import(name) -> bool:
     if plain is None:
         root = name.partition(".")[0]
         plain = (name not in _INTERNAL_MODULES and name not in _INTERNAL_PARENTS
-                 and name not in _JAVA_CLASS_DENIED and name not in _DENIED_CLASS_PACKAGES
+                 and not _is_denied_java_class(name) and name not in _DENIED_CLASS_PACKAGES
                  and root not in _GATED_ROOTS and root not in _JAVA_ROOTS)
         if len(_plain_imports) < 4096:
             _plain_imports[name] = plain
@@ -1366,7 +1389,7 @@ def _cacheable_java_import(module, name, fromlist) -> bool:
         if not isinstance(item, str) or item == "*":
             return False
         full = f"{name}.{item}"
-        if full in _JAVA_CLASS_DENIED or java_class_permission(full) is not None:
+        if _is_denied_java_class(full) or java_class_permission(full) is not None:
             return False
     return True
 
