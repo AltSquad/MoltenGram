@@ -5,19 +5,10 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
-import android.app.Activity;
 import android.content.Context;
-import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
-import android.graphics.Paint;
-import android.graphics.PixelFormat;
-import android.graphics.Rect;
-import android.graphics.RectF;
-import android.view.HapticFeedbackConstants;
-import android.view.TextureView;
-import android.view.ViewTreeObserver;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.drawable.ColorDrawable;
@@ -53,6 +44,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.BottomSheetWithRecyclerListView;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.LayoutHelper;
@@ -63,7 +55,6 @@ import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
 
-import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Locale;
 
@@ -75,27 +66,55 @@ public final class MoltenBadgeSheet extends BottomSheetWithRecyclerListView {
     private static final String BADGE_BOT_USERNAME = "Altbadgebot";
     private static final int BOTTOM_FADE = 16;
 
-    private static final long FLY_DURATION_MS = 820L;
-    private static final long LANDING_DURATION_MS = 650L;
-
     private final BaseFragment parentFragment;
     private final MoltenBadge3DView badge3DView;
-    private final View headerSpacer;
     private final ArrayList<View> views = new ArrayList<>();
-    private final WeakReference<SimpleTextView> hiddenAnchorBadgeRef;
-    private final float anchorScreenX;
-    private final float anchorScreenY;
-    private final int[] spacerLoc = new int[2];
-    private final int[] containerLoc = new int[2];
+    private final int[] location = new int[2];
+    private EnterFrom enterFrom;
+    private ValueAnimator enterAnimator;
+    private float enterProgress = 1f;
     private UniversalAdapter adapter;
     private CharSequence sheetTitle;
     private boolean touched;
-    private boolean flyAnimating = true;
-    private boolean flyStarted = false;
-    private boolean landingStarted = false;
-    private float flyProgress = 0f;
-    private ValueAnimator flyAnimator;
-    private ViewTreeObserver.OnPreDrawListener preDrawListener;
+
+    private static final class EnterFrom {
+        final View view;
+        final Drawable drawable;
+        final float screenX;
+        final float screenY;
+        final float scale;
+
+        EnterFrom(View view, Drawable drawable, float x, float y) {
+            this.view = view;
+            this.drawable = drawable;
+            int[] loc = new int[2];
+            view.getLocationOnScreen(loc);
+            this.scale = view.getScaleX();
+            this.screenX = loc[0] + x * scale;
+            this.screenY = loc[1] + y * view.getScaleY();
+        }
+
+        void invalidate() {
+            view.invalidate();
+        }
+
+        @Nullable
+        static EnterFrom of(@Nullable View anchorView) {
+            if (!(anchorView instanceof SimpleTextView) || !anchorView.isAttachedToWindow()) {
+                return null;
+            }
+            SimpleTextView stv = (SimpleTextView) anchorView;
+            Drawable d = stv.getRightDrawable2();
+            if (d != null && (stv.rightDrawable2X > 0 || stv.rightDrawable2Y > 0)) {
+                return new EnterFrom(stv, d, stv.rightDrawable2X, stv.rightDrawable2Y);
+            }
+            Drawable d1 = stv.getRightDrawable();
+            if (d1 != null && (stv.rightDrawableX > 0 || stv.rightDrawableY > 0)) {
+                return new EnterFrom(stv, d1, stv.rightDrawableX, stv.rightDrawableY);
+            }
+            return null;
+        }
+    }
 
     public static void show(
             @Nullable BaseFragment fragment,
@@ -122,39 +141,16 @@ public final class MoltenBadgeSheet extends BottomSheetWithRecyclerListView {
         if (fragment == null || fragment.getParentActivity() == null) {
             return;
         }
-        float ax = Float.NaN;
-        float ay = Float.NaN;
-        if (anchorView != null && anchorView.isAttachedToWindow()) {
-            int[] loc = new int[2];
-            anchorView.getLocationOnScreen(loc);
-            if (anchorView instanceof SimpleTextView) {
-                SimpleTextView stv = (SimpleTextView) anchorView;
-                if (stv.rightDrawable2X > 0 || stv.rightDrawable2Y > 0) {
-                    ax = loc[0] + stv.rightDrawable2X * anchorView.getScaleX();
-                    ay = loc[1] + stv.rightDrawable2Y * anchorView.getScaleY();
-                }
-            }
-            if (Float.isNaN(ax)) {
-                ax = loc[0] + anchorView.getWidth() * anchorView.getScaleX() * 0.5f;
-                ay = loc[1] + anchorView.getHeight() * anchorView.getScaleY() * 0.5f;
-            }
-        }
         MoltenBadgesController.BadgeInfo info = MoltenBadgesController.getBadge(rawEntityId);
-        SimpleTextView anchorStv = anchorView instanceof SimpleTextView ? (SimpleTextView) anchorView : null;
-        if (anchorStv != null) {
-            anchorStv.setRightDrawable2Hidden(true);
-        }
         MoltenBadgeSheet sheet = new MoltenBadgeSheet(
                 fragment,
                 info,
                 entityName,
                 isChat,
                 account >= 0 ? account : UserConfig.selectedAccount,
-                resourcesProvider != null ? resourcesProvider : fragment.getResourceProvider(),
-                anchorStv,
-                ax,
-                ay
+                resourcesProvider != null ? resourcesProvider : fragment.getResourceProvider()
         );
+        sheet.enterFrom = EnterFrom.of(anchorView);
         fragment.showDialog(sheet);
     }
 
@@ -164,17 +160,11 @@ public final class MoltenBadgeSheet extends BottomSheetWithRecyclerListView {
             @Nullable String entityName,
             boolean isChat,
             int account,
-            @Nullable Theme.ResourcesProvider resourcesProvider,
-            @Nullable SimpleTextView anchorStv,
-            float anchorScreenX,
-            float anchorScreenY
+            @Nullable Theme.ResourcesProvider resourcesProvider
     ) {
         super(fragment.getParentActivity(), fragment, false, false, false, true, ActionBarType.FADING, resourcesProvider);
         this.parentFragment = fragment;
         this.currentAccount = account;
-        this.hiddenAnchorBadgeRef = anchorStv != null ? new WeakReference<>(anchorStv) : null;
-        this.anchorScreenX = anchorScreenX;
-        this.anchorScreenY = anchorScreenY;
 
         final Context context = fragment.getParentActivity();
         occupyNavigationBar = true;
@@ -200,34 +190,16 @@ public final class MoltenBadgeSheet extends BottomSheetWithRecyclerListView {
             }
         });
 
-        // Reserve space in RecyclerView; the 3D badge itself lives in the fullscreen
-        // BottomSheet container so it can fly seamlessly out of the profile badge icon
-        // above the rising sheet without clipping or recreating the GL TextureView.
+        // Header containing the 3D badge inside the sheet.
         FrameLayout header = new FrameLayout(context);
         header.setClipChildren(false);
-        headerSpacer = new View(context);
-        header.addView(headerSpacer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 190, Gravity.TOP, 0, 10, 0, 0));
-
         badge3DView = new MoltenBadge3DView(context, resourcesProvider);
-        badge3DView.setExternalEnterAnimation(true);
         if (info != null && info.number > 0) {
             badge3DView.setEngravingText("#" + info.number);
         } else {
             badge3DView.setEngravingText("ALTSQUAD");
         }
-        container.setClipChildren(false);
-        container.setClipToPadding(false);
-        container.addView(badge3DView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 190, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
-
-        preDrawListener = () -> {
-            syncBadge3DPosition();
-            if (!flyStarted && badge3DView.getWidth() > 0 && headerSpacer.isAttachedToWindow()) {
-                flyStarted = true;
-                startFlyInAnimation();
-            }
-            return true;
-        };
-        container.getViewTreeObserver().addOnPreDrawListener(preDrawListener);
+        header.addView(badge3DView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 190, Gravity.TOP, 0, 10, 0, 0));
 
         final int accentColor = getThemedColor(Theme.key_featuredStickers_addButton);
         final int textColor = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
@@ -320,374 +292,112 @@ public final class MoltenBadgeSheet extends BottomSheetWithRecyclerListView {
         layoutManager.scrollToPositionWithOffset(0, 0);
     }
 
-    private void startFlyInAnimation() {
-        if (flyAnimator != null) {
-            flyAnimator.cancel();
+    @Override
+    protected boolean onCustomOpenAnimation() {
+        if (enterFrom == null) {
+            badge3DView.iconView.startEnterAnimation(-360, 100);
+            return false;
         }
-        flyAnimating = true;
-        flyProgress = 0f;
-        flyAnimator = ValueAnimator.ofFloat(0f, 1f);
-        flyAnimator.setDuration(FLY_DURATION_MS);
-        flyAnimator.addUpdateListener(anim -> {
-            flyProgress = (float) anim.getAnimatedValue();
-            applyFlyTransform(flyProgress);
-            syncBadge3DPosition();
+        final EnterFrom from = enterFrom;
+        enterProgress = 0f;
+        badge3DView.setIconHidden(true);
+        from.drawable.setAlpha(0);
+        from.invalidate();
+        badge3DView.iconView.startEnterAnimation(-360, 100);
+
+        enterAnimator = ValueAnimator.ofFloat(0f, 1f);
+        enterAnimator.addUpdateListener(animation -> {
+            enterProgress = (float) animation.getAnimatedValue();
+            container.invalidate();
         });
-        flyAnimator.addListener(new AnimatorListenerAdapter() {
+        enterAnimator.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {
-                flyAnimating = false;
-                flyProgress = 1f;
-                badge3DView.iconView.setAlpha(1f);
-                badge3DView.iconView.setScaleX(1f);
-                badge3DView.iconView.setScaleY(1f);
-                badge3DView.particlesView.setAlpha(1f);
-                badge3DView.particlesView.setScaleX(1f);
-                badge3DView.particlesView.setScaleY(1f);
-                if (badge3DView.iconView.mRenderer != null) {
-                    badge3DView.iconView.mRenderer.angleX = 0f;
-                    badge3DView.iconView.mRenderer.angleY = 0f;
-                }
-                syncBadge3DPosition();
-                badge3DView.iconView.scheduleIdleAnimation(1800);
+                enterProgress = 1f;
+                badge3DView.setIconHidden(false);
+                container.postOnAnimation(() -> {
+                    enterFrom = null;
+                    container.invalidate();
+                });
+                ValueAnimator alphaBack = ValueAnimator.ofInt(0, 255);
+                alphaBack.addUpdateListener(a -> {
+                    from.drawable.setAlpha((Integer) a.getAnimatedValue());
+                    from.invalidate();
+                });
+                alphaBack.start();
             }
         });
-        flyAnimator.start();
-    }
-
-    private void applyFlyTransform(float t) {
-        // Quick fade-in right from the tapped badge
-        float iconAlpha = Math.min(1f, t / 0.10f);
-        badge3DView.iconView.setAlpha(iconAlpha);
-
-        // Scale from tiny badge size (0.14x) -> spring overshoot (1.10x) -> settle (1.00x)
-        float scale;
-        if (t < 0.62f) {
-            float u = CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(t / 0.62f);
-            scale = 0.14f + (1.10f - 0.14f) * u;
-        } else {
-            float u = (t - 0.62f) / 0.38f;
-            float settle = 0.5f - 0.5f * (float) Math.cos(Math.PI * u);
-            scale = 1.10f - 0.10f * settle;
-        }
-        badge3DView.iconView.setScaleX(scale);
-        badge3DView.iconView.setScaleY(scale);
-
-        // Star particles burst out around the flying icon and expand into the header
-        float pAlpha = Math.min(1f, Math.max(0f, (t - 0.04f) / 0.32f));
-        float pScale = 0.30f + 0.70f * CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(Math.min(1f, t / 0.85f));
-        badge3DView.particlesView.setAlpha(pAlpha);
-        badge3DView.particlesView.setScaleX(pScale);
-        badge3DView.particlesView.setScaleY(pScale);
-
-        // Cinematic 3D spin in mid-air showing the curved lens profile, settling gently to front
-        if (badge3DView.iconView.mRenderer != null) {
-            float rotT = CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(Math.min(1f, t / 0.90f));
-            float overshoot = (float) Math.sin(Math.PI * Math.max(0f, (t - 0.55f) / 0.45f)) * 9f;
-            badge3DView.iconView.mRenderer.angleX = -390f * (1f - rotT) + overshoot;
-            badge3DView.iconView.mRenderer.angleY = -22f * (1f - rotT);
-        }
-    }
-
-    private void syncBadge3DPosition() {
-        if (landingStarted || badge3DView.getWidth() == 0 || badge3DView.getHeight() == 0) {
-            return;
-        }
-        container.getLocationOnScreen(containerLoc);
-        boolean spacerVisible = headerSpacer.isAttachedToWindow() && headerSpacer.getWidth() > 0;
-        float targetCenterX;
-        float targetCenterY;
-        if (spacerVisible) {
-            headerSpacer.getLocationOnScreen(spacerLoc);
-            targetCenterX = (spacerLoc[0] - containerLoc[0]) + headerSpacer.getWidth() * 0.5f;
-            targetCenterY = (spacerLoc[1] - containerLoc[1]) + headerSpacer.getHeight() * 0.5f;
-        } else {
-            targetCenterX = container.getWidth() * 0.5f;
-            targetCenterY = containerView.getY() + containerView.getTranslationY() + dp(105);
-        }
-
-        if (flyAnimating) {
-            float startX = !Float.isNaN(anchorScreenX) ? (anchorScreenX - containerLoc[0]) : targetCenterX;
-            float startY = !Float.isNaN(anchorScreenY)
-                    ? (anchorScreenY - containerLoc[1])
-                    : Math.max(dp(72), targetCenterY - dp(150));
-            float posT = CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(flyProgress);
-            float arcLift = -dp(30) * (float) Math.sin(Math.PI * posT);
-            float curX = startX + (targetCenterX - startX) * posT;
-            float curY = startY + (targetCenterY - startY) * posT + arcLift;
-            badge3DView.setVisibility(View.VISIBLE);
-            badge3DView.setAlpha(1f);
-            badge3DView.setTranslationX(curX - badge3DView.getWidth() * 0.5f);
-            badge3DView.setTranslationY(curY - badge3DView.getHeight() * 0.5f);
-            return;
-        }
-
-        if (!spacerVisible) {
-            badge3DView.setVisibility(View.INVISIBLE);
-            return;
-        }
-
-        // Follow the header slot smoothly during scroll and sheet dismiss
-        badge3DView.setTranslationX(targetCenterX - badge3DView.getWidth() * 0.5f);
-        badge3DView.setTranslationY(targetCenterY - badge3DView.getHeight() * 0.5f);
-
-        float sheetTop = containerView.getY() + containerView.getTranslationY();
-        float badgeBottom = (targetCenterY + badge3DView.getHeight() * 0.5f);
-        if (badgeBottom < sheetTop + dp(20)) {
-            badge3DView.setVisibility(View.INVISIBLE);
-        } else {
-            float fadeDist = dp(70);
-            float topDelta = (targetCenterY - badge3DView.getHeight() * 0.5f) - sheetTop;
-            float alpha = topDelta < 0f ? Math.max(0f, 1f + topDelta / fadeDist) : 1f;
-            badge3DView.setVisibility(alpha > 0.01f ? View.VISIBLE : View.INVISIBLE);
-            badge3DView.setAlpha(alpha);
-        }
-    }
-
-    private void restoreAnchorBadge() {
-        if (hiddenAnchorBadgeRef != null) {
-            SimpleTextView stv = hiddenAnchorBadgeRef.get();
-            if (stv != null) {
-                stv.setRightDrawable2Hidden(false);
-            }
-        }
+        enterAnimator.setDuration(600);
+        enterAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        enterAnimator.start();
+        return super.onCustomOpenAnimation();
     }
 
     @Override
-    public void onDismissAnimationStart() {
-        super.onDismissAnimationStart();
-        startReturnLanding();
-    }
-
-    private void startReturnLanding() {
-        if (landingStarted || parentFragment == null) {
+    protected void mainContainerDispatchDraw(Canvas canvas) {
+        super.mainContainerDispatchDraw(canvas);
+        final EnterFrom from = enterFrom;
+        if (from == null) {
             return;
         }
-        final Activity activity = parentFragment.getParentActivity();
-        if (activity == null || activity.getWindow() == null || badge3DView == null
-                || badge3DView.getVisibility() != View.VISIBLE
-                || Float.isNaN(anchorScreenX) || Float.isNaN(anchorScreenY)) {
+        final View icon = badge3DView.getIconView();
+        container.getLocationOnScreen(location);
+        final float cxFrom = from.screenX - location[0];
+        final float cyFrom = from.screenY - location[1];
+        final int containerX = location[0];
+        final int containerY = location[1];
+        icon.getLocationOnScreen(location);
+        final float cxTo = location[0] - containerX + icon.getWidth() / 2f;
+        final float cyTo = location[1] - containerY + icon.getHeight() / 2f - containerView.getTranslationY();
+
+        final Drawable drawable = from.drawable instanceof AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable
+                && ((AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable) from.drawable).getDrawable() != null
+                ? ((AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable) from.drawable).getDrawable()
+                : from.drawable;
+        final ColorFilter colorFilter = drawable != from.drawable ? from.drawable.getColorFilter() : null;
+        final float fromSize = from.scale * drawable.getIntrinsicWidth();
+        final float toSize = icon.getHeight() * 0.8f;
+        if (fromSize <= 0 || toSize <= 0) {
             return;
         }
-        final View icon = badge3DView.iconView;
-        if (icon == null || icon.getWidth() <= 0 || icon.getHeight() <= 0) {
-            return;
-        }
-        Bitmap bitmap = icon instanceof TextureView ? ((TextureView) icon).getBitmap() : null;
-        if (bitmap == null) {
-            try {
-                bitmap = Bitmap.createBitmap(icon.getWidth(), icon.getHeight(), Bitmap.Config.ARGB_8888);
-                icon.draw(new Canvas(bitmap));
-            } catch (Throwable ignored) {
-                return;
-            }
-        }
-        final int[] iconLoc = new int[2];
-        icon.getLocationOnScreen(iconLoc);
-        final float fromX = iconLoc[0] + icon.getWidth() * icon.getScaleX() * 0.5f;
-        final float fromY = iconLoc[1] + icon.getHeight() * icon.getScaleY() * 0.5f;
-        final float fromContentSize = icon.getHeight() * 0.80f;
-        if (fromContentSize <= 0f) {
-            bitmap.recycle();
-            return;
-        }
+        final float x = AndroidUtilities.lerp(cxFrom, cxTo, CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(enterProgress));
+        final float y = AndroidUtilities.lerp(cyFrom, cyTo, enterProgress);
 
-        landingStarted = true;
-        if (flyAnimator != null) {
-            flyAnimator.cancel();
-            flyAnimator = null;
-        }
-        flyAnimating = false;
-        badge3DView.setVisibility(View.INVISIBLE);
-
-        final View decor = activity.getWindow().getDecorView();
-        final Bitmap flightBitmap = bitmap;
-        final WeakReference<SimpleTextView> anchorRef = hiddenAnchorBadgeRef;
-        final float fallbackToX = anchorScreenX;
-        final float fallbackToY = anchorScreenY;
-
-        final ReturnFlightDrawable flight = new ReturnFlightDrawable(
-                flightBitmap, fromX, fromY, fromContentSize, anchorRef, fallbackToX, fallbackToY
+        canvas.save();
+        float s = AndroidUtilities.lerp(from.scale, toSize / fromSize * from.scale, enterProgress);
+        canvas.scale(s, s, x, y);
+        drawable.setBounds(
+                (int) x - drawable.getIntrinsicWidth() / 2,
+                (int) y - drawable.getIntrinsicHeight() / 2,
+                (int) x + drawable.getIntrinsicWidth() / 2,
+                (int) y + drawable.getIntrinsicHeight() / 2
         );
-        flight.attach(decor);
-
-        final ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
-        animator.setDuration(LANDING_DURATION_MS);
-        animator.setInterpolator(null);
-        animator.addUpdateListener(a -> {
-            flight.progress = (float) a.getAnimatedValue();
-            flight.invalidateSelf();
-        });
-        animator.addListener(new AnimatorListenerAdapter() {
-            @Override
-            public void onAnimationEnd(Animator animation) {
-                flight.detach();
-                if (anchorRef != null) {
-                    SimpleTextView stv = anchorRef.get();
-                    if (stv != null) {
-                        stv.setRightDrawable2Hidden(false);
-                    }
-                }
-                if (!flightBitmap.isRecycled()) {
-                    flightBitmap.recycle();
-                }
-                try {
-                    decor.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                } catch (Exception ignored) {
-                }
-            }
-        });
-        animator.start();
-    }
-
-    private static final class ReturnFlightDrawable extends Drawable {
-        private final Bitmap bitmap;
-        private final float fromScreenX;
-        private final float fromScreenY;
-        private final float fromContentSize;
-        private final WeakReference<SimpleTextView> anchorRef;
-        private final float fallbackToX;
-        private final float fallbackToY;
-        private final Paint bitmapPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
-        private final int[] hostLoc = new int[2];
-        private final int[] anchorLoc = new int[2];
-        private final RectF rect = new RectF();
-        private final Rect savedBounds = new Rect();
-        private View host;
-        float progress;
-
-        ReturnFlightDrawable(
-                Bitmap bitmap,
-                float fromScreenX,
-                float fromScreenY,
-                float fromContentSize,
-                @Nullable WeakReference<SimpleTextView> anchorRef,
-                float fallbackToX,
-                float fallbackToY
-        ) {
-            this.bitmap = bitmap;
-            this.fromScreenX = fromScreenX;
-            this.fromScreenY = fromScreenY;
-            this.fromContentSize = fromContentSize;
-            this.anchorRef = anchorRef;
-            this.fallbackToX = fallbackToX;
-            this.fallbackToY = fallbackToY;
+        drawable.setAlpha((int) (255 * (1f - Utilities.clamp(enterProgress, 1, 0))));
+        if (colorFilter != null) {
+            drawable.setColorFilter(colorFilter);
         }
-
-        void attach(View newHost) {
-            if (host == newHost) {
-                return;
-            }
-            detach();
-            host = newHost;
-            if (host != null) {
-                setBounds(0, 0, host.getWidth(), host.getHeight());
-                host.getOverlay().add(this);
-            }
+        drawable.draw(canvas);
+        if (colorFilter != null) {
+            drawable.setColorFilter(null);
         }
+        drawable.setAlpha(drawable == from.drawable ? 0 : 255);
+        canvas.restore();
 
-        void detach() {
-            if (host != null) {
-                host.getOverlay().remove(this);
-                host = null;
-            }
-        }
-
-        @Override
-        public void draw(@NonNull Canvas canvas) {
-            if (host == null || bitmap.isRecycled()) {
-                return;
-            }
-            host.getLocationOnScreen(hostLoc);
-            final float fromX = fromScreenX - hostLoc[0];
-            final float fromY = fromScreenY - hostLoc[1];
-
-            float toScreenX = fallbackToX;
-            float toScreenY = fallbackToY;
-            Drawable badge = null;
-            float toSize = dp(20);
-
-            SimpleTextView stv = anchorRef != null ? anchorRef.get() : null;
-            if (stv != null && stv.isAttachedToWindow()) {
-                stv.getLocationOnScreen(anchorLoc);
-                if (stv.rightDrawable2X > 0 || stv.rightDrawable2Y > 0) {
-                    toScreenX = anchorLoc[0] + stv.rightDrawable2X * stv.getScaleX();
-                    toScreenY = anchorLoc[1] + stv.rightDrawable2Y * stv.getScaleY();
-                } else {
-                    toScreenX = anchorLoc[0] + stv.getWidth() * stv.getScaleX() * 0.5f;
-                    toScreenY = anchorLoc[1] + stv.getHeight() * stv.getScaleY() * 0.5f;
-                }
-                badge = stv.getRightDrawable2();
-                if (badge != null && badge.getIntrinsicWidth() > 0) {
-                    toSize = badge.getIntrinsicWidth() * stv.getScaleX();
-                }
-            }
-
-            final float toX = toScreenX - hostLoc[0];
-            final float toY = toScreenY - hostLoc[1];
-
-            final float eased = CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(progress);
-            final float x = AndroidUtilities.lerp(fromX, toX, CubicBezierInterpolator.EASE_BOTH.getInterpolation(progress));
-            final float y = AndroidUtilities.lerp(fromY, toY, eased);
-            final float size = AndroidUtilities.lerp(fromContentSize, toSize, eased);
-            final float cross = Utilities.clamp((progress - 0.35f) / 0.45f, 1f, 0f);
-
-            if (cross < 1f) {
-                final float scale = size / fromContentSize;
-                final float halfW = bitmap.getWidth() * scale * 0.5f;
-                final float halfH = bitmap.getHeight() * scale * 0.5f;
-                rect.set(x - halfW, y - halfH, x + halfW, y + halfH);
-                bitmapPaint.setAlpha((int) (255 * (1f - cross)));
-                canvas.drawBitmap(bitmap, null, rect, bitmapPaint);
-            }
-            if (badge != null && cross > 0f) {
-                final int iw = badge.getIntrinsicWidth();
-                final int ih = badge.getIntrinsicHeight();
-                if (iw > 0 && ih > 0) {
-                    canvas.save();
-                    final float s = size / iw;
-                    canvas.scale(s, s, x, y);
-                    badge.copyBounds(savedBounds);
-                    final int prevAlpha = badge.getAlpha();
-                    badge.setBounds((int) x - iw / 2, (int) y - ih / 2, (int) x + iw / 2, (int) y + ih / 2);
-                    badge.setAlpha((int) (255 * cross));
-                    badge.draw(canvas);
-                    badge.setAlpha(prevAlpha);
-                    badge.setBounds(savedBounds);
-                    canvas.restore();
-                }
-            }
-        }
-
-        @Override
-        public void setAlpha(int alpha) {
-        }
-
-        @Override
-        public void setColorFilter(ColorFilter colorFilter) {
-        }
-
-        @Override
-        @SuppressWarnings("deprecation")
-        public int getOpacity() {
-            return PixelFormat.TRANSLUCENT;
-        }
+        canvas.save();
+        s = AndroidUtilities.lerp(fromSize / toSize, 1f, enterProgress);
+        canvas.scale(s, s, x, y);
+        canvas.translate(x - icon.getWidth() / 2f, y - icon.getHeight() / 2f);
+        icon.draw(canvas);
+        canvas.restore();
     }
 
     @Override
-    public void dismissInternal() {
-        if (!landingStarted) {
-            restoreAnchorBadge();
+    public void dismiss() {
+        if (enterAnimator != null) {
+            enterAnimator.cancel();
+            enterAnimator = null;
         }
-        if (flyAnimator != null) {
-            flyAnimator.cancel();
-            flyAnimator = null;
-        }
-        if (preDrawListener != null && container != null) {
-            container.getViewTreeObserver().removeOnPreDrawListener(preDrawListener);
-            preDrawListener = null;
-        }
-        super.dismissInternal();
+        super.dismiss();
     }
 
     private View createNumberPill(Context context, String text) {
@@ -698,7 +408,7 @@ public final class MoltenBadgeSheet extends BottomSheetWithRecyclerListView {
         background.setCornerRadius(dp(12));
 
         int midColor = ColorUtils.blendARGB(badge3DView.color1, badge3DView.color2, 0.5f);
-        int pillTextColor = ColorUtils.calculateLuminance(midColor) > 0.5 ? 0xFF1A1A1A : Color.WHITE;
+        int pillTextColor = MoltenBadgeHint.resolveTextColor(midColor);
 
         TextView pill = new TextView(context);
         pill.setBackground(background);
@@ -709,9 +419,9 @@ public final class MoltenBadgeSheet extends BottomSheetWithRecyclerListView {
         pill.setGravity(Gravity.CENTER);
         pill.setPadding(dp(10), 0, dp(10), 0);
 
-        FrameLayout container = new FrameLayout(context);
-        container.addView(pill, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 24, Gravity.CENTER_HORIZONTAL, 0, 0, 0, 12));
-        return container;
+        FrameLayout pillContainer = new FrameLayout(context);
+        pillContainer.addView(pill, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 24, Gravity.CENTER_HORIZONTAL, 0, 0, 0, 12));
+        return pillContainer;
     }
 
     private View createSectionHeader(Context context, CharSequence text) {
@@ -796,36 +506,10 @@ public final class MoltenBadgeSheet extends BottomSheetWithRecyclerListView {
     }
 
     private static String buildPillLabel(@Nullable MoltenBadgesController.BadgeInfo info) {
-        String base = "Значок AltSquad";
-        if (info != null && info.role != null) {
-            switch (info.role.toUpperCase(Locale.US)) {
-                case "OFFICIAL":
-                    base = "Официальный";
-                    break;
-                case "DEVELOPER":
-                case "DEV":
-                    base = "Разработчик";
-                    break;
-                case "DESIGNER":
-                    base = "Дизайнер";
-                    break;
-                case "PLUGIN_DEV":
-                    base = "Автор плагинов";
-                    break;
-                case "SUPPORTER":
-                    base = "Участник";
-                    break;
-                case "VERIFIED":
-                    base = "Проверенный";
-                    break;
-                default:
-                    break;
-            }
-        }
         if (info != null && info.number > 0) {
-            return base + " #" + info.number;
+            return "Бейдж #" + info.number;
         }
-        return base;
+        return "Бейдж AltSquad";
     }
 
     @Override
@@ -846,14 +530,6 @@ public final class MoltenBadgeSheet extends BottomSheetWithRecyclerListView {
             }
             items.add(UItem.asSpace(dp(8)));
         }, resourcesProvider);
-    }
-
-    @Override
-    public void dismiss() {
-        if (badge3DView != null && badge3DView.iconView != null) {
-            badge3DView.iconView.setPaused(true);
-        }
-        super.dismiss();
     }
 
     private static final class FeatureCell extends FrameLayout {

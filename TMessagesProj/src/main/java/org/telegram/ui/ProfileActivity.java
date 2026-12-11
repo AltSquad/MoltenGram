@@ -11129,6 +11129,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 if (collectibleHint != null) {
                     collectibleHint.hide(true);
                 }
+                moltenBadgeHint.hide();
             }
         }
         if (isOpen) {
@@ -12949,7 +12950,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             if (ratingView != null) {
                 ratingView.updateColors(peerColor);
             }
-            setCollectibleGiftStatus(emojiStatus instanceof TLRPC.TL_emojiStatusCollectible ? (TLRPC.TL_emojiStatusCollectible) emojiStatus : null);
+            setCollectibleGiftStatus(!app.exteraless.badges.MoltenBadgeHint.hasNumber(user) && emojiStatus instanceof TLRPC.TL_emojiStatusCollectible ? (TLRPC.TL_emojiStatusCollectible) emojiStatus : null);
+            moltenBadgeHint.set(avatarContainer2, currentAccount, user, () -> {
+                BadgeDTO b = BadgesController.INSTANCE.getBadge(user);
+                if (b != null) {
+                    BadgesController.INSTANCE.showBadgeBulletin(ProfileActivity.this, b, user, resourcesProvider, currentAccount, nameTextView);
+                }
+            });
 
 
             final ImageLocation imageLocation = ImageLocation.getForUserOrChat(user, ImageLocation.TYPE_BIG);
@@ -18467,6 +18474,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
 
     private HintView2 collectibleHint;
+    private final app.exteraless.badges.MoltenBadgeHint moltenBadgeHint = new app.exteraless.badges.MoltenBadgeHint();
     private int collectibleHintBackgroundColor;
     private Boolean collectibleHintVisible;
     private TLRPC.TL_emojiStatusCollectible collectibleStatus;
@@ -18510,12 +18518,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     }
 
     public void updateCollectibleHint() {
+        final float expanded = AndroidUtilities.lerp(expandAnimatorValues, currentExpanAnimatorFracture);
+        final boolean visible = extraHeight >= dp(82);
+        moltenBadgeHint.update(nameTextView, nameTextView != null ? nameTextView.getRightDrawable2() : null, expanded, visible);
         if (collectibleHint == null) return;
         collectibleHint.setJointPx(0, -collectibleHint.getPaddingLeft() + nameTextView.getX() + nameTextView.getRightDrawableX() * nameTextView.getScaleX());
-        final float expanded = AndroidUtilities.lerp(expandAnimatorValues, currentExpanAnimatorFracture);
         collectibleHint.setTranslationY(-collectibleHint.getPaddingBottom() + nameTextView.getY() - dp(24) + lerp(dp(6), -dp(12), expanded));
         collectibleHint.setBgColor(ColorUtils.blendARGB(collectibleHintBackgroundColor, 0x50000000, expanded));
-        final boolean visible = extraHeight >= dp(82);
         if (collectibleHintVisible == null || collectibleHintVisible != visible) {
             collectibleHint.animate().alpha((collectibleHintVisible = visible) ? 1.0f : 0.0f).setInterpolator(CubicBezierInterpolator.EASE_OUT).setDuration(200).start();
         }

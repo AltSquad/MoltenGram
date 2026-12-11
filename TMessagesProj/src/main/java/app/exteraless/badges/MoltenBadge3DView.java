@@ -5,6 +5,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.FrameLayout;
 
 import androidx.core.graphics.ColorUtils;
@@ -25,7 +26,7 @@ public final class MoltenBadge3DView extends FrameLayout {
     public final StarParticlesView particlesView;
     public final int color1;
     public final int color2;
-    private boolean externalEnterAnimation;
+    private boolean iconHidden;
 
     public MoltenBadge3DView(Context context, Theme.ResourcesProvider resourcesProvider) {
         super(context);
@@ -61,20 +62,23 @@ public final class MoltenBadge3DView extends FrameLayout {
         addView(iconView, LayoutHelper.createFrame(160, 160, Gravity.CENTER));
     }
 
-    public void setExternalEnterAnimation(boolean enabled) {
-        externalEnterAnimation = enabled;
-        if (enabled) {
-            iconView.setAlpha(0f);
-            iconView.setScaleX(0.14f);
-            iconView.setScaleY(0.14f);
-            particlesView.setAlpha(0f);
-            particlesView.setScaleX(0.32f);
-            particlesView.setScaleY(0.32f);
-            if (iconView.mRenderer != null) {
-                iconView.mRenderer.angleX = -390f;
-                iconView.mRenderer.angleY = -22f;
-            }
+    public View getIconView() {
+        return iconView;
+    }
+
+    public void setIconHidden(boolean hidden) {
+        if (iconHidden != hidden) {
+            iconHidden = hidden;
+            invalidate();
         }
+    }
+
+    @Override
+    protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
+        if (child == iconView && iconHidden) {
+            return true;
+        }
+        return super.drawChild(canvas, child, drawingTime);
     }
 
     private GLIconTextureView createIcon(
@@ -89,9 +93,6 @@ public final class MoltenBadge3DView extends FrameLayout {
             protected void onAttachedToWindow() {
                 super.onAttachedToWindow();
                 setPaused(false);
-                if (!externalEnterAnimation) {
-                    startEnterAnimation(-360, 100);
-                }
             }
 
             @Override
