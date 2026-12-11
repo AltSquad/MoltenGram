@@ -27,6 +27,8 @@ import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.browser.Browser;
@@ -49,6 +51,7 @@ import java.util.Set;
 
 import app.exteraless.plugins.Plugin;
 import app.exteraless.plugins.PluginsConstants;
+import app.exteraless.plugins.PluginsController;
 import app.exteraless.utils.UIUtil;
 
 /**
@@ -64,6 +67,7 @@ public class PluginDetailsActivity extends BaseFragment {
     private final List<PluginStoreActivity.StorePlugin> allPlugins;
 
     private LinearLayout actionsContainer;
+    private NotificationCenter.NotificationCenterDelegate analysisDownloadObserver;
 
     public PluginDetailsActivity(PluginStoreActivity.StorePlugin plugin,
                                  PluginStoreActivity parentActivity,
@@ -114,6 +118,7 @@ public class PluginDetailsActivity extends BaseFragment {
             buildHeroHeader(context, content);
             buildActionButtons(context, content);
             buildStatChips(context, content);
+            buildStaticAnalysisSection(context, content);
             buildAboutCard(context, content);
             buildSourceSection(context, content);
             buildSimilarSection(context, content);
@@ -130,6 +135,16 @@ public class PluginDetailsActivity extends BaseFragment {
         if (plugin != null && actionsContainer != null) {
             PluginStoreActivity.invalidateInstalledPluginsCache();
             refreshActionButtons(getContext());
+        }
+    }
+
+    @Override
+    public void onFragmentDestroy() {
+        super.onFragmentDestroy();
+        if (analysisDownloadObserver != null) {
+            NotificationCenter.getInstance(currentAccount).removeObserver(analysisDownloadObserver, NotificationCenter.fileLoaded);
+            NotificationCenter.getInstance(currentAccount).removeObserver(analysisDownloadObserver, NotificationCenter.fileLoadFailed);
+            analysisDownloadObserver = null;
         }
     }
 
@@ -355,6 +370,109 @@ public class PluginDetailsActivity extends BaseFragment {
             chip.setOnClickListener(onClick);
         }
         return chip;
+    }
+
+    private void buildStaticAnalysisSection(Context context, LinearLayout content) {
+        if (plugin == null || !PluginsController.getInstance().isStaticAnalysisEnabled()) {
+            return;
+        }
+        int cardBg = Theme.getColor(Theme.key_windowBackgroundGray);
+        int primaryText = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);
+        int secondaryText = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText);
+        final String cacheKey = plugin.getNormalizedId();
+
+        PluginStaticAnalysisHelper.AnalysisCardHandle handle = PluginStaticAnalysisHelper.createPendingAnalysisCard(
+                context,
+                getResourceProvider(),
+                cacheKey,
+                cardBg,
+                primaryText,
+                secondaryText,
+                report -> {
+                    if (parentActivity != null) {
+                        parentActivity.refreshVisibleCards();
+                    }
+                }
+        );
+        content.addView(handle.view, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 18));
+
+        // 1. Instant cached report
+        PluginStaticAnalysisHelper.Report cached = PluginStaticAnalysisHelper.getCachedReport(cacheKey);
+        if (cached != null) {
+            handle.applyCachedReport(cached);
+            return;
+        }
+
+        // 2. Installed plugin file on disk
+        Plugin installed = plugin.findInstalledPlugin();
+        if (installed != null && !TextUtils.isEmpty(installed.path)) {
+            File installedFile = new File(installed.path);
+            if (installedFile.isFile() && installedFile.length() > 0) {
+                handle.bindFile(installedFile);
+                return;
+            }
+        }
+
+        // 3. Telegram document (already downloaded or fetch in background)
+        PluginStoreActivity.StorePlugin docCandidate = parentActivity != null
+                ? parentActivity.findCandidateWithDocument(plugin)
+                : plugin;
+        if (docCandidate == null || docCandidate.document == null) {
+            handle.markUnavailable();
+            return;
+        }
+
+        File localFile = null;
+        if (docCandidate.message != null) {
+            localFile = FileLoader.getInstance(currentAccount).getPathToMessage(docCandidate.message);
+        }
+        if (localFile == null || !localFile.isFile() || localFile.length() == 0) {
+            localFile = FileLoader.getInstance(currentAccount).getPathToAttach(docCandidate.document, true);
+        }
+        if (localFile != null && localFile.isFile() && localFile.length() > 0) {
+            handle.bindFile(localFile);
+            return;
+        }
+
+        final String attachFileName = FileLoader.getAttachFileName(docCandidate.document);
+        final TLRPC.Document targetDoc = docCandidate.document;
+        final TLRPC.Message targetMsg = docCandidate.message;
+
+        if (analysisDownloadObserver != null) {
+            NotificationCenter.getInstance(currentAccount).removeObserver(analysisDownloadObserver, NotificationCenter.fileLoaded);
+            NotificationCenter.getInstance(currentAccount).removeObserver(analysisDownloadObserver, NotificationCenter.fileLoadFailed);
+        }
+        analysisDownloadObserver = (id, account, args) -> {
+            if (args == null || args.length == 0) return;
+            String location = (String) args[0];
+            if (location == null || !location.equals(attachFileName)) return;
+
+            NotificationCenter.getInstance(currentAccount).removeObserver(analysisDownloadObserver, NotificationCenter.fileLoaded);
+            NotificationCenter.getInstance(currentAccount).removeObserver(analysisDownloadObserver, NotificationCenter.fileLoadFailed);
+            analysisDownloadObserver = null;
+
+            if (id == NotificationCenter.fileLoaded) {
+                File loaded = null;
+                if (targetMsg != null) {
+                    loaded = FileLoader.getInstance(currentAccount).getPathToMessage(targetMsg);
+                }
+                if (loaded == null || !loaded.isFile() || loaded.length() == 0) {
+                    loaded = FileLoader.getInstance(currentAccount).getPathToAttach(targetDoc, true);
+                }
+                if (loaded != null && loaded.isFile() && loaded.length() > 0) {
+                    handle.bindFile(loaded);
+                } else {
+                    handle.markUnavailable();
+                }
+            } else if (id == NotificationCenter.fileLoadFailed) {
+                handle.markUnavailable();
+            }
+        };
+        NotificationCenter.getInstance(currentAccount).addObserver(analysisDownloadObserver, NotificationCenter.fileLoaded);
+        NotificationCenter.getInstance(currentAccount).addObserver(analysisDownloadObserver, NotificationCenter.fileLoadFailed);
+
+        Object parentObject = targetMsg != null ? new MessageObject(currentAccount, targetMsg, false, false) : "plugin_store_analysis";
+        FileLoader.getInstance(currentAccount).loadFile(targetDoc, parentObject, FileLoader.PRIORITY_NORMAL, 1);
     }
 
     private void buildAboutCard(Context context, LinearLayout content) {

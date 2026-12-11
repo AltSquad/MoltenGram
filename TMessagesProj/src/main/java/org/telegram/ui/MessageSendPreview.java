@@ -131,6 +131,7 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
     private ChatActivityEnterView.SendButton sendButton;
     private int sendButtonWidth, sendButtonRight;
     private View optionsView;
+    private int lastMeasuredOptionsHeight = -1;
     private EmojiAnimationsOverlay effectOverlay;
 
     private boolean keyboardVisible;
@@ -456,16 +457,31 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
         chatListView = new RecyclerListView(context, resourcesProvider) {
             @Override
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                final int heightdown = dp(messageObjects.isEmpty() ? -6 : 48) + (optionsView == null ? 0 : optionsView.getMeasuredHeight());
+                final int containerH = containerView.getMeasuredHeight() > 0 ? containerView.getMeasuredHeight() : AndroidUtilities.displaySize.y;
+                int optionsHeight = 0;
+                if (optionsView != null) {
+                    if (optionsView.getMeasuredHeight() == 0 && MeasureSpec.getSize(widthMeasureSpec) > 0) {
+                        optionsView.measure(
+                            MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.AT_MOST),
+                            MeasureSpec.makeMeasureSpec(Math.max(0, containerH - insets.top - insets.bottom), MeasureSpec.AT_MOST)
+                        );
+                    }
+                    optionsHeight = optionsView.getMeasuredHeight();
+                }
+                lastMeasuredOptionsHeight = optionsHeight;
+                final int heightdown = dp(messageObjects.isEmpty() ? -6 : 48) + optionsHeight;
+                final int effectReserve = effectSelector != null ? dp(96) : 0;
+                final int maxHeight = Math.max(dp(120), containerH - heightdown - dp(16) - insets.top - insets.bottom - effectReserve);
                 heightMeasureSpec = MeasureSpec.makeMeasureSpec(
-                    Math.max(0, AndroidUtilities.displaySize.y - heightdown - dp(8) - insets.top),
+                    maxHeight,
                     MeasureSpec.AT_MOST
                 );
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec);
 
                 final int right = Math.max(getSendButtonWidth() + dp(12), (int) -(sendButtonInitialPosition[0] + dp(7) - getMeasuredWidth()));
                 final int diff = Math.max(0, messageObjectsWidth - (getMeasuredWidth() - right - dp(8 + (groupedMessagesMap.isEmpty() ? 0 : 40))));
-                final float scale = (float) Math.max(1, getMeasuredWidth() - right) / Math.max(1, getMeasuredWidth() - right - dp(8) + diff);
+                final float rawScale = (float) Math.max(1, getMeasuredWidth() - right) / Math.max(1, getMeasuredWidth() - right - dp(8) + diff);
+                final float scale = Utilities.clamp(rawScale, 1f, 0.25f);
                 setPivotX(getMeasuredWidth());
                 setPivotY(getMeasuredHeight());
                 setScaleX(scale);
@@ -1073,32 +1089,30 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
     }
 
     private void updateMessagesVisiblePart() {
-        final int height = containerView.getMeasuredHeight();
-        final int recyclerChatViewHeight = height;
+        final int listHeight = chatListView.getMeasuredHeight();
+        final int containerHeight = containerView.getMeasuredHeight();
+        if (listHeight <= 0) {
+            return;
+        }
 
         for (int a = 0, N = chatListView.getChildCount(); a < N; a++) {
             final View view = chatListView.getChildAt(a);
             if (view instanceof ChatMessageCell) {
-                float y = ViewPositionWatcher.computeYCoordinateInParent(view, containerView);
-
                 final ChatMessageCell cell = (ChatMessageCell) view;
-
-                final int top = (int) y;
-                final int bottom = top + view.getMeasuredHeight();
-                int viewTop = top >= 0 ? 0 : -top;
-                int viewBottom = view.getMeasuredHeight();
-                if (viewBottom > height) {
-                    viewBottom = viewTop + height;
-                }
+                final int cellHeight = view.getMeasuredHeight();
+                final int topInList = (int) view.getY();
+                final int viewTop = Math.max(0, -topInList);
+                final int viewBottom = Math.max(viewTop, Math.min(cellHeight, viewTop + listHeight));
+                final float yInContainer = ViewPositionWatcher.computeYCoordinateInParent(view, containerView);
 
                 cell.setVisiblePart(
                     viewTop,
                     viewBottom - viewTop,
-                    recyclerChatViewHeight,
-                    y,
-                    y,
+                    listHeight,
+                    yInContainer,
+                    yInContainer,
                     containerView.getMeasuredWidth(),
-                    containerView.getMeasuredHeight(),
+                    containerHeight,
                     0,
                     0,
                     0);
@@ -1577,11 +1591,17 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
             pos[0] -= sendButtonWidth - anchorSendButton.width();
         }
 
+        if (optionsView != null && optionsView.getMeasuredHeight() != lastMeasuredOptionsHeight) {
+            chatListView.requestLayout();
+        }
+
+        final float minListY = insets.top + dp(8) + (effectSelector != null ? dp(92) : 0);
+        final float listY = Math.max(minListY, pos[1] + sendButton.getHeight() - chatListView.getMeasuredHeight());
         chatListView.setX(pos[0] + dp(7) - chatListView.getMeasuredWidth());
         if (layoutDone) {
-            chatListView.animate().translationY(pos[1] + sendButton.getHeight() - chatListView.getMeasuredHeight() - chatListView.getTop()).setInterpolator(ChatListItemAnimator.DEFAULT_INTERPOLATOR).setDuration(ChatListItemAnimator.DEFAULT_DURATION).start();
+            chatListView.animate().translationY(listY - chatListView.getTop()).setInterpolator(ChatListItemAnimator.DEFAULT_INTERPOLATOR).setDuration(ChatListItemAnimator.DEFAULT_DURATION).start();
         } else {
-            chatListView.setY(pos[1] + sendButton.getHeight() - chatListView.getMeasuredHeight());
+            chatListView.setY(listY);
         }
 
         if (optionsView != null) {
@@ -1597,10 +1617,9 @@ public class MessageSendPreview extends Dialog implements NotificationCenter.Not
                     effectSelector.setY(Math.max(insets.top, cameraRect.top - dp(24) - effectSelector.getMeasuredHeight()));
                 }
             } else {
-                final float y = pos[1] + sendButton.getHeight() - chatListView.getMeasuredHeight();
-                effectSelectorContainer.setY(effectSelectorContainerY = Math.max(insets.top, y - effectSelectorContainer.getMeasuredHeight()) + dp(24));
+                effectSelectorContainer.setY(effectSelectorContainerY = Math.max(insets.top, listY - effectSelectorContainer.getMeasuredHeight()) + dp(24));
                 if (effectSelector != null) {
-                    effectSelector.setY(Math.max(0, y - effectSelector.getMeasuredHeight() - effectSelectorContainerY));
+                    effectSelector.setY(Math.max(0, listY - effectSelector.getMeasuredHeight() - effectSelectorContainerY));
                 }
             }
         }

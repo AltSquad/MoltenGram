@@ -363,28 +363,31 @@ public final class MoltenBadgeSheet extends BottomSheetWithRecyclerListView {
         final float x = AndroidUtilities.lerp(cxFrom, cxTo, CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(enterProgress));
         final float y = AndroidUtilities.lerp(cyFrom, cyTo, enterProgress);
 
-        canvas.save();
-        float s = AndroidUtilities.lerp(from.scale, toSize / fromSize * from.scale, enterProgress);
-        canvas.scale(s, s, x, y);
-        drawable.setBounds(
-                (int) x - drawable.getIntrinsicWidth() / 2,
-                (int) y - drawable.getIntrinsicHeight() / 2,
-                (int) x + drawable.getIntrinsicWidth() / 2,
-                (int) y + drawable.getIntrinsicHeight() / 2
-        );
-        drawable.setAlpha((int) (255 * (1f - Utilities.clamp(enterProgress, 1, 0))));
-        if (colorFilter != null) {
-            drawable.setColorFilter(colorFilter);
+        final float drawableFade = 1f - Utilities.clamp(enterProgress / 0.16f, 1f, 0f);
+        if (drawableFade > 0.01f) {
+            canvas.save();
+            float s = AndroidUtilities.lerp(from.scale, toSize / fromSize * from.scale, enterProgress);
+            canvas.scale(s, s, x, y);
+            drawable.setBounds(
+                    (int) x - drawable.getIntrinsicWidth() / 2,
+                    (int) y - drawable.getIntrinsicHeight() / 2,
+                    (int) x + drawable.getIntrinsicWidth() / 2,
+                    (int) y + drawable.getIntrinsicHeight() / 2
+            );
+            drawable.setAlpha((int) (255 * drawableFade));
+            if (colorFilter != null) {
+                drawable.setColorFilter(colorFilter);
+            }
+            drawable.draw(canvas);
+            if (colorFilter != null) {
+                drawable.setColorFilter(null);
+            }
+            drawable.setAlpha(drawable == from.drawable ? 0 : 255);
+            canvas.restore();
         }
-        drawable.draw(canvas);
-        if (colorFilter != null) {
-            drawable.setColorFilter(null);
-        }
-        drawable.setAlpha(drawable == from.drawable ? 0 : 255);
-        canvas.restore();
 
         canvas.save();
-        s = AndroidUtilities.lerp(fromSize / toSize, 1f, enterProgress);
+        float s = AndroidUtilities.lerp(fromSize / toSize, 1f, enterProgress);
         canvas.scale(s, s, x, y);
         canvas.translate(x - icon.getWidth() / 2f, y - icon.getHeight() / 2f);
         icon.draw(canvas);
