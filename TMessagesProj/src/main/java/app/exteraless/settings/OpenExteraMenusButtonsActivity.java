@@ -12,6 +12,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import android.graphics.Typeface;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
 import android.text.TextUtils;
 
 import androidx.recyclerview.widget.ItemTouchHelper;
@@ -499,6 +500,9 @@ public class OpenExteraMenusButtonsActivity extends BaseNekoSettingsActivity {
         items.add(new StyleItem("quote", getString(R.string.Quote), NaConfig.INSTANCE.getShowTextQuote()));
         items.add(new StyleItem("spoiler", getString(R.string.Spoiler), NaConfig.INSTANCE.getShowTextSpoiler()));
         items.add(new StyleItem("link", getString(R.string.CreateLink), NaConfig.INSTANCE.getShowTextCreateLink()));
+        sb = new SpannableStringBuilder(getString(R.string.OEColoredText));
+        sb.setSpan(new ForegroundColorSpan(0xFFE91E63), 0, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        items.add(new StyleItem("color", sb, app.exteraless.OpenExteraConfig.coloredText));
         items.add(new StyleItem("mention", getString(R.string.CreateMention), NaConfig.INSTANCE.getShowTextCreateMention()));
         items.add(new StyleItem("date", getString(R.string.FormattedDate), NaConfig.INSTANCE.getShowTextCreateDate()));
         items.add(new StyleItem("regular", getString(R.string.Regular), NaConfig.INSTANCE.getShowTextRegular()));
@@ -596,7 +600,7 @@ public class OpenExteraMenusButtonsActivity extends BaseNekoSettingsActivity {
         });
         builder.setNegativeButton(getString(R.string.Cancel), null);
         builder.setNeutralButton(getString(R.string.Reset), (d, which) -> {
-            String def = "translate,bold,italic,mono,code,strike,underline,quote,spoiler,link,mention,date,regular";
+            String def = "translate,bold,italic,mono,code,strike,underline,quote,spoiler,link,color,mention,date,regular";
             NaConfig.INSTANCE.getTextStyleOrder().setConfigString(def);
             ordered.clear();
             for (String k : def.split(",")) {
