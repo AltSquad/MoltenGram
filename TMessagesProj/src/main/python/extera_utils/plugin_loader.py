@@ -491,6 +491,8 @@ _JAVA_CLASS_DENIED = frozenset({
     "app.exteraless.shizuku.ShizukuConfig",
     "app.exteraless.shizuku.ShizukuSettingsActivity",
     "rikka.shizuku.Shizuku",
+    "sun.misc.Unsafe",
+    "jdk.internal.misc.Unsafe",
 })
 
 _JAVA_CLASS_DENIED_PREFIXES = (

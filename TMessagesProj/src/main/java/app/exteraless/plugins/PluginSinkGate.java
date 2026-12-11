@@ -88,6 +88,8 @@ public final class PluginSinkGate {
             "app.exteraless.shizuku.",
             "rikka.shizuku.",
             "moe.shizuku.",
+            "sun.misc.Unsafe",
+            "jdk.internal.misc.Unsafe",
     };
 
     /**

@@ -5,8 +5,18 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
+import android.app.Activity;
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.view.HapticFeedbackConstants;
+import android.view.TextureView;
 import android.view.ViewTreeObserver;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
@@ -39,6 +49,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
+import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
@@ -65,6 +76,7 @@ public final class MoltenBadgeSheet extends BottomSheetWithRecyclerListView {
     private static final int BOTTOM_FADE = 16;
 
     private static final long FLY_DURATION_MS = 820L;
+    private static final long LANDING_DURATION_MS = 650L;
 
     private final BaseFragment parentFragment;
     private final MoltenBadge3DView badge3DView;
@@ -80,6 +92,7 @@ public final class MoltenBadgeSheet extends BottomSheetWithRecyclerListView {
     private boolean touched;
     private boolean flyAnimating = true;
     private boolean flyStarted = false;
+    private boolean landingStarted = false;
     private float flyProgress = 0f;
     private ValueAnimator flyAnimator;
     private ViewTreeObserver.OnPreDrawListener preDrawListener;
@@ -377,7 +390,7 @@ public final class MoltenBadgeSheet extends BottomSheetWithRecyclerListView {
     }
 
     private void syncBadge3DPosition() {
-        if (badge3DView.getWidth() == 0 || badge3DView.getHeight() == 0) {
+        if (landingStarted || badge3DView.getWidth() == 0 || badge3DView.getHeight() == 0) {
             return;
         }
         container.getLocationOnScreen(containerLoc);
@@ -441,8 +454,231 @@ public final class MoltenBadgeSheet extends BottomSheetWithRecyclerListView {
     }
 
     @Override
+    protected void onDismissAnimationStart() {
+        super.onDismissAnimationStart();
+        startReturnLanding();
+    }
+
+    private void startReturnLanding() {
+        if (landingStarted || parentFragment == null) {
+            return;
+        }
+        final Activity activity = parentFragment.getParentActivity();
+        if (activity == null || activity.getWindow() == null || badge3DView == null
+                || badge3DView.getVisibility() != View.VISIBLE
+                || Float.isNaN(anchorScreenX) || Float.isNaN(anchorScreenY)) {
+            return;
+        }
+        final View icon = badge3DView.iconView;
+        if (icon == null || icon.getWidth() <= 0 || icon.getHeight() <= 0) {
+            return;
+        }
+        Bitmap bitmap = icon instanceof TextureView ? ((TextureView) icon).getBitmap() : null;
+        if (bitmap == null) {
+            try {
+                bitmap = Bitmap.createBitmap(icon.getWidth(), icon.getHeight(), Bitmap.Config.ARGB_8888);
+                icon.draw(new Canvas(bitmap));
+            } catch (Throwable ignored) {
+                return;
+            }
+        }
+        final int[] iconLoc = new int[2];
+        icon.getLocationOnScreen(iconLoc);
+        final float fromX = iconLoc[0] + icon.getWidth() * icon.getScaleX() * 0.5f;
+        final float fromY = iconLoc[1] + icon.getHeight() * icon.getScaleY() * 0.5f;
+        final float fromContentSize = icon.getHeight() * 0.80f;
+        if (fromContentSize <= 0f) {
+            bitmap.recycle();
+            return;
+        }
+
+        landingStarted = true;
+        if (flyAnimator != null) {
+            flyAnimator.cancel();
+            flyAnimator = null;
+        }
+        flyAnimating = false;
+        badge3DView.setVisibility(View.INVISIBLE);
+
+        final View decor = activity.getWindow().getDecorView();
+        final Bitmap flightBitmap = bitmap;
+        final WeakReference<SimpleTextView> anchorRef = hiddenAnchorBadgeRef;
+        final float fallbackToX = anchorScreenX;
+        final float fallbackToY = anchorScreenY;
+
+        final ReturnFlightDrawable flight = new ReturnFlightDrawable(
+                flightBitmap, fromX, fromY, fromContentSize, anchorRef, fallbackToX, fallbackToY
+        );
+        flight.attach(decor);
+
+        final ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
+        animator.setDuration(LANDING_DURATION_MS);
+        animator.setInterpolator(null);
+        animator.addUpdateListener(a -> {
+            flight.progress = (float) a.getAnimatedValue();
+            flight.invalidateSelf();
+        });
+        animator.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                flight.detach();
+                if (anchorRef != null) {
+                    SimpleTextView stv = anchorRef.get();
+                    if (stv != null) {
+                        stv.setRightDrawable2Hidden(false);
+                    }
+                }
+                if (!flightBitmap.isRecycled()) {
+                    flightBitmap.recycle();
+                }
+                try {
+                    decor.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                } catch (Exception ignored) {
+                }
+            }
+        });
+        animator.start();
+    }
+
+    private static final class ReturnFlightDrawable extends Drawable {
+        private final Bitmap bitmap;
+        private final float fromScreenX;
+        private final float fromScreenY;
+        private final float fromContentSize;
+        private final WeakReference<SimpleTextView> anchorRef;
+        private final float fallbackToX;
+        private final float fallbackToY;
+        private final Paint bitmapPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+        private final int[] hostLoc = new int[2];
+        private final int[] anchorLoc = new int[2];
+        private final RectF rect = new RectF();
+        private final Rect savedBounds = new Rect();
+        private View host;
+        float progress;
+
+        ReturnFlightDrawable(
+                Bitmap bitmap,
+                float fromScreenX,
+                float fromScreenY,
+                float fromContentSize,
+                @Nullable WeakReference<SimpleTextView> anchorRef,
+                float fallbackToX,
+                float fallbackToY
+        ) {
+            this.bitmap = bitmap;
+            this.fromScreenX = fromScreenX;
+            this.fromScreenY = fromScreenY;
+            this.fromContentSize = fromContentSize;
+            this.anchorRef = anchorRef;
+            this.fallbackToX = fallbackToX;
+            this.fallbackToY = fallbackToY;
+        }
+
+        void attach(View newHost) {
+            if (host == newHost) {
+                return;
+            }
+            detach();
+            host = newHost;
+            if (host != null) {
+                setBounds(0, 0, host.getWidth(), host.getHeight());
+                host.getOverlay().add(this);
+            }
+        }
+
+        void detach() {
+            if (host != null) {
+                host.getOverlay().remove(this);
+                host = null;
+            }
+        }
+
+        @Override
+        public void draw(@NonNull Canvas canvas) {
+            if (host == null || bitmap.isRecycled()) {
+                return;
+            }
+            host.getLocationOnScreen(hostLoc);
+            final float fromX = fromScreenX - hostLoc[0];
+            final float fromY = fromScreenY - hostLoc[1];
+
+            float toScreenX = fallbackToX;
+            float toScreenY = fallbackToY;
+            Drawable badge = null;
+            float toSize = dp(20);
+
+            SimpleTextView stv = anchorRef != null ? anchorRef.get() : null;
+            if (stv != null && stv.isAttachedToWindow()) {
+                stv.getLocationOnScreen(anchorLoc);
+                if (stv.rightDrawable2X > 0 || stv.rightDrawable2Y > 0) {
+                    toScreenX = anchorLoc[0] + stv.rightDrawable2X * stv.getScaleX();
+                    toScreenY = anchorLoc[1] + stv.rightDrawable2Y * stv.getScaleY();
+                } else {
+                    toScreenX = anchorLoc[0] + stv.getWidth() * stv.getScaleX() * 0.5f;
+                    toScreenY = anchorLoc[1] + stv.getHeight() * stv.getScaleY() * 0.5f;
+                }
+                badge = stv.getRightDrawable2();
+                if (badge != null && badge.getIntrinsicWidth() > 0) {
+                    toSize = badge.getIntrinsicWidth() * stv.getScaleX();
+                }
+            }
+
+            final float toX = toScreenX - hostLoc[0];
+            final float toY = toScreenY - hostLoc[1];
+
+            final float eased = CubicBezierInterpolator.EASE_OUT_QUINT.getInterpolation(progress);
+            final float x = AndroidUtilities.lerp(fromX, toX, CubicBezierInterpolator.EASE_BOTH.getInterpolation(progress));
+            final float y = AndroidUtilities.lerp(fromY, toY, eased);
+            final float size = AndroidUtilities.lerp(fromContentSize, toSize, eased);
+            final float cross = Utilities.clamp((progress - 0.35f) / 0.45f, 1f, 0f);
+
+            if (cross < 1f) {
+                final float scale = size / fromContentSize;
+                final float halfW = bitmap.getWidth() * scale * 0.5f;
+                final float halfH = bitmap.getHeight() * scale * 0.5f;
+                rect.set(x - halfW, y - halfH, x + halfW, y + halfH);
+                bitmapPaint.setAlpha((int) (255 * (1f - cross)));
+                canvas.drawBitmap(bitmap, null, rect, bitmapPaint);
+            }
+            if (badge != null && cross > 0f) {
+                final int iw = badge.getIntrinsicWidth();
+                final int ih = badge.getIntrinsicHeight();
+                if (iw > 0 && ih > 0) {
+                    canvas.save();
+                    final float s = size / iw;
+                    canvas.scale(s, s, x, y);
+                    badge.copyBounds(savedBounds);
+                    final int prevAlpha = badge.getAlpha();
+                    badge.setBounds((int) x - iw / 2, (int) y - ih / 2, (int) x + iw / 2, (int) y + ih / 2);
+                    badge.setAlpha((int) (255 * cross));
+                    badge.draw(canvas);
+                    badge.setAlpha(prevAlpha);
+                    badge.setBounds(savedBounds);
+                    canvas.restore();
+                }
+            }
+        }
+
+        @Override
+        public void setAlpha(int alpha) {
+        }
+
+        @Override
+        public void setColorFilter(ColorFilter colorFilter) {
+        }
+
+        @Override
+        @SuppressWarnings("deprecation")
+        public int getOpacity() {
+            return PixelFormat.TRANSLUCENT;
+        }
+    }
+
+    @Override
     public void dismissInternal() {
-        restoreAnchorBadge();
+        if (!landingStarted) {
+            restoreAnchorBadge();
+        }
         if (flyAnimator != null) {
             flyAnimator.cancel();
             flyAnimator = null;
