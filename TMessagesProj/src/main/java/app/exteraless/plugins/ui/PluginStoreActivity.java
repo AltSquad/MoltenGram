@@ -2451,7 +2451,11 @@ public class PluginStoreActivity extends BaseFragment {
         }
     }
 
-    private StorePlugin findCandidateWithDocument(StorePlugin plugin) {
+    public void refreshVisibleCards() {
+        AndroidUtilities.runOnUIThread(this::updateRows);
+    }
+
+    public StorePlugin findCandidateWithDocument(StorePlugin plugin) {
         if (plugin == null) return null;
         if (plugin.document != null) return plugin;
         if (plugin.versions != null) {
@@ -3393,6 +3397,7 @@ public class PluginStoreActivity extends BaseFragment {
         private boolean listMode = false;
         private final TextView typeBadge;
         private final TextView subView;
+        private final TextView riskBadgeView;
         private final TextView descView;
         private final TextView tagsView;
         private final TextView actionButton;
@@ -3462,6 +3467,15 @@ public class PluginStoreActivity extends BaseFragment {
             subView.setEllipsize(TextUtils.TruncateAt.END);
             subView.setVisibility(GONE);
             textColumn.addView(subView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 0));
+
+            riskBadgeView = new TextView(context);
+            riskBadgeView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 10);
+            riskBadgeView.setTypeface(AndroidUtilities.bold());
+            riskBadgeView.setSingleLine(true);
+            riskBadgeView.setEllipsize(TextUtils.TruncateAt.END);
+            riskBadgeView.setPadding(dp(6), dp(2), dp(6), dp(2));
+            riskBadgeView.setVisibility(GONE);
+            textColumn.addView(riskBadgeView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT, 0, 4, 0, 0));
 
             // Unused legacy views kept detached/hidden
             typeBadge = new TextView(context);
@@ -3723,6 +3737,8 @@ public class PluginStoreActivity extends BaseFragment {
                 });
             }
 
+            bindRiskBadge(p);
+
             if (isAttachedToWindow()) {
                 if (pluginChanged || !isIconLoaded || (p != null && !TextUtils.isEmpty(p.icon) && iconView.getImageReceiver().getDrawable() == null)) {
                     isIconLoaded = false;
@@ -3730,6 +3746,64 @@ public class PluginStoreActivity extends BaseFragment {
                 }
             } else {
                 unloadIcon();
+            }
+        }
+
+        private void applyRiskBadge(PluginStaticAnalysisHelper.Report report) {
+            if (report == null) {
+                riskBadgeView.setVisibility(GONE);
+                return;
+            }
+            int level = PluginStaticAnalysisHelper.getRiskLevel(report);
+            int color = PluginStaticAnalysisHelper.getRiskColor(level, null);
+            riskBadgeView.setText(PluginStaticAnalysisHelper.getCompactRiskLabel(level));
+            riskBadgeView.setTextColor(color);
+            riskBadgeView.setBackground(Theme.createRoundRectDrawable(dp(6), Theme.multAlpha(color, 0.14f)));
+            riskBadgeView.setVisibility(VISIBLE);
+        }
+
+        private void bindRiskBadge(StorePlugin p) {
+            if (p == null || !PluginsController.getInstance().isStaticAnalysisEnabled()) {
+                riskBadgeView.setVisibility(GONE);
+                return;
+            }
+            final String cacheKey = p.getNormalizedId();
+            PluginStaticAnalysisHelper.Report cached = PluginStaticAnalysisHelper.getCachedReport(cacheKey);
+            if (cached != null) {
+                applyRiskBadge(cached);
+                return;
+            }
+            riskBadgeView.setVisibility(GONE);
+
+            File localFile = null;
+            Plugin installed = p.findInstalledPlugin();
+            if (installed != null && !TextUtils.isEmpty(installed.path)) {
+                File f = new File(installed.path);
+                if (f.isFile() && f.length() > 0) {
+                    localFile = f;
+                }
+            }
+            if (localFile == null && p.document != null) {
+                int acc = UserConfig.selectedAccount;
+                if (p.message != null) {
+                    File f = FileLoader.getInstance(acc).getPathToMessage(p.message);
+                    if (f != null && f.isFile() && f.length() > 0) {
+                        localFile = f;
+                    }
+                }
+                if (localFile == null) {
+                    File f = FileLoader.getInstance(acc).getPathToAttach(p.document, true);
+                    if (f != null && f.isFile() && f.length() > 0) {
+                        localFile = f;
+                    }
+                }
+            }
+            if (localFile != null) {
+                PluginStaticAnalysisHelper.analyzeInBackground(localFile, cacheKey, report -> {
+                    if (this.plugin == p && report != null) {
+                        applyRiskBadge(report);
+                    }
+                });
             }
         }
     }

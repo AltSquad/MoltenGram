@@ -411,13 +411,19 @@ public abstract class BaseFragment {
     }
 
     public boolean isActionBarCrossfadeEnabled() {
+        if (simpleActionBar != null || actionBar == null || actionBar.isGlassMode() || !actionBar.shouldAddToContainer()) {
+            return false;
+        }
+        if (getListViewForSimpleGlass() != null || getScrollViewForSimpleGlass() != null) {
+            return false;
+        }
         if (NaConfig.INSTANCE.getBackAnimationStyle().Int() == ActionBarLayout.BACK_ANIMATION_SPRING) {
             if (getLastStoryViewer() != null && getLastStoryViewer().attachedToParent()) {
                 return false;
             }
-            return actionBar != null && !actionBar.isActionModeShowed();
+            return !actionBar.isActionModeShowed();
         }
-        return actionBar != null;
+        return true;
     }
 
     public INavigationLayout.BackButtonState getBackButtonState() {

@@ -690,6 +690,47 @@ object ChatsConfig {
         return swipeActionsReversed.Bool()
     }
 
+    // ---- Profile Action Buttons customization ----
+
+    @JvmField
+    val profileButtonMessage = addConfig("OEProfileBtnMessage", ConfigItem.configTypeBool, true)
+    @JvmField
+    val profileButtonNotification = addConfig("OEProfileBtnNotification", ConfigItem.configTypeBool, true)
+    @JvmField
+    val profileButtonCall = addConfig("OEProfileBtnCall", ConfigItem.configTypeBool, true)
+    @JvmField
+    val profileButtonVideo = addConfig("OEProfileBtnVideo", ConfigItem.configTypeBool, true)
+    @JvmField
+    val profileButtonGift = addConfig("OEProfileBtnGift", ConfigItem.configTypeBool, true)
+    @JvmField
+    val profileButtonShare = addConfig("OEProfileBtnShare", ConfigItem.configTypeBool, true)
+    @JvmField
+    val profileButtonDiscuss = addConfig("OEProfileBtnDiscuss", ConfigItem.configTypeBool, true)
+    @JvmField
+    val profileButtonStory = addConfig("OEProfileBtnStory", ConfigItem.configTypeBool, true)
+    @JvmField
+    val profileButtonVoiceChat = addConfig("OEProfileBtnVoiceChat", ConfigItem.configTypeBool, true)
+    @JvmField
+    val profileButtonLeave = addConfig("OEProfileBtnLeave", ConfigItem.configTypeBool, true)
+
+    @JvmStatic
+    fun isProfileActionAllowed(key: Int): Boolean {
+        ensureLoaded()
+        return when (key) {
+            0 -> profileButtonMessage.Bool()       // KEY_MESSAGE
+            1 -> profileButtonNotification.Bool()  // KEY_NOTIFICATION
+            2 -> profileButtonDiscuss.Bool()       // KEY_DISCUSS
+            3 -> profileButtonGift.Bool()          // KEY_GIFT
+            4 -> profileButtonShare.Bool()         // KEY_SHARE
+            5 -> profileButtonCall.Bool()          // KEY_CALL
+            6 -> profileButtonVideo.Bool()         // KEY_VIDEO
+            7, 9 -> profileButtonLeave.Bool()      // KEY_JOIN / KEY_LEAVE
+            10, 11 -> profileButtonVoiceChat.Bool()// KEY_VOICE_CHAT / KEY_STREAM
+            12 -> profileButtonStory.Bool()        // KEY_STORY
+            else -> true
+        }
+    }
+
     /** Сбрасывает настройки экрана «Chats» к значениям по умолчанию. */
     @JvmStatic
     fun reset() {

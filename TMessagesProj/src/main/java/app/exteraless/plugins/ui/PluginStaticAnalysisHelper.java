@@ -47,6 +47,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import app.exteraless.plugins.PythonPluginsEngine;
 
@@ -126,11 +127,149 @@ public final class PluginStaticAnalysisHelper {
         }
     }
 
+    private static final ConcurrentHashMap<String, Report> fileReportCache = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, Report> keyReportCache = new ConcurrentHashMap<>();
+
     private PluginStaticAnalysisHelper() {}
+
+    @Nullable
+    public static Report getCachedReport(@Nullable String cacheKey) {
+        if (TextUtils.isEmpty(cacheKey)) {
+            return null;
+        }
+        return keyReportCache.get(cacheKey);
+    }
+
+    public static void cacheReportForKey(@Nullable String cacheKey, @Nullable Report report) {
+        if (!TextUtils.isEmpty(cacheKey) && report != null) {
+            keyReportCache.put(cacheKey, report);
+        }
+    }
+
+    /** Maps a report to a 4-level risk scale: 0 = Safe, 1 = Medium, 2 = High, 3 = Critical. */
+    public static int getRiskLevel(@Nullable Report report) {
+        if (report == null || report.findings.isEmpty() || report.maxSeverity <= SEVERITY_INFO) {
+            return 0;
+        }
+        if (report.maxSeverity == SEVERITY_CAUTION) {
+            return 1;
+        }
+        if (report.maxSeverity == SEVERITY_DANGER) {
+            return 2;
+        }
+        return 3;
+    }
+
+    public static String getRiskLabel(int riskLevel) {
+        boolean ru = isRussian();
+        switch (riskLevel) {
+            case 3:
+                return ru ? "Критический риск" : "Critical risk";
+            case 2:
+                return ru ? "Высокий риск" : "High risk";
+            case 1:
+                return ru ? "Средний риск" : "Medium risk";
+            default:
+                return ru ? "Безопасно" : "Safe";
+        }
+    }
+
+    public static String getCompactRiskLabel(int riskLevel) {
+        boolean ru = isRussian();
+        switch (riskLevel) {
+            case 3:
+                return ru ? "Критично" : "Critical";
+            case 2:
+                return ru ? "Опасно" : "High risk";
+            case 1:
+                return ru ? "Средний риск" : "Caution";
+            default:
+                return ru ? "Безопасно" : "Safe";
+        }
+    }
+
+    public static int getRiskColor(int riskLevel, @Nullable Theme.ResourcesProvider resourcesProvider) {
+        switch (riskLevel) {
+            case 3:
+                return severityColor(SEVERITY_CRITICAL, resourcesProvider);
+            case 2:
+                return severityColor(SEVERITY_DANGER, resourcesProvider);
+            case 1:
+                return severityColor(SEVERITY_CAUTION, resourcesProvider);
+            default:
+                return safeColor(resourcesProvider);
+        }
+    }
+
+    public static void analyzeInBackground(@Nullable File pluginFile, @Nullable String cacheKey,
+                                           @Nullable Utilities.Callback<Report> callback) {
+        if (!TextUtils.isEmpty(cacheKey)) {
+            Report cached = keyReportCache.get(cacheKey);
+            if (cached != null) {
+                if (callback != null) {
+                    AndroidUtilities.runOnUIThread(() -> callback.run(cached));
+                }
+                return;
+            }
+        }
+        Utilities.globalQueue.postRunnable(() -> {
+            Report report = runAnalysis(pluginFile);
+            if (report != null && !TextUtils.isEmpty(cacheKey)) {
+                keyReportCache.put(cacheKey, report);
+            }
+            if (callback != null) {
+                AndroidUtilities.runOnUIThread(() -> callback.run(report));
+            }
+        });
+    }
+
+    public static final class AnalysisCardHandle {
+        public final View view;
+        private final Utilities.Callback<Report> applyReport;
+        private final Utilities.Callback<File> bindFileCallback;
+        private final Runnable markUnavailableCallback;
+
+        AnalysisCardHandle(View view,
+                           Utilities.Callback<Report> applyReport,
+                           Utilities.Callback<File> bindFileCallback,
+                           Runnable markUnavailableCallback) {
+            this.view = view;
+            this.applyReport = applyReport;
+            this.bindFileCallback = bindFileCallback;
+            this.markUnavailableCallback = markUnavailableCallback;
+        }
+
+        public void bindFile(@Nullable File pluginFile) {
+            bindFileCallback.run(pluginFile);
+        }
+
+        public void applyCachedReport(@Nullable Report report) {
+            applyReport.run(report);
+        }
+
+        public void markUnavailable() {
+            markUnavailableCallback.run();
+        }
+    }
 
     @NonNull
     public static View createAnalysisCard(Context context, Theme.ResourcesProvider resourcesProvider,
                                           File pluginFile, int cardBgColor, int primaryTextColor, int secondaryTextColor) {
+        AnalysisCardHandle handle = createPendingAnalysisCard(
+                context, resourcesProvider, null, cardBgColor, primaryTextColor, secondaryTextColor, null);
+        handle.bindFile(pluginFile);
+        return handle.view;
+    }
+
+    @NonNull
+    public static AnalysisCardHandle createPendingAnalysisCard(
+            Context context,
+            Theme.ResourcesProvider resourcesProvider,
+            @Nullable String cacheKey,
+            int cardBgColor,
+            int primaryTextColor,
+            int secondaryTextColor,
+            @Nullable Utilities.Callback<Report> onReportReady) {
         LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(12), dp(12), dp(12), dp(12));
@@ -186,76 +325,146 @@ public final class PluginStaticAnalysisHelper {
 
         card.addView(topRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
+        // 4-segment Danger Scale meter (populated once report finishes)
+        LinearLayout riskScaleBlock = new LinearLayout(context);
+        riskScaleBlock.setOrientation(LinearLayout.VERTICAL);
+        riskScaleBlock.setVisibility(View.GONE);
+
+        LinearLayout scaleHeader = new LinearLayout(context);
+        scaleHeader.setOrientation(LinearLayout.HORIZONTAL);
+        scaleHeader.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView scaleLabel = new TextView(context);
+        scaleLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+        scaleLabel.setTextColor(secondaryTextColor);
+        scaleLabel.setText(isRussian() ? "Уровень опасности" : "Risk level");
+        scaleHeader.addView(scaleLabel, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
+
+        TextView scaleBadge = new TextView(context);
+        scaleBadge.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
+        scaleBadge.setTypeface(AndroidUtilities.bold());
+        scaleBadge.setPadding(dp(8), dp(2), dp(8), dp(2));
+        scaleHeader.addView(scaleBadge, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+
+        riskScaleBlock.addView(scaleHeader, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+        LinearLayout meterRow = new LinearLayout(context);
+        meterRow.setOrientation(LinearLayout.HORIZONTAL);
+        View[] segments = new View[4];
+        for (int i = 0; i < 4; i++) {
+            View seg = new View(context);
+            segments[i] = seg;
+            meterRow.addView(seg, LayoutHelper.createLinear(0, 5, 1f, i == 0 ? 0 : 4, 0, 0, 0));
+        }
+        riskScaleBlock.addView(meterRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 6, 0, 0));
+        card.addView(riskScaleBlock, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 12, 0, 0));
+
         // Category chips wrap grid (populated once report finishes)
         FlowLayout chipsFlow = new FlowLayout(context, dp(8), dp(8));
         chipsFlow.setVisibility(View.GONE);
-        card.addView(chipsFlow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 12, 0, 0));
+        card.addView(chipsFlow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 10, 0, 0));
 
-        Utilities.globalQueue.postRunnable(() -> {
-            Report report = runAnalysis(pluginFile);
-            AndroidUtilities.runOnUIThread(() -> {
-                progressView.setVisibility(View.GONE);
-                iconView.setVisibility(View.VISIBLE);
+        final Utilities.Callback<Report> applyReport = report -> {
+            progressView.setVisibility(View.GONE);
+            iconView.setVisibility(View.VISIBLE);
 
-                if (report == null) {
-                    int warnColor = severityColor(SEVERITY_DANGER, resourcesProvider);
-                    iconBox.setBackground(Theme.createRoundRectDrawable(dp(10), Theme.multAlpha(warnColor, 0.16f)));
-                    iconView.setImageResource(R.drawable.msg_info_filled);
-                    iconView.setColorFilter(new PorterDuffColorFilter(warnColor, PorterDuff.Mode.SRC_IN));
-                    titleView.setText(getString(R.string.PluginsStaticAnalysisUnavailable));
-                    subView.setText(getString(R.string.PluginsStaticAnalysisTitle));
-                    return;
-                }
+            if (report == null) {
+                int warnColor = severityColor(SEVERITY_DANGER, resourcesProvider);
+                iconBox.setBackground(Theme.createRoundRectDrawable(dp(10), Theme.multAlpha(warnColor, 0.16f)));
+                iconView.setImageResource(R.drawable.msg_info_filled);
+                iconView.setColorFilter(new PorterDuffColorFilter(warnColor, PorterDuff.Mode.SRC_IN));
+                titleView.setText(getString(R.string.PluginsStaticAnalysisUnavailable));
+                subView.setText(getString(R.string.PluginsStaticAnalysisTitle));
+                riskScaleBlock.setVisibility(View.GONE);
+                chipsFlow.setVisibility(View.GONE);
+                arrowView.setVisibility(View.GONE);
+                card.setOnClickListener(null);
+                return;
+            }
 
-                boolean hasThreats = report.maxSeverity >= SEVERITY_DANGER;
-                boolean hasWarnings = report.maxSeverity == SEVERITY_CAUTION;
-                int accent = report.findings.isEmpty() || report.maxSeverity <= SEVERITY_INFO
-                        ? safeColor(resourcesProvider)
-                        : severityColor(report.maxSeverity, resourcesProvider);
+            if (!TextUtils.isEmpty(cacheKey)) {
+                keyReportCache.put(cacheKey, report);
+            }
 
-                iconBox.setBackground(Theme.createRoundRectDrawable(dp(10), Theme.multAlpha(accent, 0.16f)));
-                iconView.setImageResource(report.findings.isEmpty() || report.maxSeverity <= SEVERITY_INFO
-                        ? R.drawable.outline_shield_check
-                        : R.drawable.msg_info_filled);
-                iconView.setColorFilter(new PorterDuffColorFilter(accent, PorterDuff.Mode.SRC_IN));
+            int riskLevel = getRiskLevel(report);
+            boolean hasThreats = report.maxSeverity >= SEVERITY_DANGER;
+            boolean hasWarnings = report.maxSeverity == SEVERITY_CAUTION;
+            int accent = getRiskColor(riskLevel, resourcesProvider);
 
-                if (hasThreats) {
-                    titleView.setText(getString(R.string.PluginsStaticAnalysisThreats));
-                    subView.setText(buildThreatCountSubtitle(report, resourcesProvider, primaryTextColor));
-                } else if (hasWarnings) {
-                    titleView.setText(getString(R.string.PluginsStaticAnalysisWarnings));
-                    subView.setText(getString(R.string.PluginsStaticAnalysisNoDanger));
-                } else {
-                    titleView.setText(getString(R.string.PluginsStaticAnalysisClean));
-                    subView.setText(getString(R.string.PluginsStaticAnalysisCleanDesc));
-                }
+            iconBox.setBackground(Theme.createRoundRectDrawable(dp(10), Theme.multAlpha(accent, 0.16f)));
+            iconView.setImageResource(riskLevel == 0
+                    ? R.drawable.outline_shield_check
+                    : R.drawable.msg_info_filled);
+            iconView.setColorFilter(new PorterDuffColorFilter(accent, PorterDuff.Mode.SRC_IN));
 
-                // Populate wrapped category chips sorted by highest severity per category
-                if (!report.findings.isEmpty()) {
-                    Map<String, Integer> catMaxSev = new LinkedHashMap<>();
-                    for (Finding f : report.findings) {
-                        String cat = normalizeCategory(f.category);
-                        Integer prev = catMaxSev.get(cat);
-                        if (prev == null || f.severity > prev) {
-                            catMaxSev.put(cat, f.severity);
-                        }
+            if (hasThreats) {
+                titleView.setText(getString(R.string.PluginsStaticAnalysisThreats));
+                subView.setText(buildThreatCountSubtitle(report, resourcesProvider, primaryTextColor));
+            } else if (hasWarnings) {
+                titleView.setText(getString(R.string.PluginsStaticAnalysisWarnings));
+                subView.setText(getString(R.string.PluginsStaticAnalysisNoDanger));
+            } else {
+                titleView.setText(getString(R.string.PluginsStaticAnalysisClean));
+                subView.setText(getString(R.string.PluginsStaticAnalysisCleanDesc));
+            }
+
+            // Update 4-segment risk meter
+            scaleBadge.setText(getRiskLabel(riskLevel));
+            scaleBadge.setTextColor(accent);
+            scaleBadge.setBackground(Theme.createRoundRectDrawable(dp(8), Theme.multAlpha(accent, 0.16f)));
+            int activeSegments = riskLevel + 1; // 1..4
+            int inactiveColor = Theme.multAlpha(primaryTextColor, 0.10f);
+            for (int i = 0; i < 4; i++) {
+                segments[i].setBackground(Theme.createRoundRectDrawable(dp(3), i < activeSegments ? accent : inactiveColor));
+            }
+            riskScaleBlock.setVisibility(View.VISIBLE);
+
+            // Populate wrapped category chips sorted by highest severity per category
+            if (!report.findings.isEmpty()) {
+                Map<String, Integer> catMaxSev = new LinkedHashMap<>();
+                for (Finding f : report.findings) {
+                    String cat = normalizeCategory(f.category);
+                    Integer prev = catMaxSev.get(cat);
+                    if (prev == null || f.severity > prev) {
+                        catMaxSev.put(cat, f.severity);
                     }
-                    List<Map.Entry<String, Integer>> entries = new ArrayList<>(catMaxSev.entrySet());
-                    Collections.sort(entries, (a, b) -> Integer.compare(b.getValue(), a.getValue()));
-
-                    chipsFlow.removeAllViews();
-                    for (Map.Entry<String, Integer> entry : entries) {
-                        chipsFlow.addView(createCategoryChip(context, resourcesProvider, entry.getKey(), entry.getValue()));
-                    }
-                    chipsFlow.setVisibility(View.VISIBLE);
-
-                    arrowView.setVisibility(View.VISIBLE);
-                    card.setOnClickListener(v -> showReportSheet(context, resourcesProvider, report, cardBgColor, primaryTextColor, secondaryTextColor));
                 }
+                List<Map.Entry<String, Integer>> entries = new ArrayList<>(catMaxSev.entrySet());
+                Collections.sort(entries, (a, b) -> Integer.compare(b.getValue(), a.getValue()));
+
+                chipsFlow.removeAllViews();
+                for (Map.Entry<String, Integer> entry : entries) {
+                    chipsFlow.addView(createCategoryChip(context, resourcesProvider, entry.getKey(), entry.getValue()));
+                }
+                chipsFlow.setVisibility(View.VISIBLE);
+
+                arrowView.setVisibility(View.VISIBLE);
+                card.setOnClickListener(v -> showReportSheet(context, resourcesProvider, report, cardBgColor, primaryTextColor, secondaryTextColor));
+            } else {
+                chipsFlow.setVisibility(View.GONE);
+                arrowView.setVisibility(View.GONE);
+                card.setOnClickListener(null);
+            }
+
+            if (onReportReady != null) {
+                onReportReady.run(report);
+            }
+        };
+
+        final Utilities.Callback<File> bindFileCallback = pluginFile -> {
+            if (pluginFile == null || !pluginFile.isFile()) {
+                AndroidUtilities.runOnUIThread(() -> applyReport.run(null));
+                return;
+            }
+            Utilities.globalQueue.postRunnable(() -> {
+                Report report = runAnalysis(pluginFile);
+                AndroidUtilities.runOnUIThread(() -> applyReport.run(report));
             });
-        });
+        };
 
-        return card;
+        final Runnable markUnavailableCallback = () -> AndroidUtilities.runOnUIThread(() -> applyReport.run(null));
+
+        return new AnalysisCardHandle(card, applyReport, bindFileCallback, markUnavailableCallback);
     }
 
     private static View createCategoryChip(Context context, Theme.ResourcesProvider resourcesProvider, String category, int maxSeverity) {
@@ -545,6 +754,11 @@ public final class PluginStaticAnalysisHelper {
         if (file == null || !file.isFile()) {
             return null;
         }
+        String fileKey = file.getAbsolutePath() + ":" + file.lastModified() + ":" + file.length();
+        Report cached = fileReportCache.get(fileKey);
+        if (cached != null) {
+            return cached;
+        }
         try {
             String raw = PythonPluginsEngine.getInstance().analyzePluginJson(file.getAbsolutePath());
             if (raw == null || raw.isEmpty()) {
@@ -583,7 +797,9 @@ public final class PluginStaticAnalysisHelper {
                     ));
                 }
             }
-            return new Report(maxSev, list);
+            Report result = new Report(maxSev, list);
+            fileReportCache.put(fileKey, result);
+            return result;
         } catch (Throwable t) {
             FileLog.e("PluginStaticAnalysisHelper: parse failed", t);
             return null;

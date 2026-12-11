@@ -1899,26 +1899,35 @@ public class MoltenGramOtaManager {
 
         try {
             if (Build.VERSION.SDK_INT >= 36) {
-                Notification.ProgressStyle progressStyle = new Notification.ProgressStyle();
-                progressStyle.setProgress(percent);
-                progressStyle.setStyledByProgress(true);
+                try {
+                    Notification.ProgressStyle progressStyle = new Notification.ProgressStyle();
+                    progressStyle.setProgress(percent);
+                    progressStyle.setStyledByProgress(true);
 
-                Notification.Builder builder = new Notification.Builder(context, NOTIFICATION_CHANNEL_UPDATES)
-                        .setSmallIcon(getNotificationIconResId())
-                        .setContentTitle(title)
-                        .setContentText(contentText)
-                        .setContentIntent(contentPendingIntent)
-                        .setStyle(progressStyle)
-                        .setOngoing(!paused)
-                        .setOnlyAlertOnce(true)
-                        .setColor(notifColor)
-                        .setRequestPromotedOngoing(!paused)
-                        .setShortCriticalText(paused ? "Пауза" : (percent + "%"))
-                        .addAction(new Notification.Action.Builder(null, toggleLabel, togglePendingIntent).build())
-                        .addAction(new Notification.Action.Builder(null, cancelLabel, cancelPendingIntent).build());
+                    Notification.Builder builder = new Notification.Builder(context, NOTIFICATION_CHANNEL_UPDATES)
+                            .setSmallIcon(getNotificationIconResId())
+                            .setContentTitle(title)
+                            .setContentText(contentText)
+                            .setContentIntent(contentPendingIntent)
+                            .setStyle(progressStyle)
+                            .setOngoing(!paused)
+                            .setOnlyAlertOnce(true)
+                            .setColor(notifColor)
+                            .addAction(new Notification.Action.Builder(null, toggleLabel, togglePendingIntent).build())
+                            .addAction(new Notification.Action.Builder(null, cancelLabel, cancelPendingIntent).build());
 
-                nm.notify(NOTIFICATION_ID_UPDATE, builder.build());
-                return;
+                    try {
+                        builder.setRequestPromotedOngoing(!paused);
+                    } catch (Throwable ignored) {}
+                    try {
+                        builder.setShortCriticalText(paused ? "Пауза" : (percent + "%"));
+                    } catch (Throwable ignored) {}
+
+                    nm.notify(NOTIFICATION_ID_UPDATE, builder.build());
+                    return;
+                } catch (Throwable t) {
+                    FileLog.e(t);
+                }
             }
 
             androidx.core.app.NotificationCompat.Builder builder = new androidx.core.app.NotificationCompat.Builder(context, NOTIFICATION_CHANNEL_UPDATES)
@@ -1939,7 +1948,7 @@ public class MoltenGramOtaManager {
             }
 
             nm.notify(NOTIFICATION_ID_UPDATE, builder.build());
-        } catch (Exception e) {
+        } catch (Throwable e) {
             FileLog.e(e);
         }
     }
