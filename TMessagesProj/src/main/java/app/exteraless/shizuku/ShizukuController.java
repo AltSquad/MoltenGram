@@ -20,6 +20,7 @@ import java.io.OutputStream;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 
 import app.exteraless.plugins.PluginSinkGate;
 import rikka.shizuku.Shizuku;
@@ -298,40 +299,82 @@ public class ShizukuController {
         return "'" + arg.replace("'", "'\"'\"'") + "'";
     }
 
-    private static boolean isDangerousCommand(String script) {
+    private static final Pattern ALLOWED_TMP_CAT = Pattern.compile("^cat > /data/local/tmp/shizuku_install_[0-9]+\\.apk$");
+    private static final Pattern ALLOWED_TMP_RM = Pattern.compile("^rm -f /data/local/tmp/shizuku_install_[0-9]+\\.apk$");
+    private static final Pattern ALLOWED_PM_INSTALL = Pattern.compile(
+            "^chmod 644 /data/local/tmp/shizuku_install_[0-9]+\\.apk; pm install -r -d (--bypass-low-target-sdk-block )?/data/local/tmp/shizuku_install_[0-9]+\\.apk; RES=\\$\\?; rm -f /data/local/tmp/shizuku_install_[0-9]+\\.apk; exit \\$RES$"
+    );
+    private static final Pattern ALLOWED_APPOPS = Pattern.compile(
+            "^cmd appops set [A-Za-z0-9_.]+ (RUN_IN_BACKGROUND|RUN_ANY_IN_BACKGROUND|START_FOREGROUND|WAKE_LOCK) allow$"
+    );
+    private static final Pattern ALLOWED_GLYPH_STRIP = Pattern.compile(
+            "^if \\[ -e /sys/class/leds/led_strips/operating_mode \\]; then echo 1 > /sys/class/leds/led_strips/operating_mode 2>/dev/null; fi; "
+            + "if \\[ -e /sys/class/leds/led_strips/single_brightness \\]; then echo \"(13 255|13 0)\" > /sys/class/leds/led_strips/single_brightness 2>/dev/null; "
+            + "echo \"(33 255|33 0)\" > /sys/class/leds/led_strips/single_brightness 2>/dev/null; fi$"
+    );
+    private static final Pattern ALLOWED_GLYPH_RED = Pattern.compile(
+            "^for p in /sys/class/leds/red/brightness /sys/class/leds/led:red/brightness /sys/class/leds/aw20036:led_red/brightness /sys/class/leds/rec_led/brightness; do "
+            + "if \\[ -e \"\\$p\" \\]; then echo (255|0) > \"\\$p\" 2>/dev/null; fi; done$"
+    );
+
+    private static boolean isAllowedCommand(String script) {
         if (TextUtils.isEmpty(script)) return false;
-        String lower = script.toLowerCase(java.util.Locale.US);
-        return lower.contains("/dev/block")
-                || lower.contains("/dev/mtd")
-                || lower.contains("by-name/xbl")
-                || lower.contains("by-name/abl")
-                || lower.contains("by-name/boot")
-                || lower.contains("dd if=")
-                || lower.contains("mkfs")
-                || lower.contains("wipefs")
-                || lower.contains("flash_image")
-                || lower.contains("rm -rf /");
+        if (script.indexOf('\n') >= 0 || script.indexOf('\r') >= 0 || script.indexOf('`') >= 0 || script.contains("$(")) {
+            return false;
+        }
+        String pkg = ApplicationLoader.applicationContext != null
+                ? ApplicationLoader.applicationContext.getPackageName() : null;
+        int uid = -1;
+        try {
+            if (ApplicationLoader.applicationContext != null && ApplicationLoader.applicationContext.getApplicationInfo() != null) {
+                uid = ApplicationLoader.applicationContext.getApplicationInfo().uid;
+            }
+        } catch (Throwable ignored) {}
+
+        if ("pm trim-caches 999999999999999999".equals(script)) return true;
+        if (ALLOWED_TMP_CAT.matcher(script).matches()) return true;
+        if (ALLOWED_TMP_RM.matcher(script).matches()) return true;
+        if (ALLOWED_PM_INSTALL.matcher(script).matches()) return true;
+        if (ALLOWED_GLYPH_STRIP.matcher(script).matches()) return true;
+        if (ALLOWED_GLYPH_RED.matcher(script).matches()) return true;
+
+        if (!TextUtils.isEmpty(pkg)) {
+            if (("cmd deviceidle whitelist +" + pkg).equals(script)) return true;
+            if (("dumpsys deviceidle whitelist +" + pkg).equals(script)) return true;
+            if (("am set-standby-bucket " + pkg + " active").equals(script)) return true;
+            if (("cmd package compile -m speed-profile " + pkg).equals(script)) return true;
+            if (script.startsWith("cmd appops set " + pkg + " ") && ALLOWED_APPOPS.matcher(script).matches()) return true;
+        }
+        if (uid > 0 && ("cmd netpolicy add restrict-background-whitelist " + uid).equals(script)) {
+            return true;
+        }
+        return false;
+    }
+
+    private static String extractScript(String[] cmd) {
+        if (cmd == null || cmd.length == 0) return null;
+        if (cmd.length == 3 && ("sh".equals(cmd[0]) || "/system/bin/sh".equals(cmd[0])) && "-c".equals(cmd[1])) {
+            return cmd[2];
+        }
+        if (cmd.length == 3 && "rm".equals(cmd[0]) && "-f".equals(cmd[1]) && cmd[2] != null) {
+            return "rm -f " + cmd[2];
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < cmd.length; i++) {
+            if (i > 0) sb.append(' ');
+            sb.append(shellQuote(cmd[i]));
+        }
+        return sb.toString();
     }
 
     private Process execRoot(String[] cmd) {
         if (PluginSinkGate.refuseFromPlugin("ShizukuController.execRoot", false)) return null;
-        if (cmd == null || cmd.length == 0) return null;
+        String script = extractScript(cmd);
+        if (!isAllowedCommand(script)) {
+            FileLog.e("ShizukuController: blocked non-allowlisted root command");
+            return null;
+        }
         try {
-            String script;
-            if (cmd.length == 3 && ("sh".equals(cmd[0]) || "/system/bin/sh".equals(cmd[0])) && "-c".equals(cmd[1])) {
-                script = cmd[2];
-            } else {
-                StringBuilder sb = new StringBuilder();
-                for (int i = 0; i < cmd.length; i++) {
-                    if (i > 0) sb.append(' ');
-                    sb.append(shellQuote(cmd[i]));
-                }
-                script = sb.toString();
-            }
-            if (isDangerousCommand(script)) {
-                FileLog.e("ShizukuController: blocked dangerous root command");
-                return null;
-            }
             String suBin = !TextUtils.isEmpty(resolvedSuPath) ? resolvedSuPath : "su";
             return Runtime.getRuntime().exec(new String[]{suBin, "-c", script});
         } catch (Throwable t) {
@@ -340,8 +383,13 @@ public class ShizukuController {
         }
     }
 
-    public Process exec(String[] cmd) {
+    private Process exec(String[] cmd) {
         if (PluginSinkGate.refuseFromPlugin("ShizukuController.exec", false)) return null;
+        String script = extractScript(cmd);
+        if (!isAllowedCommand(script)) {
+            FileLog.e("ShizukuController: blocked non-allowlisted command");
+            return null;
+        }
         if (hasShizukuPermission()) {
             try {
                 Method m = Shizuku.class.getDeclaredMethod("newProcess", String[].class, String[].class, String.class);
@@ -360,10 +408,10 @@ public class ShizukuController {
         return null;
     }
 
-    public String runCommand(String cmd) {
+    private String runCommand(String cmd) {
         if (PluginSinkGate.refuseFromPlugin("ShizukuController.runCommand", false)) return null;
-        if (isDangerousCommand(cmd)) {
-            FileLog.e("ShizukuController: blocked dangerous command");
+        if (!isAllowedCommand(cmd)) {
+            FileLog.e("ShizukuController: blocked non-allowlisted command");
             return null;
         }
         try {
@@ -579,6 +627,21 @@ public class ShizukuController {
             FileLog.e(t);
             return false;
         }
+    }
+
+    public void setGlyphRedLed(boolean active) {
+        if (PluginSinkGate.refuseFromPlugin("ShizukuController.setGlyphRedLed", false)) return;
+        if (!hasPermission()) return;
+        final String payload = active ? "255" : "0";
+        final String stripPayload1 = active ? "13 255" : "13 0";
+        final String stripPayload2 = active ? "33 255" : "33 0";
+        String stripCmd = "if [ -e /sys/class/leds/led_strips/operating_mode ]; then echo 1 > /sys/class/leds/led_strips/operating_mode 2>/dev/null; fi; "
+                + "if [ -e /sys/class/leds/led_strips/single_brightness ]; then echo \"" + stripPayload1 + "\" > /sys/class/leds/led_strips/single_brightness 2>/dev/null; "
+                + "echo \"" + stripPayload2 + "\" > /sys/class/leds/led_strips/single_brightness 2>/dev/null; fi";
+        String shellCmd = "for p in /sys/class/leds/red/brightness /sys/class/leds/led:red/brightness /sys/class/leds/aw20036:led_red/brightness /sys/class/leds/rec_led/brightness; do "
+                + "if [ -e \"$p\" ]; then echo " + payload + " > \"$p\" 2>/dev/null; fi; done";
+        runCommand(stripCmd);
+        runCommand(shellCmd);
     }
 
     public void openShizukuApp(Context context) {

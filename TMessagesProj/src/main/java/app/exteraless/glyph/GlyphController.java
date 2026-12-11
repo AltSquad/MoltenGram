@@ -813,22 +813,11 @@ public final class GlyphController {
         }
         if (!writtenDirectly) {
             new Thread(() -> {
-                String stripCmd = "if [ -e /sys/class/leds/led_strips/operating_mode ]; then echo 1 > /sys/class/leds/led_strips/operating_mode 2>/dev/null; fi; "
-                        + "if [ -e /sys/class/leds/led_strips/single_brightness ]; then echo \"" + stripPayload1 + "\" > /sys/class/leds/led_strips/single_brightness 2>/dev/null; "
-                        + "echo \"" + stripPayload2 + "\" > /sys/class/leds/led_strips/single_brightness 2>/dev/null; fi";
-                String shellCmd = "for p in /sys/class/leds/red/brightness /sys/class/leds/led:red/brightness /sys/class/leds/aw20036:led_red/brightness /sys/class/leds/rec_led/brightness; do "
-                        + "if [ -e \"$p\" ]; then echo " + payload + " > \"$p\" 2>/dev/null; fi; done";
                 try {
                     app.exteraless.shizuku.ShizukuController shizuku = app.exteraless.shizuku.ShizukuController.getInstance();
                     if (shizuku != null && shizuku.hasPermission()) {
-                        shizuku.runCommand(stripCmd);
-                        shizuku.runCommand(shellCmd);
-                        return;
+                        shizuku.setGlyphRedLed(active);
                     }
-                } catch (Throwable ignored) {}
-                try {
-                    Process su = Runtime.getRuntime().exec(new String[]{"su", "-c", stripCmd + "; " + shellCmd});
-                    su.waitFor();
                 } catch (Throwable ignored) {}
             }).start();
         }
