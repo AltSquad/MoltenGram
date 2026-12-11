@@ -149,11 +149,17 @@ jobs:
             } catch (e) {
               console.log('No test-build release to delete');
             }
+      - name: Update Release Tag to Current Commit
+        if: ${{ success() && !contains(github.event.head_commit.message, '[skip publish]') }}
+        run: |
+          git tag -f v13.2.3 "${{ github.sha }}"
+          git push -f origin refs/tags/v13.2.3
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         if: ${{ success() && !contains(github.event.head_commit.message, '[skip publish]') }}
         with:
           tag_name: v13.2.3
+          target_commitish: ${{ github.sha }}
           name: MoltenGram v13.2.3 «Affogato»
           prerelease: false
           make_latest: true

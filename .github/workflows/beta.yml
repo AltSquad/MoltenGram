@@ -126,6 +126,12 @@ jobs:
           path: |
             TMessagesProj/build/outputs/apk/staging/*.apk
 
+      - name: Update Beta Tag to Current Commit
+        if: ${{ success() && !contains(github.event.head_commit.message, '[skip publish]') }}
+        run: |
+          git tag -f v13.4.6-beta-saffron "${{ github.sha }}"
+          git push -f origin refs/tags/v13.4.6-beta-saffron
+
       - name: Create Beta Pre-Release
         uses: softprops/action-gh-release@v2
         if: ${{ success() && !contains(github.event.head_commit.message, '[skip publish]') }}
