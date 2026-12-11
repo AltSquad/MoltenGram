@@ -144,6 +144,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
 
     private final AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable emojiStatusDrawable;
     private final AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable botVerificationDrawable;
+    private final AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable badgeDrawable;
 
     protected boolean useAnimatedSubtitle() {
         return false;
@@ -473,6 +474,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
 
         emojiStatusDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(titleTextView, dp(24));
         botVerificationDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(titleTextView, dp(17));
+        badgeDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(titleTextView, dp(24));
     }
 
     public void setAvatarOptionsMenuItem(ActionBarMenuItem menuItem) {
@@ -1153,12 +1155,13 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
 
     private boolean rightDrawableIsScamOrVerified = false;
     private boolean rightDrawableIsScam = false;
+    private boolean rightDrawable2IsBadge = false;
     private String rightDrawableContentDescription = null;
     private String rightDrawable2ContentDescription = null;
 
     public void setTitleIcons(Drawable leftIcon, Drawable mutedIcon) {
         titleTextView.setLeftDrawable(leftIcon);
-        if (!rightDrawableIsScamOrVerified && !rightDrawableIsScam) {
+        if (!rightDrawableIsScamOrVerified && !rightDrawableIsScam && !rightDrawable2IsBadge) {
             if (mutedIcon != null) {
                 rightDrawable2ContentDescription = getString(R.string.NotificationsMuted);
             } else {
@@ -1215,6 +1218,7 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
         rightDrawable2ContentDescription = null;
         rightDrawableIsScamOrVerified = false;
         rightDrawableIsScam = scam || fake || spam;
+        rightDrawable2IsBadge = false;
         titleTextView.setRightDrawableTopPadding(0);
         ArrayList<Drawable> badges = new ArrayList<>();
         if (scam || fake || spam) {
@@ -1236,25 +1240,37 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
         Drawable primaryDrawable;
         Drawable secondaryDrawable = null;
         long emojiStatusId = DialogObject.getEmojiStatusDocumentId(emojiStatus);
-        boolean isMoltenBadge = false;
-        if (emojiStatusId == 0 && parentFragment != null) {
+        long badgeDocId = 0L;
+        if (parentFragment != null) {
             TLRPC.Chat currentChat = parentFragment.getCurrentChat();
             TLRPC.User currentUser = parentFragment.getCurrentUser();
-            long moltenId = currentChat != null
-                    ? app.exteraless.badges.MoltenBadgesController.getEmojiStatusBadgeId(currentChat.id)
-                    : (currentUser != null ? app.exteraless.badges.MoltenBadgesController.getEmojiStatusBadgeId(currentUser.id) : 0L);
-            if (moltenId != 0L) {
-                emojiStatusId = moltenId;
-                isMoltenBadge = true;
+            com.exteragram.messenger.api.dto.BadgeDTO badgeDto = currentChat != null
+                    ? com.exteragram.messenger.badges.BadgesController.INSTANCE.getBadge(currentChat)
+                    : (currentUser != null ? com.exteragram.messenger.badges.BadgesController.INSTANCE.getBadge(currentUser) : null);
+            if (badgeDto != null) {
+                badgeDocId = badgeDto.getDocumentId();
             }
+            if (badgeDocId == 0L) {
+                badgeDocId = currentChat != null
+                        ? app.exteraless.badges.MoltenBadgesController.getEmojiStatusBadgeId(currentChat.id)
+                        : (currentUser != null ? app.exteraless.badges.MoltenBadgesController.getEmojiStatusBadgeId(currentUser.id) : 0L);
+            }
+        }
+        if (badgeDocId != 0L) {
+            badgeDrawable.set(badgeDocId, animated);
+            badgeDrawable.setParticles(true, animated);
+            badgeDrawable.setColor(getThemedColor(Theme.key_profile_verifiedBackground));
         }
         if (emojiStatusId != 0) {
             emojiStatusDrawable.set(emojiStatusId, animated);
-            emojiStatusDrawable.setParticles(DialogObject.isEmojiStatusCollectible(emojiStatus) || isMoltenBadge, animated);
+            emojiStatusDrawable.setParticles(DialogObject.isEmojiStatusCollectible(emojiStatus), animated);
             emojiStatusDrawable.setColor(getThemedColor(Theme.key_profile_verifiedBackground));
             primaryDrawable = emojiStatusDrawable;
             rightDrawableContentDescription = getString(R.string.AccDescrPremium);
-            if (!badges.isEmpty()) {
+            if (badgeDocId != 0L && badgeDocId != emojiStatusId && !rightDrawableIsScam) {
+                secondaryDrawable = badgeDrawable;
+                rightDrawable2IsBadge = true;
+            } else if (!badges.isEmpty()) {
                 secondaryDrawable = badges.get(0);
             }
         } else if (premium) {
@@ -1265,8 +1281,23 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
             emojiStatusDrawable.setColor(getThemedColor(Theme.key_profile_verifiedBackground));
             primaryDrawable = emojiStatusDrawable;
             rightDrawableContentDescription = getString(R.string.AccDescrPremium);
-            if (!badges.isEmpty()) {
+            if (badgeDocId != 0L && !rightDrawableIsScam) {
+                secondaryDrawable = badgeDrawable;
+                rightDrawable2IsBadge = true;
+            } else if (!badges.isEmpty()) {
                 secondaryDrawable = badges.get(0);
+            }
+        } else if (badgeDocId != 0L) {
+            if (!badges.isEmpty()) {
+                primaryDrawable = badges.get(0);
+                if (!rightDrawableIsScam) {
+                    secondaryDrawable = badgeDrawable;
+                    rightDrawable2IsBadge = true;
+                } else {
+                    secondaryDrawable = badges.size() > 1 ? badges.get(1) : null;
+                }
+            } else {
+                primaryDrawable = badgeDrawable;
             }
         } else {
             primaryDrawable = !badges.isEmpty() ? badges.get(0) : null;
@@ -1837,6 +1868,9 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
         if (botVerificationDrawable != null) {
             botVerificationDrawable.attach();
         }
+        if (badgeDrawable != null) {
+            badgeDrawable.attach();
+        }
         pushGlassAvatarRadius();
     }
 
@@ -1853,6 +1887,9 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
         }
         if (botVerificationDrawable != null) {
             botVerificationDrawable.detach();
+        }
+        if (badgeDrawable != null) {
+            badgeDrawable.detach();
         }
     }
 
@@ -2011,6 +2048,9 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
         }
         if (emojiStatusDrawable != null) {
             emojiStatusDrawable.setColor(getThemedColor(Theme.key_profile_verifiedBackground));
+        }
+        if (badgeDrawable != null) {
+            badgeDrawable.setColor(getThemedColor(Theme.key_profile_verifiedBackground));
         }
         if (verifiedBackground != null) {
             verifiedBackground.setColorFilter(verifiedBackgroundFilter());
