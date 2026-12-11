@@ -41,7 +41,7 @@ public final class MoltenBadgeHint {
             return false;
         }
         MoltenBadgesController.BadgeInfo info = MoltenBadgesController.getBadge(user.id);
-        return info != null && info.number > 0;
+        return MoltenBadgesController.isSupporterRole(info) && info.number > 0;
     }
 
     public void set(
@@ -52,7 +52,7 @@ public final class MoltenBadgeHint {
     ) {
         final long newUserId = user != null ? user.id : 0;
         final MoltenBadgesController.BadgeInfo info = user != null ? MoltenBadgesController.getBadge(user.id) : null;
-        final Integer newNumber = info != null && info.number > 0 ? info.number : null;
+        final Integer newNumber = MoltenBadgesController.isSupporterRole(info) && info.number > 0 ? info.number : null;
         final int newBackgroundColor = resolveBackgroundColor(currentAccount, user);
         if (newUserId == userId
                 && newBackgroundColor == backgroundColor
