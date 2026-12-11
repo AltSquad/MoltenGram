@@ -454,7 +454,7 @@ public final class MoltenBadgeSheet extends BottomSheetWithRecyclerListView {
     }
 
     @Override
-    protected void onDismissAnimationStart() {
+    public void onDismissAnimationStart() {
         super.onDismissAnimationStart();
         startReturnLanding();
     }
