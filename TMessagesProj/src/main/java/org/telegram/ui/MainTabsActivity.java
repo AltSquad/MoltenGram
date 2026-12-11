@@ -231,7 +231,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             @Override
             public int getBottomOffset(int tag) {
                 // В M3 всегда 64
-                return navigationBarHeight + (NaConfig.INSTANCE.getHideBottomNavigationBar().Bool() ? 0 : dp(MainTabsUiHelper.getTabsFabOffsetDp())) + (miniPlayer != null ? (int) miniPlayer.getVisibleOffset() : 0);
+                final int tabsOffsetDp = MainTabsUiHelper.isExpressiveToolbar() ? MainTabsUiHelper.getTabsViewHeightDp() : MainTabsUiHelper.getTabsFabOffsetDp();
+                return navigationBarHeight + (NaConfig.INSTANCE.getHideBottomNavigationBar().Bool() ? 0 : dp(tabsOffsetDp)) + (miniPlayer != null ? (int) miniPlayer.getVisibleOffset() : 0);
             }
         };
 

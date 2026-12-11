@@ -9610,9 +9610,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             additionNavigationBarHeight = (!MainTabsLayout.isBottomNavigationFloating() && !MainTabsLayout.isBottomNavigationExpressive()) ? dp(app.exteraless.appearance.MainTabsUiHelper.getTabsViewHeightDp()) : 0;
         }
         final boolean speedDialOpen = speedDialView != null && speedDialView.isOpen();
-        final float effectiveMiniPlayerInset = (speedDialOpen || (hasMainTabs && MainTabsLayout.isBottomNavigationVisible()
-                && app.exteraless.appearance.MainTabsUiHelper.isExpressiveToolbar())) ? 0f : miniPlayerInset;
-        final float top = -navigationBarHeight - additionFloatingButtonOffset - Math.max(additionalFloatingTranslation, effectiveMiniPlayerInset);
+        final boolean expressiveAnchored = hasMainTabs && MainTabsLayout.isBottomNavigationVisible()
+                && app.exteraless.appearance.MainTabsUiHelper.isExpressiveToolbar();
+        final float effectiveMiniPlayerInset = (speedDialOpen || expressiveAnchored) ? 0f : miniPlayerInset;
+        final float effectiveAdditionalTranslation = expressiveAnchored ? 0f : additionalFloatingTranslation;
+        final float top = -navigationBarHeight - additionFloatingButtonOffset - Math.max(effectiveAdditionalTranslation, effectiveMiniPlayerInset);
         final float baseTranslationY = top
             - floatingButtonPanOffset;
 

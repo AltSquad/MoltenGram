@@ -1421,9 +1421,11 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
 
     private void checkUi_floatingButtonPosition() {
         if (floatingButton != null) {
-            final float effectiveMiniPlayerInset = (hasMainTabs && MainTabsLayout.isBottomNavigationVisible()
-                    && app.exteraless.appearance.MainTabsUiHelper.isExpressiveToolbar()) ? 0f : miniPlayerInset;
-            floatingButton.setTranslationY(-navigationBarHeight - additionFloatingButtonOffset - Math.max(additionalFloatingTranslation, effectiveMiniPlayerInset));
+            final boolean expressiveAnchored = hasMainTabs && MainTabsLayout.isBottomNavigationVisible()
+                    && app.exteraless.appearance.MainTabsUiHelper.isExpressiveToolbar();
+            final float effectiveMiniPlayerInset = expressiveAnchored ? 0f : miniPlayerInset;
+            final float effectiveAdditionalTranslation = expressiveAnchored ? 0f : additionalFloatingTranslation;
+            floatingButton.setTranslationY(-navigationBarHeight - additionFloatingButtonOffset - Math.max(effectiveAdditionalTranslation, effectiveMiniPlayerInset));
         }
     }
 

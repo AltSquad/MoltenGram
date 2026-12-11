@@ -1432,9 +1432,11 @@ public class CallLogActivity extends BaseFragment implements NotificationCenter.
 	}
 
 	private void checkUi_floatingButton() {
-        final float effectiveMiniPlayerInset = (hasMainTabs && MainTabsLayout.isBottomNavigationVisible()
-                && app.exteraless.appearance.MainTabsUiHelper.isExpressiveToolbar()) ? 0f : miniPlayerInset;
-        floatingButton.setTranslationY(-navigationBarHeight - additionFloatingButtonOffset - Math.max(additionalFloatingTranslation, effectiveMiniPlayerInset));
+        final boolean expressiveAnchored = hasMainTabs && MainTabsLayout.isBottomNavigationVisible()
+                && app.exteraless.appearance.MainTabsUiHelper.isExpressiveToolbar();
+        final float effectiveMiniPlayerInset = expressiveAnchored ? 0f : miniPlayerInset;
+        final float effectiveAdditionalTranslation = expressiveAnchored ? 0f : additionalFloatingTranslation;
+        floatingButton.setTranslationY(-navigationBarHeight - additionFloatingButtonOffset - Math.max(effectiveAdditionalTranslation, effectiveMiniPlayerInset));
 	}
 
 	private void checkUi_listViewPadding() {
