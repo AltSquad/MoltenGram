@@ -43,6 +43,7 @@ import threading
 import time
 from collections import deque
 from typing import Optional
+from urllib.parse import unquote_to_bytes
 
 __all__ = ["install", "get_journal", "get_profile", "clear_plugin"]
 
@@ -52,6 +53,7 @@ _loader = None
 # Рекурсия: sys._getframe сам возбуждает событие, а атрибуция без него
 # невозможна. Флаг потоковый: хук вызывается на том же потоке, что и действие.
 _local = threading.local()
+_OWNER_UNSET = object()
 
 
 # Политика
@@ -105,6 +107,8 @@ _NATIVE = {
     "ctypes.set_errno": "set the native error code",
     "ctypes.get_last_error": "read the native error code",
     "ctypes.set_last_error": "set the native error code",
+    "sqlite3.enable_load_extension": "load a native library",
+    "sqlite3.load_extension": "load a native library",
 }
 
 # Разрешение network.
@@ -112,6 +116,8 @@ _NETWORK = {
     "socket.connect": "connect to the network",
     "socket.bind": "listen on a socket",
     "socket.sendto": "send network data",
+    "socket.sendmsg": "send network data",
+    "socket.getnameinfo": "resolve a host name",
     "socket.getaddrinfo": "resolve a host name",
     "socket.gethostbyname": "resolve a host name",
     "socket.gethostbyaddr": "resolve a host name",
@@ -152,12 +158,12 @@ _FILES = {
     "glob.glob": 0,
     "pathlib.Path.glob": 1,
     "shutil.copyfile": (0, 1),
-    "shutil.copymode": 0,
-    "shutil.copystat": 0,
+    "shutil.copymode": (0, 1),
+    "shutil.copystat": (0, 1),
     "shutil.copytree": (0, 1),
     "shutil.move": (0, 1),
     "shutil.rmtree": 0,
-    "shutil.unpack_archive": 0,
+    "shutil.unpack_archive": (0, 1),
     "tempfile.mkstemp": 0,
 }
 
@@ -379,7 +385,7 @@ def _is_runtime_file(path: Optional[str]) -> bool:
 
 
 _SENSITIVE_NAMES = ("tgnet.dat", "cache4.db", "userconfing", "userconfig", "accounts_map.json",
-                    "passcode", "file_to_path.db")
+                    "passcode", "file_to_path.db", ".devserver_token")
 _SENSITIVE_DIRS = ("/shared_prefs/", "/databases/", "/plugins/.data/")
 
 
@@ -393,7 +399,7 @@ def is_sensitive_app_path(path: Optional[str]) -> bool:
     return any(part in text for part in _SENSITIVE_DIRS)
 
 
-_SESSION_NAMES = ("tgnet.dat", "userconfing", "userconfig", "accounts_map.json", "passcode")
+_SESSION_NAMES = ("tgnet.dat", "userconfing", "userconfig", "accounts_map.json", "passcode", ".devserver_token")
 
 
 def is_session_credential_path(path: Optional[str]) -> bool:
@@ -437,8 +443,12 @@ def _hook(event, args, _watched=None, _loader_ref=None):
     if getattr(_local, "busy", False):
         return  # мы сами внутри атрибуции: sys._getframe и open() тоже аудируются
     _local.busy = True
+    plugin_id = None
+    attributed = False
     try:
-        _check(event, args, _loader_ref)
+        plugin_id = _acting_plugin(_loader_ref)
+        attributed = True
+        _check(event, args, _loader_ref, plugin_id=plugin_id)
     except BaseException as e:
         # Отказ обязан долететь до плагина. Раньше здесь стояло `except
         # PermissionError: raise`, и когда сетевой отказ стал бросать
@@ -448,7 +458,12 @@ def _hook(event, args, _watched=None, _loader_ref=None):
             raise
         if isinstance(e, PermissionError):
             raise
-        # Сломанная проверка не должна ломать приложение.
+        if not isinstance(e, Exception):
+            raise
+        if plugin_id is not None or not attributed:
+            raise _denial(PermissionError(
+                f"cannot verify plugin operation {event!r}: audit check failed")) from e
+        # Host-only work has no plugin principal and retains its old behavior.
     finally:
         _local.busy = False
 
@@ -464,7 +479,7 @@ def _denial(error):
 
 def _network_detail(event, args) -> Optional[str]:
     """Адрес человеческим видом: `host:port`, а не repr сокета."""
-    if event in ("socket.connect", "socket.bind", "socket.sendto"):
+    if event in ("socket.connect", "socket.bind", "socket.sendto", "socket.sendmsg"):
         address = _arg(args, 1)
         if isinstance(address, tuple) and len(address) >= 2:
             return "%s:%s" % (address[0], address[1])
@@ -495,16 +510,63 @@ def _deny_network(plugin_id: str, event: str, what: str, detail: Optional[str]):
 
 
 def _adopt_executed_code(args, plugin_id, loader):
-    path = getattr(_arg(args, 0), "co_filename", None)
-    if not isinstance(path, str) or not path or path.startswith("<"):
+    code = _arg(args, 0)
+    path = getattr(code, "co_filename", None)
+    if not isinstance(path, str) or not path:
         return
-    if _is_runtime_file(path):
+    if not path.startswith("<"):
+        if _is_runtime_file(path):
+            return
+        try:
+            if loader._resolve_owner(path) is not None:
+                return
+            if os.path.isfile(path):
+                loader._register_owner(path, plugin_id)
+                return
+        except Exception:
+            return
+    adopt = getattr(loader, "adopt_code", None)
+    if adopt is None:
         return
     try:
-        if loader._resolve_owner(path) is None and os.path.isfile(path):
-            loader._register_owner(path, plugin_id)
+        owner = _calling_owner(loader)
+        if owner is not None:
+            adopt(code, owner)
     except Exception:
         pass
+
+
+def _calling_owner(loader):
+    own = _hook.__code__.co_filename
+    frame = sys._getframe(1)
+    while frame is not None and frame.f_code.co_filename == own:
+        frame = frame.f_back
+    if frame is None:
+        return None
+    return loader._owner_of_frame(frame)
+
+
+def _is_engine_library(path: Optional[str]) -> bool:
+    if not path or not os.path.isabs(path) or not _is_runtime_file(path):
+        return False
+    plugins_dir = _storage_paths()[1]
+    if plugins_dir is None:
+        return True
+    try:
+        return not _within(os.path.realpath(path), plugins_dir)
+    except Exception:
+        return False
+
+
+def _acting_plugin(loader):
+    if loader is None:
+        return None
+    owner = loader.plugin_frame_owner()
+    if owner is None:
+        thread_owner = getattr(loader, "thread_owner", None)
+        if thread_owner is not None:
+            owner = thread_owner()
+    return owner
 
 
 def _foreign_code_owner(event, args, plugin_id, loader):
@@ -531,15 +593,24 @@ def _foreign_code_owner(event, args, plugin_id, loader):
     return owner if owner is not None and owner != plugin_id else None
 
 
-def _check(event, args, loader):
+def _check(event, args, loader, plugin_id=_OWNER_UNSET):
     if event == "object.__getattr__":
         name = _arg(args, 1)
         if name not in _FRAME_ATTRS:
             return
 
-    plugin_id = loader.plugin_frame_owner() if loader is not None else None
+    if plugin_id is _OWNER_UNSET:
+        plugin_id = _acting_plugin(loader)
     if plugin_id is None:
         return  # код SDK или приложения — гейтить нечего
+
+    # Wallet freeze overrides all permissions and unsafe mode so background
+    # threads/timers cannot inspect files, network, or runtime while Wallet is open.
+    is_frozen = getattr(loader, "is_wallet_frozen", None)
+    if callable(is_frozen) and is_frozen():
+        _record(plugin_id, event, "wallet_frozen", False)
+        raise _denial(PermissionError(
+            f"plugin {plugin_id!r} blocked while Wallet is active ({event})"))
 
     if loader.unsafe_mode():
         return
@@ -554,6 +625,15 @@ def _check(event, args, loader):
             raise _denial(PermissionError(
                 f"plugin {plugin_id!r} cannot run code labelled as {victim!r}: "
                 f"co_filename of another plugin"))
+
+    if event == "import":
+        library = _as_text(_arg(args, 1))
+        if library is not None and not _is_engine_library(library):
+            allowed = loader.has_permission(loader.PERM_NATIVE, plugin_id)
+            _record(plugin_id, "ctypes.dlopen", library, allowed)
+            loader.require_permission(loader.PERM_NATIVE, "load a native module",
+                                       detail=library, plugin_id=plugin_id)
+            return
 
     if event in _JOURNAL_ONLY:
         detail = _as_text(_arg(args, 0))
@@ -578,7 +658,7 @@ def _check(event, args, loader):
     what = _NATIVE.get(event)
     if what is not None:
         detail = _as_text(_arg(args, 0))
-        if _is_runtime_file(detail):
+        if _is_engine_library(detail):
             return  # рантайм грузит зависимость своего же модуля, а не плагин лезет в FFI
         allowed = loader.has_permission(loader.PERM_NATIVE, plugin_id)
         _record(plugin_id, event, detail, allowed)
@@ -595,14 +675,21 @@ def _check(event, args, loader):
             _deny_network(plugin_id, event, what, detail)
         return
 
-    if event in _DATABASE:
-        path = _as_text(_arg(args, 0))
-        if _is_own_file(plugin_id, path) or _is_runtime_file(path):
+    if event in _FILES or event in _DATABASE:
+        # The handle notification follows the checked connect event and carries
+        # a Connection, not a filename. It must not be interpreted as a path.
+        if event == "sqlite3.connect/handle":
             return
-        allowed = loader.has_permission(loader.PERM_FILES, plugin_id)
-        _record(plugin_id, event, path, allowed)
-        loader.require_permission(loader.PERM_FILES, _DATABASE[event],
-                                   detail=path, plugin_id=plugin_id)
+        _check_protected_write(event, args, plugin_id, loader)
+
+    if event in _DATABASE:
+        for path in _database_paths(_arg(args, 0)):
+            if _is_own_file(plugin_id, path) or _is_runtime_file(path):
+                continue
+            allowed = loader.has_permission(loader.PERM_FILES, plugin_id)
+            _record(plugin_id, event, path, allowed)
+            loader.require_permission(loader.PERM_FILES, _DATABASE[event],
+                                      detail=path, plugin_id=plugin_id)
         return
 
     if event in _FILES:
@@ -611,29 +698,33 @@ def _check(event, args, loader):
         # только первый: плагин переносил свой файл поверх любого файла
         # приложения, не имея разрешения files.
         indexes = index if isinstance(index, tuple) else (index,)
+        outside = None
         for one in indexes:
-            path = _as_text(_arg(args, one)) if one is not None else None
+            path = _event_path(event, args, one) if one is not None else None
             if path is None:
                 continue
-            if event == "open" and getattr(loader._context_state, "open_checked", None) == path:
+            session = is_session_credential_path(path)
+            if not session and event == "open" \
+                    and getattr(loader._context_state, "open_checked", None) == path:
                 continue
             if _is_own_file(plugin_id, path):
                 continue  # свой каталог плагину открыт всегда
             if _is_runtime_file(path):
                 continue  # это загрузка модуля интерпретатором
-            if is_session_credential_path(path):
+            if session:
                 allowed = loader.has_permission(loader.PERM_HOOKS, plugin_id)
                 _record(plugin_id, event, path, allowed)
                 loader.require_permission(loader.PERM_HOOKS, "read session files",
                                            detail=path, plugin_id=plugin_id)
-                return
+                continue
+            if outside is None:
+                outside = path
+        if outside is not None:
             allowed = loader.has_permission(loader.PERM_FILES, plugin_id)
-            _record(plugin_id, event, path, allowed)
-            if allowed:
-                return
-            loader.require_permission(loader.PERM_FILES, _file_verb(event),
-                                       detail=path, plugin_id=plugin_id)
-            return
+            _record(plugin_id, event, outside, allowed)
+            if not allowed:
+                loader.require_permission(loader.PERM_FILES, _file_verb(event),
+                                           detail=outside, plugin_id=plugin_id)
         return
 
 
@@ -650,7 +741,9 @@ _WRITE_TARGETS = {
     "os.chmod": (0,),
     "os.chown": (0,),
     "os.truncate": (0,),
-    "os.link": (1,),
+    # A hard link aliases the source inode; checking only the destination
+    # lets a plugin rewrite sealed files through a path in its own data dir.
+    "os.link": (0, 1),
     "os.symlink": (1,),
     "os.utime": (0,),
     "shutil.copyfile": (1,),
@@ -661,12 +754,19 @@ _WRITE_TARGETS = {
     "shutil.rmtree": (0,),
     "shutil.unpack_archive": (1,),
     "sqlite3.connect": (0,),
-    "sqlite3.connect/handle": (0,),
 }
 
-_DIR_FD_ARGS = {"os.rename": (2, 3), "os.remove": (1,), "os.rmdir": (1,), "os.mkdir": (2,),
-                "os.chmod": (2,), "os.chown": (3,), "os.link": (2, 3), "os.symlink": (2,),
-                "os.utime": (3,)}
+# Map path argument -> its directory descriptor. Resolve the actual target,
+# not just the directory: relative paths may contain ".." or symbolic links.
+_DIR_FD_ARGS = {
+    "os.rename": {0: 2, 1: 3}, "os.remove": {0: 1},
+    "os.rmdir": {0: 1}, "os.mkdir": {0: 2},
+    "os.chmod": {0: 2}, "os.chown": {0: 3},
+    "os.link": {0: 2, 1: 3}, "os.symlink": {1: 2},
+    "os.utime": {0: 3},
+}
+
+_TREE_MUTATIONS = frozenset({"os.rename", "os.rmdir", "shutil.move", "shutil.rmtree"})
 
 _WRITE_FLAGS = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND
 
@@ -695,15 +795,17 @@ def _within(target: str, root: str) -> bool:
     return target == root or target.startswith(root + os.sep)
 
 
-def _protected_reason(plugin_id: str, path: str) -> Optional[str]:
+def _protected_reason(plugin_id: str, path: str, affects_children=False) -> Optional[str]:
     try:
         target = os.path.realpath(path)
     except Exception:
         return None
     sealed, plugins_dir = _storage_paths()
     for root in sealed:
-        if _within(target, root):
+        if _within(target, root) or (affects_children and _within(root, target)):
             return "app settings and databases"
+    if plugins_dir is not None and affects_children and _within(plugins_dir, target):
+        return "plugin engine files"
     if plugins_dir is None or not _within(target, plugins_dir) or target == plugins_dir:
         return None
     parts = os.path.relpath(target, plugins_dir).split(os.sep)
@@ -725,9 +827,61 @@ def _fd_path(fd) -> Optional[str]:
         return None
 
 
+def _file_path(value) -> Optional[str]:
+    if type(value) is int:
+        path = _fd_path(value)
+        # Non-filesystem descriptors and unavailable /proc cannot safely be
+        # compared with the storage roots. Do not treat "42" as a filename.
+        if path is None or not os.path.isabs(path):
+            raise _denial(PermissionError("cannot verify file descriptor target"))
+        return path
+    return _as_text(value)
+
+
+def _event_path(event, args, index) -> Optional[str]:
+    path = _file_path(_arg(args, index))
+    if path is None:
+        if event == "shutil.unpack_archive" and index == 1:
+            return os.getcwd()  # extract_dir=None means the current directory
+        if event in ("os.listdir", "os.scandir") and index == 0:
+            return os.getcwd()
+        return None
+    fd_index = _DIR_FD_ARGS.get(event, {}).get(index)
+    if fd_index is not None and not os.path.isabs(path):
+        fd = _arg(args, fd_index)
+        # CPython uses -1 for an omitted dir_fd in audit event arguments.
+        if fd is not None and fd != -1 and fd != getattr(os, "AT_FDCWD", -100):
+            directory = _file_path(fd)
+            if directory is None or not os.path.isabs(directory):
+                raise _denial(PermissionError("cannot verify directory descriptor target"))
+            path = os.path.join(directory, path)
+    return path
+
+
+def _database_paths(value):
+    path = _file_path(value)
+    if path is not None and path.startswith("file:"):
+        # SQLite URI filenames are not filesystem paths. Decode before applying
+        # the policy. The audit event omits uri=True/False, so check the literal
+        # filename too instead of guessing which interpretation SQLite will use.
+        # Generic URL parsers strip tabs/newlines, but those can be filename
+        # characters here. Follow SQLite's file URI layout without normalizing.
+        filename = path[5:].split("#", 1)[0].split("?", 1)[0]
+        if filename.startswith("//"):
+            authority, separator, remainder = filename[2:].partition("/")
+            if authority not in ("", "localhost"):
+                raise _denial(PermissionError("cannot verify database URI authority"))
+            filename = "/" + remainder if separator else ""
+        decoded = os.fsdecode(unquote_to_bytes(filename))
+        if "\x00" in decoded:
+            raise _denial(PermissionError("cannot verify database URI target"))
+        return (path, decoded)
+    return (path,) if path is not None else ()
+
+
 def _write_targets(event, args):
     if event == "open":
-        path = _as_text(_arg(args, 0))
+        path = _file_path(_arg(args, 0))
         if path is None:
             return ()
         mode = _arg(args, 1)
@@ -739,13 +893,12 @@ def _write_targets(event, args):
         return (path,) if os.path.isdir(path) else ()
     targets = []
     for index in _WRITE_TARGETS.get(event, ()):
-        path = _as_text(_arg(args, index))
+        if event == "sqlite3.connect":
+            targets.extend(_database_paths(_arg(args, index)))
+            continue
+        path = _event_path(event, args, index)
         if path is not None:
             targets.append(path)
-    for index in _DIR_FD_ARGS.get(event, ()):
-        directory = _fd_path(_arg(args, index))
-        if directory is not None:
-            targets.append(directory)
     return targets
 
 
@@ -792,7 +945,7 @@ def _runtime_extraction(path: str, loader) -> bool:
 
 def _check_protected_write(event, args, plugin_id, loader) -> None:
     for path in _write_targets(event, args):
-        reason = _protected_reason(plugin_id, path)
+        reason = _protected_reason(plugin_id, path, event in _TREE_MUTATIONS)
         if reason is None:
             continue
         if _runtime_extraction(path, loader):

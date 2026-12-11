@@ -31,7 +31,11 @@ import androidx.core.content.FileProvider;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
+import org.telegram.messenger.AccountInstance;
 import org.telegram.messenger.MediaController;
+import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ChatActivity;
@@ -163,18 +167,34 @@ final class MessageExportDelivery {
         if (activity == null || file == null) {
             return;
         }
-        try {
-            Uri uri = FileProvider.getUriForFile(activity, ApplicationLoader.getApplicationId() + ".provider", file);
-            android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_SEND);
-            intent.setType(asSticker ? "image/webp" : "image/png");
-            intent.putExtra(android.content.Intent.EXTRA_STREAM, uri);
-            intent.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            activity.startActivity(android.content.Intent.createChooser(intent, null));
-            if (onSent != null) {
-                onSent.run(new LongSparseArray<>());
+        final AccountInstance accountInstance = fragment.getAccountInstance();
+        final int currentAccount = fragment.getCurrentAccount();
+        final String path = file.getAbsolutePath();
+        ShareAlert alert = new ShareAlert(activity, null, null, false, null, false, fragment.getResourceProvider()) {
+            @Override
+            protected void onSend(LongSparseArray<TLRPC.Dialog> dids, int count, TLRPC.TL_forumTopic topic, boolean showToast) {
+                if (dids == null || dids.size() == 0) {
+                    return;
+                }
+                for (int i = 0; i < dids.size(); i++) {
+                    long dialogId = dids.keyAt(i);
+                    boolean isMonoForum = MessagesController.getInstance(currentAccount).isMonoForum(dialogId);
+                    MessageObject replyTopMsg = (dids.size() == 1 && topic != null && !isMonoForum && topic.topicStartMessage != null)
+                            ? new MessageObject(currentAccount, topic.topicStartMessage, false, false)
+                            : null;
+                    if (asSticker) {
+                        SendMessagesHelper.prepareSendingDocument(accountInstance, path, path, null, null, "image/webp", dialogId, null, replyTopMsg, null, null, null, true, 0, null, null, 0, false);
+                    } else if (asPhoto) {
+                        SendMessagesHelper.prepareSendingPhoto(accountInstance, path, null, dialogId, null, replyTopMsg, null, null, null, null, null, 0, null, true, 0, 0, null, 0);
+                    } else {
+                        SendMessagesHelper.prepareSendingDocument(accountInstance, path, path, null, null, "image/png", dialogId, null, replyTopMsg, null, null, null, true, 0, null, null, 0, false);
+                    }
+                }
+                if (onSent != null) {
+                    onSent.run(dids);
+                }
             }
-        } catch (Throwable e) {
-            FileLog.e(e);
-        }
+        };
+        fragment.showDialog(alert);
     }
 }

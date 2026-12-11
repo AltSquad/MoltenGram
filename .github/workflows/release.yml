@@ -31,7 +31,7 @@ jobs:
       CCACHE_COMPILERCHECK: "%compiler% -dumpmachine; %compiler% -dumpversion"
       CCACHE_HARDLINK: "true"
       CCACHE_NOHASHDIR: "true"
-      CCACHE_MAXSIZE: "2G"
+      CCACHE_MAXSIZE: "4G"
       NATIVE_TARGET: "universal"
     steps:
       - name: Checkout
@@ -41,11 +41,11 @@ jobs:
           submodules: recursive
       - name: Free Disk Space
         run: |
-          sudo rm -rf /usr/share/dotnet
-          sudo rm -rf /opt/ghc
-          sudo rm -rf /usr/local/share/boost
-          sudo rm -rf "$AGENT_TOOLSDIRECTORY"
-          sudo docker image prune --all --force || true
+          sudo rm -rf /usr/share/dotnet &
+          sudo rm -rf /opt/ghc &
+          sudo rm -rf /usr/local/share/boost &
+          sudo rm -rf "$AGENT_TOOLSDIRECTORY" &
+          wait
           df -h
       - name: Set up JDK
         uses: actions/setup-java@v5
@@ -61,7 +61,17 @@ jobs:
       - name: Set up Ccache
         uses: hendrikmuhs/ccache-action@v1.2.23
         with:
-          key: android-ndk
+          key: android-ndk-ndk29
+          max-size: 4G
+      - name: Cache Native Build (.cxx)
+        uses: actions/cache@v4
+        with:
+          path: |
+            TMessagesProj/.cxx
+            TMessagesProj/build/intermediates/cxx
+          key: cxx-ndk29-${{ hashFiles('TMessagesProj/jni/CMakeLists.txt', 'TMessagesProj/jni/*.c', 'TMessagesProj/jni/*.cpp', 'TMessagesProj/jni/*.h', 'TMessagesProj/build.gradle') }}
+          restore-keys: |
+            cxx-ndk29-
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
       - name: Set up Android SDK Tools
@@ -80,9 +90,13 @@ jobs:
           MEMORY_KB=$(awk '/MemTotal/ {print $2}' /proc/meminfo)
           MEMORY_GB=$((MEMORY_KB / 1024 / 1024))
           echo "Detected memory size: ${MEMORY_GB}GB"
+          sed -i '/^kotlin\.daemon\.jvmargs=/d' gradle.properties
           if [ $MEMORY_GB -ge 12 ]; then
             sed -i '/^org\.gradle\.jvmargs=/d' gradle.properties
-            echo "org.gradle.jvmargs=-Xmx8G -XX:MaxMetaspaceSize=2G -XX:+UseParallelGC -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8" >> gradle.properties
+            echo "org.gradle.jvmargs=-Xmx6G -XX:MaxMetaspaceSize=2G -XX:+UseParallelGC -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8" >> gradle.properties
+            echo "kotlin.daemon.jvmargs=-Xmx3G -XX:+UseG1GC -XX:MaxHeapFreeRatio=50" >> gradle.properties
+          else
+            echo "kotlin.daemon.jvmargs=-Xmx2G -XX:+UseG1GC -XX:MaxHeapFreeRatio=50" >> gradle.properties
           fi
           cat gradle.properties
       - name: Restore signing key
@@ -144,22 +158,22 @@ jobs:
           prerelease: false
           make_latest: true
           body: |
-            ## ☕ MoltenGram v13.2.3 «Affogato»
+            ## MoltenGram v13.2.3 «Affogato»
             - Обновление кодовой базы и нативных библиотек до **Telegram 13.2.2**, исправлены стабильность, экспорт сообщений, AdBlock во встроенном браузере и настройка уведомлений по аккаунтам.
             - Исправлено сравнение `VERSION_CODE` в OTA-обновлениях и тихая установка через Shizuku — [Обновления](tg://moltengram/updates)
             - Встроенный Python SDK для плагинов обновлён до **v1.4.6.5**.
 
-            ## 🎵 Плеер и таймер сна
+            ## Плеер и таймер сна
             - Новый **таймер сна** с круглым циферблатом (`1–120 мин`), пресетами, временем остановки, режимами *«Доиграть трек»* и *«Плавное затухание»* — [Настроить плеер](tg://moltengram/player)
             - Настройка **тональности (Pitch)** теперь корректно применяется к ExoPlayer и сохраняется при изменении скорости.
             - Плавное затухание кончика полосы прокрутки и отступ свечения в караоке-тексте песни.
 
-            ## 🎥 Видеосообщения, чаты и экспорт
+            ## Видеосообщения, чаты и экспорт
             - Новый пайплайн видеосообщений с физическими линзами, исправленным выбором основной камеры и плавным слайдером зума — [Слайдер зума](tg://moltengram/chats?r=zoomSlider)
             - Широкие посты в каналах и ленте: симметричные отступы без обрезки опросов и MD3-карусели — [Широкие посты](tg://moltengram/chats?r=wideChannelPosts)
             - **Экспорт сообщений («Поделиться красиво»):** рендер переписки в изображение со скрытием текста или автора и настраиваемые свайп-действия — [Свайп-действия](tg://moltengram/chats?r=swipeActions)
 
-            ## ✨ Стекло, виджеты и внешний вид
+            ## Стекло, виджеты и внешний вид
             - **3D-скролл ленты:** добавлены ползунки угла наклона и силы эффекта, исправлено скрытие аватарок в ленте и положение двойной галочки прочтения — [Размеры и эффекты](tg://moltengram/appearance?r=controlsTuning)
             - Прогрессивное размытие шапки, стеклянные меню и исправление обрезки фона при принудительной прозрачности — [Размытие шапки](tg://moltengram/appearance?r=headerBlurStyle) и [Стеклянное меню](tg://moltengram/appearance?r=glassMessageMenu)
             - Кастомные пиллы (`PillStack`), импорт `.pill` по нажатию и исправленный размер системных/TTF-эмодзи — [Пиллы](tg://moltengram/appearance?r=pillStack) и [Наборы эмодзи](tg://moltengram/appearance?r=emojiSets)
@@ -192,13 +206,13 @@ jobs:
           GH_PAT: ${{ secrets.GH_PAT }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # 1. Обновление отдельного репозитория MoltenSt4r/fdroid через GH_PAT
+          # 1. Обновление отдельного репозитория AltSquad/fdroid через GH_PAT
           if [ -n "$GH_PAT" ]; then
-            echo "Отправка repository_dispatch в MoltenSt4r/fdroid..."
+            echo "Отправка repository_dispatch в AltSquad/fdroid..."
             curl -s -X POST \
               -H "Accept: application/vnd.github.v3+json" \
               -H "Authorization: token $GH_PAT" \
-              https://api.github.com/repos/MoltenSt4r/fdroid/dispatches \
+              https://api.github.com/repos/AltSquad/fdroid/dispatches \
               -d '{"event_type": "update-repo"}' || true
           fi
           # 2. Диспатч локального workflow fdroid.yml

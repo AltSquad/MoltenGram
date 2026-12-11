@@ -48,6 +48,51 @@ import java.util.zip.ZipOutputStream;
 public final class PluginsBackupHelper {
 
     private static final String MANIFEST_FILE = "manifest.json";
+    private static final long MAX_ENTRY_SIZE = 32L * 1024 * 1024;
+    private static final long MAX_MANIFEST_SIZE = 4L * 1024 * 1024;
+    private static final long MAX_TOTAL_RESTORE_SIZE = 128L * 1024 * 1024;
+
+    private static boolean isSafePluginId(String id) {
+        if (id == null || id.isEmpty() || id.length() > 128) {
+            return false;
+        }
+        if (id.contains("..") || id.contains("/") || id.contains("\\") || id.indexOf('\0') >= 0) {
+            return false;
+        }
+        for (int i = 0; i < id.length(); i++) {
+            char c = id.charAt(i);
+            boolean ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+                    || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.';
+            if (!ok) {
+                return false;
+            }
+        }
+        return !id.equals(".") && !id.equals("..");
+    }
+
+    private static boolean isAllowedPluginExtension(String name) {
+        if (name == null) {
+            return false;
+        }
+        String lower = name.toLowerCase(Locale.US);
+        return lower.endsWith(".py") || lower.endsWith(".elyx")
+                || lower.endsWith(".eaf") || lower.endsWith(".plugin");
+    }
+
+    private static void deleteRecursive(File target) {
+        if (target == null || !target.exists()) {
+            return;
+        }
+        if (target.isDirectory()) {
+            File[] children = target.listFiles();
+            if (children != null) {
+                for (File child : children) {
+                    deleteRecursive(child);
+                }
+            }
+        }
+        target.delete();
+    }
 
     private PluginsBackupHelper() {
     }
@@ -213,33 +258,66 @@ public final class PluginsBackupHelper {
 
                 File extractDir = new File(activity.getCacheDir(), "restore_" + System.currentTimeMillis());
                 extractDir.mkdirs();
+                String canonicalExtractDir = extractDir.getCanonicalPath() + File.separator;
 
                 String manifestJson = null;
+                long totalExtracted = 0;
                 try (ZipInputStream zis = new ZipInputStream(new BufferedInputStream(new FileInputStream(tempZip)))) {
                     ZipEntry entry;
                     while ((entry = zis.getNextEntry()) != null) {
                         String name = entry.getName();
+                        if (name == null || name.contains("..") || name.contains("\\") || name.startsWith("/") || name.indexOf('\0') >= 0) {
+                            throw new SecurityException("Zip Slip path traversal detected: " + name);
+                        }
+                        if (entry.isDirectory()) {
+                            zis.closeEntry();
+                            continue;
+                        }
                         if (MANIFEST_FILE.equals(name)) {
-                            StringBuilder sb = new StringBuilder();
-                            BufferedReader reader = new BufferedReader(new InputStreamReader(zis, StandardCharsets.UTF_8));
-                            String line;
-                            while ((line = reader.readLine()) != null) {
-                                sb.append(line).append('\n');
+                            byte[] buf = new byte[8192];
+                            java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+                            long manifestBytes = 0;
+                            int len;
+                            while ((len = zis.read(buf)) > 0) {
+                                manifestBytes += len;
+                                if (manifestBytes > MAX_MANIFEST_SIZE) {
+                                    throw new SecurityException("Backup manifest exceeds size limit");
+                                }
+                                baos.write(buf, 0, len);
                             }
-                            manifestJson = sb.toString();
+                            manifestJson = new String(baos.toByteArray(), StandardCharsets.UTF_8);
                         } else if (name.startsWith("files/")) {
-                            File outFile = new File(extractDir, name.substring("files/".length()));
-                            outFile.getParentFile().mkdirs();
+                            String rel = name.substring("files/".length());
+                            if (rel.isEmpty() || rel.contains("/") || rel.contains("\\") || !isAllowedPluginExtension(rel)) {
+                                throw new SecurityException("Invalid backup plugin entry: " + name);
+                            }
+                            File outFile = new File(extractDir, rel);
+                            String canonicalOut = outFile.getCanonicalPath();
+                            if (!canonicalOut.startsWith(canonicalExtractDir)) {
+                                throw new SecurityException("Zip Slip escape blocked: " + name);
+                            }
+                            File parent = outFile.getParentFile();
+                            if (parent != null) {
+                                parent.mkdirs();
+                            }
+                            long entryBytes = 0;
                             try (FileOutputStream fos = new FileOutputStream(outFile)) {
                                 byte[] buf = new byte[8192];
                                 int len;
                                 while ((len = zis.read(buf)) > 0) {
+                                    entryBytes += len;
+                                    totalExtracted += len;
+                                    if (entryBytes > MAX_ENTRY_SIZE || totalExtracted > MAX_TOTAL_RESTORE_SIZE) {
+                                        throw new SecurityException("Backup entry exceeds size limit");
+                                    }
                                     fos.write(buf, 0, len);
                                 }
                             }
                         }
                         zis.closeEntry();
                     }
+                } finally {
+                    tempZip.delete();
                 }
 
                 if (manifestJson == null) {
@@ -294,63 +372,92 @@ public final class PluginsBackupHelper {
         Utilities.globalQueue.postRunnable(() -> {
             PluginsController controller = PluginsController.getInstance();
             int restoredCount = 0;
-            for (int i = 0; i < pluginsArr.length(); i++) {
-                try {
-                    JSONObject pObj = pluginsArr.getJSONObject(i);
-                    String id = pObj.optString("id");
-                    String fileName = pObj.optString("fileName");
-                    boolean enabled = pObj.optBoolean("enabled", true);
-                    boolean pinned = pObj.optBoolean("pinned", false);
-                    int level = pObj.optInt("level", PluginTrustLevel.GATED);
+            try {
+                String canonicalExtractDir = extractDir.getCanonicalPath() + File.separator;
+                File pluginsDir = controller.getPluginsDir();
+                String canonicalPluginsDir = pluginsDir.getCanonicalPath() + File.separator;
+                for (int i = 0; i < pluginsArr.length(); i++) {
+                    try {
+                        JSONObject pObj = pluginsArr.getJSONObject(i);
+                        String id = pObj.optString("id");
+                        String fileName = pObj.optString("fileName");
+                        boolean enabled = pObj.optBoolean("enabled", true);
+                        boolean pinned = pObj.optBoolean("pinned", false);
+                        int requestedLevel = pObj.optInt("level", PluginTrustLevel.GATED);
+                        // Never auto-escalate an untrusted backup entry to TRUSTED.
+                        int level = requestedLevel >= PluginTrustLevel.TRUSTED ? PluginTrustLevel.GATED : requestedLevel;
 
-                    File file = new File(extractDir, fileName);
-                    if (!file.exists()) {
-                        continue;
-                    }
-
-                    // Копируем файл плагина напрямую в pluginsDir
-                    File dest = new File(controller.getPluginsDir(), file.getName());
-                    try (FileInputStream in = new FileInputStream(file);
-                         FileOutputStream out = new FileOutputStream(dest)) {
-                        byte[] buffer = new byte[8192];
-                        int r;
-                        while ((r = in.read(buffer)) > 0) {
-                            out.write(buffer, 0, r);
+                        if (!isSafePluginId(id) || fileName == null || fileName.isEmpty()
+                                || fileName.contains("/") || fileName.contains("\\") || fileName.contains("..")
+                                || !isAllowedPluginExtension(fileName)) {
+                            FileLog.w("PluginsBackupHelper: skipping unsafe manifest entry id=" + id + " file=" + fileName);
+                            continue;
                         }
-                    }
 
-                    // Восстанавливаем разрешения
-                    JSONArray permsArr = pObj.optJSONArray("permissions");
-                    List<String> perms = new ArrayList<>();
-                    if (permsArr != null) {
-                        for (int j = 0; j < permsArr.length(); j++) {
-                            perms.add(permsArr.optString(j));
+                        File file = new File(extractDir, fileName);
+                        if (!file.getCanonicalPath().startsWith(canonicalExtractDir) || !file.isFile()) {
+                            continue;
                         }
-                    }
-                    PluginPermissions.setGranted(id, perms);
-                    PluginTrustLevel.setLevel(id, level);
-                    controller.setPluginPinned(id, pinned);
 
-                    // Восстанавливаем настройки плагина
-                    JSONObject settings = pObj.optJSONObject("settings");
-                    if (settings != null) {
-                        for (Iterator<String> it = settings.keys(); it.hasNext(); ) {
-                            String k = it.next();
-                            Object val = settings.opt(k);
-                            controller.setPluginSetting(id, k, val);
+                        // Копируем файл плагина напрямую в pluginsDir с проверкой канонического пути
+                        File dest = new File(pluginsDir, file.getName());
+                        if (!dest.getCanonicalPath().startsWith(canonicalPluginsDir)) {
+                            continue;
                         }
-                    }
+                        try (FileInputStream in = new FileInputStream(file);
+                             FileOutputStream out = new FileOutputStream(dest)) {
+                            byte[] buffer = new byte[8192];
+                            int r;
+                            long copied = 0;
+                            while ((r = in.read(buffer)) > 0) {
+                                copied += r;
+                                if (copied > MAX_ENTRY_SIZE) {
+                                    throw new SecurityException("Restored plugin exceeds size limit");
+                                }
+                                out.write(buffer, 0, r);
+                            }
+                        }
 
-                    if (controller.getPreferences() != null) {
-                        controller.getPreferences().edit()
-                                .putBoolean(PluginsConstants.KEY_PLUGIN_ENABLED_PREFIX + id, enabled)
-                                .apply();
-                    }
+                        // Восстанавливаем разрешения
+                        JSONArray permsArr = pObj.optJSONArray("permissions");
+                        List<String> perms = new ArrayList<>();
+                        if (permsArr != null) {
+                            for (int j = 0; j < permsArr.length(); j++) {
+                                String perm = permsArr.optString(j);
+                                if (perm != null && !perm.isEmpty()) {
+                                    perms.add(perm);
+                                }
+                            }
+                        }
+                        PluginPermissions.setGranted(id, perms);
+                        PluginTrustLevel.setLevel(id, level);
+                        controller.setPluginPinned(id, pinned);
 
-                    restoredCount++;
-                } catch (Throwable t) {
-                    FileLog.e("PluginsBackupHelper: error restoring plugin", t);
+                        // Восстанавливаем настройки плагина
+                        JSONObject settings = pObj.optJSONObject("settings");
+                        if (settings != null) {
+                            for (Iterator<String> it = settings.keys(); it.hasNext(); ) {
+                                String k = it.next();
+                                Object val = settings.opt(k);
+                                controller.setPluginSetting(id, k, val);
+                            }
+                        }
+
+                        if (controller.getPreferences() != null) {
+                            controller.getPreferences().edit()
+                                    .putBoolean(PluginsConstants.KEY_PLUGIN_ENABLED_PREFIX + id, enabled)
+                                    .apply();
+                        }
+
+                        restoredCount++;
+                    } catch (Throwable t) {
+                        FileLog.e("PluginsBackupHelper: error restoring plugin", t);
+                    }
                 }
+            } catch (Throwable t) {
+                FileLog.e("PluginsBackupHelper: restore failed", t);
+            } finally {
+                deleteRecursive(extractDir);
             }
 
             final int finalRestored = restoredCount;

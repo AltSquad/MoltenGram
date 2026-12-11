@@ -379,8 +379,8 @@
     <string name="DisableSwipeToNext">Отключить переход к следующему</string>
     <string name="IconReplacementRemix">Remix Icons от @Remixicon</string>
 
-    <!-- Встроенный Tor / Orbot -->
-    <string name="TorSettingsTitle">Встроенный Tor (Orbot)</string>
+    <!-- Встроенный Tor -->
+    <string name="TorSettingsTitle">Встроенный Tor</string>
     <string name="TorEnabled">Включено</string>
     <string name="TorDisabled">Отключено</string>
     <string name="TorEnableCheck">Использовать сеть Tor</string>

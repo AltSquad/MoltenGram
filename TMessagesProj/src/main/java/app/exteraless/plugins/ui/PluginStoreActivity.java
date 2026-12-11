@@ -97,6 +97,17 @@ import org.telegram.ui.LaunchActivity;
  */
 public class PluginStoreActivity extends BaseFragment {
 
+    private String initialSearchQuery;
+
+    public PluginStoreActivity() {
+        super();
+    }
+
+    public PluginStoreActivity(String initialSearchQuery) {
+        super();
+        this.initialSearchQuery = initialSearchQuery;
+    }
+
     private static final String CACHE_FILE_NAME = "packit_plugins_cache.json";
     private static final String CHANNELS_FOLDER_SLUG = "MsGEKKJgoGlkOGM0";
 
@@ -370,7 +381,8 @@ public class PluginStoreActivity extends BaseFragment {
     }
 
     private UniversalRecyclerView listView;
-    private LinearLayout chipsLayout;
+    private app.exteraless.appearance.MoltenTabBar chipsLayout;
+    private String lastTabsSignature = "";
     private final List<StorePlugin> allPlugins = new ArrayList<>();
     private final List<NotificationCenter.NotificationCenterDelegate> activeObservers = new ArrayList<>();
     private final PluginStoreConfig config = PluginStoreConfig.getInstance();
@@ -383,6 +395,7 @@ public class PluginStoreActivity extends BaseFragment {
     private boolean loading = false;
     private boolean loadingNextPage = false;
     private Runnable deepSearchRunnable;
+    private final List<Runnable> pendingDeepSearchRunnables = new ArrayList<>();
     private ActionBarMenuItem searchItem;
 
     private final StorePluginDelegate pluginDelegate = new StorePluginDelegate() {
@@ -406,7 +419,7 @@ public class PluginStoreActivity extends BaseFragment {
 
         @Override
         public void onCardClick(StorePlugin plugin) {
-            new PluginDetailsBottomSheet(getParentActivity(), plugin, PluginStoreActivity.this, allPlugins).show();
+            presentFragment(new PluginDetailsActivity(plugin, PluginStoreActivity.this, allPlugins));
         }
     };
 
@@ -451,7 +464,7 @@ public class PluginStoreActivity extends BaseFragment {
         });
 
         ActionBarMenu menu = actionBar.createMenu();
-        searchItem = menu.addItem(MENU_SEARCH, R.drawable.ic_ab_search_solar);
+        searchItem = menu.addItem(MENU_SEARCH, R.drawable.msg_search);
         searchItem.setIsSearchField(true)
                 .setActionBarMenuItemSearchListener(new ActionBarMenuItem.ActionBarMenuItemSearchListener() {
                     @Override
@@ -470,6 +483,19 @@ public class PluginStoreActivity extends BaseFragment {
                     }
                 });
         searchItem.setSearchFieldHint(getString(R.string.PluginsStoreSearch));
+        if (!TextUtils.isEmpty(initialSearchQuery)) {
+            final String initQ = initialSearchQuery.trim();
+            initialSearchQuery = null;
+            searchQuery = initQ;
+            AndroidUtilities.runOnUIThread(() -> {
+                if (actionBar != null && searchItem != null) {
+                    actionBar.openSearchField(initQ, false);
+                    displayedCount = config.getPageSize();
+                    updateRows();
+                    scheduleDeepSearch(initQ);
+                }
+            }, 120);
+        }
 
         ActionBarMenuItem sortItem = menu.addItem(MENU_SORT, R.drawable.contacts_sort_time);
         sortItem.addSubItem(SUB_SORT_DATE_DESC, R.drawable.contacts_sort_time, getString(R.string.PluginsStoreSortDateDesc));
@@ -485,20 +511,21 @@ public class PluginStoreActivity extends BaseFragment {
 
         LinearLayout contentView = new LinearLayout(context);
         contentView.setOrientation(LinearLayout.VERTICAL);
-        contentView.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray));
+        contentView.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
 
-        // Chips bar (MD3 Expressive tabs matching Avatar Shapes style)
-        HorizontalScrollView chipsScroll = new HorizontalScrollView(context);
-        chipsScroll.setHorizontalScrollBarEnabled(false);
-        chipsScroll.setClipToPadding(false);
-        chipsScroll.setPadding(dp(14), dp(10), dp(14), dp(10));
-        chipsScroll.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
-
-        chipsLayout = new LinearLayout(context);
-        chipsLayout.setOrientation(LinearLayout.HORIZONTAL);
-        chipsLayout.setGravity(Gravity.CENTER_VERTICAL);
-        chipsScroll.addView(chipsLayout, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT));
-        contentView.addView(chipsScroll, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        // Unified folder-style / MD3 chip tab bar
+        chipsLayout = new app.exteraless.appearance.MoltenTabBar(context, resourceProvider);
+        chipsLayout.setEqualWidth(false);
+        chipsLayout.setShowBottomDivider(true);
+        chipsLayout.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+        chipsLayout.setOnTabSelectedListener((index, item) -> {
+            if (currentFilter != item.id) {
+                currentFilter = item.id;
+                displayedCount = config.getPageSize();
+                updateRows();
+            }
+        });
+        contentView.addView(chipsLayout, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, chipsLayout.getRecommendedHeightDp()));
         displayedCount = config.getPageSize();
         if (initialFilter >= 0) {
             currentFilter = initialFilter;
@@ -508,11 +535,14 @@ public class PluginStoreActivity extends BaseFragment {
         // RecyclerView (App Store Grid Layout)
         listView = new UniversalRecyclerView(this, this::fillItems, null, null);
         listView.adapter.setApplyBackground(false);
-        final int spanCount = AndroidUtilities.isTablet() ? 3 : 2;
+        final int spanCount = AndroidUtilities.isTablet() ? 6 : 4;
         GridLayoutManager gridLayoutManager = new GridLayoutManager(context, spanCount);
         gridLayoutManager.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
             @Override
             public int getSpanSize(int position) {
+                if (!TextUtils.isEmpty(searchQuery)) {
+                    return spanCount;
+                }
                 if (listView.adapter != null) {
                     UItem item = listView.adapter.getItem(position);
                     if (item != null && item.instanceOf(StorePluginItemFactory.class)) {
@@ -548,7 +578,7 @@ public class PluginStoreActivity extends BaseFragment {
 
         // MD3 Customizable Search FAB matching main app FAB & photo picker camera FAB
         FragmentFloatingButton fab = new FragmentFloatingButton(context, resourceProvider);
-        fab.setImageResource(R.drawable.ic_ab_search_solar);
+        fab.setImageResource(R.drawable.msg_search);
         fab.setContentDescription(getString(R.string.Search));
         fab.setOnClickListener(v -> {
             if (searchItem != null) {
@@ -600,8 +630,10 @@ public class PluginStoreActivity extends BaseFragment {
 
     private void buildChips(Context context) {
         if (chipsLayout == null || context == null) return;
-        chipsLayout.removeAllViews();
         int updatesCount = countAvailableUpdates();
+        final boolean showClosed = config.isShowClosedSourceEnabled();
+        String sig = showClosed + ":" + updatesCount + ":" + app.exteraless.appearance.Md3ChipTabHelper.isEnabled();
+
         int[] filterIds = {
                 FILTER_ALL,
                 FILTER_UPDATES,
@@ -636,71 +668,33 @@ public class PluginStoreActivity extends BaseFragment {
                 R.drawable.msg_log
         };
 
-        int accent = Theme.getColor(Theme.key_featuredStickers_addButton);
-        if (accent == 0) accent = 0xff00d2b4;
-        int onAccent = UIUtil.getOnAccentColor(accent);
-        int textColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);
-        int subTextColor = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText);
-
+        List<app.exteraless.appearance.MoltenTabBar.TabItem> tabItems = new ArrayList<>();
+        int selectedPos = 0;
         for (int i = 0; i < filterIds.length; i++) {
             final int fId = filterIds[i];
-            boolean active = (currentFilter == fId);
-
-            LinearLayout chip = new LinearLayout(context);
-            chip.setOrientation(LinearLayout.HORIZONTAL);
-            chip.setGravity(Gravity.CENTER);
-            chip.setPadding(dp(14), dp(8), dp(14), dp(8));
-
-            int chipBgColor;
-            int chipFgColor;
-            if (active) {
-                chipBgColor = accent;
-                chipFgColor = onAccent;
-            } else if (fId == FILTER_UPDATES && updatesCount > 0) {
-                chipBgColor = Theme.multAlpha(accent, 0.14f);
-                chipFgColor = accent;
-            } else {
-                chipBgColor = Theme.multAlpha(textColor, 0.06f);
-                chipFgColor = subTextColor;
+            if (fId == FILTER_OPEN_SOURCE && !showClosed) {
+                continue;
             }
-
-            chip.setBackground(Theme.createSimpleSelectorRoundRectDrawable(
-                    dp(18),
-                    chipBgColor,
-                    Theme.multAlpha(active ? onAccent : accent, 0.16f)
-            ));
-
-            ImageView chipIcon = new ImageView(context);
-            chipIcon.setImageResource(iconResIds[i]);
-            chipIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            chipIcon.setColorFilter(new PorterDuffColorFilter(chipFgColor, PorterDuff.Mode.SRC_IN));
-            chip.addView(chipIcon, LayoutHelper.createLinear(18, 18, Gravity.CENTER_VERTICAL, 0, 0, 6, 0));
-
-            TextView chipText = new TextView(context);
+            if (currentFilter == fId) {
+                selectedPos = tabItems.size();
+            }
             String title = getString(titleResIds[i]);
             if (fId == FILTER_UPDATES && updatesCount > 0) {
                 title += " (" + updatesCount + ")";
             }
-            chipText.setText(title);
-            chipText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            chipText.setTypeface(AndroidUtilities.bold());
-            chipText.setTextColor(chipFgColor);
-            chipText.setSingleLine(true);
-            chip.addView(chipText, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL));
+            tabItems.add(new app.exteraless.appearance.MoltenTabBar.TabItem(
+                    fId,
+                    title,
+                    iconResIds[i],
+                    fId == FILTER_UPDATES && updatesCount > 0
+            ));
+        }
 
-            LinearLayout.LayoutParams lp = LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 36);
-            if (i < filterIds.length - 1) {
-                lp.rightMargin = dp(8);
-            }
-            chip.setOnClickListener(v -> {
-                if (currentFilter != fId) {
-                    currentFilter = fId;
-                    displayedCount = config.getPageSize();
-                    buildChips(context);
-                    updateRows();
-                }
-            });
-            chipsLayout.addView(chip, lp);
+        if (!sig.equals(lastTabsSignature)) {
+            lastTabsSignature = sig;
+            chipsLayout.setTabs(tabItems, selectedPos);
+        } else {
+            chipsLayout.setSelectedIndex(selectedPos, true);
         }
     }
 
@@ -709,28 +703,28 @@ public class PluginStoreActivity extends BaseFragment {
         if (act == null) return;
 
         Utilities.globalQueue.postRunnable(() -> {
-            List<StorePlugin> loaded = new ArrayList<>();
-            // 1. Try disk cache
+            List<StorePlugin> bundled = new ArrayList<>();
+            List<StorePlugin> cached = new ArrayList<>();
+
+            // 1. Always load bundled community plugins from assets as baseline
+            try (InputStream in = act.getAssets().open("packit_plugins.json")) {
+                String json = readStream(in);
+                List<StorePlugin> list = parseCatalogJson(json);
+                if (list != null && !list.isEmpty()) {
+                    bundled.addAll(list);
+                }
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+
+            // 2. Load disk cache to merge fresh channel updates on top
             File cache = new File(act.getCacheDir(), CACHE_FILE_NAME);
             if (cache.exists() && cache.length() > 0) {
                 try (FileInputStream in = new FileInputStream(cache)) {
                     String json = readStream(in);
                     List<StorePlugin> list = parseCatalogJson(json);
                     if (list != null && !list.isEmpty()) {
-                        loaded.addAll(list);
-                    }
-                } catch (Exception e) {
-                    FileLog.e(e);
-                }
-            }
-
-            // 2. If still empty, load bundled community plugins from assets
-            if (loaded.isEmpty()) {
-                try (InputStream in = act.getAssets().open("packit_plugins.json")) {
-                    String json = readStream(in);
-                    List<StorePlugin> list = parseCatalogJson(json);
-                    if (list != null && !list.isEmpty()) {
-                        loaded.addAll(list);
+                        cached.addAll(list);
                     }
                 } catch (Exception e) {
                     FileLog.e(e);
@@ -738,8 +732,11 @@ public class PluginStoreActivity extends BaseFragment {
             }
 
             AndroidUtilities.runOnUIThread(() -> {
-                if (!loaded.isEmpty()) {
-                    mergePlugins(loaded);
+                if (!bundled.isEmpty()) {
+                    mergePlugins(bundled);
+                }
+                if (!cached.isEmpty()) {
+                    mergePlugins(cached);
                 }
                 updateRows();
 
@@ -770,7 +767,12 @@ public class PluginStoreActivity extends BaseFragment {
                     if (c != null && !isBlockedChannel(c) && !containsChat(activeSourceChats, c)) {
                         activeSourceChats.add(c);
                         final TLRPC.Chat chatToSearch = c;
-                        AndroidUtilities.runOnUIThread(() -> searchChatBatch(chatToSearch, 0, null, null), delay);
+                        AndroidUtilities.runOnUIThread(() -> {
+                            searchChatBatch(chatToSearch, 0, null, null);
+                            if (!TextUtils.isEmpty(searchQuery) && searchQuery.trim().length() >= 2 && config.isDeepSearchEnabled()) {
+                                searchChatBatch(chatToSearch, 0, searchQuery.trim(), null);
+                            }
+                        }, delay);
                         delay += 120;
                     }
                 }
@@ -820,7 +822,8 @@ public class PluginStoreActivity extends BaseFragment {
                 if (already) continue;
 
                 TLRPC.Chat cached = MessagesController.getInstance(currentAccount).getChat(targetId);
-                if (cached != null) {
+                if (cached != null && cached.access_hash != 0) {
+                    config.saveChannelMeta(cached.id, org.telegram.messenger.ChatObject.getPublicUsername(cached), cached.title, cached.access_hash);
                     if (!isBlockedChannel(cached) && !containsChat(activeSourceChats, cached)) {
                         activeSourceChats.add(cached);
                         final TLRPC.Chat chatToSearch = cached;
@@ -829,7 +832,7 @@ public class PluginStoreActivity extends BaseFragment {
                     continue;
                 }
 
-                String knownUsername = PluginStoreConfig.getKnownUsernameForId(targetId);
+                String knownUsername = config.getCachedUsernameForId(targetId);
                 if (!TextUtils.isEmpty(knownUsername)) {
                     TLRPC.TL_contacts_resolveUsername req = new TLRPC.TL_contacts_resolveUsername();
                     req.username = knownUsername;
@@ -837,7 +840,10 @@ public class PluginStoreActivity extends BaseFragment {
                         if (res instanceof TLRPC.TL_contacts_resolvedPeer) {
                             TLRPC.TL_contacts_resolvedPeer r = (TLRPC.TL_contacts_resolvedPeer) res;
                             if (r != null && !r.chats.isEmpty()) {
+                                MessagesController.getInstance(currentAccount).putChats(r.chats, false);
+                                org.telegram.messenger.MessagesStorage.getInstance(currentAccount).putUsersAndChats(r.users, r.chats, true, true);
                                 TLRPC.Chat c = r.chats.get(0);
+                                config.saveChannelMeta(c.id, org.telegram.messenger.ChatObject.getPublicUsername(c), c.title, c.access_hash);
                                 AndroidUtilities.runOnUIThread(() -> {
                                     if (!isBlockedChannel(c) && !containsChat(activeSourceChats, c)) {
                                         activeSourceChats.add(c);
@@ -847,10 +853,35 @@ public class PluginStoreActivity extends BaseFragment {
                             }
                         }
                     });
+                } else {
+                    long savedHash = config.getCachedAccessHashForId(targetId);
+                    if (savedHash != 0L) {
+                        TLRPC.TL_channels_getChannels req = new TLRPC.TL_channels_getChannels();
+                        TLRPC.TL_inputChannel ic = new TLRPC.TL_inputChannel();
+                        ic.channel_id = targetId;
+                        ic.access_hash = savedHash;
+                        req.id.add(ic);
+                        ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> {
+                            if (res instanceof TLRPC.messages_Chats) {
+                                TLRPC.messages_Chats mcRes = (TLRPC.messages_Chats) res;
+                                if (mcRes.chats != null && !mcRes.chats.isEmpty()) {
+                                    MessagesController.getInstance(currentAccount).putChats(mcRes.chats, false);
+                                    org.telegram.messenger.MessagesStorage.getInstance(currentAccount).putUsersAndChats(null, mcRes.chats, true, true);
+                                    TLRPC.Chat c = mcRes.chats.get(0);
+                                    config.saveChannelMeta(c.id, org.telegram.messenger.ChatObject.getPublicUsername(c), c.title, c.access_hash);
+                                    AndroidUtilities.runOnUIThread(() -> {
+                                        if (!isBlockedChannel(c) && !containsChat(activeSourceChats, c)) {
+                                            activeSourceChats.add(c);
+                                            searchChatBatch(c, 0, null, null);
+                                        }
+                                    });
+                                }
+                            }
+                        });
+                    }
                 }
             } else {
-                String username = rawIdentifier.trim();
-                if (username.startsWith("@")) username = username.substring(1);
+                String username = PluginStoreConfig.parseChannelInput(rawIdentifier);
                 final String finalUsername = username;
                 boolean already = false;
                 for (TLRPC.Chat c : activeSourceChats) {
@@ -859,14 +890,17 @@ public class PluginStoreActivity extends BaseFragment {
                         break;
                     }
                 }
-                if (!already) {
+                if (!already && !TextUtils.isEmpty(finalUsername)) {
                     TLRPC.TL_contacts_resolveUsername req = new TLRPC.TL_contacts_resolveUsername();
                     req.username = finalUsername;
                     ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> {
                         if (res instanceof TLRPC.TL_contacts_resolvedPeer) {
                             TLRPC.TL_contacts_resolvedPeer r = (TLRPC.TL_contacts_resolvedPeer) res;
                             if (r != null && !r.chats.isEmpty()) {
+                                MessagesController.getInstance(currentAccount).putChats(r.chats, false);
+                                org.telegram.messenger.MessagesStorage.getInstance(currentAccount).putUsersAndChats(r.users, r.chats, true, true);
                                 TLRPC.Chat c = r.chats.get(0);
+                                config.saveChannelMeta(c.id, org.telegram.messenger.ChatObject.getPublicUsername(c), c.title, c.access_hash);
                                 AndroidUtilities.runOnUIThread(() -> {
                                     if (!isBlockedChannel(c) && !containsChat(activeSourceChats, c)) {
                                         activeSourceChats.add(c);
@@ -1012,25 +1046,46 @@ public class PluginStoreActivity extends BaseFragment {
         }
     }
 
+    private void cancelPendingDeepSearches() {
+        for (Runnable r : pendingDeepSearchRunnables) {
+            AndroidUtilities.cancelRunOnUIThread(r);
+        }
+        pendingDeepSearchRunnables.clear();
+    }
+
     private void scheduleDeepSearch(String query) {
         if (deepSearchRunnable != null) {
             AndroidUtilities.cancelRunOnUIThread(deepSearchRunnable);
             deepSearchRunnable = null;
         }
+        cancelPendingDeepSearches();
         if (TextUtils.isEmpty(query) || query.trim().length() < 2 || !config.isDeepSearchEnabled()) {
             return;
         }
         final String q = query.trim();
         deepSearchRunnable = () -> performDeepSearch(q);
-        AndroidUtilities.runOnUIThread(deepSearchRunnable, 400);
+        AndroidUtilities.runOnUIThread(deepSearchRunnable, 350);
     }
 
     private void performDeepSearch(String query) {
+        cancelPendingDeepSearches();
         if (activeSourceChats.isEmpty() || TextUtils.isEmpty(query)) return;
-        List<String> terms = getSearchQueryExpansions(query);
-        for (TLRPC.Chat chat : activeSourceChats) {
-            for (String term : terms) {
-                searchChatBatch(chat, 0, term, null);
+        List<String> terms = new ArrayList<>();
+        String q = query.trim();
+        terms.add(q);
+        String translit = transliterateToLatin(q.toLowerCase(Locale.ROOT));
+        if (!TextUtils.isEmpty(translit) && !translit.equalsIgnoreCase(q)) {
+            terms.add(translit);
+        }
+        long delay = 0;
+        for (String term : terms) {
+            for (TLRPC.Chat chat : activeSourceChats) {
+                final TLRPC.Chat targetChat = chat;
+                final String targetTerm = term;
+                Runnable r = () -> searchChatBatch(targetChat, 0, targetTerm, null);
+                pendingDeepSearchRunnables.add(r);
+                AndroidUtilities.runOnUIThread(r, delay);
+                delay += 150;
             }
         }
     }
@@ -1059,45 +1114,84 @@ public class PluginStoreActivity extends BaseFragment {
         return list;
     }
 
+    private static String normalizeSearchText(String s) {
+        if (s == null) return "";
+        return s.toLowerCase(Locale.ROOT).replace('ё', 'е');
+    }
+
+    private static String getDocumentFileName(StorePlugin p) {
+        if (p == null || p.document == null || p.document.attributes == null) return "";
+        for (int i = 0; i < p.document.attributes.size(); i++) {
+            TLRPC.DocumentAttribute attr = p.document.attributes.get(i);
+            if (attr instanceof TLRPC.TL_documentAttributeFilename && !TextUtils.isEmpty(attr.file_name)) {
+                return attr.file_name;
+            }
+        }
+        return "";
+    }
+
+    private static boolean containsWordOrPrefix(String[] words, String token) {
+        if (words == null || TextUtils.isEmpty(token)) return false;
+        for (String w : words) {
+            if (w.isEmpty()) continue;
+            if (w.equals(token) || w.startsWith(token)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static boolean matchPluginFuzzy(StorePlugin p, String query) {
         if (p == null || TextUtils.isEmpty(query)) return true;
-        String rawQuery = query.toLowerCase(Locale.ROOT).trim();
+        String rawQuery = normalizeSearchText(query).trim();
         if (rawQuery.isEmpty()) return true;
 
-        String searchKey = (p.name != null ? p.name : "") + "|" + (p.id != null ? p.id : "") + "|" + (p.description != null ? p.description.length() : 0);
-        if (p.cachedFullText == null || !searchKey.equals(p.cachedSearchKey)) {
-            String name = p.name != null ? p.name.toLowerCase(Locale.ROOT) : "";
-            String cleanName = cleanPluginName(p.name).toLowerCase(Locale.ROOT);
-            String id = p.id != null ? p.id.toLowerCase(Locale.ROOT) : "";
-            String normId = p.getNormalizedId();
-            String author = p.author != null ? p.author.toLowerCase(Locale.ROOT) : "";
-            String channel = p.sourceChannel != null ? p.sourceChannel.toLowerCase(Locale.ROOT) : "";
-            String desc = p.description != null ? p.description.toLowerCase(Locale.ROOT) : "";
-            StringBuilder tagsBuilder = new StringBuilder();
-            if (p.tags != null) {
-                for (String t : p.tags) {
-                    tagsBuilder.append(t).append(" ");
+        String name = normalizeSearchText(p.name);
+        String cleanName = normalizeSearchText(cleanPluginName(p.name));
+        String id = normalizeSearchText(p.id);
+        String normId = normalizeSearchText(p.getNormalizedId());
+        String author = normalizeSearchText(p.author);
+        String fileName = normalizeSearchText(getDocumentFileName(p));
+        String desc = normalizeSearchText(p.description);
+        String channel = normalizeSearchText(p.sourceChannel);
+
+        StringBuilder tagsBuilder = new StringBuilder();
+        if (p.tags != null) {
+            for (String t : p.tags) {
+                if (!TextUtils.isEmpty(t)) {
+                    tagsBuilder.append(normalizeSearchText(t)).append(' ');
                 }
             }
-            String tags = tagsBuilder.toString().toLowerCase(Locale.ROOT);
-            p.cachedFullText = name + " " + cleanName + " " + id + " " + normId + " " + author + " " + channel + " " + desc + " " + tags;
-            p.cachedCompactFull = toCompact(p.cachedFullText);
-            p.cachedWordsInPlugin = WORD_SPLIT_PATTERN.split(p.cachedFullText);
-            p.cachedSearchKey = searchKey;
+        }
+        String tags = tagsBuilder.toString();
+
+        // 1. Direct exteraGram-style exact substring match across primary fields & description
+        if (name.contains(rawQuery) || cleanName.contains(rawQuery)
+                || id.contains(rawQuery) || normId.contains(rawQuery)
+                || author.contains(rawQuery) || fileName.contains(rawQuery)
+                || tags.contains(rawQuery)) {
+            return true;
+        }
+        if (rawQuery.startsWith("@") && channel.contains(rawQuery)) {
+            return true;
+        }
+        if (!desc.isEmpty()) {
+            if (rawQuery.length() >= 3 && desc.contains(rawQuery)) {
+                return true;
+            }
+            if (rawQuery.length() <= 2 && containsWordOrPrefix(WORD_SPLIT_PATTERN.split(desc), rawQuery)) {
+                return true;
+            }
         }
 
-        String fullText = p.cachedFullText;
-        String compactFull = p.cachedCompactFull;
+        // 2. Compact (space/dash-insensitive) match ONLY on title / ID / author (never across description)
         String compactQuery = toCompact(rawQuery);
-
-        if (compactQuery.length() >= 2 && compactFull.contains(compactQuery)) {
+        String titleCompact = toCompact(name + " " + cleanName + " " + id + " " + normId + " " + author);
+        if (compactQuery.length() >= 3 && titleCompact.contains(compactQuery)) {
             return true;
         }
 
-        if (fullText.contains(rawQuery)) {
-            return true;
-        }
-
+        // 3. Multi-token AND matching with high precision
         String[] tokens = WHITESPACE_SPLIT_PATTERN.split(rawQuery);
         List<String> meaningfulTokens = new ArrayList<>();
         for (String t : tokens) {
@@ -1110,72 +1204,180 @@ public class PluginStoreActivity extends BaseFragment {
             meaningfulTokens.addAll(Arrays.asList(tokens));
         }
 
-        String[] wordsInPlugin = p.cachedWordsInPlugin;
+        String primaryText = name + " " + cleanName + " " + id + " " + normId + " " + author + " " + fileName + " " + tags;
+        String[] titleWords = WORD_SPLIT_PATTERN.split(name + " " + cleanName + " " + id + " " + normId + " " + author);
+        String[] descWords = WORD_SPLIT_PATTERN.split(desc);
 
         for (String token : meaningfulTokens) {
-            if (!matchSingleToken(token, compactFull, wordsInPlugin)) {
+            if (!matchSingleTokenPrecise(token, primaryText, titleCompact, titleWords, desc, descWords, channel)) {
                 return false;
             }
         }
         return true;
     }
 
-    private static boolean matchSingleToken(String token, String compactFull, String[] wordsInPlugin) {
+    private static boolean matchSingleTokenPrecise(
+            String token,
+            String primaryText,
+            String titleCompact,
+            String[] titleWords,
+            String desc,
+            String[] descWords,
+            String channel) {
+        if (TextUtils.isEmpty(token)) return true;
+
+        if (primaryText.contains(token)) {
+            return true;
+        }
+        if (token.startsWith("@") && channel.contains(token)) {
+            return true;
+        }
+        if (!desc.isEmpty()) {
+            if (token.length() >= 3 && desc.contains(token)) {
+                return true;
+            }
+            if (containsWordOrPrefix(descWords, token)) {
+                return true;
+            }
+        }
+
         String tokenCompact = toCompact(token);
-        if (tokenCompact.isEmpty()) return true;
-
-        if (compactFull.contains(tokenCompact)) {
+        if (tokenCompact.length() >= 3 && titleCompact.contains(tokenCompact)) {
             return true;
         }
 
-        String translitLatin = transliterateToLatin(token);
-        String compactLatin = toCompact(translitLatin);
-        if (!compactLatin.isEmpty() && compactFull.contains(compactLatin)) {
-            return true;
-        }
-
-        String translitCyr = transliterateToCyrillic(token);
-        String compactCyr = toCompact(translitCyr);
-        if (!compactCyr.isEmpty() && compactFull.contains(compactCyr)) {
-            return true;
-        }
-
-        List<String> aliases = getAliases(token);
-        for (String alias : aliases) {
-            String compactAlias = toCompact(alias);
-            if (!compactAlias.isEmpty() && compactFull.contains(compactAlias)) {
+        // Transliteration ONLY on title / ID / author (min 3 chars) to avoid noisy description hits
+        if (tokenCompact.length() >= 3) {
+            String compactLatin = toCompact(transliterateToLatin(token));
+            if (compactLatin.length() >= 3 && titleCompact.contains(compactLatin)) {
+                return true;
+            }
+            String compactCyr = toCompact(transliterateToCyrillic(token));
+            if (compactCyr.length() >= 3 && titleCompact.contains(compactCyr)) {
                 return true;
             }
         }
 
-        for (String word : wordsInPlugin) {
-            if (word.isEmpty()) continue;
-            if (word.startsWith(token) || (token.length() >= 4 && token.startsWith(word))) {
-                return true;
-            }
-            if (!compactLatin.isEmpty() && (word.startsWith(compactLatin) || (compactLatin.length() >= 4 && compactLatin.startsWith(word)))) {
-                return true;
-            }
-            if (!compactCyr.isEmpty() && (word.startsWith(compactCyr) || (compactCyr.length() >= 4 && compactCyr.startsWith(word)))) {
-                return true;
-            }
-
-            if (token.length() >= 4) {
-                int maxDist = token.length() <= 5 ? 1 : 2;
-                if (Math.abs(word.length() - token.length()) <= maxDist) {
-                    if (levenshteinDistance(word, token) <= maxDist) {
-                        return true;
-                    }
-                }
-                if (!compactLatin.isEmpty() && Math.abs(word.length() - compactLatin.length()) <= maxDist) {
-                    if (levenshteinDistance(word, compactLatin) <= maxDist) {
-                        return true;
-                    }
+        // Typo tolerance: max Levenshtein distance 1, ONLY on title/ID words for tokens >= 5 chars
+        if (token.length() >= 5) {
+            for (String word : titleWords) {
+                if (word.length() < 4) continue;
+                if (Math.abs(word.length() - token.length()) <= 1
+                        && levenshteinDistance(word, token) <= 1) {
+                    return true;
                 }
             }
         }
 
         return false;
+    }
+
+    public static int computeSearchScore(StorePlugin p, String query) {
+        if (p == null || TextUtils.isEmpty(query)) return 0;
+        String rawQuery = normalizeSearchText(query).trim();
+        if (rawQuery.isEmpty()) return 0;
+        String compactQuery = toCompact(rawQuery);
+        String latinQuery = toCompact(transliterateToLatin(rawQuery));
+
+        String name = normalizeSearchText(p.name).trim();
+        String cleanName = normalizeSearchText(cleanPluginName(p.name)).trim();
+        String id = normalizeSearchText(p.id).trim();
+        String normId = normalizeSearchText(p.getNormalizedId());
+        String author = normalizeSearchText(p.author).trim();
+        String fileName = normalizeSearchText(getDocumentFileName(p)).trim();
+        String desc = normalizeSearchText(p.description);
+
+        String compactName = toCompact(cleanName.isEmpty() ? name : cleanName);
+        String compactId = toCompact(normId.isEmpty() ? id : normId);
+
+        int score = 0;
+
+        // 1. Title / ID / filename match (strongest signal)
+        if (name.equals(rawQuery) || cleanName.equals(rawQuery) || id.equals(rawQuery) || normId.equals(rawQuery)
+                || (compactQuery.length() >= 3 && (compactName.equals(compactQuery) || compactId.equals(compactQuery)))) {
+            score += 2000;
+        } else if (name.startsWith(rawQuery) || cleanName.startsWith(rawQuery) || id.startsWith(rawQuery) || normId.startsWith(rawQuery)
+                || (compactQuery.length() >= 3 && (compactName.startsWith(compactQuery) || compactId.startsWith(compactQuery)))
+                || (latinQuery.length() >= 3 && (compactName.startsWith(latinQuery) || compactId.startsWith(latinQuery)))) {
+            score += 1200;
+        } else if (name.contains(rawQuery) || cleanName.contains(rawQuery) || id.contains(rawQuery) || normId.contains(rawQuery)
+                || fileName.contains(rawQuery)
+                || (compactQuery.length() >= 3 && (compactName.contains(compactQuery) || compactId.contains(compactQuery)))
+                || (latinQuery.length() >= 3 && (compactName.contains(latinQuery) || compactId.contains(latinQuery)))) {
+            score += 750;
+        }
+
+        // 2. Author match
+        if (!author.isEmpty() && (author.equals(rawQuery) || author.equals("@" + rawQuery))) {
+            score += 450;
+        } else if (!author.isEmpty() && author.contains(rawQuery)) {
+            score += 260;
+        }
+
+        // 3. Tags match
+        if (p.tags != null) {
+            for (String t : p.tags) {
+                if (t == null) continue;
+                String tl = normalizeSearchText(t);
+                if (tl.equals(rawQuery)) {
+                    score += 220;
+                    break;
+                } else if (tl.contains(rawQuery)) {
+                    score += 130;
+                    break;
+                }
+            }
+        }
+
+        // 4. Description match (exact phrase > word match)
+        String[] descWords = WORD_SPLIT_PATTERN.split(desc);
+        if (!desc.isEmpty()) {
+            if (containsWordOrPrefix(descWords, rawQuery)) {
+                score += 120;
+            } else if (desc.contains(rawQuery)) {
+                score += 70;
+            }
+        }
+
+        // 5. Per-token weighted scoring
+        String[] nameWords = WORD_SPLIT_PATTERN.split(cleanName + " " + id);
+        String[] tokens = WHITESPACE_SPLIT_PATTERN.split(rawQuery);
+        for (String rawTok : tokens) {
+            String tok = rawTok.trim();
+            if (tok.isEmpty() || (tokens.length > 1 && isStopWord(tok))) continue;
+            String tokCompact = toCompact(tok);
+            String tokLatin = toCompact(transliterateToLatin(tok));
+
+            boolean matchedTitle = false;
+            for (String w : nameWords) {
+                if (w.isEmpty()) continue;
+                if (w.equals(tok) || (tokLatin.length() >= 3 && w.equals(tokLatin))) {
+                    score += 200;
+                    matchedTitle = true;
+                    break;
+                } else if (w.startsWith(tok) || (tokLatin.length() >= 3 && w.startsWith(tokLatin))) {
+                    score += 140;
+                    matchedTitle = true;
+                    break;
+                }
+            }
+            if (!matchedTitle && tokCompact.length() >= 3 && (compactName.contains(tokCompact) || compactId.contains(tokCompact)
+                    || (tokLatin.length() >= 3 && (compactName.contains(tokLatin) || compactId.contains(tokLatin))))) {
+                score += 90;
+            }
+
+            if (!author.isEmpty() && author.contains(tok)) {
+                score += 50;
+            }
+
+            if (containsWordOrPrefix(descWords, tok)) {
+                score += 30;
+            } else if (!desc.isEmpty() && tok.length() >= 3 && desc.contains(tok)) {
+                score += 10;
+            }
+        }
+
+        return score;
     }
 
     private static String toCompact(String s) {
@@ -1865,31 +2067,40 @@ public class PluginStoreActivity extends BaseFragment {
             listCopy = new ArrayList<>(allPlugins);
         }
 
+        final boolean isSearching = !TextUtils.isEmpty(q);
+        final boolean showClosedSource = config.isShowClosedSourceEnabled();
+        final Map<StorePlugin, Integer> searchScores = isSearching ? new HashMap<>() : null;
         for (StorePlugin p : listCopy) {
-            // Check filter
+            if (!showClosedSource && !p.isOpenSource) {
+                continue;
+            }
+            // Check filter (when searching, only keep Updates and Open Source constraints so matches in other categories aren't hidden)
             if (currentFilter == FILTER_UPDATES) {
                 if (!p.isInstalled() || !p.hasUpdate()) continue;
             } else if (currentFilter == FILTER_OPEN_SOURCE) {
                 if (!p.isOpenSource) continue;
-            } else if (currentFilter == FILTER_UI) {
-                if (!hasTag(p, "UI", "Interface", "Player", "Customization", "Appearance")) continue;
-            } else if (currentFilter == FILTER_TWEAKS) {
-                if (!hasTag(p, "Tweaks", "Customization", "Tweak")) continue;
-            } else if (currentFilter == FILTER_TOOLS) {
-                if (!hasTag(p, "Tools", "Utility", "Library")) continue;
-            } else if (currentFilter == FILTER_MEDIA) {
-                if (!hasTag(p, "Media", "Player", "Audio", "Music")) continue;
-            } else if (currentFilter == FILTER_CHATS) {
-                if (!hasTag(p, "Chats", "Messages", "Chat", "Translate")) continue;
-            } else if (currentFilter == FILTER_DEV) {
-                if (!hasTag(p, "Dev", "DevTools", "Debug", "Dex")) continue;
+            } else if (!isSearching) {
+                if (currentFilter == FILTER_UI) {
+                    if (!hasTag(p, "UI", "Interface", "Player", "Customization", "Appearance")) continue;
+                } else if (currentFilter == FILTER_TWEAKS) {
+                    if (!hasTag(p, "Tweaks", "Customization", "Tweak")) continue;
+                } else if (currentFilter == FILTER_TOOLS) {
+                    if (!hasTag(p, "Tools", "Utility", "Library")) continue;
+                } else if (currentFilter == FILTER_MEDIA) {
+                    if (!hasTag(p, "Media", "Player", "Audio", "Music")) continue;
+                } else if (currentFilter == FILTER_CHATS) {
+                    if (!hasTag(p, "Chats", "Messages", "Chat", "Translate")) continue;
+                } else if (currentFilter == FILTER_DEV) {
+                    if (!hasTag(p, "Dev", "DevTools", "Debug", "Dex")) continue;
+                }
             }
 
             // Check search query
-            if (!TextUtils.isEmpty(q)) {
+            if (isSearching) {
                 if (!matchPluginFuzzy(p, q)) {
                     continue;
                 }
+                searchScores.put(p, computeSearchScore(p, q));
             }
 
             result.add(p);
@@ -1897,6 +2108,13 @@ public class PluginStoreActivity extends BaseFragment {
 
         int sortMode = config.getSortMode();
         Collections.sort(result, (p1, p2) -> {
+            if (isSearching && searchScores != null) {
+                int sc1 = searchScores.containsKey(p1) ? searchScores.get(p1) : 0;
+                int sc2 = searchScores.containsKey(p2) ? searchScores.get(p2) : 0;
+                if (sc1 != sc2) {
+                    return Integer.compare(sc2, sc1);
+                }
+            }
             switch (sortMode) {
                 case PluginStoreConfig.SORT_DATE_ASC: {
                     int d1 = p1.message != null ? p1.message.date : 0;
@@ -1955,7 +2173,7 @@ public class PluginStoreActivity extends BaseFragment {
 
         int countToShow = Math.min(displayedCount, list.size());
         for (int i = 0; i < countToShow; i++) {
-            items.add(StorePluginItemFactory.of(list.get(i), pluginDelegate));
+            items.add(StorePluginItemFactory.of(list.get(i), pluginDelegate, !TextUtils.isEmpty(searchQuery)));
         }
 
         if (list.size() > countToShow) {
@@ -2036,7 +2254,7 @@ public class PluginStoreActivity extends BaseFragment {
 
     private void onItemClick(UItem item, View view, int position, float x, float y) {
         if (item != null && item.object instanceof StorePlugin) {
-            new PluginDetailsBottomSheet(getParentActivity(), (StorePlugin) item.object, PluginStoreActivity.this, allPlugins).show();
+            presentFragment(new PluginDetailsActivity((StorePlugin) item.object, PluginStoreActivity.this, allPlugins));
         }
     }
 
@@ -2883,6 +3101,7 @@ public class PluginStoreActivity extends BaseFragment {
             AndroidUtilities.cancelRunOnUIThread(deepSearchRunnable);
             deepSearchRunnable = null;
         }
+        cancelPendingDeepSearches();
         if (saveCacheRunnable != null) {
             AndroidUtilities.cancelRunOnUIThread(saveCacheRunnable);
             saveCacheRunnable = null;
@@ -2894,51 +3113,93 @@ public class PluginStoreActivity extends BaseFragment {
         activeObservers.clear();
     }
 
-    private void showInstalledOptions(StorePlugin plugin) {
-        Activity act = getParentActivity();
-        if (act == null) return;
+    public Plugin resolveInstalledPlugin(StorePlugin plugin) {
+        if (plugin == null) return null;
+        Plugin p = PluginsController.getInstance().getPlugin(plugin.id);
+        if (p != null) return p;
+        String norm = normalizePluginId(plugin.id);
+        for (Plugin pl : PluginsController.getInstance().getPlugins().values()) {
+            if (pl != null && normalizePluginId(pl.getId()).equalsIgnoreCase(norm)) {
+                return pl;
+            }
+        }
+        return null;
+    }
+
+    public void confirmAndUninstallPlugin(BaseFragment host, StorePlugin plugin, Runnable onDeleted) {
+        BaseFragment targetHost = host != null ? host : this;
+        Activity act = targetHost.getParentActivity();
+        if (act == null || plugin == null) return;
+
+        Plugin installed = resolveInstalledPlugin(plugin);
+        String targetId = installed != null ? installed.getId() : plugin.id;
+        String displayName = installed != null ? installed.getDisplayName()
+                : (plugin.name != null ? plugin.name : plugin.id);
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(act);
+        builder.setTitle(getString(R.string.PluginsMenuDelete));
+        builder.setMessage(LocaleController.formatString(R.string.PluginsDeleteConfirm, displayName));
+        builder.setPositiveButton(getString(R.string.Delete), (dialog, which) -> {
+            if (!TextUtils.isEmpty(targetId)) {
+                PluginsController.getInstance().uninstallPlugin(targetId);
+            }
+            invalidateInstalledPluginsCache();
+            if (chipsLayout != null && getContext() != null) {
+                buildChips(getContext());
+            }
+            updateRows();
+            if (onDeleted != null) {
+                onDeleted.run();
+            }
+        });
+        builder.setNegativeButton(getString(R.string.Cancel), null);
+        AlertDialog dialog = builder.create();
+        targetHost.showDialog(dialog);
+        View button = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        if (button instanceof TextView) {
+            ((TextView) button).setTextColor(Theme.getColor(Theme.key_text_RedBold));
+        }
+    }
+
+    public void showInstalledOptions(StorePlugin plugin) {
+        showInstalledOptions(this, plugin, null);
+    }
+
+    public void showInstalledOptions(BaseFragment host, StorePlugin plugin, Runnable onStateChanged) {
+        BaseFragment targetHost = host != null ? host : this;
+        Activity act = targetHost.getParentActivity();
+        if (act == null || plugin == null) return;
 
         CharSequence[] items = new CharSequence[]{
                 getString(R.string.PluginSettingsTitle),
                 getString(R.string.PluginPermissions),
-                getString(R.string.PluginsInstallAction)
+                getString(R.string.PluginsInstallAction),
+                getString(R.string.Delete)
         };
 
         AlertDialog.Builder builder = new AlertDialog.Builder(act);
         builder.setTitle(plugin.name != null ? plugin.name : plugin.id);
         builder.setItems(items, (dialog, which) -> {
             if (which == 0) {
-                Plugin p = PluginsController.getInstance().getPlugin(plugin.id);
-                if (p == null) {
-                    String norm = normalizePluginId(plugin.id);
-                    for (Plugin pl : PluginsController.getInstance().getPlugins().values()) {
-                        if (pl != null && normalizePluginId(pl.getId()).equalsIgnoreCase(norm)) {
-                            p = pl;
-                            break;
-                        }
-                    }
-                }
+                Plugin p = resolveInstalledPlugin(plugin);
                 if (p != null) {
-                    app.exteraless.plugins.PythonPluginsEngine.getInstance().openPluginSettings(p, this);
+                    app.exteraless.plugins.PythonPluginsEngine.getInstance().openPluginSettings(p, targetHost);
                 }
             } else if (which == 1) {
-                String targetId = plugin.id;
-                if (PluginsController.getInstance().getPlugin(targetId) == null) {
-                    String norm = normalizePluginId(targetId);
-                    for (Plugin pl : PluginsController.getInstance().getPlugins().values()) {
-                        if (pl != null && normalizePluginId(pl.getId()).equalsIgnoreCase(norm)) {
-                            targetId = pl.getId();
-                            break;
-                        }
-                    }
-                }
-                presentFragment(new PluginPermissionsActivity(targetId));
+                Plugin p = resolveInstalledPlugin(plugin);
+                String targetId = p != null ? p.getId() : plugin.id;
+                targetHost.presentFragment(new PluginPermissionsActivity(targetId));
             } else if (which == 2) {
                 downloadAndInstall(plugin);
+                if (onStateChanged != null) {
+                    onStateChanged.run();
+                }
+            } else if (which == 3) {
+                confirmAndUninstallPlugin(targetHost, plugin, onStateChanged);
             }
         });
         builder.setNegativeButton(getString(R.string.Cancel), null);
-        showDialog(builder.create());
+        targetHost.showDialog(builder.create());
     }
 
     private void updateRows() {
@@ -2996,7 +3257,7 @@ public class PluginStoreActivity extends BaseFragment {
             if (view instanceof StorePluginCell && item.object instanceof StorePlugin) {
                 StorePluginCell cell = (StorePluginCell) view;
                 StorePlugin p = (StorePlugin) item.object;
-                cell.bind(p, (StorePluginDelegate) item.object2);
+                cell.bind(p, (StorePluginDelegate) item.object2, item.checked);
             }
         }
 
@@ -3010,7 +3271,8 @@ public class PluginStoreActivity extends BaseFragment {
             if (first.object instanceof StorePlugin && second.object instanceof StorePlugin) {
                 StorePlugin p1 = (StorePlugin) first.object;
                 StorePlugin p2 = (StorePlugin) second.object;
-                return p1.downloading == p2.downloading
+                return first.checked == second.checked
+                        && p1.downloading == p2.downloading
                         && TextUtils.equals(p1.version, p2.version)
                         && TextUtils.equals(p1.name, p2.name)
                         && TextUtils.equals(p1.description, p2.description);
@@ -3018,10 +3280,11 @@ public class PluginStoreActivity extends BaseFragment {
             return false;
         }
 
-        static UItem of(StorePlugin p, StorePluginDelegate delegate) {
+        static UItem of(StorePlugin p, StorePluginDelegate delegate, boolean listMode) {
             UItem item = UItem.ofFactory(StorePluginItemFactory.class);
             item.object = p;
             item.object2 = delegate;
+            item.checked = listMode;
             item.id = p.id != null ? p.id.hashCode() : 0;
             item.transparent = true;
             return item;
@@ -3122,9 +3385,12 @@ public class PluginStoreActivity extends BaseFragment {
 
     public static class StorePluginCell extends FrameLayout {
         private final LinearLayout card;
+        private final FrameLayout iconContainer;
+        private final LinearLayout textColumn;
         private final BackupImageView iconView;
         private final ImageView defaultIconView;
         private final TextView nameView;
+        private boolean listMode = false;
         private final TextView typeBadge;
         private final TextView subView;
         private final TextView descView;
@@ -3142,11 +3408,10 @@ public class PluginStoreActivity extends BaseFragment {
 
             card = new LinearLayout(context);
             card.setOrientation(LinearLayout.VERTICAL);
-            int radius = Math.max(20, app.exteraless.appearance.AppearanceConfig.sectionRadius());
-            int cardBgColor = Theme.getColor(Theme.key_windowBackgroundWhite);
+            card.setGravity(Gravity.LEFT);
             int cardRippleColor = Theme.multAlpha(Theme.getColor(Theme.key_featuredStickers_addButton), 0.10f);
-            card.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(radius), cardBgColor, cardRippleColor));
-            card.setPadding(dp(12), dp(12), dp(12), dp(12));
+            card.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), Color.TRANSPARENT, cardRippleColor));
+            card.setPadding(dp(6), dp(6), dp(6), dp(6));
             card.setOnClickListener(v -> {
                 if (delegate != null && plugin != null) {
                     delegate.onCardClick(plugin);
@@ -3154,78 +3419,61 @@ public class PluginStoreActivity extends BaseFragment {
             });
             addView(card, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
-            // Top row: Plugin Squircle Icon (left) + Format/OpenSource badge (right)
-            FrameLayout topRow = new FrameLayout(context);
-            card.addView(topRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-
-            FrameLayout iconContainer = new FrameLayout(context);
+            // Aurora / Play Store squircle icon
+            iconContainer = new FrameLayout(context);
             GradientDrawable iconBg = new GradientDrawable();
-            iconBg.setCornerRadius(dp(14));
+            iconBg.setCornerRadius(dp(16));
             iconBg.setColor(Theme.getColor(Theme.key_windowBackgroundGray));
             iconContainer.setBackground(iconBg);
 
             defaultIconView = new ImageView(context);
             int accentInit = Theme.getColor(Theme.key_featuredStickers_addButton);
             if (accentInit == 0) accentInit = 0xff00d2b4;
-            defaultIconView.setImageDrawable(PluginIcons.createCategoryFallbackDrawable(context, null, accentInit, 14));
+            defaultIconView.setImageDrawable(PluginIcons.createCategoryFallbackDrawable(context, null, accentInit, 16));
             defaultIconView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
             iconContainer.addView(defaultIconView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
             iconView = new BackupImageView(context);
-            iconView.setRoundRadius(dp(14));
+            iconView.setRoundRadius(dp(16));
             iconView.setVisibility(GONE);
             iconContainer.addView(iconView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-            topRow.addView(iconContainer, LayoutHelper.createFrame(48, 48, Gravity.LEFT | Gravity.TOP));
+            card.addView(iconContainer, LayoutHelper.createLinear(68, 68, Gravity.LEFT));
 
-            typeBadge = new TextView(context);
-            typeBadge.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 10);
-            typeBadge.setTypeface(AndroidUtilities.bold());
-            typeBadge.setPadding(dp(7), dp(3), dp(7), dp(3));
-            typeBadge.setSingleLine(true);
-            topRow.addView(typeBadge, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.RIGHT | Gravity.TOP));
+            textColumn = new LinearLayout(context);
+            textColumn.setOrientation(LinearLayout.VERTICAL);
+            card.addView(textColumn, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 6, 0, 0));
 
-            // Plugin Title
+            // Plugin Title (left-aligned under icon, max 2 lines — Aurora Store 5280.png)
             nameView = new TextView(context);
-            nameView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+            nameView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
             nameView.setTypeface(AndroidUtilities.bold());
             nameView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
-            nameView.setSingleLine(true);
+            nameView.setGravity(Gravity.LEFT);
+            nameView.setLines(2);
+            nameView.setMaxLines(2);
             nameView.setEllipsize(TextUtils.TruncateAt.END);
-            card.addView(nameView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 10, 0, 0));
+            textColumn.addView(nameView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
-            // Author & Version subtitle
+            // Subtitle shown ONLY in search list mode (5282.png)
             subView = new TextView(context);
             subView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
             subView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
             subView.setSingleLine(true);
             subView.setEllipsize(TextUtils.TruncateAt.END);
-            card.addView(subView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 0));
+            subView.setVisibility(GONE);
+            textColumn.addView(subView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 0));
 
-            // Description (fixed 2 lines in grid card for clean visual rhythm)
+            // Unused legacy views kept detached/hidden
+            typeBadge = new TextView(context);
+            typeBadge.setVisibility(GONE);
             descView = new TextView(context);
-            descView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-            descView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
-            descView.setLineSpacing(0, 1.12f);
-            descView.setLines(2);
-            descView.setMaxLines(2);
-            descView.setEllipsize(TextUtils.TruncateAt.END);
-            card.addView(descView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 6, 0, 0));
-
+            descView.setVisibility(GONE);
             tagsView = new TextView(context);
             tagsView.setVisibility(GONE);
             openButton = new TextView(context);
             openButton.setVisibility(GONE);
-
-            // Full-width MD3 Action Pill Button at bottom of card
             actionButton = new TextView(context);
-            actionButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            actionButton.setTypeface(AndroidUtilities.bold());
-            actionButton.setGravity(Gravity.CENTER);
-            actionButton.setSingleLine(true);
-            actionButton.setEllipsize(TextUtils.TruncateAt.END);
-            actionButton.setMinHeight(dp(36));
-            actionButton.setPadding(dp(12), dp(6), dp(12), dp(6));
-            card.addView(actionButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 36, 0, 10, 0, 0));
+            actionButton.setVisibility(GONE);
         }
 
         @Override
@@ -3270,7 +3518,7 @@ public class PluginStoreActivity extends BaseFragment {
 
             int accent = Theme.getColor(Theme.key_featuredStickers_addButton);
             if (accent == 0) accent = 0xff00d2b4;
-            Drawable categoryFallback = PluginIcons.createCategoryFallbackDrawable(getContext(), plugin.category, accent, 14);
+            Drawable categoryFallback = PluginIcons.createCategoryFallbackDrawable(getContext(), plugin.category, accent, 18);
             defaultIconView.setImageDrawable(categoryFallback);
 
             boolean iconApplied = false;
@@ -3360,7 +3608,36 @@ public class PluginStoreActivity extends BaseFragment {
             }
         }
 
-        public void bind(StorePlugin p, StorePluginDelegate d) {
+        private void applyLayoutMode(boolean isList) {
+            if (this.listMode == isList) return;
+            this.listMode = isList;
+            if (isList) {
+                setPadding(dp(8), dp(2), dp(8), dp(2));
+                card.setOrientation(LinearLayout.HORIZONTAL);
+                card.setGravity(Gravity.CENTER_VERTICAL);
+                card.setPadding(dp(8), dp(8), dp(8), dp(8));
+                iconContainer.setLayoutParams(LayoutHelper.createLinear(52, 52, Gravity.CENTER_VERTICAL));
+                textColumn.setLayoutParams(LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, 14, 0, 0, 0));
+                nameView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+                nameView.setLines(1);
+                nameView.setMaxLines(1);
+                subView.setVisibility(VISIBLE);
+            } else {
+                setPadding(dp(4), dp(4), dp(4), dp(4));
+                card.setOrientation(LinearLayout.VERTICAL);
+                card.setGravity(Gravity.LEFT);
+                card.setPadding(dp(6), dp(6), dp(6), dp(6));
+                iconContainer.setLayoutParams(LayoutHelper.createLinear(68, 68, Gravity.LEFT));
+                textColumn.setLayoutParams(LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 6, 0, 0));
+                nameView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+                nameView.setLines(2);
+                nameView.setMaxLines(2);
+                subView.setVisibility(GONE);
+            }
+        }
+
+        public void bind(StorePlugin p, StorePluginDelegate d, boolean isListMode) {
+            applyLayoutMode(isListMode);
             boolean pluginChanged = (this.plugin != p);
             if (pluginChanged) {
                 unloadIcon();

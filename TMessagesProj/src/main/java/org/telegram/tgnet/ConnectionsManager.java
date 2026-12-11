@@ -39,6 +39,7 @@ import org.telegram.messenger.BuildConfig;
 import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.CaptchaController;
 import org.telegram.messenger.EmuDetector;
+import org.telegram.messenger.FeedReports;
 import org.telegram.messenger.FileLoadOperation;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.FileLog;
@@ -84,6 +85,7 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReferenceArray;
 
 import javax.net.ssl.SSLException;
 
@@ -221,14 +223,35 @@ public class ConnectionsManager extends BaseController {
 
     private static int lastClassGuid = 1;
 
-    private static final ConnectionsManager[] Instance = new ConnectionsManager[UserConfig.MAX_ACCOUNT_COUNT];
+    private static final AtomicReferenceArray<ConnectionsManager> Instance = new AtomicReferenceArray<>(UserConfig.MAX_ACCOUNT_COUNT);
+    // Retain broadcasts for accounts first opened later. Setters share the
+    // construction lock so a new manager cannot miss an in-flight update.
+    private static volatile String lastLangCode;
+    private static volatile String lastSystemLangCode;
+    private static volatile String lastRegId;
+    private static Boolean proxyEnabledOverride;
+    private static ProxySettings proxySettingsOverride;
+
+    private static int checkAccountIndex(int num) {
+        if (num < 0 || num >= UserConfig.MAX_ACCOUNT_COUNT) {
+            throw new IllegalArgumentException("Invalid account index: " + num);
+        }
+        return num;
+    }
+
+    @Nullable
+    public static ConnectionsManager getInstanceIfExists(int num) {
+        return Instance.get(checkAccountIndex(num));
+    }
+
     public static ConnectionsManager getInstance(int num) {
-        ConnectionsManager localInstance = Instance[num];
+        ConnectionsManager localInstance = getInstanceIfExists(num);
         if (localInstance == null) {
             synchronized (ConnectionsManager.class) {
-                localInstance = Instance[num];
+                localInstance = Instance.get(num);
                 if (localInstance == null) {
-                    Instance[num] = localInstance = new ConnectionsManager(num);
+                    localInstance = new ConnectionsManager(num);
+                    Instance.set(num, localInstance);
                 }
             }
         }
@@ -236,7 +259,7 @@ public class ConnectionsManager extends BaseController {
     }
 
     public ConnectionsManager(int instance) {
-        super(instance);
+        super(checkAccountIndex(instance));
         connectionState = native_getConnectionState(currentAccount);
         String deviceModel;
         String systemLangCode;
@@ -255,7 +278,7 @@ public class ConnectionsManager extends BaseController {
             langCode = LocaleController.getLocaleStringIso639().toLowerCase();
             deviceModel = app.exteraless.spoof.DeviceSpoofManager.getInstance().getDeviceModel();
             //PackageInfo pInfo = ApplicationLoader.applicationContext.getPackageManager().getPackageInfo(ApplicationLoader.applicationContext.getPackageName(), 0);
-            appVersion = "MoltenGram " + (BuildConfig.VERSION_NAME != null ? BuildConfig.VERSION_NAME.split("-")[0] : "13.2.2");
+            appVersion = BuildConfig.VERSION_NAME != null ? BuildConfig.VERSION_NAME.split("-")[0] : "13.2.2";
             /*if (BuildVars.DEBUG_PRIVATE_VERSION) {
                 appVersion += " pbeta";
             } else if (BuildVars.DEBUG_VERSION) {
@@ -281,6 +304,12 @@ public class ConnectionsManager extends BaseController {
         if (systemVersion.trim().length() == 0) {
             systemVersion = "SDK Unknown";
         }
+        if (lastLangCode != null) {
+            langCode = lastLangCode;
+        }
+        if (lastSystemLangCode != null) {
+            systemLangCode = lastSystemLangCode;
+        }
         getUserConfig().loadConfig();
         String pushString = getRegId();
         String fingerprint = AndroidUtilities.getCertificateSHA256Fingerprint();
@@ -297,10 +326,13 @@ public class ConnectionsManager extends BaseController {
         if (getUserConfig().getCurrentUser() != null) {
             userPremium = getUserConfig().getCurrentUser().premium;
         }
-        init(java.util.Objects.hash(SharedConfig.buildVersion(), TLRPC.LAYER, appVersion), TLRPC.LAYER, NekoXConfig.currentAppId(), deviceModel, systemVersion, appVersion, langCode, systemLangCode, configPath, FileLog.getNetworkLogPath(), pushString, fingerprint, timezoneOffset, getUserConfig().getClientUserId(), userPremium, enablePushConnection);
+        init(java.util.Objects.hash(SharedConfig.buildVersion(), TLRPC.LAYER, appVersion, deviceModel, systemVersion), TLRPC.LAYER, NekoXConfig.currentAppId(), deviceModel, systemVersion, appVersion, langCode, systemLangCode, configPath, FileLog.getNetworkLogPath(), pushString, fingerprint, timezoneOffset, getUserConfig().getClientUserId(), userPremium, enablePushConnection);
     }
 
     private String getRegId() {
+        if (lastRegId != null) {
+            return lastRegId;
+        }
         String pushString = SharedConfig.pushString;
         if (!TextUtils.isEmpty(pushString) && SharedConfig.pushType == PushListenerController.PUSH_TYPE_HUAWEI) {
             pushString = "huawei://" + pushString;
@@ -549,6 +581,7 @@ public class ConnectionsManager extends BaseController {
                     final TLRPC.TL_error finalError = error;
                     Utilities.stageQueue.postRunnable(() -> {
                         TLObject pluginResponse = finalResponse;
+                        TLRPC.TL_error pluginError = finalError;
                         // exteraless plugins: post_request_hook
                         if (app.exteraless.plugins.PluginsController.getInstance().hasAnyRequestHooks()) {
                             app.exteraless.plugins.HookResult postHook = app.exteraless.plugins.PluginsController.getInstance()
@@ -567,11 +600,15 @@ public class ConnectionsManager extends BaseController {
                             if (replacement != null) {
                                 pluginResponse = replacement;
                             }
+                            TLRPC.TL_error errorReplacement = postHook.errorReplacement(TLRPC.TL_error.class);
+                            if (errorReplacement != null) {
+                                pluginError = errorReplacement;
+                            }
                         }
                         if (onComplete != null) {
-                            onComplete.run(pluginResponse, finalError);
+                            onComplete.run(pluginResponse, pluginError);
                         } else if (onCompleteTimestamp != null) {
-                            onCompleteTimestamp.run(pluginResponse, finalError, timestamp);
+                            onCompleteTimestamp.run(pluginResponse, pluginError, timestamp);
                         } else if (pluginResponse instanceof TLRPC.Updates) {
                             KeepAliveJob.finishJob();
                             AccountInstance.getInstance(currentAccount).getMessagesController().processUpdates((TLRPC.Updates) pluginResponse, false);
@@ -773,8 +810,9 @@ public class ConnectionsManager extends BaseController {
 
     public void init(int version, int layer, int apiId, String deviceModel, String systemVersion, String appVersion, String langCode, String systemLangCode, String configPath, String logPath, String regId, String cFingerprint, int timezoneOffset, long userId, boolean userPremium, boolean enablePushConnection) {
         final SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE);
-        final ProxySettings proxySettings = ProxySettings.fromSharedPreferences(preferences);
-        if (preferences.getBoolean("proxy_enabled", false) && proxySettings.isValid()) {
+        final ProxySettings proxySettings = proxyEnabledOverride == null ? ProxySettings.fromSharedPreferences(preferences) : proxySettingsOverride;
+        final boolean proxyEnabled = proxyEnabledOverride == null ? preferences.getBoolean("proxy_enabled", false) : proxyEnabledOverride;
+        if (proxyEnabled && proxySettings != null && proxySettings.isValid()) {
             if (proxySettings.getType() == ProxySettings.Type.WEB) {
                 int localPort = WebProxyTransport.start(proxySettings.getAddress(), proxySettings.getSecret());
                 native_setProxySettings(currentAccount, "127.0.0.1", localPort != 0 ? localPort : 9, "", "",
@@ -815,6 +853,9 @@ public class ConnectionsManager extends BaseController {
         }
 
         pushConnectionEnabled = enablePushConnection;
+        // Server config: the account's sessions run on the Rust MTProto engine (jni/tgnet/EngineHost.h).
+        // Read at each account's first init, so a change takes effect after a restart.
+        native_setRustEngine(currentAccount, isMtprotoEngineEnabled(currentAccount));
         native_init(currentAccount, version, layer, apiId, deviceModel, systemVersion, appVersion, langCode, systemLangCode, configPath, logPath, regId, cFingerprint, installer, packageId, timezoneOffset, userId, userPremium, enablePushConnection, ApplicationLoader.isNetworkOnline(), ApplicationLoader.getCurrentNetworkType(), SharedConfig.measureDevicePerformanceClass());
         checkConnection();
     }
@@ -822,45 +863,35 @@ public class ConnectionsManager extends BaseController {
     public void updateDeviceModel() {
         String deviceModel = app.exteraless.spoof.DeviceSpoofManager.getInstance().getDeviceModel();
         String systemVersion = app.exteraless.spoof.DeviceSpoofManager.getInstance().getSystemVersion();
-        String appVersion = "MoltenGram " + (BuildConfig.VERSION_NAME != null ? BuildConfig.VERSION_NAME.split("-")[0] : "13.2.2");
-        String systemLangCode;
-        String langCode;
+        if (deviceModel == null || deviceModel.trim().isEmpty()) {
+            deviceModel = "Android unknown";
+        }
+        if (systemVersion == null || systemVersion.trim().isEmpty()) {
+            systemVersion = "SDK " + Build.VERSION.SDK_INT;
+        }
         try {
-            systemLangCode = LocaleController.getSystemLocaleStringIso639().toLowerCase();
-            langCode = LocaleController.getLocaleStringIso639().toLowerCase();
-        } catch (Exception e) {
-            systemLangCode = "en";
-            langCode = "";
-        }
-        File config = ApplicationLoader.getFilesDirFixed();
-        if (currentAccount != 0) {
-            config = new File(config, "account" + currentAccount);
-            config.mkdirs();
-        }
-        String configPath = config.toString();
-        boolean enablePushConnection = isPushConnectionEnabled();
-        String pushString = getRegId();
-        String fingerprint = AndroidUtilities.getCertificateSHA256Fingerprint();
-        int timezoneOffset = (TimeZone.getDefault().getRawOffset() + TimeZone.getDefault().getDSTSavings()) / 1000;
-        boolean userPremium = false;
-        if (getUserConfig().getCurrentUser() != null) {
-            userPremium = getUserConfig().getCurrentUser().premium;
-        }
-        init(SharedConfig.buildVersion(), TLRPC.LAYER, NekoXConfig.currentAppId(), deviceModel, systemVersion, appVersion, langCode, systemLangCode, configPath, FileLog.getNetworkLogPath(), pushString, fingerprint, timezoneOffset, getUserConfig().getClientUserId(), userPremium, enablePushConnection);
-        try {
+            native_setDeviceInfo(currentAccount, deviceModel, systemVersion);
             native_resumeNetwork(currentAccount, true);
-        } catch (Throwable ignore) {
+        } catch (Throwable e) {
+            FileLog.e(e);
         }
     }
 
-    public static void setLangCode(String langCode) {
+    private static boolean isMtprotoEngineEnabled(int account) {
+        return org.telegram.messenger.AppGlobalConfig.mtprotoEngineAtStart(account);
+    }
+
+    public static synchronized void setLangCode(String langCode) {
         langCode = langCode.replace('_', '-').toLowerCase();
+        lastLangCode = langCode;
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-            native_setLangCode(a, langCode);
+            if (Instance.get(a) != null) {
+                native_setLangCode(a, langCode);
+            }
         }
     }
 
-    public static void setRegId(String regId, @PushListenerController.PushType int type, String status) {
+    public static synchronized void setRegId(String regId, @PushListenerController.PushType int type, String status) {
         String pushString = regId;
         if (!TextUtils.isEmpty(pushString) && type == PushListenerController.PUSH_TYPE_HUAWEI) {
             pushString = "huawei://" + pushString;
@@ -870,17 +901,23 @@ public class ConnectionsManager extends BaseController {
         }
         if (TextUtils.isEmpty(pushString)) {
             String tag = type == PushListenerController.PUSH_TYPE_FIREBASE ? "FIREBASE" : "HUAWEI";
-            pushString = SharedConfig.pushStringStatus = "__" + tag + "_GENERATING_SINCE_" + getInstance(0).getCurrentTime() + "__";
+            pushString = SharedConfig.pushStringStatus = "__" + tag + "_GENERATING_SINCE_" + (System.currentTimeMillis() / 1000) + "__";
         }
+        lastRegId = pushString;
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-            native_setRegId(a, pushString);
+            if (Instance.get(a) != null) {
+                native_setRegId(a, pushString);
+            }
         }
     }
 
-    public static void setSystemLangCode(String langCode) {
+    public static synchronized void setSystemLangCode(String langCode) {
         langCode = langCode.replace('_', '-').toLowerCase();
+        lastSystemLangCode = langCode;
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-            native_setSystemLangCode(a, langCode);
+            if (Instance.get(a) != null) {
+                native_setSystemLangCode(a, langCode);
+            }
         }
     }
 
@@ -1004,6 +1041,7 @@ public class ConnectionsManager extends BaseController {
     public static void onConnectionStateChanged(final int state, final int currentAccount) {
         AndroidUtilities.runOnUIThread(() -> {
             getInstance(currentAccount).connectionState = state;
+            FeedReports.connectionChanged(currentAccount, state); // reads in flight at a drop (O7)
             AccountInstance.getInstance(currentAccount).getNotificationCenter().postNotificationName(NotificationCenter.didUpdateConnectionState);
         });
     }
@@ -1149,7 +1187,9 @@ public class ConnectionsManager extends BaseController {
         setProxySettings(enabled, buildProxySettings(address, port, username, password, secret));
     }
 
-    public static void setProxySettings(boolean enabled, ProxySettings settings) {
+    public static synchronized void setProxySettings(boolean enabled, ProxySettings settings) {
+        proxyEnabledOverride = enabled;
+        proxySettingsOverride = settings;
         String address = "";
         int port = 0;
         String username = "";
@@ -1177,18 +1217,21 @@ public class ConnectionsManager extends BaseController {
         }
 
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            if (Instance.get(a) == null) {
+                continue;
+            }
             if (enabled && settings != null && settings.isValid()) {
                 native_setProxySettings(a, address, port, username, password, secret);
             } else {
                 native_setProxySettings(a, "", 1080, "", "", "");
             }
-            AccountInstance accountInstance = AccountInstance.getInstance(a);
-            if (accountInstance.getUserConfig().isClientActivated()) {
-                accountInstance.getMessagesController().checkPromoInfo(true);
+            if (UserConfig.getInstance(a).isClientActivated()) {
+                MessagesController.getInstance(a).checkPromoInfo(true);
             }
         }
     }
 
+    public static native int native_getAccountCapacity();
     public static native void native_switchBackend(int currentAccount, boolean restart);
     public static native int native_isTestBackend(int currentAccount);
     public static native void native_pauseNetwork(int currentAccount);
@@ -1218,7 +1261,9 @@ public class ConnectionsManager extends BaseController {
     public static native void native_setLangCode(int currentAccount, String langCode);
     public static native void native_setRegId(int currentAccount, String regId);
     public static native void native_setSystemLangCode(int currentAccount, String langCode);
+    public static native void native_setDeviceInfo(int currentAccount, String deviceModel, String systemVersion);
     public static native void native_setJava(boolean useJavaByteBuffers);
+    public static native void native_setRustEngine(int currentAccount, boolean value);
     public static native void native_setPushConnectionEnabled(int currentAccount, boolean value);
     public static native void native_applyDnsConfig(int currentAccount, long address, String phone, int date);
     public static native long native_checkProxy(int currentAccount, String address, int port, String username, String password, String secret, RequestTimeDelegate requestTimeDelegate);

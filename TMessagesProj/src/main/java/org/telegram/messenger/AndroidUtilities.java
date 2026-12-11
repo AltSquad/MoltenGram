@@ -179,8 +179,7 @@ import org.telegram.ui.Components.ForegroundColorSpanThemable;
 import org.telegram.ui.Components.ForegroundDetector;
 import org.telegram.ui.Components.HideViewAfterAnimation;
 import org.telegram.ui.Components.LayoutHelper;
-import org.telegram.ui.Components.MotionBackgroundDrawable;
-import org.telegram.ui.Components.PipRoundVideoView;
+import org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.ShareAlert;
 import org.telegram.ui.Components.TableView;
@@ -196,6 +195,7 @@ import org.telegram.ui.Stories.StoryMediaAreasView;
 import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
 import org.telegram.ui.ThemePreviewActivity;
 import org.telegram.ui.WallpapersListActivity;
+import org.telegram.utils.pip.PipCoordinator;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -280,7 +280,9 @@ public class AndroidUtilities {
 
     public static Typeface bold() {
         if (mediumTypeface == null) {
-            if (SharedConfig.useSystemBoldFont && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            if (app.exteraless.appearance.CustomFontManager.hasCustomBodyOrGsf()) {
+                mediumTypeface = getTypeface(TYPEFACE_ROBOTO_MEDIUM);
+            } else if (SharedConfig.useSystemBoldFont && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 mediumTypeface = TypefaceHelper.createTypeface(500, false);
             } else {
                 mediumTypeface = getTypeface(TYPEFACE_ROBOTO_MEDIUM);
@@ -290,6 +292,10 @@ public class AndroidUtilities {
     }
 
     public static Typeface headerTypeface() {
+        Typeface customHeader = app.exteraless.appearance.CustomFontManager.resolveHeaderTypeface();
+        if (customHeader != null) {
+            return customHeader;
+        }
         if (app.exteraless.appearance.AppearanceConfig.ndotFontHeaders()) {
             return TypefaceHelper.ndotTypeface();
         }
@@ -302,6 +308,7 @@ public class AndroidUtilities {
         typefaceCache.clear();
         mediumTypeface = null;
         TypefaceHelper.clearNdotTypeface();
+        app.exteraless.appearance.CustomFontManager.clearCache();
     }
 
     public static float touchSlop;
@@ -1141,6 +1148,23 @@ public class AndroidUtilities {
         return AndroidUtilities.computePerceivedBrightness(color) < 0.721f;
     }
 
+    private static volatile android.os.Handler pixelCopyHandler;
+
+    private static android.os.Handler getPixelCopyHandler() {
+        android.os.Handler handler = pixelCopyHandler;
+        if (handler == null) {
+            synchronized (AndroidUtilities.class) {
+                handler = pixelCopyHandler;
+                if (handler == null) {
+                    android.os.HandlerThread thread = new android.os.HandlerThread("pixelCopyThread");
+                    thread.start();
+                    handler = pixelCopyHandler = new android.os.Handler(thread.getLooper());
+                }
+            }
+        }
+        return handler;
+    }
+
     @RequiresApi(api = Build.VERSION_CODES.N)
     public static void getBitmapFromSurface(SurfaceView surfaceView, Bitmap surfaceBitmap) {
         if (surfaceView == null || !surfaceView.getHolder().getSurface().isValid()) {
@@ -1149,9 +1173,9 @@ public class AndroidUtilities {
         CountDownLatch countDownLatch = new CountDownLatch(1);
         PixelCopy.request(surfaceView, surfaceBitmap, copyResult -> {
             countDownLatch.countDown();
-        }, Utilities.searchQueue.getHandlerSync());
+        }, getPixelCopyHandler());
         try {
-            countDownLatch.await();
+            countDownLatch.await(1, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
             e.printStackTrace();
         }
@@ -1175,9 +1199,9 @@ public class AndroidUtilities {
         CountDownLatch countDownLatch = new CountDownLatch(1);
         PixelCopy.request(surface, surfaceBitmap, copyResult -> {
             countDownLatch.countDown();
-        }, Utilities.searchQueue.getHandlerSync());
+        }, getPixelCopyHandler());
         try {
-            countDownLatch.await();
+            countDownLatch.await(1, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
             e.printStackTrace();
         }
@@ -1196,17 +1220,20 @@ public class AndroidUtilities {
         PixelCopy.request(window, bitmap, copyResult -> {
             success[0] = copyResult == PixelCopy.SUCCESS;
             countDownLatch.countDown();
-        }, Utilities.searchQueue.getHandlerSync());
+        }, getPixelCopyHandler());
+        boolean finished = false;
         try {
-            countDownLatch.await();
+            finished = countDownLatch.await(1, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
             e.printStackTrace();
         }
 
-        if (success[0]) {
+        if (finished && success[0]) {
             return bitmap;
         } else {
-            bitmap.recycle();
+            if (finished) {
+                bitmap.recycle();
+            }
             return null;
         }
     }
@@ -2533,6 +2560,10 @@ public class AndroidUtilities {
     public static Typeface getTypeface(String assetPath) {
         return typefaceCache.computeIfAbsent(assetPath, path -> {
             try {
+                Typeface custom = app.exteraless.appearance.CustomFontManager.resolveBodyTypeface(path);
+                if (custom != null) {
+                    return custom;
+                }
                 if (NekoConfig.typeface.Bool()) {
                     return TypefaceHelper.createTypeface(path);
                 }
@@ -3787,6 +3818,39 @@ public class AndroidUtilities {
         }
     }
 
+    public static boolean hasGalleryMediaAccess(Context context) {
+        if (context == null || Build.VERSION.SDK_INT < 23) {
+            return true;
+        }
+        if (Build.VERSION.SDK_INT >= 34) {
+            return ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED
+                    || ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED
+                    || ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED;
+        } else if (Build.VERSION.SDK_INT >= 33) {
+            return ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED
+                    || ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED;
+        } else {
+            return ContextCompat.checkSelfPermission(context, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
+        }
+    }
+
+    public static String[] getGalleryMediaPermissions() {
+        if (Build.VERSION.SDK_INT >= 34) {
+            return new String[]{
+                    Manifest.permission.READ_MEDIA_IMAGES,
+                    Manifest.permission.READ_MEDIA_VIDEO,
+                    Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+            };
+        } else if (Build.VERSION.SDK_INT >= 33) {
+            return new String[]{
+                    Manifest.permission.READ_MEDIA_IMAGES,
+                    Manifest.permission.READ_MEDIA_VIDEO
+            };
+        } else {
+            return new String[]{Manifest.permission.READ_EXTERNAL_STORAGE};
+        }
+    }
+
     private static File getAlbumDir(boolean secretChat) {
         if (
             secretChat ||
@@ -3795,7 +3859,7 @@ public class AndroidUtilities {
                 Build.VERSION.SDK_INT >= 33 &&
                 ApplicationLoader.applicationContext.checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) != PackageManager.PERMISSION_GRANTED
             ) || (
-                Build.VERSION.SDK_INT <= 33 &&
+                Build.VERSION.SDK_INT < 33 &&
                 ApplicationLoader.applicationContext.checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
             )
         ) {
@@ -4408,9 +4472,13 @@ public class AndroidUtilities {
     }
 
     public static boolean openForView(File f, String fileName, String mimeType, final Activity activity, Theme.ResourcesProvider resourcesProvider, boolean restrict) {
+        return openForView(f, fileName, mimeType, null, activity, resourcesProvider, restrict);
+    }
+
+    private static boolean openForView(File f, String fileName, String mimeType, MessageObject message, final Activity activity, Theme.ResourcesProvider resourcesProvider, boolean restrict) {
         if (f != null && f.exists()) {
             // exteraless plugins: плагин может перехватить открытие файла по расширению.
-            if (app.exteraless.plugins.files.FilesControllerJava.dispatchOpenFile(f, fileName, mimeType, null, activity, null, UserConfig.selectedAccount)) {
+            if (app.exteraless.plugins.files.FilesControllerJava.dispatchOpenFile(f, fileName, mimeType, message, activity, null, message != null ? message.currentAccount : UserConfig.selectedAccount)) {
                 return true;
             }
             String realMimeType = null;
@@ -4471,7 +4539,7 @@ public class AndroidUtilities {
             f = FileLoader.getInstance(message.currentAccount).getPathToMessage(message.messageOwner);
         }
         String mimeType = message.type == MessageObject.TYPE_FILE || message.type == MessageObject.TYPE_TEXT ? message.getMimeType() : null;
-        return openForView(f, message.getFileName(), mimeType, activity, resourcesProvider, restrict);
+        return openForView(f, message.getFileName(), mimeType, message, activity, resourcesProvider, restrict);
     }
 
     public static boolean openForView(TLRPC.Document document, boolean forceCache, Activity activity) {
@@ -6130,7 +6198,7 @@ public class AndroidUtilities {
             }
             if (!(
                 lastGlobalView instanceof AlertDialog.AlertDialogView ||
-                lastGlobalView instanceof PipRoundVideoView.PipFrameLayout
+                PipCoordinator.isFloatingWindow(lastGlobalView)
             )) break;
         }
         return lastGlobalView != getRootView(fragment.getParentLayout().getView());
@@ -6185,7 +6253,7 @@ public class AndroidUtilities {
             canvas.drawColor(Theme.getColor(Theme.key_windowBackgroundWhite));
             for (int i = 0; i < finalViews.size(); ++i) {
                 View view = finalViews.get(i);
-                if (view instanceof PipRoundVideoView.PipFrameLayout || (exclude != null && exclude.contains(view))) {
+                if (PipCoordinator.isFloatingWindow(view) || (exclude != null && exclude.contains(view))) {
                     continue;
                 }
 

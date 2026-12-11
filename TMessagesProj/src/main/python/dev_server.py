@@ -21,10 +21,33 @@ import threading
 
 HOST = "127.0.0.1"
 PORT = 42690
+_MAX_LINE_BYTES = 16 * 1024 * 1024
 
 _server = None
 _failed = False
 _start_lock = threading.Lock()
+
+
+def _is_debug_build() -> bool:
+    """Return False on Android release builds so the dev server is strictly disabled."""
+    try:
+        from java import jclass
+    except ImportError:
+        # Host Python unit-test environment (non-Android).
+        return True
+    try:
+        build_vars = jclass("org.telegram.messenger.BuildVars")
+        if bool(getattr(build_vars, "DEBUG_VERSION", False)):
+            return True
+    except Exception:
+        pass
+    try:
+        build_cfg = jclass("org.telegram.messenger.BuildConfig")
+        if bool(getattr(build_cfg, "DEBUG", False)):
+            return True
+    except Exception:
+        pass
+    return False
 
 _debugger = {"listening": False, "host": None, "port": None, "platform": None}
 
@@ -48,7 +71,8 @@ def _publish_token(token: str) -> None:
     try:
         import file_utils
         path = os.path.join(file_utils.get_plugins_dir(), TOKEN_FILE)
-        with open(path, "w", encoding="utf-8") as handle:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(token)
         _log(f"token written to {path}")
     except Exception as e:
@@ -142,10 +166,15 @@ def _cmd_write_plugin(request):
         raise ValueError(f"content is not valid base64: {e}")
 
     filename = request.get("filename") or (plugin_id + ".py")
-    filename = os.path.basename(str(filename))
+    filename = os.path.basename(str(filename).replace("\\", "/"))
+    if not filename or filename in (".", "..") or filename.startswith("."):
+        raise ValueError("invalid filename")
     if not filename.endswith((".py", ".elyx", ".eaf", ".plugin")):
         filename += ".py"
-    target = os.path.join(_incoming_plugins_dir(), filename)
+    incoming_dir = os.path.realpath(_incoming_plugins_dir())
+    target = os.path.realpath(os.path.join(incoming_dir, filename))
+    if not target.startswith(incoming_dir + os.sep):
+        raise ValueError("invalid target path")
     with open(target, "wb") as handle:
         handle.write(data)
 
@@ -188,8 +217,13 @@ def _cmd_remove_plugin(request):
 
 
 def _cmd_start_debugger(request):
-    host = str(request.get("host") or "127.0.0.1")
+    req_host = str(request.get("host") or HOST).strip()
+    if req_host != "127.0.0.1":
+        return {"ok": False, "error": "debugger must bind strictly to 127.0.0.1"}
+    host = "127.0.0.1"
     port = int(request.get("port") or 5678)
+    if not (1024 <= port <= 65535):
+        return {"ok": False, "error": f"invalid port {port}"}
     platform = str(request.get("platform") or "vscode")
     if _debugger["listening"]:
         return {"ok": True, "debugger": dict(_debugger),
@@ -290,11 +324,15 @@ class _Handler(socketserver.StreamRequestHandler):
     def handle(self):
         while True:
             try:
-                line = self.rfile.readline()
+                line = self.rfile.readline(_MAX_LINE_BYTES + 1)
             except Exception:
                 return
             if not line:
                 return  # client went away
+            if len(line) > _MAX_LINE_BYTES:
+                self._respond({"#": None, "ok": False,
+                               "error": "request line exceeds maximum allowed size"})
+                return
             line = line.strip()
             if not line:
                 continue
@@ -322,25 +360,29 @@ class _Server(socketserver.ThreadingTCPServer):
 
 
 def start() -> bool:
-    """Start the dev server once; False when unavailable (bind failure)."""
+    """Start the dev server once; False when unavailable (release build or bind failure)."""
     global _server, _failed
     with _start_lock:
         if _server is not None:
             return True
         if _failed:
             return False
+        if not _is_debug_build():
+            _failed = True
+            _log("dev server disabled in release builds")
+            return False
         try:
-            server = _Server((HOST, PORT), _Handler)
+            server = _Server(("127.0.0.1", PORT), _Handler)
         except Exception as e:
             _failed = True
-            _log(f"cannot bind {HOST}:{PORT} — dev server disabled: {e}")
+            _log(f"cannot bind 127.0.0.1:{PORT} — dev server disabled: {e}")
             return False
         thread = threading.Thread(target=server.serve_forever,
                                   name="extera-dev-server", daemon=True)
         thread.start()
         _server = server
         _publish_token(_ensure_token())
-        _log(f"listening on {HOST}:{PORT}")
+        _log(f"listening on 127.0.0.1:{PORT}")
         return True
 
 

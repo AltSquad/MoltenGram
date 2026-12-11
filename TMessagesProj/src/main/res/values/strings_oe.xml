@@ -30,7 +30,7 @@
 <string name="AppIconsExteraMS" translatable="false">MoltenGram Icons</string>
 <string name="AppIconsTelegram" translatable="false">Telegram Icons</string>
 <string name="AppIconMoltenGramDefault">Material You</string>
-<string name="AppIconMoltenGramClassic">Classic</string>
+<string name="AppIconMoltenGramClassic">MoltenGram Dark</string>
 <string name="AppIconMoltenGramProton">Proton</string>
 <string name="AppIconMoltenGramSad">Sad</string>
 <string name="AppIconMoltenGramSchizophrenia">Schizophrenia</string>
@@ -39,9 +39,9 @@
 <string name="AppIconMoltenGramCinema">Cinema</string>
 <string name="AppIconMoltenGramSunrise">Sunrise</string>
 <string name="AppIconMoltenGramStar">Star</string>
-<string name="AppIconMoltenGramCoffee">Coffee</string>
+<string name="AppIconMoltenGramCoffee">Coffee Dark</string>
 <string name="AppIconMoltenGramGlacier">Glacier</string>
-<string name="AppIconMoltenGramGoogle">Google style</string>
+<string name="AppIconMoltenGramGoogle">Google</string>
 <string name="AppIconMoltenGramBeer">Beer</string>
 <string name="AppIconMoltenGramMagma">Magma</string>
 <string name="AppIconMoltenGramStillLife">Still Life</string>
@@ -49,15 +49,16 @@
 <string name="AppIconMoltenGramCoral">Coral</string>
 <string name="AppIconMoltenGramOnyx">Onyx</string>
 <string name="AppIconMoltenGramCandy">Candy</string>
-<string name="AppIconMoltenGramExteraGram">ExteraGram</string>
-<string name="AppIconMoltenGramNothing">Nothing OS</string>
+<string name="AppIconMoltenGramExteraGramDark">exteraGram Dark</string>
+    <string name="AppIconMoltenGramExteraGram">exteraGram Light</string>
+<string name="AppIconMoltenGramNothing">Nothing Dark</string>
 <string name="AppIconMoltenGramPizza">Pizza</string>
 <string name="AppIconMoltenGramYinYang">Yin-Yang</string>
 <string name="AppIconMoltenGramRage">Rage</string>
-<string name="AppIconMoltenGramAero">Aero</string>
+<string name="AppIconMoltenGramAero">Frutiger Aero</string>
 <string name="AppIconMoltenGramStone">Stone</string>
 <string name="AppIconMoltenGramChildhood">Childhood</string>
-<string name="AppIconMoltenGramDamagedFile">Damaged File</string>
+<string name="AppIconMoltenGramDamagedFile">Damaged File Dark</string>
 <string name="AppIconMoltenGramDreams">Dreams</string>
 <string name="AppIconMoltenGramAeroSolid">Aero Solid</string>
 <string name="AppIconMoltenGramAqua">Frutiger Aqua</string>
@@ -129,7 +130,7 @@
     <string name="OpenExteraUpdatesBeta">Include Beta</string>
     <string name="OpenExteraUpdatesBetaDesc">Receive beta builds and pre-releases</string>
     <string name="OpenExteraUpdatesCanary">Include Canary</string>
-    <string name="OpenExteraUpdatesCanaryDesc">Receive experimental canary builds</string>
+    <string name="OpenExteraUpdatesCanaryDesc">Experimental Canary builds (v13.3.1, Beta 16 parity &amp; MoltenGram features)</string>
     <string name="OpenExteraUpdatesAutoDownload">Auto-download updates</string>
     <string name="OpenExteraUpdatesAutoDownloadDesc">Download update files automatically without permission</string>
     <string name="OpenExteraUpdatesAutoDownloadAsk">Ask before downloading</string>
@@ -243,14 +244,14 @@
 <string name="OEVoiceChangerPresetEcho">Echo Chamber</string>
 <string name="OEVoiceChangerPresetWalkie">Walkie-Talkie Lo-Fi</string>
 <string name="OEVoiceChangerPresetCustom">Custom</string>
-<string name="OEVoiceChangerPitch">Pitch (Тональность)</string>
-<string name="OEVoiceChangerFreqCrush">Freqcrush (Частота)</string>
-<string name="OEVoiceChangerBitCrush">Bitcrush (Разрядность)</string>
-<string name="OEVoiceChangerEchoDelay">Echo Delay (Задержка)</string>
-<string name="OEVoiceChangerEchoFeedback">Echo Strength (Сила)</string>
-<string name="OEVoiceChangerGlitchRate">Glitch Frequency (Сбои ПК)</string>
+<string name="OEVoiceChangerPitch">Pitch</string>
+<string name="OEVoiceChangerFreqCrush">Freqcrush</string>
+<string name="OEVoiceChangerBitCrush">Bitcrush</string>
+<string name="OEVoiceChangerEchoDelay">Echo Delay</string>
+<string name="OEVoiceChangerEchoFeedback">Echo Strength</string>
+<string name="OEVoiceChangerGlitchRate">Glitch Frequency</string>
 <string name="OEVoiceChangerGlitchRateInfo">Random audio stutter effect like PC freezing or overheating</string>
-<string name="OEVoiceChangerGlitchRepeats">Glitch Repeats (Повторы)</string>
+<string name="OEVoiceChangerGlitchRepeats">Glitch Repeats</string>
 <string name="OEVoiceChangerTestAudio">Test Audio</string>
 <string name="OEVoiceChangerRecordTest">Record 3s Test</string>
 <string name="OEVoiceChangerStopTest">Stop &amp; Play</string>
@@ -260,5 +261,18 @@
 <string name="OESearchAlgoHybrid">Smart Hybrid</string>
 <string name="OESearchAlgoExact">Exact</string>
 <string name="OESearchAlgoFuzzy">Fuzzy</string>
+    <string name="AppIconMoltenGramLight">MoltenGram Light</string>
+    <string name="AppIconMoltenGramAltSquadDark">AltSquad Dark</string>
+    <string name="AppIconMoltenGramAltSquad">AltSquad Light</string>
+    <string name="AppIconMoltenGramBlueprintDark">Blueprint Dark</string>
+    <string name="AppIconMoltenGramBlueprintLight">Blueprint Light</string>
+    <string name="AppIconMoltenGramMonoDark">Mono Dark</string>
+    <string name="AppIconMoltenGramMonoLight">Mono Light</string>
+    <string name="AppIconMoltenGramNothingLight">Nothing Light</string>
+    <string name="AppIconMoltenGramCoffeeLight">Coffee Light</string>
+    <string name="AppIconMoltenGramDamagedFileLight">Damaged File Light</string>
+    <string name="AppIconMoltenGramWinter">Winter</string>
+    <string name="AppIconThemeDark">Dark</string>
+    <string name="AppIconThemeLight">Light</string>
 </resources>
 

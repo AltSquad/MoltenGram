@@ -162,6 +162,9 @@ public class ReactionsLayoutInBubble {
         if (reaction instanceof TLRPC.TL_reactionCustomEmoji && reaction1 instanceof TLRPC.TL_reactionCustomEmoji) {
             return ((TLRPC.TL_reactionCustomEmoji) reaction).document_id == ((TLRPC.TL_reactionCustomEmoji) reaction1).document_id;
         }
+        if (reaction instanceof TLRPC.TL_reactionPaid && reaction1 instanceof TLRPC.TL_reactionPaid) {
+            return true;
+        }
         return false;
     }
 
@@ -247,7 +250,7 @@ public class ReactionsLayoutInBubble {
                     }
                     for (int j = 0; j < oldButtons.size(); ++j) {
                         ReactionButton btn = oldButtons.get(j);
-                        if (btn.reaction.equals(reactionCount.reaction)) {
+                        if (btn.reaction == reactionCount.reaction || equalsTLReaction(btn.reaction, reactionCount.reaction)) {
                             old = btn;
                             break;
                         }
@@ -323,7 +326,8 @@ public class ReactionsLayoutInBubble {
                     if (isSmall && i == 2) {
                         break;
                     }
-                    if (attached) {
+                    if (attached || (parentView != null && parentView.isAttachedToWindow())) {
+                        attached = true;
                         button.attach();
                     }
                 }
@@ -938,7 +942,13 @@ public class ReactionsLayoutInBubble {
 //                    }
                     particles = reuseFrom != null && reuseFrom.particles != null ? reuseFrom.particles : new StarsReactionsSheet.Particles(StarsReactionsSheet.Particles.TYPE_RADIAL, SharedConfig.getDevicePerformanceClass() == SharedConfig.PERFORMANCE_CLASS_HIGH ? 18 : 8);
                 } else if (visibleReaction.emojicon != null) {
-                    if (app.exteraless.OpenExteraConfig.useCurrentEmojiForReactions()) {
+                    if (reuseFrom != null && reuseFrom.imageReceiver != null && reuseFrom.visibleReaction != null
+                            && TextUtils.equals(reuseFrom.visibleReaction.emojicon, visibleReaction.emojicon)
+                            && reuseFrom.imageReceiver.hasImageSet()) {
+                        imageReceiver = reuseFrom.imageReceiver;
+                        reuseFrom.imageReceiver = null;
+                        imageReceiver.setParentView(parentView);
+                    } else if (app.exteraless.OpenExteraConfig.useCurrentEmojiForReactions()) {
                         Drawable emojiDrawable = Emoji.getEmojiDrawable(visibleReaction.emojicon);
                         if (emojiDrawable instanceof Emoji.EmojiDrawable) {
                             ((Emoji.EmojiDrawable) emojiDrawable).fullSize = false;
@@ -953,7 +963,14 @@ public class ReactionsLayoutInBubble {
                         }
                     }
                 } else if (visibleReaction.documentId != 0) {
-                    animatedEmojiDrawable = new AnimatedEmojiDrawable(getCacheType(), currentAccount, visibleReaction.documentId);
+                    if (reuseFrom != null && reuseFrom.animatedEmojiDrawable != null && reuseFrom.visibleReaction != null
+                            && reuseFrom.visibleReaction.documentId == visibleReaction.documentId
+                            && reuseFrom.getCacheType() == getCacheType()) {
+                        animatedEmojiDrawable = reuseFrom.animatedEmojiDrawable;
+                        reuseFrom.animatedEmojiDrawable = null;
+                    } else {
+                        animatedEmojiDrawable = new AnimatedEmojiDrawable(getCacheType(), currentAccount, visibleReaction.documentId);
+                    }
                 }
             }
 

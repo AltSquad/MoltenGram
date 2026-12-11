@@ -89,6 +89,14 @@ public class IconPackManager {
         reloadInternal();
     }
 
+    /** Синхронно очищает кэши иконок перед перерисовкой UI. */
+    public void clearCachesSync() {
+        synchronized (this) {
+            resolvedCache.evictAll();
+            missing.clear();
+        }
+    }
+
     /** Перечитывает список активных паков (в фоне) и сбрасывает кэши. */
     public void reload() {
         initialized = true;

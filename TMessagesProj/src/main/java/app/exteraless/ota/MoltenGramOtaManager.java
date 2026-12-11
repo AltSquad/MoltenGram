@@ -11,6 +11,11 @@ import android.text.TextUtils;
 import android.widget.Toast;
 
 import android.app.AlarmManager;
+import android.app.Notification;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.Drawable;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
@@ -55,13 +60,18 @@ import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RadialProgressView;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
+import okhttp3.ResponseBody;
 import tw.nekomimi.nekogram.helpers.MonetHelper;
+import tw.nekomimi.nekogram.utils.HttpClient;
 
 public class MoltenGramOtaManager {
 
     private static final String PREFS_NAME = "moltengram_ota";
-    private static final String GITHUB_RELEASES_API = "https://api.github.com/repos/MoltenSt4r/MoltenGram/releases";
-    private static final int RELEASES_PER_PAGE = 30;
+    private static final String GITHUB_RELEASES_API = "https://api.github.com/repos/AltSquad/MoltenGram/releases";
+    private static final int RELEASES_PER_PAGE = 50;
     private static final int MAX_RELEASE_PAGES = 3;
 
     public static final int CHANNEL_STABLE = 0;
@@ -128,10 +138,16 @@ public class MoltenGramOtaManager {
     private final SharedPreferences prefs;
     private OtaUpdate pendingUpdate;
     private boolean isChecking = false;
-    private boolean isDownloading = false;
+    private final java.util.List<CheckCallback> pendingCheckCallbacks = new java.util.ArrayList<>();
+    private volatile boolean isDownloading = false;
+    private volatile boolean isDownloadPaused = false;
     private boolean isInstalling = false;
-    private float downloadProgress = 0f;
-    private boolean cancelDownloadRequested = false;
+    private volatile float downloadProgress = 0f;
+    private volatile boolean cancelDownloadRequested = false;
+    private volatile boolean pauseDownloadRequested = false;
+    private DownloadCallback activeDownloadCallback = null;
+    private volatile long downloadedBytesCache = 0L;
+    private volatile long totalBytesCache = 0L;
 
     private MoltenGramOtaManager() {
         prefs = ApplicationLoader.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
@@ -303,6 +319,11 @@ public class MoltenGramOtaManager {
 
     public void checkUpdates(boolean force, Activity activity, CheckCallback callback) {
         if (isChecking) {
+            if (callback != null) {
+                synchronized (pendingCheckCallbacks) {
+                    pendingCheckCallbacks.add(callback);
+                }
+            }
             return;
         }
         if (!force && !isOtaEnabled()) {
@@ -313,45 +334,94 @@ public class MoltenGramOtaManager {
         }
 
         isChecking = true;
+        if (callback != null) {
+            synchronized (pendingCheckCallbacks) {
+                pendingCheckCallbacks.add(callback);
+            }
+        }
         Utilities.globalQueue.postRunnable(() -> {
             try {
+                boolean includeBetaPre = isIncludeBeta();
+                boolean includeCanaryPre = isIncludeCanary();
                 java.util.List<JSONObject> allReleases = new java.util.ArrayList<>();
-                for (int page = 1; page <= MAX_RELEASE_PAGES; page++) {
-                    HttpURLConnection conn = null;
-                    try {
-                        URL url = new URL(GITHUB_RELEASES_API + "?per_page=" + RELEASES_PER_PAGE + "&page=" + page);
-                        conn = (HttpURLConnection) url.openConnection();
-                        conn.setRequestMethod("GET");
-                        conn.setRequestProperty("User-Agent", "MoltenGram/" + BuildConfig.BUILD_VERSION_STRING + " (Android)");
-                        conn.setRequestProperty("Accept", "application/vnd.github.v3+json");
-                        conn.setConnectTimeout(15000);
-                        conn.setReadTimeout(15000);
+                OkHttpClient okClient = HttpClient.INSTANCE.getInstance().newBuilder()
+                        .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+                        .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+                        .followRedirects(true)
+                        .followSslRedirects(true)
+                        .build();
 
-                        int code = conn.getResponseCode();
-                        if (code != 200) {
+                for (int page = 1; page <= MAX_RELEASE_PAGES; page++) {
+                    String pageUrl = GITHUB_RELEASES_API + "?per_page=" + RELEASES_PER_PAGE + "&page=" + page;
+                    Request.Builder reqBuilder = new Request.Builder()
+                            .url(pageUrl)
+                            .header("User-Agent", "MoltenGram/" + BuildConfig.BUILD_VERSION_STRING + " (Android)")
+                            .header("Accept", "application/vnd.github+json");
+                    String cachedEtag = (page == 1 && !force) ? prefs.getString("ota_page1_etag", null) : null;
+                    String cachedJson = (page == 1) ? prefs.getString("ota_page1_json", null) : null;
+                    if (force) {
+                        reqBuilder.header("Cache-Control", "no-cache");
+                    } else if (page == 1 && !TextUtils.isEmpty(cachedEtag) && !TextUtils.isEmpty(cachedJson)) {
+                        reqBuilder.header("If-None-Match", cachedEtag);
+                    }
+
+                    String response = null;
+                    try (Response resp = okClient.newCall(reqBuilder.build()).execute()) {
+                        int code = resp.code();
+                        if (code == 304 && page == 1 && !force && !TextUtils.isEmpty(cachedJson)) {
+                            response = cachedJson;
+                        } else if (code == 200) {
+                            ResponseBody body = resp.body();
+                            response = body != null ? body.string() : "";
+                            if (page == 1 && !TextUtils.isEmpty(response)) {
+                                String newEtag = resp.header("ETag");
+                                SharedPreferences.Editor ed = prefs.edit().putString("ota_page1_json", response);
+                                if (!TextUtils.isEmpty(newEtag)) {
+                                    ed.putString("ota_page1_etag", newEtag);
+                                }
+                                ed.apply();
+                            }
+                        } else if (page > 1 && !allReleases.isEmpty()) {
+                            break;
+                        } else if (!force && page == 1 && (code == 403 || code == 429) && !TextUtils.isEmpty(cachedJson)) {
+                            response = cachedJson;
+                        } else {
                             throw new Exception("GitHub API HTTP " + code);
                         }
-
-                        InputStream is = conn.getInputStream();
-                        Scanner scanner = new Scanner(is, "UTF-8").useDelimiter("\\A");
-                        String response = scanner.hasNext() ? scanner.next() : "";
-                        scanner.close();
-                        is.close();
-
-                        JSONArray pageReleases = new JSONArray(response);
-                        for (int i = 0; i < pageReleases.length(); i++) {
-                            JSONObject rel = pageReleases.optJSONObject(i);
-                            if (rel != null) {
-                                allReleases.add(rel);
-                            }
-                        }
-                        if (pageReleases.length() < RELEASES_PER_PAGE) {
+                    } catch (Exception pageErr) {
+                        if (page > 1 && !allReleases.isEmpty()) {
                             break;
                         }
-                    } finally {
-                        if (conn != null) {
-                            conn.disconnect();
+                        if (!force && page == 1 && !TextUtils.isEmpty(cachedJson)) {
+                            response = cachedJson;
+                        } else {
+                            throw pageErr;
                         }
+                    }
+
+                    JSONArray pageReleases = new JSONArray(response);
+                    boolean foundAllowedChannelOnPage = false;
+                    for (int i = 0; i < pageReleases.length(); i++) {
+                        JSONObject rel = pageReleases.optJSONObject(i);
+                        if (rel != null) {
+                            allReleases.add(rel);
+                            if (!rel.optBoolean("draft", false)) {
+                                int ch = classifyReleaseChannel(
+                                        rel.optBoolean("prerelease", false),
+                                        rel.optString("tag_name", ""),
+                                        rel.optString("name", ""),
+                                        ""
+                                );
+                                if (ch == CHANNEL_STABLE
+                                        || (ch == CHANNEL_BETA && includeBetaPre)
+                                        || (ch == CHANNEL_CANARY && includeCanaryPre)) {
+                                    foundAllowedChannelOnPage = true;
+                                }
+                            }
+                        }
+                    }
+                    if (pageReleases.length() < RELEASES_PER_PAGE || foundAllowedChannelOnPage) {
+                        break;
                     }
                 }
 
@@ -502,8 +572,15 @@ public class MoltenGramOtaManager {
                         }
                     }
 
-                    if (callback != null) {
-                        callback.onResult(resultUpdate, null);
+                    java.util.List<CheckCallback> cbs;
+                    synchronized (pendingCheckCallbacks) {
+                        cbs = new java.util.ArrayList<>(pendingCheckCallbacks);
+                        pendingCheckCallbacks.clear();
+                    }
+                    for (CheckCallback cb : cbs) {
+                        try {
+                            cb.onResult(resultUpdate, null);
+                        } catch (Throwable ignored) {}
                     }
                 });
 
@@ -511,8 +588,15 @@ public class MoltenGramOtaManager {
                 FileLog.e(e);
                 AndroidUtilities.runOnUIThread(() -> {
                     isChecking = false;
-                    if (callback != null) {
-                        callback.onResult(null, e.getMessage());
+                    java.util.List<CheckCallback> cbs;
+                    synchronized (pendingCheckCallbacks) {
+                        cbs = new java.util.ArrayList<>(pendingCheckCallbacks);
+                        pendingCheckCallbacks.clear();
+                    }
+                    for (CheckCallback cb : cbs) {
+                        try {
+                            cb.onResult(null, e.getMessage());
+                        } catch (Throwable ignored) {}
                     }
                 });
             }
@@ -640,7 +724,7 @@ public class MoltenGramOtaManager {
     }
 
     public static boolean isCurrentCanary() {
-        return "staging".equalsIgnoreCase(BuildConfig.BUILD_TYPE);
+        return "Canary".equalsIgnoreCase(BuildVars.BUILD_CHANNEL);
     }
 
     public static int extractBuildCode(String text) {
@@ -678,7 +762,11 @@ public class MoltenGramOtaManager {
         try {
             PackageManager pm = context.getPackageManager();
             android.content.pm.PackageInfo info = pm.getPackageArchiveInfo(apkFile.getAbsolutePath(), 0);
-            return info != null && !TextUtils.isEmpty(info.packageName);
+            if (info == null || TextUtils.isEmpty(info.packageName)) {
+                return false;
+            }
+            long apkCode = Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
+            return apkCode > BuildConfig.VERSION_CODE;
         } catch (Throwable t) {
             FileLog.e("Failed to verify apk archive: " + apkFile, t);
             return false;
@@ -724,61 +812,44 @@ public class MoltenGramOtaManager {
             return false;
         }
 
-        if (cmp == 0) {
-            if (currentIsCanary && !effectiveRemoteIsCanary) {
-                return false;
-            }
-        }
-
         if (cmp > 0) {
             return true;
         }
 
         // At this point, cmp == 0
+        String currentCommit = BuildConfig.BUILD_COMMIT_ID != null ? BuildConfig.BUILD_COMMIT_ID.trim() : "";
+        if (currentCommit.length() >= 7) {
+            String shortCur = currentCommit.substring(0, 7).toLowerCase(java.util.Locale.US);
+            if ((!TextUtils.isEmpty(remoteCommit) && remoteCommit.toLowerCase(java.util.Locale.US).startsWith(shortCur))
+                    || (!TextUtils.isEmpty(apkName) && apkName.toLowerCase(java.util.Locale.US).contains(shortCur))
+                    || (!TextUtils.isEmpty(remoteVer) && remoteVer.toLowerCase(java.util.Locale.US).contains(shortCur))) {
+                return false;
+            }
+        }
+
         int remoteBuild = extractBuildCode(apkName);
         if (remoteBuild == 0) {
             remoteBuild = extractBuildCode(remoteVer);
         }
         int curBuild = BuildConfig.VERSION_CODE;
-        if (remoteBuild > 0 && curBuild > 0) {
+        if (remoteBuild >= 20000 && curBuild >= 20000) {
+            return remoteBuild > curBuild;
+        } else if (remoteBuild > 0 && curBuild > 0 && remoteBuild < 20000 && curBuild < 20000) {
             return remoteBuild > curBuild;
         }
 
-        String currentCommit = BuildConfig.BUILD_COMMIT_ID != null ? BuildConfig.BUILD_COMMIT_ID.trim() : "";
-        if (!TextUtils.isEmpty(remoteCommit) && !TextUtils.isEmpty(currentCommit)) {
-            if (remoteCommit.equalsIgnoreCase(currentCommit)) {
-                return false;
-            }
-            int minLen = Math.min(remoteCommit.length(), currentCommit.length());
-            if (minLen >= 7 && remoteCommit.regionMatches(true, 0, currentCommit, 0, minLen)) {
-                return false;
-            }
-            long currentSec = BuildConfig.BUILD_TIMESTAMP;
-            if (currentSec > 100000000000L) {
-                currentSec /= 1000L;
-            }
-            long remoteSec = remoteTimestamp;
-            if (remoteSec > 100000000000L) {
-                remoteSec /= 1000L;
-            }
-            if (remoteSec > 0 && currentSec > 0) {
-                return remoteSec > currentSec;
-            }
-            return true;
+        // Fallback to timestamp only with a 45-minute grace buffer so CI build/publish latency
+        // never makes a release appear newer than the exact same build.
+        long currentSec = BuildConfig.BUILD_TIMESTAMP;
+        if (currentSec > 100000000000L) {
+            currentSec /= 1000L;
         }
-
-        if (currentIsCanary || effectiveRemoteIsCanary || effectiveRemoteIsBeta) {
-            long currentSec = BuildConfig.BUILD_TIMESTAMP;
-            if (currentSec > 100000000000L) {
-                currentSec /= 1000L;
-            }
-            long remoteSec = remoteTimestamp;
-            if (remoteSec > 100000000000L) {
-                remoteSec /= 1000L;
-            }
-            if (remoteSec > 0 && currentSec > 0) {
-                return remoteSec > currentSec;
-            }
+        long remoteSec = remoteTimestamp;
+        if (remoteSec > 100000000000L) {
+            remoteSec /= 1000L;
+        }
+        if (remoteSec > 0 && currentSec > 0) {
+            return remoteSec > currentSec + 2700L;
         }
 
         return false;
@@ -871,15 +942,29 @@ public class MoltenGramOtaManager {
         }
 
         isDownloading = true;
+        isDownloadPaused = false;
         cancelDownloadRequested = false;
-        downloadProgress = 0f;
-        showDownloadProgressNotification(0f, pendingUpdate);
+        pauseDownloadRequested = false;
+        activeDownloadCallback = callback;
+
+        File initDir = targetFile.getParentFile();
+        File initTemp = initDir != null ? new File(initDir, targetFile.getName() + ".download") : null;
+        long initExisting = (initTemp != null && initTemp.exists()) ? initTemp.length() : 0L;
+        if (pendingUpdate.fileSize > 0 && initExisting > pendingUpdate.fileSize) {
+            initExisting = 0L;
+        }
+        downloadedBytesCache = initExisting;
+        totalBytesCache = pendingUpdate.fileSize;
+        downloadProgress = (pendingUpdate.fileSize > 0 && initExisting > 0)
+                ? Math.min(0.99f, (float) initExisting / (float) pendingUpdate.fileSize)
+                : 0f;
+
+        showDownloadProgressNotification(downloadProgress, pendingUpdate, false, null);
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.appUpdateAvailable);
 
         Utilities.globalQueue.postRunnable(() -> {
-            HttpURLConnection conn = null;
-            FileOutputStream fos = null;
-            InputStream is = null;
+            final int MAX_RETRIES = 6;
+            final int[] BACKOFF_MS = {2000, 4000, 6000, 10000, 15000, 20000};
             File tempFile = null;
 
             try {
@@ -888,74 +973,192 @@ public class MoltenGramOtaManager {
                     dir.mkdirs();
                 }
                 tempFile = new File(dir, targetFile.getName() + ".download");
-                if (tempFile.exists()) {
+                if (tempFile.exists() && pendingUpdate.fileSize > 0 && tempFile.length() > pendingUpdate.fileSize) {
                     tempFile.delete();
                 }
 
-                URL url = new URL(pendingUpdate.downloadUrl);
-                int redirects = 0;
-                while (redirects < 5) {
-                    conn = (HttpURLConnection) url.openConnection();
-                    conn.setRequestProperty("User-Agent", "MoltenGram/" + BuildConfig.BUILD_VERSION_STRING + " (Android)");
-                    conn.setConnectTimeout(20000);
-                    conn.setReadTimeout(30000);
-                    conn.setInstanceFollowRedirects(true);
+                int attempt = 0;
+                boolean completed = false;
+                long totalBytes = pendingUpdate.fileSize;
 
-                    int status = conn.getResponseCode();
-                    if (status == HttpURLConnection.HTTP_MOVED_TEMP || status == HttpURLConnection.HTTP_MOVED_PERM || status == 307 || status == 308) {
-                        String newUrl = conn.getHeaderField("Location");
-                        conn.disconnect();
-                        url = new URL(newUrl);
-                        redirects++;
-                    } else if (status == HttpURLConnection.HTTP_OK) {
-                        break;
-                    } else {
-                        throw new Exception("HTTP status " + status);
-                    }
-                }
-
-                long totalBytes = conn.getContentLength();
-                if (totalBytes <= 0 && pendingUpdate.fileSize > 0) {
-                    totalBytes = pendingUpdate.fileSize;
-                }
-
-                is = conn.getInputStream();
-                fos = new FileOutputStream(tempFile);
-
-                byte[] buffer = new byte[8192];
-                long downloadedBytes = 0;
-                int read;
-                long lastProgressTime = 0;
-
-                while ((read = is.read(buffer)) != -1) {
+                while (!completed) {
                     if (cancelDownloadRequested) {
-                        throw new Exception("Download cancelled");
+                        throw new DownloadCancelledException();
+                    }
+                    if (pauseDownloadRequested) {
+                        throw new DownloadPausedException();
                     }
 
-                    fos.write(buffer, 0, read);
-                    downloadedBytes += read;
+                    HttpURLConnection conn = null;
+                    FileOutputStream fos = null;
+                    InputStream is = null;
 
-                    long now = System.currentTimeMillis();
-                    if (now - lastProgressTime > 250 || downloadedBytes == totalBytes) {
-                        lastProgressTime = now;
-                        final float prog = totalBytes > 0 ? (float) downloadedBytes / (float) totalBytes : 0f;
-                        downloadProgress = prog;
+                    try {
+                        long offset = tempFile.exists() ? tempFile.length() : 0L;
+                        if (totalBytes > 0 && offset == totalBytes && verifyApkFile(ApplicationLoader.applicationContext, tempFile)) {
+                            completed = true;
+                            break;
+                        }
 
-                        AndroidUtilities.runOnUIThread(() -> {
-                            if (callback != null) {
-                                callback.onProgress(prog);
+                        URL url = new URL(pendingUpdate.downloadUrl);
+                        int redirects = 0;
+                        int status = -1;
+                        while (redirects < 6) {
+                            conn = (HttpURLConnection) url.openConnection();
+                            conn.setRequestProperty("User-Agent", "MoltenGram/" + BuildConfig.BUILD_VERSION_STRING + " (Android)");
+                            if (offset > 0) {
+                                conn.setRequestProperty("Range", "bytes=" + offset + "-");
                             }
-                            showDownloadProgressNotification(prog, pendingUpdate);
-                            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.appUpdateAvailable);
-                        });
+                            conn.setConnectTimeout(20000);
+                            conn.setReadTimeout(30000);
+                            conn.setInstanceFollowRedirects(false);
+
+                            status = conn.getResponseCode();
+                            if (status == HttpURLConnection.HTTP_MOVED_TEMP
+                                    || status == HttpURLConnection.HTTP_MOVED_PERM
+                                    || status == 307 || status == 308) {
+                                String newUrl = conn.getHeaderField("Location");
+                                conn.disconnect();
+                                if (TextUtils.isEmpty(newUrl)) {
+                                    throw new java.io.IOException("Empty redirect Location");
+                                }
+                                url = new URL(url, newUrl);
+                                redirects++;
+                            } else {
+                                break;
+                            }
+                        }
+
+                        boolean append = false;
+                        if (status == HttpURLConnection.HTTP_PARTIAL && offset > 0) {
+                            append = true;
+                            String contentRange = conn.getHeaderField("Content-Range");
+                            long parsedTotal = parseTotalFromContentRange(contentRange);
+                            if (parsedTotal > 0) {
+                                totalBytes = parsedTotal;
+                            } else {
+                                long cl = conn.getContentLengthLong();
+                                if (cl > 0) {
+                                    totalBytes = offset + cl;
+                                }
+                            }
+                        } else if (status == HttpURLConnection.HTTP_OK) {
+                            offset = 0L;
+                            append = false;
+                            long cl = conn.getContentLengthLong();
+                            if (cl > 0) {
+                                totalBytes = cl;
+                            }
+                        } else if (status == 416) {
+                            if (totalBytes > 0 && offset >= totalBytes && verifyApkFile(ApplicationLoader.applicationContext, tempFile)) {
+                                completed = true;
+                                break;
+                            }
+                            if (tempFile.exists()) {
+                                tempFile.delete();
+                            }
+                            continue;
+                        } else {
+                            throw new java.io.IOException("HTTP status " + status);
+                        }
+
+                        totalBytesCache = totalBytes;
+                        downloadedBytesCache = offset;
+
+                        is = conn.getInputStream();
+                        fos = new FileOutputStream(tempFile, append);
+
+                        byte[] buffer = new byte[32768];
+                        long downloadedBytes = offset;
+                        int read;
+                        long lastProgressTime = 0;
+
+                        while ((read = is.read(buffer)) != -1) {
+                            if (cancelDownloadRequested) {
+                                throw new DownloadCancelledException();
+                            }
+                            if (pauseDownloadRequested) {
+                                fos.flush();
+                                throw new DownloadPausedException();
+                            }
+
+                            fos.write(buffer, 0, read);
+                            downloadedBytes += read;
+                            attempt = 0; // Reset retry counter on successful data flow
+
+                            long now = System.currentTimeMillis();
+                            if (now - lastProgressTime > 300 || (totalBytes > 0 && downloadedBytes >= totalBytes)) {
+                                lastProgressTime = now;
+                                downloadedBytesCache = downloadedBytes;
+                                final float prog = totalBytes > 0
+                                        ? Math.min(1f, (float) downloadedBytes / (float) totalBytes)
+                                        : 0f;
+                                downloadProgress = prog;
+
+                                AndroidUtilities.runOnUIThread(() -> {
+                                    if (callback != null) {
+                                        callback.onProgress(prog);
+                                    }
+                                    showDownloadProgressNotification(prog, pendingUpdate, false, null);
+                                    NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.appUpdateAvailable);
+                                });
+                            }
+                        }
+
+                        fos.flush();
+                        fos.close();
+                        fos = null;
+                        is.close();
+                        is = null;
+
+                        if (totalBytes > 0 && tempFile.length() < totalBytes) {
+                            throw new java.io.EOFException("Incomplete transfer: " + tempFile.length() + "/" + totalBytes);
+                        }
+
+                        completed = true;
+                    } catch (DownloadCancelledException | DownloadPausedException ctrl) {
+                        throw ctrl;
+                    } catch (Exception netErr) {
+                        FileLog.e("OTA download attempt " + (attempt + 1) + " interrupted", netErr);
+                        try { if (fos != null) { fos.flush(); fos.close(); } } catch (Exception ignored) {}
+                        try { if (is != null) is.close(); } catch (Exception ignored) {}
+                        if (conn != null) conn.disconnect();
+                        fos = null;
+                        is = null;
+                        conn = null;
+
+                        if (cancelDownloadRequested) {
+                            throw new DownloadCancelledException();
+                        }
+                        if (pauseDownloadRequested) {
+                            throw new DownloadPausedException();
+                        }
+
+                        attempt++;
+                        if (attempt > MAX_RETRIES) {
+                            // Keep partial .download file intact and pause cleanly so user can resume!
+                            throw new DownloadPausedException("Нет сети · нажмите «Продолжить»");
+                        }
+
+                        int delayMs = BACKOFF_MS[Math.min(attempt - 1, BACKOFF_MS.length - 1)];
+                        final float curProg = downloadProgress;
+                        AndroidUtilities.runOnUIThread(() ->
+                                showDownloadProgressNotification(curProg, pendingUpdate, false,
+                                        "Переподключение… (" + (int) (curProg * 100) + "%)"));
+
+                        long slept = 0;
+                        while (slept < delayMs) {
+                            if (cancelDownloadRequested) throw new DownloadCancelledException();
+                            if (pauseDownloadRequested) throw new DownloadPausedException();
+                            try { Thread.sleep(250); } catch (InterruptedException ignored) {}
+                            slept += 250;
+                        }
+                    } finally {
+                        try { if (fos != null) fos.close(); } catch (Exception ignored) {}
+                        try { if (is != null) is.close(); } catch (Exception ignored) {}
+                        if (conn != null) conn.disconnect();
                     }
                 }
-
-                fos.flush();
-                fos.close();
-                fos = null;
-                is.close();
-                is = null;
 
                 if (!verifyApkFile(ApplicationLoader.applicationContext, tempFile)) {
                     if (tempFile.exists()) {
@@ -975,6 +1178,7 @@ public class MoltenGramOtaManager {
                 final File completedFile = targetFile;
                 AndroidUtilities.runOnUIThread(() -> {
                     isDownloading = false;
+                    isDownloadPaused = false;
                     downloadProgress = 1.0f;
                     NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.appUpdateAvailable);
                     if (callback != null) {
@@ -990,37 +1194,101 @@ public class MoltenGramOtaManager {
                     }
                 });
 
-            } catch (Exception e) {
-                FileLog.e(e);
+            } catch (DownloadPausedException pausedEx) {
+                final String reason = pausedEx.getMessage();
+                final float curProg = downloadProgress;
+                AndroidUtilities.runOnUIThread(() -> {
+                    isDownloading = false;
+                    isDownloadPaused = true;
+                    showDownloadProgressNotification(curProg, pendingUpdate, true, reason);
+                    NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.appUpdateAvailable);
+                });
+            } catch (DownloadCancelledException cancelledEx) {
                 if (tempFile != null && tempFile.exists()) {
                     try { tempFile.delete(); } catch (Exception ignored) {}
                 }
+                AndroidUtilities.runOnUIThread(() -> {
+                    isDownloading = false;
+                    isDownloadPaused = false;
+                    downloadProgress = 0f;
+                    downloadedBytesCache = 0L;
+                    dismissUpdateNotification();
+                    NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.appUpdateAvailable);
+                });
+            } catch (Exception e) {
+                FileLog.e(e);
                 final String err = e.getMessage();
                 AndroidUtilities.runOnUIThread(() -> {
                     isDownloading = false;
-                    downloadProgress = 0f;
+                    isDownloadPaused = false;
                     dismissUpdateNotification();
                     NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.appUpdateAvailable);
                     if (callback != null) {
                         callback.onError(err);
                     }
                 });
-            } finally {
-                try { if (fos != null) fos.close(); } catch (Exception ignored) {}
-                try { if (is != null) is.close(); } catch (Exception ignored) {}
-                if (conn != null) conn.disconnect();
             }
         });
     }
 
-    public void cancelDownload() {
-        if (isDownloading) {
-            cancelDownloadRequested = true;
-            isDownloading = false;
-            downloadProgress = 0f;
-            dismissUpdateNotification();
-            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.appUpdateAvailable);
+    private static final class DownloadCancelledException extends Exception {}
+
+    private static final class DownloadPausedException extends Exception {
+        DownloadPausedException() { super(); }
+        DownloadPausedException(String msg) { super(msg); }
+    }
+
+    private static long parseTotalFromContentRange(String header) {
+        if (TextUtils.isEmpty(header)) {
+            return -1L;
         }
+        int slash = header.lastIndexOf('/');
+        if (slash < 0 || slash + 1 >= header.length()) {
+            return -1L;
+        }
+        try {
+            return Long.parseLong(header.substring(slash + 1).trim());
+        } catch (NumberFormatException ignored) {
+            return -1L;
+        }
+    }
+
+    public boolean isDownloadPaused() {
+        return isDownloadPaused;
+    }
+
+    public void pauseDownload() {
+        if (isDownloading) {
+            pauseDownloadRequested = true;
+        }
+    }
+
+    public void resumeDownload() {
+        if (pendingUpdate != null && !isDownloading) {
+            isDownloadPaused = false;
+            pauseDownloadRequested = false;
+            startDownload(activeDownloadCallback);
+        }
+    }
+
+    public void cancelDownload() {
+        cancelDownloadRequested = true;
+        pauseDownloadRequested = false;
+        isDownloading = false;
+        isDownloadPaused = false;
+        downloadProgress = 0f;
+        downloadedBytesCache = 0L;
+        if (pendingUpdate != null) {
+            File target = pendingUpdate.getFile();
+            if (target != null && target.getParentFile() != null) {
+                File part = new File(target.getParentFile(), target.getName() + ".download");
+                if (part.exists()) {
+                    try { part.delete(); } catch (Exception ignored) {}
+                }
+            }
+        }
+        dismissUpdateNotification();
+        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.appUpdateAvailable);
     }
 
     // --- Install APK ---
@@ -1552,9 +1820,32 @@ public class MoltenGramOtaManager {
     }
 
     public void showDownloadProgressNotification(float progress, OtaUpdate update) {
+        showDownloadProgressNotification(progress, update, false, null);
+    }
+
+    private long lastDownloadNotifMs = 0L;
+    private int lastDownloadNotifPercent = -1;
+    private boolean lastDownloadNotifPaused = false;
+    private String lastDownloadNotifSubtitle = null;
+
+    public void showDownloadProgressNotification(float progress, OtaUpdate update, boolean paused, String customSubtitle) {
         if (update == null || ApplicationLoader.applicationContext == null || !isOtaEnabled()) {
             return;
         }
+        int checkPercent = Math.max(0, Math.min(100, Math.round(progress * 100f)));
+        long now = System.currentTimeMillis();
+        boolean stateChanged = (lastDownloadNotifPercent < 0)
+                || (paused != lastDownloadNotifPaused)
+                || !TextUtils.equals(customSubtitle, lastDownloadNotifSubtitle)
+                || checkPercent == 100;
+        if (!stateChanged && (checkPercent == lastDownloadNotifPercent || (now - lastDownloadNotifMs) < 1500L)) {
+            return;
+        }
+        lastDownloadNotifMs = now;
+        lastDownloadNotifPercent = checkPercent;
+        lastDownloadNotifPaused = paused;
+        lastDownloadNotifSubtitle = customSubtitle;
+
         Context context = ApplicationLoader.applicationContext;
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) {
@@ -1573,30 +1864,108 @@ public class MoltenGramOtaManager {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             flags |= PendingIntent.FLAG_IMMUTABLE;
         }
-        PendingIntent pendingIntent = PendingIntent.getActivity(context, NOTIFICATION_ID_UPDATE, intent, flags);
+        PendingIntent contentPendingIntent = PendingIntent.getActivity(context, NOTIFICATION_ID_UPDATE, intent, flags);
 
-        int percent = (int) (progress * 100);
-        String title = "Загрузка обновления MoltenGram";
-        String contentText = "Версия " + update.version + " (" + percent + "%)";
+        Intent toggleIntent = new Intent(context, MoltenGramOtaReceiver.class);
+        toggleIntent.setAction(paused ? MoltenGramOtaReceiver.ACTION_RESUME_DOWNLOAD : MoltenGramOtaReceiver.ACTION_PAUSE_DOWNLOAD);
+        PendingIntent togglePendingIntent = PendingIntent.getBroadcast(context, NOTIFICATION_ID_UPDATE + 1, toggleIntent, flags);
+
+        Intent cancelIntent = new Intent(context, MoltenGramOtaReceiver.class);
+        cancelIntent.setAction(MoltenGramOtaReceiver.ACTION_CANCEL_DOWNLOAD);
+        PendingIntent cancelPendingIntent = PendingIntent.getBroadcast(context, NOTIFICATION_ID_UPDATE + 2, cancelIntent, flags);
+
+        int percent = Math.max(0, Math.min(100, Math.round(progress * 100f)));
+        String title = "Обновление MoltenGram";
+        String contentText;
+        if (!TextUtils.isEmpty(customSubtitle)) {
+            contentText = customSubtitle;
+        } else if (paused) {
+            contentText = "Загрузка приостановлена · " + percent + "%";
+        } else if (totalBytesCache > 0 && downloadedBytesCache > 0) {
+            String curMb = String.format(java.util.Locale.US, "%.1f", downloadedBytesCache / (1024f * 1024f));
+            String totMb = String.format(java.util.Locale.US, "%.1f", totalBytesCache / (1024f * 1024f));
+            contentText = "Скачивание новой версии… " + percent + "% (" + curMb + " / " + totMb + " МБ)";
+        } else {
+            contentText = "Скачивание новой версии… " + percent + "%";
+        }
+
+        String toggleLabel = paused ? "Продолжить" : "Пауза";
+        String cancelLabel = "Отмена";
 
         int notifColor = org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_featuredStickers_addButton);
         if (notifColor == 0) notifColor = 0xFF2196F3;
 
-        androidx.core.app.NotificationCompat.Builder builder = new androidx.core.app.NotificationCompat.Builder(context, NOTIFICATION_CHANNEL_UPDATES)
-                .setSmallIcon(getNotificationIconResId())
-                .setContentTitle(title)
-                .setContentText(contentText)
-                .setContentIntent(pendingIntent)
-                .setProgress(100, percent, false)
-                .setOngoing(true)
-                .setOnlyAlertOnce(true)
-                .setColor(notifColor)
-                .setPriority(androidx.core.app.NotificationCompat.PRIORITY_LOW);
+        Bitmap appLargeIcon = getAppLargeIcon(context);
 
         try {
+            if (Build.VERSION.SDK_INT >= 36) {
+                Notification.ProgressStyle progressStyle = new Notification.ProgressStyle();
+                progressStyle.setProgress(percent);
+                progressStyle.setStyledByProgress(true);
+
+                Notification.Builder builder = new Notification.Builder(context, NOTIFICATION_CHANNEL_UPDATES)
+                        .setSmallIcon(getNotificationIconResId())
+                        .setContentTitle(title)
+                        .setContentText(contentText)
+                        .setContentIntent(contentPendingIntent)
+                        .setStyle(progressStyle)
+                        .setOngoing(!paused)
+                        .setOnlyAlertOnce(true)
+                        .setColor(notifColor)
+                        .setRequestPromotedOngoing(!paused)
+                        .setShortCriticalText(paused ? "Пауза" : (percent + "%"))
+                        .addAction(new Notification.Action.Builder(null, toggleLabel, togglePendingIntent).build())
+                        .addAction(new Notification.Action.Builder(null, cancelLabel, cancelPendingIntent).build());
+
+                nm.notify(NOTIFICATION_ID_UPDATE, builder.build());
+                return;
+            }
+
+            androidx.core.app.NotificationCompat.Builder builder = new androidx.core.app.NotificationCompat.Builder(context, NOTIFICATION_CHANNEL_UPDATES)
+                    .setSmallIcon(getNotificationIconResId())
+                    .setContentTitle(title)
+                    .setContentText(contentText)
+                    .setContentIntent(contentPendingIntent)
+                    .setProgress(100, percent, false)
+                    .setOngoing(!paused)
+                    .setOnlyAlertOnce(true)
+                    .setColor(notifColor)
+                    .setPriority(androidx.core.app.NotificationCompat.PRIORITY_LOW)
+                    .addAction(0, toggleLabel, togglePendingIntent)
+                    .addAction(0, cancelLabel, cancelPendingIntent);
+
+            if (appLargeIcon != null) {
+                builder.setLargeIcon(appLargeIcon);
+            }
+
             nm.notify(NOTIFICATION_ID_UPDATE, builder.build());
         } catch (Exception e) {
             FileLog.e(e);
+        }
+    }
+
+    private Bitmap cachedAppLargeIcon;
+
+    private Bitmap getAppLargeIcon(Context context) {
+        if (cachedAppLargeIcon != null && !cachedAppLargeIcon.isRecycled()) {
+            return cachedAppLargeIcon;
+        }
+        try {
+            Drawable d = context.getPackageManager().getApplicationIcon(context.getPackageName());
+            if (d instanceof BitmapDrawable && ((BitmapDrawable) d).getBitmap() != null) {
+                cachedAppLargeIcon = ((BitmapDrawable) d).getBitmap();
+                return cachedAppLargeIcon;
+            }
+            int size = AndroidUtilities.dp(48);
+            if (size <= 0) size = 144;
+            Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(bmp);
+            d.setBounds(0, 0, size, size);
+            d.draw(c);
+            cachedAppLargeIcon = bmp;
+            return bmp;
+        } catch (Throwable ignored) {
+            return null;
         }
     }
 
@@ -1668,11 +2037,17 @@ public class MoltenGramOtaManager {
                     "MoltenGram Updates",
                     NotificationManager.IMPORTANCE_DEFAULT);
             channel.setDescription("Notifications about new MoltenGram versions");
+            channel.setSound(null, null);
+            channel.enableVibration(false);
+            channel.enableLights(false);
             nm.createNotificationChannel(channel);
         }
     }
 
     public void dismissUpdateNotification() {
+        lastDownloadNotifPercent = -1;
+        lastDownloadNotifMs = 0L;
+        lastDownloadNotifSubtitle = null;
         if (ApplicationLoader.applicationContext == null) {
             return;
         }

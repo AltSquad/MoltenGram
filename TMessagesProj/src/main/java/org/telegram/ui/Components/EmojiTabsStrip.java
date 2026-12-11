@@ -525,15 +525,15 @@ public class EmojiTabsStrip extends ScrollableHorizontalScrollView {
             return;
         }
         final boolean isPremium = UserConfig.getInstance(UserConfig.selectedAccount).isPremium() || allowEmojisForNonPremium();
-        boolean hasInstalledUnlockedPacks = false;
+        boolean hasInstalledPacks = false;
         for (int i = 0; i < emojiPacks.size(); ++i) {
             EmojiView.EmojiPack pack = emojiPacks.get(i);
-            if (pack != null && isInstalled(pack) && (pack.free || pack.enabledForNonPremium) && !pack.featured) {
-                hasInstalledUnlockedPacks = true;
+            if (pack != null && isInstalled(pack) && !pack.featured) {
+                hasInstalledPacks = true;
                 break;
             }
         }
-        if (NekoConfig.disableTrending.Bool() && !isPremium && !hasInstalledUnlockedPacks) {
+        if (NekoConfig.disableTrending.Bool() && !isPremium && !hasInstalledPacks) {
             showSettingsTab();
             return;
         }
@@ -600,7 +600,7 @@ public class EmojiTabsStrip extends ScrollableHorizontalScrollView {
                 currentPackButton.updateSelect(selected == packsIndexStart + i, false);
                 if (currentType == SelectAnimatedEmojiDialog.TYPE_AVATAR_CONSTRUCTOR) {
                     currentPackButton.setLock(!isPremium && !free ? true : null, false);
-                } else if (currentType == SelectAnimatedEmojiDialog.TYPE_CHAT_REACTIONS || currentType == SelectAnimatedEmojiDialog.TYPE_SET_REPLY_ICON || currentType == SelectAnimatedEmojiDialog.TYPE_SET_REPLY_ICON_BOTTOM) {
+                } else if (currentType == SelectAnimatedEmojiDialog.TYPE_FOLDER_ICON || currentType == SelectAnimatedEmojiDialog.TYPE_CHAT_REACTIONS || currentType == SelectAnimatedEmojiDialog.TYPE_SET_REPLY_ICON || currentType == SelectAnimatedEmojiDialog.TYPE_SET_REPLY_ICON_BOTTOM) {
                     currentPackButton.setLock(null, false);
                 } else if (!isPremium && !free) {
                     currentPackButton.setLock(true, false);

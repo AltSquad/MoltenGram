@@ -54,7 +54,7 @@ public final class ProfileUiHelper {
     }
 
     public static boolean isMaterial3Style() {
-        return ExteraConfig.getNewProfileActionsStyle();
+        return !ExteraConfig.getNewProfileActionsStyle();
     }
 
     public static int getBandHeight() {

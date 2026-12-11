@@ -59,7 +59,11 @@ public class SolegramEdgeBlur {
     }
 
     public static boolean supported(Canvas canvas) {
-        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && canvas != null && canvas.isHardwareAccelerated();
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                && LiquidGlassConfig.glassOn
+                && LiquidGlassConfig.frostedHeaders
+                && canvas != null
+                && canvas.isHardwareAccelerated();
     }
 
     /**

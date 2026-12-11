@@ -547,6 +547,12 @@ object NaConfig {
             ConfigItem.configTypeBool,
             true
         )
+    val ActionBarButtonExportImage =
+        addConfig(
+            "ActionBarButtonExportImage",
+            ConfigItem.configTypeBool,
+            true
+        )
     val playerDecoder =
         addConfig(
             "VideoPlayerDecoder",
@@ -1158,6 +1164,12 @@ object NaConfig {
     val transcribeProviderGeminiPrompt =
         addConfig(
             "TranscribeProviderGeminiPrompt",
+            ConfigItem.configTypeString,
+            ""
+        )
+    val transcribeProviderSystemService =
+        addConfig(
+            "TranscribeProviderSystemService",
             ConfigItem.configTypeString,
             ""
         )

@@ -183,6 +183,11 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
     }
 
     @Override
+    protected void showSettingsSearchDialog() {
+        MoltenSettingsIndex.showSearchDialog(this);
+    }
+
+    @Override
     protected BaseListAdapter createAdapter(Context context) {
         return new ListAdapter(context);
     }
@@ -207,7 +212,7 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
             getMessagesController().openByUserName("MoltenGram", this, 1);
         } else if (position == sourceRow) {
             org.telegram.messenger.browser.Browser.openUrl(getParentActivity(),
-                    "https://github.com/MoltenSt4r/MoltenGram");
+                    "https://github.com/AltSquad/MoltenGram");
         } else if (position == creditsExteralessRow) {
             getMessagesController().openByUserName("exteraless", this, 1);
         } else if (position == creditsNagramXRow) {
@@ -264,8 +269,11 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
                     } else if (position == otherRow) {
                         cell.setTextAndIcon(getString(R.string.OpenExteraOther), R.drawable.msg_fave, false);
                     } else if (position == whatsNewRow) {
+                        String versionValue = org.telegram.messenger.BuildVars.BUILD_VERSION_STRING
+                                + (!android.text.TextUtils.isEmpty(org.telegram.messenger.BuildVars.BUILD_CHANNEL)
+                                        ? " · " + org.telegram.messenger.BuildVars.BUILD_CHANNEL : "");
                         cell.setTextAndValueAndIcon(getString(R.string.OpenExteraWhatsNew),
-                                org.telegram.messenger.BuildVars.BUILD_VERSION_STRING, R.drawable.msg_info, true);
+                                versionValue, R.drawable.msg_info, true);
                     } else if (position == channelRow) {
                         cell.setTextAndValueAndIcon(getString(R.string.ProfileChannel),
                                 "@MoltenGram", R.drawable.msg_channel, true);

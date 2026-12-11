@@ -31,8 +31,6 @@ import app.exteraless.appearance.ChipFoldersSettingsActivity;
 import app.exteraless.chats.TextAnimationSettingsActivity;
 import app.exteraless.icons.IconPacksActivity;
 import app.exteraless.pillstack.pills.weather.WeatherSettingsActivity;
-import app.exteraless.settings.OpenExteraCloudActivity;
-import app.exteraless.settings.OpenExteraGlyphActivity;
 import app.exteraless.pillstack.PillStackSettingsActivity;
 import app.exteraless.player.PlayerSettingsActivity;
 import app.exteraless.plugins.ui.PluginStoreSettingsActivity;
@@ -40,10 +38,14 @@ import app.exteraless.plugins.ui.PluginsActivity;
 import app.exteraless.settings.OpenExteraAppNavigationActivity;
 import app.exteraless.settings.OpenExteraAppearanceActivity;
 import app.exteraless.settings.OpenExteraAyuMomentsActivity;
+import app.exteraless.settings.OpenExteraChatFeedSettingsActivity;
 import app.exteraless.settings.OpenExteraChatsActivity;
 import app.exteraless.settings.OpenExteraCloudActivity;
 import app.exteraless.settings.OpenExteraGeneralActivity;
 import app.exteraless.settings.OpenExteraGlyphActivity;
+import app.exteraless.settings.OpenExteraHideElementsActivity;
+import app.exteraless.settings.OpenExteraMediaCameraActivity;
+import app.exteraless.settings.OpenExteraMenusButtonsActivity;
 import app.exteraless.settings.OpenExteraOtherActivity;
 import app.exteraless.settings.OpenExteraSettingsActivity;
 import app.exteraless.settings.OpenExteraToolsActivity;
@@ -80,7 +82,12 @@ public class SettingsHelper {
         SEARCH_TITLE_ALIASES.put("OEAyu:ayuDisableAll", "OEGeneralAyuMomentsDisableAll");
         SEARCH_TITLE_ALIASES.put("OEAyu:ayuClearDatabase", "ClearMessageDatabase");
         SEARCH_TITLE_ALIASES.put("OEAppearance:appNavigation", "OEAppearanceNavigation");
+        SEARCH_TITLE_ALIASES.put("OEAppearance:hideElements", "OEAppearanceHiding");
         SEARCH_TITLE_ALIASES.put("OEAppearance:hideStories", "OEAppearanceStories");
+        SEARCH_TITLE_ALIASES.put("OEChats:menusButtons", "OEChatsMenus");
+        SEARCH_TITLE_ALIASES.put("OEChats:mediaCamera", "OEChatsMedia");
+        SEARCH_TITLE_ALIASES.put("OEChats:chatFeedSettings", "OEChatsChatFeedTitle");
+        SEARCH_TITLE_ALIASES.put("OEChats:unreadCapsule", "OEChatsUnreadCapsule");
         SEARCH_TITLE_ALIASES.put("OEChats:disableGreeting", "OEChatsDisableGreetingSticker");
         SEARCH_TITLE_ALIASES.put("OEChats:hideKeyboardOnScroll", "HideKeyboardOnChatScroll");
         SEARCH_TITLE_ALIASES.put("OEChats:transcribeProvider", "PremiumPreviewVoiceToText");
@@ -89,20 +96,35 @@ public class SettingsHelper {
         SEARCH_TITLE_ALIASES.put("OEGeneral:glyph", "OEGlyphTitle");
         SEARCH_TITLE_ALIASES.put("OpenExtera:channel", "ProfileChannel");
         SEARCH_TITLE_ALIASES.put("OEGeneral:downloadSpeed", "OEGeneralSpeedHeader");
+        SEARCH_TITLE_ALIASES.put("OEGeneral:maxAccountCount", "OEGeneralMaxAccountCount");
         SEARCH_TITLE_ALIASES.put("OEAppearance:md3Styles", "OEAppearanceMaterialDesign3");
         SEARCH_TITLE_ALIASES.put("OEAppearance:md3Loading", "OEAppearanceNewLoadingStyle");
         SEARCH_TITLE_ALIASES.put("OEAppearance:md3Slider", "OEAppearanceSliderStyle");
         SEARCH_TITLE_ALIASES.put("OEAppearance:md3Switch", "OEAppearanceSwitchStyle");
-        SEARCH_TITLE_ALIASES.put("OEAppearance:md3NavBar", "OEAppearanceNewNavigationBarStyle");
+        SEARCH_TITLE_ALIASES.put("OEAppearance:navBarStyle", "OEAppearanceNavBarStyle");
+        SEARCH_TITLE_ALIASES.put("OEAppearance:md3NavBar", "OEAppearanceMd3NavBar");
         SEARCH_TITLE_ALIASES.put("OEAppearance:md3ListItems", "OEAppearanceM3ListItems");
+        SEARCH_TITLE_ALIASES.put("OEAppearance:fabStudio", "OEFabStudioTitle");
+        SEARCH_TITLE_ALIASES.put("OEAppearance:liquidGlass", "SG_GlassSettings");
         SEARCH_TITLE_ALIASES.put("OEAppearance:iosStyles", "OEAppearanceIosDesign");
         SEARCH_TITLE_ALIASES.put("OEAppearance:iosNavBar", "OEAppearanceIosNavigationBarStyle");
         SEARCH_TITLE_ALIASES.put("OEChats:doubleTapReaction", "DoubleTapSetting");
         SEARCH_TITLE_ALIASES.put("OEChats:quickTransition", "OEChatsQuickTransitions");
         SEARCH_TITLE_ALIASES.put("OEChats:inlineMathResult", "OEChatsInlineMath");
+        SEARCH_TITLE_ALIASES.put("OEChats:inlineMathSettings", "OEInlineTitle");
+        SEARCH_TITLE_ALIASES.put("OEChats:systemSttService", "SystemSttService");
+        SEARCH_TITLE_ALIASES.put("OEAppearance:md3QrScanner", "OEAppearanceMd3QrScanner");
+        SEARCH_TITLE_ALIASES.put("OEAppearance:md3Dictation", "OEAppearanceMd3Dictation");
+        SEARCH_TITLE_ALIASES.put("OEAppearance:localPremiumFolderIcons", "OEAppearanceLocalPremiumFolderIcons");
+        SEARCH_TITLE_ALIASES.put("OEAppearance:startupFolder", "OEStartupFolder");
         SEARCH_TITLE_ALIASES.put("OEChats:searchHashtagChat", "SearchHashtagDefaultPageChat");
         SEARCH_TITLE_ALIASES.put("OEChats:searchHashtagChannel", "SearchHashtagDefaultPageChannel");
         SEARCH_TITLE_ALIASES.put("OEChats:replaceEdited", "OEChatsReplaceEditedWithIcon");
+        SEARCH_TITLE_ALIASES.put("OEOther:noBlurMedia", "OEGeneralNoBlurMedia");
+        SEARCH_TITLE_ALIASES.put("OEGeneral:keepDownloadsOnChatLeave", "OEGeneralKeepDownloadsOnChatLeave");
+        SEARCH_TITLE_ALIASES.put("OEHiding:hideMuteIcon", "OEAppearanceHideMuteIcon");
+        SEARCH_TITLE_ALIASES.put("OEHiding:hideFloatingDate", "OEAppearanceHideFloatingDate");
+        SEARCH_TITLE_ALIASES.put("OEHiding:hidePinnedByDefault", "OEAppearanceHidePinnedByDefault");
         SEARCH_TITLE_ALIASES.put("OEChats:videoMessagesCamera", "CameraInVideoMessages");
         SEARCH_TITLE_ALIASES.put("OEChats:voskModels", "VoskModelsShort");
         SEARCH_TITLE_ALIASES.put("OEChats:voiceChanger", "OEVoiceChanger");
@@ -157,6 +179,12 @@ public class SettingsHelper {
         SEARCH_TITLE_ALIASES.put("OEGeneral:lastfm", "OEGeneralLastFm");
         SEARCH_TITLE_ALIASES.put("OEGeneral:shizukuBoost", "OEGeneralShizukuNotificationBoost");
         SEARCH_TITLE_ALIASES.put("OEGeneral:updates", "OpenExteraUpdates");
+        SEARCH_TITLE_ALIASES.put("OEOther:updates", "OpenExteraUpdates");
+        SEARCH_TITLE_ALIASES.put("OEOther:exportEtgSettings", "OEGeneralExportEtgSettings");
+        SEARCH_TITLE_ALIASES.put("OEOther:importEtgSettings", "OEGeneralImportEtgSettings");
+        SEARCH_TITLE_ALIASES.put("OEOther:glyph", "OEGlyphTitle");
+        SEARCH_TITLE_ALIASES.put("OEOther:resetSettings", "OEGeneralResetSettings");
+        SEARCH_TITLE_ALIASES.put("OEOther:deleteAccount", "OEGeneralDeleteAccount");
         SEARCH_TITLE_ALIASES.put("OEChats:pluginCommandSuggestions", "OEPluginCommandSuggestions");
         SEARCH_TITLE_ALIASES.put("OEChats:pluginCommandPrefixes", "OEPluginCommandPrefixes");
         SEARCH_TITLE_ALIASES.put("OEChats:customCommands", "CustomCommandsTitle");
@@ -193,13 +221,18 @@ public class SettingsHelper {
                 "VoskModelsShort");
         moveRows("chats", "hiding", "disableTrending", "DisableTrending", "hideGroupSticker", "hideReactions",
                 "disableGreeting", "hideSendAsPeer", "hideShareButton", "hideGiftButton", "hideSearchButton",
-                "hideCameraTile", "premiumElements", "PremiumElements");
+                "hideCallButton", "hideMoneyButton", "hideCameraTile", "premiumElements", "PremiumElements");
+        moveRows("chats", "media", "voiceChanger", "groqApiKey", "LlmProviderGroqKey", "systemSttService", "SystemSttService");
+        moveRows("chats", "chat_feed", "wideChannelPosts", "wideFeedPosts", "feedInChatMenu", "feedSettings",
+                "pluginCommandSuggestions", "pluginCommandPrefixes", "customCommands", "autoRunWidgets",
+                "textAnimation", "coloredText", "incomingMessageAnimation", "outgoingMessageAnimation", "deleteMessageAnimation",
+                "customEmojiStatus", "freeProfileAppearance", "botProfileSync", "chatSettings");
         moveRows("other", "media", "noiseSuppressAndVoiceEnhance", "NoiseSuppressAndVoiceEnhance",
                 "enhancedVideoBitrate", "EnhancedVideoBitrate");
         moveRows("appearance", "hiding", "hideActionBarStatus", "hideStories", "HideStoriesFromHeader",
                 "DisableStories", "hideFloatingButton", "hideSearchBar", "hideAllChats", "hideAi", "hideAiEditor",
-                "hideAiSummary", "hideAiIv", "hideSettingsSections", "hidePremiumSection", "HidePremiumSection",
-                "hideHelpSection", "HideHelpSection");
+                "hideAiSummary", "hideAiIv", "hideSettingsSections", "hideAccountsSection", "hidePremiumSection",
+                "HidePremiumSection", "hideHelpSection", "HideHelpSection");
         TRANSLATOR_ROWS.put("translateButton", "showTranslate");
         TRANSLATOR_ROWS.put("translateChatButton", "TelegramUIAutoTranslate");
         TRANSLATOR_ROWS.put("translationProvider", "translationProvider");
@@ -310,7 +343,20 @@ public class SettingsHelper {
             "vosk", "vosk_settings",
             "fab", "fab_appearance", "md3_fab",
             "translator", "translate", "t", "emoji", "about", "passcode", "send_logs",
-            "iconpacks", "pillstackweather"));
+            "iconpacks", "pillstackweather",
+            "inline_results", "inline_math", "swipe_actions", "swipe",
+            "hiding", "exteraless_hiding", "menus", "exteraless_menus",
+            "media", "exteraless_media", "chat_feed", "exteraless_chat_feed",
+            "app_icons", "app_icon", "custom_commands", "regex_filters",
+            "fonts", "custom_fonts", "weather", "icon_packs", "icons",
+            "device_spoofing", "devicespoofing",
+            "moltengram", "moltengram_general", "moltengram_appearance", "moltengram_chats",
+            "moltengram_other", "moltengram_hiding", "moltengram_menus", "moltengram_media",
+            "moltengram_chat_feed", "moltengram_ayumoments", "moltengram_navigation",
+            "exteraless", "exteraless_general", "exteraless_appearance", "exteraless_chats",
+            "exteraless_other", "exteraless_ayumoments", "exteraless_navigation",
+            "exterams", "exterams_general", "exterams_appearance", "exterams_chats",
+            "exterams_other", "exterams_ayumoments", "exterams_navigation"));
 
     public static boolean isDeepLink(String path) {
         if (path == null) {
@@ -433,6 +479,7 @@ public class SettingsHelper {
         }
         String prefix0 = segments.get(0).toLowerCase();
         boolean hasHostPrefix = HOST_MOLTENGRAM.equals(prefix0) || HOST_MGSETTINGS.equals(prefix0)
+                || "molten".equals(prefix0) || "extera".equals(prefix0)
                 || HOST_EXTERAMS.equals(prefix0) || HOST_EXTERALESS.equals(prefix0)
                 || HOST_EXTERASETTINGS.equals(prefix0)
                 || HOST_NAGRAM.equals(prefix0) || "neko".equals(prefix0) || "ms".equals(prefix0);
@@ -458,8 +505,12 @@ public class SettingsHelper {
             row = uri.getQueryParameter("row");
         }
         if (rawScreen == null && TextUtils.isEmpty(row)) {
-            unknown.run();
-            return;
+            if (hasHostPrefix) {
+                rawScreen = "settings";
+            } else {
+                unknown.run();
+                return;
+            }
         }
         if ("playerSettings".equals(row)) {
             row = "md3Player";
@@ -471,6 +522,7 @@ public class SettingsHelper {
         BaseNekoSettingsActivity neko_fragment = null;
         BaseNekoXSettingsActivity nekox_fragment = null;
         OpenExteraAppNavigationActivity navigation_fragment = null;
+        app.exteraless.settings.LiquidGlassSettingsActivity glass_fragment = null;
         final String screen = nagramScreen(rawScreen, row);
         if (screen != null) {
             switch (screen) {
@@ -490,6 +542,18 @@ public class SettingsHelper {
                     break;
                 case "chats":
                     fragment = neko_fragment = new OpenExteraChatsActivity();
+                    break;
+                case "hiding":
+                    fragment = neko_fragment = new OpenExteraHideElementsActivity();
+                    break;
+                case "menus":
+                    fragment = neko_fragment = new OpenExteraMenusButtonsActivity();
+                    break;
+                case "media":
+                    fragment = neko_fragment = new OpenExteraMediaCameraActivity();
+                    break;
+                case "chat_feed":
+                    fragment = neko_fragment = new OpenExteraChatFeedSettingsActivity();
                     break;
                 case "other":
                     fragment = neko_fragment = new OpenExteraOtherActivity();
@@ -519,18 +583,24 @@ public class SettingsHelper {
                     fragment = new LiteModeSettingsActivity();
                     break;
                 case "ota_updates":
+                case "updates":
+                case "update":
                     fragment = neko_fragment = new OpenExteraUpdatesActivity();
                     break;
                 case "plugin_store_settings":
+                case "plugin_store":
                     fragment = neko_fragment = new PluginStoreSettingsActivity();
                     break;
                 case "shizuku_settings":
+                case "shizuku":
                     fragment = neko_fragment = new ShizukuSettingsActivity();
                     break;
                 case "tor_settings":
+                case "tor":
                     fragment = neko_fragment = new TorSettingsActivity();
                     break;
                 case "player_settings":
+                case "player":
                     fragment = neko_fragment = new PlayerSettingsActivity();
                     break;
                 case "chip_folders_settings":
@@ -540,7 +610,12 @@ public class SettingsHelper {
                     fragment = neko_fragment = new TextAnimationSettingsActivity();
                     break;
                 case "ai_settings":
+                case "ai":
                     fragment = neko_fragment = new AiSettingsActivity();
+                    break;
+                case "fonts":
+                case "custom_fonts":
+                    fragment = neko_fragment = new app.exteraless.settings.FontSettingsActivity();
                     break;
                 case "cloud":
                     fragment = neko_fragment = new OpenExteraCloudActivity();
@@ -569,13 +644,25 @@ public class SettingsHelper {
                 case "liquid_glass":
                 case "liquidglass":
                 case "glass":
-                    fragment = new app.exteraless.settings.LiquidGlassSettingsActivity();
+                    fragment = glass_fragment = new app.exteraless.settings.LiquidGlassSettingsActivity();
                     break;
-                case "openclip":
-                case "open_clip":
-                case "clip":
-                    fragment = neko_fragment = new app.exteraless.clip.OpenClipSettingsActivity();
+                case "about":
+                    fragment = new NekoAboutActivity();
                     break;
+                case "emoji":
+                    fragment = neko_fragment = new NekoEmojiSettingsActivity();
+                    break;
+                case "translator":
+                case "translate":
+                case "t":
+                    fragment = nekox_fragment = new NekoTranslatorSettingsActivity();
+                    break;
+                case "passcode":
+                    fragment = neko_fragment = new NekoPasscodeSettingsActivity();
+                    break;
+                case "send_logs":
+                    sendLogs(activity, false);
+                    return;
                 case "vosk":
                 case "vosk_settings":
                     fragment = neko_fragment = new app.exteraless.speech.VoskSettingsActivity();
@@ -586,10 +673,31 @@ public class SettingsHelper {
                     fragment = neko_fragment = new app.exteraless.appearance.Md3FabAppearanceActivity();
                     break;
                 case "pillstackweather":
+                case "weather":
                     fragment = neko_fragment = new WeatherSettingsActivity();
                     break;
                 case "iconpacks":
+                case "icon_packs":
+                case "icons":
                     fragment = neko_fragment = new IconPacksActivity();
+                    break;
+                case "inline_results":
+                case "inline_math":
+                    fragment = new app.exteraless.settings.InlineResultsActivity();
+                    break;
+                case "swipe_actions":
+                case "swipe":
+                    fragment = new app.exteraless.settings.SwipeActionsPreferencesActivity();
+                    break;
+                case "app_icons":
+                case "app_icon":
+                    fragment = new app.exteraless.appicons.AppIconsActivity();
+                    break;
+                case "custom_commands":
+                    fragment = new app.exteraless.plugins.ui.CustomCommandsActivity();
+                    break;
+                case "regex_filters":
+                    fragment = new tw.nekomimi.nekogram.filters.RegexFiltersSettingActivity();
                     break;
                 default:
                     unknown.run();
@@ -627,6 +735,18 @@ public class SettingsHelper {
                 case "exteraless_chats":
                     fragment = neko_fragment = new OpenExteraChatsActivity();
                     break;
+                case "exteraless_hiding":
+                    fragment = neko_fragment = new OpenExteraHideElementsActivity();
+                    break;
+                case "exteraless_menus":
+                    fragment = neko_fragment = new OpenExteraMenusButtonsActivity();
+                    break;
+                case "exteraless_media":
+                    fragment = neko_fragment = new OpenExteraMediaCameraActivity();
+                    break;
+                case "exteraless_chat_feed":
+                    fragment = neko_fragment = new OpenExteraChatFeedSettingsActivity();
+                    break;
                 case "exteraless_other":
                     fragment = neko_fragment = new OpenExteraOtherActivity();
                     break;
@@ -643,10 +763,17 @@ public class SettingsHelper {
                     fragment = neko_fragment = new PillStackSettingsActivity();
                     break;
                 case "pillstackweather":
+                case "weather":
                     fragment = neko_fragment = new WeatherSettingsActivity();
                     break;
                 case "iconpacks":
+                case "icon_packs":
+                case "icons":
                     fragment = neko_fragment = new IconPacksActivity();
+                    break;
+                case "fonts":
+                case "custom_fonts":
+                    fragment = neko_fragment = new app.exteraless.settings.FontSettingsActivity();
                     break;
                 case "exteraless_ai":
                     fragment = neko_fragment = new AiSettingsActivity();
@@ -729,17 +856,26 @@ public class SettingsHelper {
             var rowFinal = row;
             if (neko_fragment != null) {
                 BaseNekoSettingsActivity finalNeko_fragment = neko_fragment;
-                AndroidUtilities.runOnUIThread(() -> finalNeko_fragment.scrollToRow(rowFinal, unknown));
+                AndroidUtilities.runOnUIThread(() -> finalNeko_fragment.scrollToRow(rowFinal, unknown), 180);
             } else if (navigation_fragment != null) {
                 OpenExteraAppNavigationActivity finalNavigation_fragment = navigation_fragment;
-                AndroidUtilities.runOnUIThread(() -> finalNavigation_fragment.scrollToRow(rowFinal, unknown));
+                AndroidUtilities.runOnUIThread(() -> finalNavigation_fragment.scrollToRow(rowFinal, unknown), 180);
+            } else if (glass_fragment != null) {
+                app.exteraless.settings.LiquidGlassSettingsActivity finalGlass = glass_fragment;
+                AndroidUtilities.runOnUIThread(() -> {
+                    try {
+                        int itemId = Integer.parseInt(rowFinal);
+                        finalGlass.scrollToItemId(itemId);
+                    } catch (Throwable ignore) {
+                    }
+                }, 180);
             } else if (nekox_fragment != null) {
                 BaseNekoXSettingsActivity finalNekoX_fragment = nekox_fragment;
                 if (!TextUtils.isEmpty(value)) {
                     String finalValue = value;
-                    AndroidUtilities.runOnUIThread(() -> finalNekoX_fragment.importToRow(rowFinal, finalValue, unknown));
+                    AndroidUtilities.runOnUIThread(() -> finalNekoX_fragment.importToRow(rowFinal, finalValue, unknown), 180);
                 } else {
-                    AndroidUtilities.runOnUIThread(() -> finalNekoX_fragment.scrollToRow(rowFinal, unknown));
+                    AndroidUtilities.runOnUIThread(() -> finalNekoX_fragment.scrollToRow(rowFinal, unknown), 180);
                 }
             }
         }
@@ -751,7 +887,7 @@ public class SettingsHelper {
             return moved != null ? moved : "settings";
         }
         String fallback;
-        switch (segment) {
+        switch (segment.toLowerCase(Locale.ROOT)) {
             case "settings":
             case "s":
                 fallback = "settings";
@@ -785,6 +921,26 @@ public class SettingsHelper {
             case "moltengram_appearance":
             case "exterams_appearance":
                 fallback = "appearance";
+                break;
+            case "hiding":
+            case "exteraless_hiding":
+            case "moltengram_hiding":
+                fallback = "hiding";
+                break;
+            case "menus":
+            case "exteraless_menus":
+            case "moltengram_menus":
+                fallback = "menus";
+                break;
+            case "media":
+            case "exteraless_media":
+            case "moltengram_media":
+                fallback = "media";
+                break;
+            case "chat_feed":
+            case "exteraless_chat_feed":
+            case "moltengram_chat_feed":
+                fallback = "chat_feed";
                 break;
             case "ayumoments":
             case "ayu":
@@ -904,7 +1060,51 @@ public class SettingsHelper {
                 fallback = "pillstackweather";
                 break;
             case "iconpacks":
+            case "icon_packs":
+            case "icons":
                 fallback = "iconpacks";
+                break;
+            case "weather":
+                fallback = "pillstackweather";
+                break;
+            case "fonts":
+            case "custom_fonts":
+                fallback = "fonts";
+                break;
+            case "inline_results":
+            case "inline_math":
+                fallback = "inline_results";
+                break;
+            case "swipe_actions":
+            case "swipe":
+                fallback = "swipe_actions";
+                break;
+            case "app_icons":
+            case "app_icon":
+                fallback = "app_icons";
+                break;
+            case "custom_commands":
+                fallback = "custom_commands";
+                break;
+            case "regex_filters":
+                fallback = "regex_filters";
+                break;
+            case "about":
+                fallback = "about";
+                break;
+            case "emoji":
+                fallback = "emoji";
+                break;
+            case "translator":
+            case "translate":
+            case "t":
+                fallback = "translator";
+                break;
+            case "passcode":
+                fallback = "passcode";
+                break;
+            case "send_logs":
+                fallback = "send_logs";
                 break;
             default:
                 return null;
@@ -925,12 +1125,14 @@ public class SettingsHelper {
         String prefix = fragment.getSearchPrefix();
         if (prefix != null) {
             String fullKey = prefix + ":" + key;
-            if ("OEAppearance:hideAllChats".equals(fullKey)) {
+            if ("OEAppearance:hideAllChats".equals(fullKey) || "OEHiding:hideAllChats".equals(fullKey)) {
                 return LocaleController.formatString(R.string.OEAppearanceHideAllChats, getString(R.string.FilterAllChats));
             } else if ("OEChats:replaceEdited".equals(fullKey)) {
                 return LocaleController.formatString(R.string.OEChatsReplaceEditedWithIcon, getString(R.string.EditedMessage));
-            } else if ("OEChats:hideShareButton".equals(fullKey)) {
+            } else if ("OEChats:hideShareButton".equals(fullKey) || "OEHiding:hideShareButton".equals(fullKey)) {
                 return LocaleController.formatString(R.string.OEChatsHideShareButton, getString(R.string.ShareFile));
+            } else if ("OEHiding:hideMoneyButton".equals(fullKey)) {
+                return LocaleController.formatString(R.string.OEChatsHideMoneyButton, getString(R.string.WalletAttachMoney));
             }
             String alias = SEARCH_TITLE_ALIASES.get(fullKey);
             if (alias != null) {
@@ -942,6 +1144,22 @@ public class SettingsHelper {
             title = resolved(prefix + capitalized);
             if (title != null) {
                 return title;
+            }
+            if ("OEHiding".equals(prefix) || "OEMenus".equals(prefix)
+                    || "OEMedia".equals(prefix) || "OEChatFeed".equals(prefix)) {
+                for (String fallbackPrefix : new String[]{"OEChats", "OEAppearance"}) {
+                    String fbAlias = SEARCH_TITLE_ALIASES.get(fallbackPrefix + ":" + key);
+                    if (fbAlias != null) {
+                        title = resolved(fbAlias);
+                        if (title != null) {
+                            return title;
+                        }
+                    }
+                    title = resolved(fallbackPrefix + capitalized);
+                    if (title != null) {
+                        return title;
+                    }
+                }
             }
         }
         return resolved(capitalized);
@@ -968,7 +1186,11 @@ public class SettingsHelper {
         exteralessFragments.add(new OpenExteraSettingsActivity());
         exteralessFragments.add(new OpenExteraGeneralActivity());
         exteralessFragments.add(new OpenExteraAppearanceActivity());
+        exteralessFragments.add(new OpenExteraHideElementsActivity());
         exteralessFragments.add(new OpenExteraChatsActivity());
+        exteralessFragments.add(new OpenExteraMenusButtonsActivity());
+        exteralessFragments.add(new OpenExteraMediaCameraActivity());
+        exteralessFragments.add(new OpenExteraChatFeedSettingsActivity());
         exteralessFragments.add(new OpenExteraToolsActivity());
         exteralessFragments.add(new app.exteraless.settings.OpenExteraVoiceChangerActivity());
         exteralessFragments.add(new OpenExteraOtherActivity());
@@ -987,7 +1209,6 @@ public class SettingsHelper {
         exteralessFragments.add(new app.exteraless.appearance.Md3AvatarShapesActivity());
         exteralessFragments.add(new app.exteraless.appearance.Md3FabAppearanceActivity());
         exteralessFragments.add(new app.exteraless.spoof.DeviceSpoofActivity());
-        exteralessFragments.add(new app.exteraless.clip.OpenClipSettingsActivity());
         exteralessFragments.add(new app.exteraless.speech.VoskSettingsActivity());
         exteralessFragments.add(new WeatherSettingsActivity());
         exteralessFragments.add(new IconPacksActivity());
@@ -1033,30 +1254,86 @@ public class SettingsHelper {
         int navUid = 993000;
         int navIcon = R.drawable.msg_actions;
         items.add(new SettingsSearchResult(
-                navUid + 1, "FAB (Плавающая кнопка)", e_title, navTitle, navIcon,
-                () -> callback.presentFragment(new app.exteraless.appearance.Md3FabAppearanceActivity())
+                navUid + 1, navTitle, e_title, getString(R.string.OpenExteraAppearance), navIcon,
+                () -> callback.presentFragment(new OpenExteraAppNavigationActivity())
         ));
-        items.add(new SettingsSearchResult(
-                navUid + 2, "Кнопка действия (FAB)", e_title, navTitle, navIcon,
-                () -> callback.presentFragment(new app.exteraless.appearance.Md3FabAppearanceActivity())
-        ));
-        items.add(new SettingsSearchResult(
-                navUid + 3, "Меню FAB и Speed Dial", e_title, navTitle, navIcon,
-                () -> callback.presentFragment(new app.exteraless.appearance.Md3FabAppearanceActivity())
-        ));
-        items.add(new SettingsSearchResult(
-                navUid + 4, "Форма и цвет FAB", e_title, navTitle, navIcon,
-                () -> callback.presentFragment(new app.exteraless.appearance.Md3FabAppearanceActivity())
-        ));
-        items.add(new SettingsSearchResult(
-                navUid + 5, "Навигация и плавающая кнопка", e_title, navTitle, navIcon,
-                () -> callback.presentFragment(new app.exteraless.settings.OpenExteraAppNavigationActivity())
-        ));
+        int[] navResIds = {
+                R.string.OETabletMode,
+                R.string.AlwaysShowDownloadIcon,
+                R.string.OEBackAnimation,
+                R.string.OEPredictiveBackIntensity,
+                R.string.OEBottomNavigationBarMode,
+                R.string.MainTabsHideTitles,
+                R.string.MainTabsHideContacts,
+                R.string.MainTabsHideCallsSettings,
+                R.string.MainTabsHideProfile,
+                R.string.OEAppearanceMd3SpeedDial,
+                R.string.OEAppearanceMd3FabItems,
+                R.string.OENavigationDrawer,
+                R.string.OENavigationDrawerImmersive
+        };
+        String[] navRowKeys = {
+                "tabletMode",
+                "AlwaysShowDownloadIcon",
+                "backAnimation",
+                "predictiveBackIntensity",
+                "bottomNavigationBar",
+                "MainTabsHideTitles",
+                "MainTabsHideContacts",
+                "MainTabsHideCallsSettings",
+                "MainTabsHideProfile",
+                "md3FabSpeedDial",
+                "md3FabItems",
+                "navigationDrawer",
+                "immersiveDrawerAnimation"
+        };
+        for (int i = 0; i < navResIds.length; i++) {
+            String title = getString(navResIds[i]);
+            final String rowKey = navRowKeys[i];
+            if (title != null && !title.isEmpty()) {
+                items.add(new SettingsSearchResult(
+                        navUid + 10 + i, title, e_title, navTitle, navIcon,
+                        () -> {
+                            OpenExteraAppNavigationActivity navFrag = new OpenExteraAppNavigationActivity();
+                            callback.presentFragment(navFrag);
+                            AndroidUtilities.runOnUIThread(() -> navFrag.scrollToRow(rowKey, null));
+                        }
+                ));
+            }
+        }
+
+        String fabTitle = getString(R.string.OEFabStudioTitle);
+        int fabUid = 993500;
+        int fabIcon = R.drawable.msg_customize;
+        int[] fabResIds = {
+                R.string.OEFabStudioTitle,
+                R.string.OEFabHeader,
+                R.string.OEFabTabAppearance,
+                R.string.OEFabTabMotion,
+                R.string.OEFabTabMenu,
+                R.string.OEFabStateResting,
+                R.string.OEFabStateExpanded,
+                R.string.OEFabStateCamera,
+                R.string.OEFabShowMain,
+                R.string.OEFabGlassEffect,
+                R.string.OEFabAnimSpeed,
+                R.string.OEFabReset
+        };
+        for (int i = 0; i < fabResIds.length; i++) {
+            String title = getString(fabResIds[i]);
+            if (title != null && !title.isEmpty()) {
+                items.add(new SettingsSearchResult(
+                        fabUid + i + 1, title, e_title, fabTitle, fabIcon,
+                        () -> callback.presentFragment(new app.exteraless.appearance.Md3FabAppearanceActivity())
+                ));
+            }
+        }
 
         String glassTitle = getString(R.string.SG_GlassSettings);
         int glassUid = 994000;
         int glassIcon = R.drawable.msg_theme;
         int[] glassResIds = {
+                R.string.SG_GlassSettings,
                 R.string.SG_GlassEnable,
                 R.string.SG_GlassThickness,
                 R.string.SG_GlassRefraction,
@@ -1081,6 +1358,7 @@ public class SettingsHelper {
                 R.string.SG_GlassDialogs,
                 R.string.SG_GlassSheets,
                 R.string.SG_GlassTintColor,
+                R.string.SG_GlassTintAmount,
                 R.string.SG_GlassResetDefaults
         };
         for (int i = 0; i < glassResIds.length; i++) {
@@ -1091,6 +1369,88 @@ public class SettingsHelper {
                         () -> callback.presentFragment(new app.exteraless.settings.LiquidGlassSettingsActivity())
                 ));
             }
+        }
+
+        String swipeTitle = getString(R.string.SwipeActions);
+        int swipeUid = 995000;
+        int swipeIcon = R.drawable.msg_discussion;
+        int[] swipeResIds = {
+                R.string.SwipeActions,
+                R.string.SwipeActionsLoop,
+                R.string.SwipeActionsReversed
+        };
+        for (int i = 0; i < swipeResIds.length; i++) {
+            String title = getString(swipeResIds[i]);
+            if (title != null && !title.isEmpty()) {
+                items.add(new SettingsSearchResult(
+                        swipeUid + i + 1, title, e_title, swipeTitle, swipeIcon,
+                        () -> callback.presentFragment(new app.exteraless.settings.SwipeActionsPreferencesActivity())
+                ));
+            }
+        }
+
+        String inlineTitle = getString(R.string.OEInlineTitle);
+        int inlineUid = 995500;
+        int inlineIcon = R.drawable.msg_settings;
+        int[] inlineResIds = {
+                R.string.OEInlineTitle,
+                R.string.OEInlineCalculator,
+                R.string.OEInlineCurrencies,
+                R.string.OEInlineUnits,
+                R.string.OEInlineTimeZones,
+                R.string.OEInlineGrouping,
+                R.string.OEInlineAngle,
+                R.string.OEInlineMeasure,
+                R.string.OEInlineTargetCurrency
+        };
+        for (int i = 0; i < inlineResIds.length; i++) {
+            String title = getString(inlineResIds[i]);
+            if (title != null && !title.isEmpty()) {
+                items.add(new SettingsSearchResult(
+                        inlineUid + i + 1, title, e_title, inlineTitle, inlineIcon,
+                        () -> callback.presentFragment(new app.exteraless.settings.InlineResultsActivity())
+                ));
+            }
+        }
+
+        String appIconsTitle = getString(R.string.OEAppearanceAppIcon);
+        if (appIconsTitle != null && !appIconsTitle.isEmpty()) {
+            items.add(new SettingsSearchResult(
+                    996001, appIconsTitle, e_title, getString(R.string.OpenExteraAppearance), R.drawable.msg_theme,
+                    () -> callback.presentFragment(new app.exteraless.appicons.AppIconsActivity())
+            ));
+        }
+
+        String customCommandsTitle = getString(R.string.CustomCommandsTitle);
+        if (customCommandsTitle != null && !customCommandsTitle.isEmpty()) {
+            items.add(new SettingsSearchResult(
+                    996002, customCommandsTitle, e_title, getString(R.string.OpenExteraChats), R.drawable.msg_bot,
+                    () -> callback.presentFragment(new app.exteraless.plugins.ui.CustomCommandsActivity())
+            ));
+        }
+
+        String pluginsTitle = getString(R.string.OpenExteraPlugins);
+        if (pluginsTitle != null && !pluginsTitle.isEmpty()) {
+            items.add(new SettingsSearchResult(
+                    996003, pluginsTitle, e_title, e_title, R.drawable.msg_plugins,
+                    () -> callback.presentFragment(new PluginsActivity())
+            ));
+        }
+
+        String emojiSetsTitle = getString(R.string.EmojiSets);
+        if (emojiSetsTitle != null && !emojiSetsTitle.isEmpty()) {
+            items.add(new SettingsSearchResult(
+                    996004, emojiSetsTitle, e_title, getString(R.string.OpenExteraAppearance), R.drawable.msg_emoji_smiles,
+                    () -> callback.presentFragment(new NekoEmojiSettingsActivity())
+            ));
+        }
+
+        String regexFiltersTitle = getString(R.string.RegexFilters);
+        if (regexFiltersTitle != null && !regexFiltersTitle.isEmpty()) {
+            items.add(new SettingsSearchResult(
+                    996005, regexFiltersTitle, e_title, getString(R.string.OpenExteraChats), R.drawable.msg_clear,
+                    () -> callback.presentFragment(new tw.nekomimi.nekogram.filters.RegexFiltersSettingActivity())
+            ));
         }
 
         String n_title = getString(R.string.Language);
@@ -1312,6 +1672,7 @@ public class SettingsHelper {
                 for (String cand : candidates) {
                     for (String word : titleWords) {
                         if (word.isEmpty()) continue;
+                        if (Math.abs(cand.length() - word.length()) <= maxDist) {
                         int dl = damerauLevenshtein(cand, word);
                         if (dl <= maxDist) {
                             int maxLen = Math.max(cand.length(), word.length());
@@ -1320,6 +1681,7 @@ public class SettingsHelper {
                             if (s > tokenBest) {
                                 tokenBest = s;
                             }
+                        }
                         }
                         double jw = jaroWinkler(cand, word);
                         if (jw >= jwThreshold) {

@@ -31,11 +31,14 @@ import androidx.core.graphics.ColorUtils;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.Emoji;
 import org.telegram.messenger.FileLog;
+import org.telegram.messenger.LiteMode;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.Utilities;
 
 import java.util.ArrayList;
 import java.util.Collections;
+
+import app.exteraless.player.VideoSeekBarConfig;
 
 public class VideoPlayerSeekBar {
 
@@ -85,12 +88,38 @@ public class VideoPlayerSeekBar {
     private AnimatedFloat animateThumbLoopBackProgress;
     private float loopBackWasThumbX;
 
+    private static final float TAU = (float) (Math.PI * 2);
+
     private Path md3Path = new Path();
     private RectF md3Rect = new RectF();
     private float md3ThumbHeightCurrent;
 
+    // Pre-allocated wavy seekbar drawing objects (zero allocations in draw())
+    private final Path wavePath = new Path();
+    private final Paint wavePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint waveTrackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private boolean playing;
+    private float waveAmplitude;
+    private float wavePhase;
+    private long waveLastFrameTime;
+
+    public void setPlaying(boolean playing) {
+        if (this.playing != playing) {
+            this.playing = playing;
+            waveLastFrameTime = 0;
+            if (parentView != null) {
+                parentView.invalidate();
+            }
+        }
+    }
+
+    public boolean isPlaying() {
+        return playing;
+    }
+
     public boolean isMd3() {
-        return xyz.nextalone.nagram.NaConfig.INSTANCE.getSliderStyle().Int() == SeekBarView.SLIDER_STYLE_MD3;
+        int style = VideoSeekBarConfig.getEffectiveStyle();
+        return style == VideoSeekBarConfig.MODE_MD3 || style == VideoSeekBarConfig.MODE_WAVY;
     }
 
     private void updatePath(Path path, RectF rect, float radiusLeft, float radiusRight) {
@@ -122,6 +151,11 @@ public class VideoPlayerSeekBar {
         thumbWidth = AndroidUtilities.dp(24);
         currentRadius = AndroidUtilities.dp(6);
         animateThumbLoopBackProgress = new AnimatedFloat(0f, parent, 0, 300, CubicBezierInterpolator.EASE_OUT_QUINT);
+        wavePaint.setStyle(Paint.Style.STROKE);
+        wavePaint.setStrokeCap(Paint.Cap.ROUND);
+        wavePaint.setStrokeJoin(Paint.Join.ROUND);
+        waveTrackPaint.setStyle(Paint.Style.STROKE);
+        waveTrackPaint.setStrokeCap(Paint.Cap.ROUND);
     }
 
     public void setDelegate(SeekBarDelegate seekBarDelegate) {
@@ -365,8 +399,11 @@ public class VideoPlayerSeekBar {
     }
 
     public void draw(Canvas canvas, View view) {
-        final boolean md3 = isMd3();
-        final int currentLineHeight = md3 ? AndroidUtilities.dp(6) : lineHeight;
+        final int effectiveStyle = VideoSeekBarConfig.getEffectiveStyle();
+        final boolean isWavyStyle = effectiveStyle == VideoSeekBarConfig.MODE_WAVY;
+        final boolean md3 = effectiveStyle == VideoSeekBarConfig.MODE_MD3;
+        final int configuredThicknessPx = AndroidUtilities.dp(VideoSeekBarConfig.getEffectiveThicknessDp());
+        final int currentLineHeight = (md3 || isWavyStyle) ? Math.max(AndroidUtilities.dp(2), configuredThicknessPx) : lineHeight;
         rect.left = horizontalPadding + AndroidUtilities.lerp(thumbWidth / 2f, 0, transitionProgress);
         rect.top = AndroidUtilities.lerp((height - currentLineHeight) / 2f, height - AndroidUtilities.dp(3) - smallLineHeight, transitionProgress);
         rect.bottom = AndroidUtilities.lerp((height + currentLineHeight) / 2f, height - AndroidUtilities.dp(3), transitionProgress);
@@ -396,7 +433,13 @@ public class VideoPlayerSeekBar {
             loopBack = 0;
         }
 
-        if (md3 && (timestamps == null || timestamps.isEmpty())) {
+        if (isWavyStyle) {
+            drawWavySeekBar(canvas, currentLineHeight, currentThumbX);
+            drawTimestampLabel(canvas);
+            return;
+        }
+
+        if (md3) {
             float effectiveLineHeight = AndroidUtilities.lerp(currentLineHeight, smallLineHeight, transitionProgress);
             float centerY = AndroidUtilities.lerp(height / 2f, height - AndroidUtilities.dp(3) - smallLineHeight / 2f, transitionProgress);
             float trackTop = centerY - effectiveLineHeight / 2f;
@@ -406,7 +449,8 @@ public class VideoPlayerSeekBar {
             float trackRight = horizontalPadding + AndroidUtilities.lerp(width - thumbWidth / 2f, parentView.getWidth() - horizontalPadding * 2f, transitionProgress);
             float thumbCenter = horizontalPadding + AndroidUtilities.lerp(thumbWidth / 2f + (pressed ? draggingThumbX : currentThumbX), (parentView.getWidth() - horizontalPadding * 2f) * getProgress(), transitionProgress);
 
-            float md3ThumbWidth = AndroidUtilities.dp(3.5f);
+            int indicator = VideoSeekBarConfig.getEffectiveIndicator();
+            float md3ThumbWidth = Math.max(AndroidUtilities.dp(3.5f), Math.min(AndroidUtilities.dp(5.5f), effectiveLineHeight * 0.55f));
             float targetThumbHeight = AndroidUtilities.dp(pressed ? 34 : 28);
             if (md3ThumbHeightCurrent == 0) {
                 md3ThumbHeightCurrent = targetThumbHeight;
@@ -416,15 +460,18 @@ public class VideoPlayerSeekBar {
                     parentView.invalidate();
                 }
             }
-            float md3ThumbHeight = md3ThumbHeightCurrent * (1f - transitionProgress);
+            float md3ThumbHeight = Math.max(effectiveLineHeight + AndroidUtilities.dp(8), md3ThumbHeightCurrent) * (1f - transitionProgress);
             float md3Gap = AndroidUtilities.dp(4) * (1f - transitionProgress);
+            float circleIndicatorRadius = Math.max(effectiveLineHeight / 2f + AndroidUtilities.dp(2.5f), AndroidUtilities.dp(pressed ? 8 : 6)) * (1f - transitionProgress);
+            float thumbHalfExtent = indicator == VideoSeekBarConfig.INDICATOR_HIDDEN ? 0f
+                    : (indicator == VideoSeekBarConfig.INDICATOR_CIRCLE ? circleIndicatorRadius : md3ThumbWidth / 2f);
 
             float md3OuterRadius = effectiveLineHeight / 2f;
             float md3InnerRadius = AndroidUtilities.dp(2) * (1f - transitionProgress);
             float md3ThumbRadius = md3ThumbWidth / 2f;
 
             // Inactive track (right side)
-            float inactiveLeft = thumbCenter + md3ThumbWidth / 2f + md3Gap;
+            float inactiveLeft = thumbCenter + thumbHalfExtent + md3Gap;
             float inactiveRight = trackRight;
             if (inactiveRight > inactiveLeft) {
                 md3Rect.set(inactiveLeft, trackTop, inactiveRight, trackBottom);
@@ -469,7 +516,7 @@ public class VideoPlayerSeekBar {
 
             // Active track (left side)
             float activeLeft = trackLeft;
-            float activeRight = thumbCenter - md3ThumbWidth / 2f - md3Gap;
+            float activeRight = thumbCenter - thumbHalfExtent - md3Gap;
             if (activeRight > activeLeft) {
                 md3Rect.set(activeLeft, trackTop, activeRight, trackBottom);
                 if (transitionProgress > 0f && md3Rect.width() > 0) {
@@ -490,15 +537,19 @@ public class VideoPlayerSeekBar {
                 }
             }
 
-            // Thumb (vertical capsule)
-            if (transitionProgress < 1f && md3ThumbHeight > 0) {
-                float thumbLeft = thumbCenter - md3ThumbWidth / 2f;
-                float thumbRight = thumbCenter + md3ThumbWidth / 2f;
-                float thumbTop = centerY - md3ThumbHeight / 2f;
-                float thumbBottom = centerY + md3ThumbHeight / 2f;
-                md3Rect.set(thumbLeft, thumbTop, thumbRight, thumbBottom);
+            // Thumb
+            if (transitionProgress < 1f && indicator != VideoSeekBarConfig.INDICATOR_HIDDEN) {
                 setPaintColor(ColorUtils.blendARGB(circleColor, Color.TRANSPARENT, transitionProgress), 1f - transitionProgress);
-                canvas.drawRoundRect(md3Rect, md3ThumbRadius, md3ThumbRadius, paint);
+                if (indicator == VideoSeekBarConfig.INDICATOR_CIRCLE) {
+                    canvas.drawCircle(thumbCenter, centerY, circleIndicatorRadius, paint);
+                } else if (md3ThumbHeight > 0) {
+                    float thumbLeft = thumbCenter - md3ThumbWidth / 2f;
+                    float thumbRight = thumbCenter + md3ThumbWidth / 2f;
+                    float thumbTop = centerY - md3ThumbHeight / 2f;
+                    float thumbBottom = centerY + md3ThumbHeight / 2f;
+                    md3Rect.set(thumbLeft, thumbTop, thumbRight, thumbBottom);
+                    canvas.drawRoundRect(md3Rect, md3ThumbRadius, md3ThumbRadius, paint);
+                }
             }
 
             drawTimestampLabel(canvas);
@@ -596,7 +647,7 @@ public class VideoPlayerSeekBar {
 
         // thumb / circle
         setPaintColor(ColorUtils.blendARGB(circleColor, getProgress() == 0 ? Color.TRANSPARENT : smallLineColor, transitionProgress), 1f - transitionProgress);
-        if (md3) {
+        if (md3 || isWavyStyle) {
             float md3ThumbWidth = AndroidUtilities.dp(3.5f);
             float targetThumbHeight = AndroidUtilities.dp(pressed ? 34 : 28);
             if (md3ThumbHeightCurrent == 0) {
@@ -616,6 +667,145 @@ public class VideoPlayerSeekBar {
         }
 
         drawTimestampLabel(canvas);
+    }
+
+    private void drawWavySeekBar(Canvas canvas, int currentLineHeight, float currentThumbX) {
+        long now = SystemClock.elapsedRealtime();
+        float dt = waveLastFrameTime == 0 ? 0.016f : Math.min(0.05f, (now - waveLastFrameTime) / 1000f);
+        waveLastFrameTime = now;
+
+        boolean flattenWave = !playing || pressed || pressedDelayed || transitionProgress > 0.05f || LiteMode.isPowerSaverApplied();
+        float configuredAmpPx = AndroidUtilities.dp(VideoSeekBarConfig.getEffectiveAmplitudeDp());
+        float maxSafeAmpPx = height > 0 ? Math.max(AndroidUtilities.dp(2), (height - currentLineHeight) / 2f - AndroidUtilities.dp(1)) : configuredAmpPx;
+        float maxAmpPx = Math.min(configuredAmpPx, maxSafeAmpPx);
+        float targetAmp = flattenWave ? 0f : maxAmpPx;
+        waveAmplitude += (targetAmp - waveAmplitude) * (1f - (float) Math.pow(0.85, dt / 0.04f));
+        if (Math.abs(waveAmplitude - targetAmp) < AndroidUtilities.dpf2(0.05f)) {
+            waveAmplitude = targetAmp;
+        }
+        if (waveAmplitude > 0f) {
+            float waveSpeed = VideoSeekBarConfig.getEffectiveWaveSpeed();
+            wavePhase = (wavePhase + waveSpeed * dt) % TAU;
+        }
+
+        float strokeW = AndroidUtilities.lerp(currentLineHeight, smallLineHeight, transitionProgress);
+        wavePaint.setStrokeWidth(strokeW);
+        waveTrackPaint.setStrokeWidth(strokeW);
+
+        float centerY = AndroidUtilities.lerp(height / 2f, height - AndroidUtilities.dp(3) - smallLineHeight / 2f, transitionProgress);
+        float trackLeft = horizontalPadding + AndroidUtilities.lerp(thumbWidth / 2f, 0, transitionProgress);
+        float trackRight = horizontalPadding + AndroidUtilities.lerp(width - thumbWidth / 2f, parentView.getWidth() - horizontalPadding * 2f, transitionProgress);
+        float thumbCenter = horizontalPadding + AndroidUtilities.lerp(thumbWidth / 2f + (pressed ? draggingThumbX : currentThumbX), (parentView.getWidth() - horizontalPadding * 2f) * getProgress(), transitionProgress);
+
+        int indicator = VideoSeekBarConfig.getEffectiveIndicator();
+        float baseThumbW = Math.max(AndroidUtilities.dp(3.5f), Math.min(AndroidUtilities.dp(5.5f), strokeW * 0.55f));
+        float thumbW = pressed ? Math.max(AndroidUtilities.dp(3f), baseThumbW - AndroidUtilities.dp(0.8f)) : baseThumbW;
+        float targetThumbHeight = AndroidUtilities.dp(pressed ? 30 : 24);
+        if (md3ThumbHeightCurrent == 0) {
+            md3ThumbHeightCurrent = targetThumbHeight;
+        } else {
+            md3ThumbHeightCurrent = AndroidUtilities.lerp(md3ThumbHeightCurrent, targetThumbHeight, 0.25f);
+            if (Math.abs(md3ThumbHeightCurrent - targetThumbHeight) > 0.05f && parentView != null) {
+                parentView.invalidate();
+            }
+        }
+
+        float capHalf = strokeW / 2f;
+        float visualGap = (AndroidUtilities.dp(4) + strokeW * 0.35f) * (1f - transitionProgress);
+        float waveStart = trackLeft + capHalf;
+        float stopX = trackRight - capHalf;
+        float thumbRadius = indicator == VideoSeekBarConfig.INDICATOR_CIRCLE
+                ? Math.max(strokeW / 2f + AndroidUtilities.dp(2.5f), AndroidUtilities.dp(pressed ? 7.5f : 6f)) * (1f - transitionProgress)
+                : (indicator == VideoSeekBarConfig.INDICATOR_HIDDEN ? 0f : (thumbW / 2f) * (1f - transitionProgress));
+        float waveGap = (AndroidUtilities.dp(6) + capHalf) * (1f - transitionProgress);
+        float waveEnd = indicator == VideoSeekBarConfig.INDICATOR_HIDDEN
+                ? Math.min(stopX, Math.max(waveStart, thumbCenter - AndroidUtilities.dp(3) * (1f - transitionProgress)))
+                : Math.min(stopX, Math.max(waveStart, thumbCenter - thumbRadius - visualGap - capHalf));
+        float unplayedStart = indicator == VideoSeekBarConfig.INDICATOR_HIDDEN
+                ? Math.min(stopX, waveEnd + waveGap)
+                : Math.min(stopX, thumbCenter + thumbRadius + visualGap + capHalf);
+
+        // 1. Inactive background track + buffered progress
+        if (unplayedStart < stopX) {
+            setPaintColor(waveTrackPaint, selected ? backgroundSelectedColor : backgroundColor, 1f - transitionProgress);
+            canvas.drawLine(unplayedStart, centerY, stopX, centerY, waveTrackPaint);
+
+            if (bufferedAnimationValue != 1f) {
+                bufferedAnimationValue += 16 / 100f;
+                if (bufferedAnimationValue > 1) {
+                    bufferedAnimationValue = 1f;
+                } else if (parentView != null) {
+                    parentView.invalidate();
+                }
+            }
+            float currentBufferedProgress = animateResetBuffering ? bufferedProgress : (animateFromBufferedProgress * (1f - bufferedAnimationValue) + bufferedProgress * bufferedAnimationValue);
+            if (currentBufferedProgress > 0f) {
+                float bufferedRight = trackLeft + currentBufferedProgress * (trackRight - trackLeft);
+                if (bufferedRight > unplayedStart) {
+                    setPaintColor(waveTrackPaint, selected ? backgroundSelectedColor : cacheColor, 1f - transitionProgress);
+                    canvas.drawLine(unplayedStart, centerY, Math.min(bufferedRight, stopX), centerY, waveTrackPaint);
+                }
+            }
+        }
+
+        // 2. Active wavy (or flattened) track
+        if (waveEnd > waveStart + AndroidUtilities.dpf2(0.5f)) {
+            int activeColor = ColorUtils.blendARGB(progressColor, smallLineColor, transitionProgress);
+            setPaintColor(wavePaint, activeColor, 1f);
+            float effectiveAmp = waveAmplitude * (1f - transitionProgress);
+            if (effectiveAmp > AndroidUtilities.dpf2(0.05f)) {
+                float lambda = AndroidUtilities.dp(40);
+                float step = AndroidUtilities.dpf2(1.5f);
+                wavePath.rewind();
+                boolean first = true;
+                for (float px = waveStart; ; px += step) {
+                    boolean last = px >= waveEnd;
+                    float cx = last ? waveEnd : px;
+                    float y = centerY + effectiveAmp * (float) Math.sin(TAU * (cx - waveStart) / lambda - wavePhase);
+                    if (first) {
+                        wavePath.moveTo(cx, y);
+                        first = false;
+                    } else {
+                        wavePath.lineTo(cx, y);
+                    }
+                    if (last) {
+                        break;
+                    }
+                }
+                canvas.drawPath(wavePath, wavePaint);
+            } else {
+                canvas.drawLine(waveStart, centerY, waveEnd, centerY, wavePaint);
+            }
+        }
+
+        // 3. Thumb indicator
+        if (transitionProgress < 1f && indicator != VideoSeekBarConfig.INDICATOR_HIDDEN) {
+            setPaintColor(ColorUtils.blendARGB(circleColor, Color.TRANSPARENT, transitionProgress), 1f - transitionProgress);
+            if (indicator == VideoSeekBarConfig.INDICATOR_CIRCLE) {
+                canvas.drawCircle(thumbCenter, centerY, thumbRadius, paint);
+            } else {
+                float barH = Math.max(strokeW + AndroidUtilities.dp(8), md3ThumbHeightCurrent) * (1f - transitionProgress);
+                md3Rect.set(thumbCenter - thumbW / 2f, centerY - barH / 2f, thumbCenter + thumbW / 2f, centerY + barH / 2f);
+                canvas.drawRoundRect(md3Rect, AndroidUtilities.dpf2(2f), AndroidUtilities.dpf2(2f), paint);
+            }
+        }
+
+        // 4. MD3 Expressive stop dot at right end of track — fades smoothly as thumb approaches
+        float dotGap = stopX - unplayedStart;
+        if (transitionProgress < 1f && dotGap > 0f) {
+            float dotRadius = strokeW < AndroidUtilities.dp(4) ? Math.min(AndroidUtilities.dpf2(2f), strokeW * 0.35f) : AndroidUtilities.dpf2(2f);
+            float dotAlpha = Math.min(1f, dotGap / AndroidUtilities.dp(10)) * (1f - transitionProgress);
+            setPaintColor(Color.WHITE, dotAlpha);
+            canvas.drawCircle(stopX, centerY, dotRadius, paint);
+        }
+
+        if (waveAmplitude > 0f || targetAmp != waveAmplitude) {
+            if (parentView != null) {
+                parentView.postInvalidateOnAnimation();
+            }
+        } else {
+            waveLastFrameTime = 0;
+        }
     }
 
     private float timestampsAppearing = 0;
@@ -850,9 +1040,13 @@ public class VideoPlayerSeekBar {
     }
 
     private void setPaintColor(int color, float alpha) {
+        setPaintColor(paint, color, alpha);
+    }
+
+    private void setPaintColor(Paint targetPaint, int color, float alpha) {
         if (alpha < 1f) {
             color = ColorUtils.setAlphaComponent(color, (int) (Color.alpha(color) * alpha));
         }
-        paint.setColor(color);
+        targetPaint.setColor(color);
     }
 }

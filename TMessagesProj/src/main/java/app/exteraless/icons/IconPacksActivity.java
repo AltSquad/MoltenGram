@@ -171,17 +171,17 @@ public class IconPacksActivity extends BaseNekoSettingsActivity {
             }
             BaseIconPacks.setSelected(type);
             if (listAdapter != null) {
-                listAdapter.notifyItemRangeChanged(baseDefaultRow, baseHalloweenRow != -1 ? 4 : 3);
+                int count = (baseHalloweenRow != -1 ? baseHalloweenRow : baseRemixRow) - baseDefaultRow + 1;
+                listAdapter.notifyItemRangeChanged(baseDefaultRow, count);
             }
-            IconPackManager.getInstance().reload();
-            // IconsResources кэширует выбранный набор до перезапуска процесса
+            applyIconPackReload();
             showRestartHint();
         } else if (position == enableRow) {
             boolean value = IconPacksConfig.enabled.toggleConfigBool();
             if (view instanceof TextCheckCell) {
                 ((TextCheckCell) view).setChecked(value);
             }
-            IconPackManager.getInstance().reload();
+            applyIconPackReload();
             showRestartHint();
         } else if (position == installRow) {
             openArchivePicker();
@@ -196,7 +196,7 @@ public class IconPacksActivity extends BaseNekoSettingsActivity {
             if (view instanceof TextCheckCell) {
                 ((TextCheckCell) view).setChecked(active);
             }
-            IconPackManager.getInstance().reload();
+            applyIconPackReload();
             showRestartHint();
         }
     }
@@ -377,6 +377,20 @@ public class IconPacksActivity extends BaseNekoSettingsActivity {
             updateRowsAndNotify();
         });
         showDialog(sheet);
+    }
+
+    private void applyIconPackReload() {
+        IconPackManager.getInstance().clearCachesSync();
+        IconPackManager.getInstance().reload();
+        Activity act = getParentActivity();
+        if (act != null) {
+            if (act.getResources() instanceof tw.nekomimi.nekogram.ui.icons.IconsResources) {
+                ((tw.nekomimi.nekogram.ui.icons.IconsResources) act.getResources()).invalidate();
+            }
+            Theme.reloadAllResources(act);
+        }
+        org.telegram.messenger.NotificationCenter.getGlobalInstance().postNotificationName(
+                org.telegram.messenger.NotificationCenter.reloadInterface);
     }
 
     private void showRestartHint() {

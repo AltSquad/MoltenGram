@@ -2,6 +2,7 @@ package app.exteraless.components;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 
+import android.animation.TimeInterpolator;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -21,6 +22,9 @@ import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
+import android.view.ViewTreeObserver;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -34,6 +38,9 @@ import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.graphics.ColorUtils;
+
+import com.google.android.material.color.utilities.DynamicScheme;
+import com.google.android.material.color.utilities.Hct;
 
 import java.util.function.Consumer;
 
@@ -166,7 +173,7 @@ public class Md3SpeedDialView extends FrameLayout {
         new IconChoice("location", R.drawable.msg_location, "Геолокация", "карта местоположение pin map gps location"),
         new IconChoice("pin", R.drawable.msg_pin, "Закрепить", "булавка pin unpin"),
         new IconChoice("archive", R.drawable.msg_archive, "Архив", "скрыть коробка box archive"),
-        new IconChoice("send", R.drawable.msg_send, "Отправить", "самолетик письмо send plane"),
+        new IconChoice("send", R.drawable.exteraless_notification, "MoltenGram", "moltengram логотип бренд отправить самолетик письмо send plane brand logo"),
         new IconChoice("contacts", R.drawable.msg_contacts, "Контакты", "люди друзья user person contacts"),
         new IconChoice("profile", R.drawable.msg_openprofile, "Профиль", "аккаунт юзер profile user account"),
         new IconChoice("help", R.drawable.msg_help, "Помощь", "вопрос справка faq question help"),
@@ -323,6 +330,65 @@ public class Md3SpeedDialView extends FrameLayout {
     private org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory liquidGlassFactory;
     private org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory blurGlassFactory;
     private boolean isOpen;
+    private ViewTreeObserver.OnPreDrawListener pendingOpenPreDraw;
+    private Runnable pendingCloseRunnable;
+
+    private static TimeInterpolator buildCurveInterpolator(int style) {
+        switch (style) {
+            case AppearanceConfig.FAB_ANIM_STYLE_SMOOTH:
+                return CubicBezierInterpolator.EASE_OUT_QUINT;
+            case AppearanceConfig.FAB_ANIM_STYLE_CASCADE:
+                return CubicBezierInterpolator.EASE_OUT_BACK;
+            case AppearanceConfig.FAB_ANIM_STYLE_SNAP:
+                return new DecelerateInterpolator(2.2f);
+            case AppearanceConfig.FAB_ANIM_STYLE_SPRING:
+            default:
+                return new OvershootInterpolator(1.35f);
+        }
+    }
+
+    private static long baseDurationMs(int style) {
+        switch (style) {
+            case AppearanceConfig.FAB_ANIM_STYLE_SMOOTH:
+                return 230L;
+            case AppearanceConfig.FAB_ANIM_STYLE_CASCADE:
+                return 290L;
+            case AppearanceConfig.FAB_ANIM_STYLE_SNAP:
+                return 125L;
+            case AppearanceConfig.FAB_ANIM_STYLE_SPRING:
+            default:
+                return 280L;
+        }
+    }
+
+    private static long baseStaggerMs(int style) {
+        switch (style) {
+            case AppearanceConfig.FAB_ANIM_STYLE_SMOOTH:
+                return 28L;
+            case AppearanceConfig.FAB_ANIM_STYLE_CASCADE:
+                return 52L;
+            case AppearanceConfig.FAB_ANIM_STYLE_SNAP:
+                return 0L;
+            case AppearanceConfig.FAB_ANIM_STYLE_SPRING:
+            default:
+                return 34L;
+        }
+    }
+
+    private static boolean isRussianLocale() {
+        try {
+            LocaleController.LocaleInfo info = LocaleController.getInstance().getCurrentLocaleInfo();
+            if (info != null && info.shortName != null) {
+                return info.shortName.toLowerCase(java.util.Locale.ROOT).startsWith("ru");
+            }
+        } catch (Throwable ignore) {
+        }
+        return "ru".equalsIgnoreCase(java.util.Locale.getDefault().getLanguage());
+    }
+
+    private static String tr(String ru, String en) {
+        return isRussianLocale() ? ru : en;
+    }
 
     public Md3SpeedDialView(@NonNull Context context,
                             DialogsActivity activity,
@@ -334,6 +400,8 @@ public class Md3SpeedDialView extends FrameLayout {
         this.mainFab = mainFab;
         this.storiesFab = storiesFab;
         this.resourcesProvider = resourcesProvider;
+        setClipChildren(false);
+        setClipToPadding(false);
 
         scrimView = new FrameLayout(context);
         scrimView.setBackgroundColor(ColorUtils.setAlphaComponent(Color.BLACK, 140));
@@ -347,7 +415,8 @@ public class Md3SpeedDialView extends FrameLayout {
         itemsContainer.setClipChildren(false);
         itemsContainer.setClipToPadding(false);
         int navOffset = activity != null ? activity.getFloatingButtonBottomOffset() : 0;
-        int initialBottomMargin = Math.max(dp(70), navOffset + dp(14 + 56 + 10));
+        int topFabSize = Math.max(AppearanceConfig.fabSize(), AppearanceConfig.fabActiveSize());
+        int initialBottomMargin = Math.max(dp(70), navOffset + dp(14 + topFabSize + 10));
         addView(itemsContainer, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT,
                 (isLeft ? Gravity.LEFT : Gravity.RIGHT) | Gravity.BOTTOM, isLeft ? 20 : 0, 0, isLeft ? 0 : 20, initialBottomMargin));
 
@@ -377,11 +446,12 @@ public class Md3SpeedDialView extends FrameLayout {
         FrameLayout.LayoutParams containerLp = (FrameLayout.LayoutParams) itemsContainer.getLayoutParams();
         if (containerLp != null) {
             int navOffset = activity != null ? activity.getFloatingButtonBottomOffset() : 0;
-            int minMargin = navOffset + dp(14 + 56 + 10);
+            int topFabSize = Math.max(AppearanceConfig.fabSize(), AppearanceConfig.fabActiveSize());
+            int minMargin = navOffset + dp(14 + topFabSize + 10);
             containerLp.gravity = (isLeft ? Gravity.LEFT : Gravity.RIGHT) | Gravity.BOTTOM;
             containerLp.leftMargin = isLeft ? dp(20) : 0;
             containerLp.rightMargin = isLeft ? 0 : dp(20);
-            containerLp.bottomMargin = Math.max(containerLp.bottomMargin, minMargin);
+            containerLp.bottomMargin = minMargin;
             itemsContainer.setLayoutParams(containerLp);
         }
 
@@ -426,6 +496,10 @@ public class Md3SpeedDialView extends FrameLayout {
     public void open() {
         if (isOpen) return;
         isOpen = true;
+        if (pendingCloseRunnable != null) {
+            removeCallbacks(pendingCloseRunnable);
+            pendingCloseRunnable = null;
+        }
 
         if (mainFab != null) {
             mainFab.bringToFront();
@@ -437,6 +511,12 @@ public class Md3SpeedDialView extends FrameLayout {
         }
 
         rebuildItems();
+
+        final int animStyle = AppearanceConfig.getFabAnimStyle();
+        final float animMult = AppearanceConfig.getFabAnimDurationMultiplier();
+        final long dur = Math.max(80L, Math.round(baseDurationMs(animStyle) * animMult));
+        final long stagger = Math.round(baseStaggerMs(animStyle) * animMult);
+        final TimeInterpolator interp = buildCurveInterpolator(animStyle);
 
         final boolean isLeft = AppearanceConfig.fabAlignment() == AppearanceConfig.FAB_ALIGN_LEFT;
         int activeSize = AppearanceConfig.fabActiveSize();
@@ -465,11 +545,13 @@ public class Md3SpeedDialView extends FrameLayout {
         }
 
         setVisibility(VISIBLE);
+        scrimView.animate().cancel();
         scrimView.setAlpha(0f);
-        scrimView.animate().alpha(1f).setDuration(240).setInterpolator(CubicBezierInterpolator.EASE_OUT).start();
+        scrimView.animate().alpha(1f).setDuration(Math.min(340L, dur)).setInterpolator(CubicBezierInterpolator.EASE_OUT).start();
 
         if (mainFab != null && mainFab.imageView != null) {
-            mainFab.imageView.animate().rotation(45f).setDuration(240).setInterpolator(CubicBezierInterpolator.EASE_OUT).start();
+            mainFab.imageView.animate().cancel();
+            mainFab.imageView.animate().rotation(45f).setDuration(dur).setInterpolator(interp).start();
         }
 
         if (storiesFab != null) {
@@ -481,7 +563,7 @@ public class Md3SpeedDialView extends FrameLayout {
                     .alpha(0f)
                     .scaleX(0.4f)
                     .scaleY(0.4f)
-                    .setDuration(180)
+                    .setDuration(Math.max(100L, dur / 2))
                     .withEndAction(() -> {
                         if (isOpen && storiesFab != null) {
                             storiesFab.setVisibility(INVISIBLE);
@@ -491,32 +573,88 @@ public class Md3SpeedDialView extends FrameLayout {
                     .start();
         }
 
+        if (pendingOpenPreDraw != null) {
+            itemsContainer.getViewTreeObserver().removeOnPreDrawListener(pendingOpenPreDraw);
+            pendingOpenPreDraw = null;
+        }
+
         final int count = itemViews.size();
+        final int unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+        final int exactH = MeasureSpec.makeMeasureSpec(dp(48), MeasureSpec.EXACTLY);
         for (int i = 0; i < count; i++) {
             final CapsuleItemView item = itemViews.get(i);
+            item.animate().cancel();
+            if (item.getWidth() == 0 || item.getHeight() == 0) {
+                item.measure(unspecified, exactH);
+            }
+            final float w = item.getWidth() > 0 ? item.getWidth() : item.getMeasuredWidth();
+            final float h = item.getHeight() > 0 ? item.getHeight() : item.getMeasuredHeight();
             item.setAlpha(0f);
-            item.setScaleX(0.45f);
-            item.setScaleY(0.45f);
-            item.setTranslationY(dp(16));
-            item.setPivotX(isLeft ? 0 : item.getWidth());
-            item.setPivotY(item.getHeight());
+            item.setScaleX(animStyle == AppearanceConfig.FAB_ANIM_STYLE_SNAP ? 0.85f : 0.48f);
+            item.setScaleY(animStyle == AppearanceConfig.FAB_ANIM_STYLE_SNAP ? 0.85f : 0.48f);
+            item.setTranslationY(dp(animStyle == AppearanceConfig.FAB_ANIM_STYLE_CASCADE ? 22 : 14));
+            item.setTranslationX(animStyle == AppearanceConfig.FAB_ANIM_STYLE_CASCADE ? dp(isLeft ? -14 : 14) : 0f);
+            item.setPivotX(isLeft ? 0f : w);
+            item.setPivotY(h);
+        }
 
-            long delay = (count - 1 - i) * 32L;
-            item.animate()
-                    .alpha(1f)
-                    .scaleX(1f)
-                    .scaleY(1f)
-                    .translationY(0f)
-                    .setDuration(220)
-                    .setStartDelay(delay)
-                    .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
-                    .start();
+        final Runnable startOpenAnimations = () -> {
+            if (!isOpen) return;
+            final int n = itemViews.size();
+            for (int i = 0; i < n; i++) {
+                final CapsuleItemView item = itemViews.get(i);
+                final float w = item.getWidth() > 0 ? item.getWidth() : item.getMeasuredWidth();
+                final float h = item.getHeight() > 0 ? item.getHeight() : item.getMeasuredHeight();
+                item.setPivotX(isLeft ? 0f : w);
+                item.setPivotY(h);
+                long delay = (n - 1 - i) * stagger;
+                item.animate()
+                        .alpha(1f)
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .translationY(0f)
+                        .translationX(0f)
+                        .setDuration(dur)
+                        .setStartDelay(delay)
+                        .setInterpolator(interp)
+                        .start();
+            }
+        };
+
+        if (itemsContainer.isLaidOut() && count > 0 && itemViews.get(0).getWidth() > 0) {
+            startOpenAnimations.run();
+        } else {
+            final ViewTreeObserver vto = itemsContainer.getViewTreeObserver();
+            pendingOpenPreDraw = new ViewTreeObserver.OnPreDrawListener() {
+                @Override
+                public boolean onPreDraw() {
+                    if (itemsContainer.getViewTreeObserver().isAlive()) {
+                        itemsContainer.getViewTreeObserver().removeOnPreDrawListener(this);
+                    }
+                    if (pendingOpenPreDraw == this) {
+                        pendingOpenPreDraw = null;
+                    }
+                    startOpenAnimations.run();
+                    return true;
+                }
+            };
+            vto.addOnPreDrawListener(pendingOpenPreDraw);
         }
     }
 
     public void close(boolean animated) {
         if (!isOpen) return;
         isOpen = false;
+        if (pendingCloseRunnable != null) {
+            removeCallbacks(pendingCloseRunnable);
+            pendingCloseRunnable = null;
+        }
+        if (pendingOpenPreDraw != null) {
+            if (itemsContainer.getViewTreeObserver().isAlive()) {
+                itemsContainer.getViewTreeObserver().removeOnPreDrawListener(pendingOpenPreDraw);
+            }
+            pendingOpenPreDraw = null;
+        }
         if (activity != null) {
             activity.onSpeedDialOpenChanged(false, animated);
         }
@@ -531,9 +669,18 @@ public class Md3SpeedDialView extends FrameLayout {
                 || ((org.telegram.ui.Components.FragmentFloatingButton) storiesFab).getButtonVisible());
 
         if (animated) {
-            scrimView.animate().alpha(0f).setDuration(180).start();
+            final int animStyle = AppearanceConfig.getFabAnimStyle();
+            final float animMult = AppearanceConfig.getFabAnimDurationMultiplier();
+            final long dur = Math.max(80L, Math.round(baseDurationMs(animStyle) * animMult));
+            final long closeDur = Math.max(90L, dur / 2);
+            final long scrimCloseDur = Math.max(110L, dur * 2 / 3);
+            final TimeInterpolator interp = buildCurveInterpolator(animStyle);
+
+            scrimView.animate().cancel();
+            scrimView.animate().alpha(0f).setDuration(scrimCloseDur).start();
             if (mainFab != null && mainFab.imageView != null) {
-                mainFab.imageView.animate().rotation(0f).setDuration(200).setInterpolator(CubicBezierInterpolator.EASE_OUT).start();
+                mainFab.imageView.animate().cancel();
+                mainFab.imageView.animate().rotation(0f).setDuration(scrimCloseDur).setInterpolator(interp).start();
             }
             if (storiesFab != null) {
                 storiesFab.animate().cancel();
@@ -542,7 +689,7 @@ public class Md3SpeedDialView extends FrameLayout {
                     storiesFab.setClickable(true);
                     storiesFab.setEnabled(true);
                     storiesFab.setFocusable(true);
-                    storiesFab.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(200).start();
+                    storiesFab.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(scrimCloseDur).start();
                 } else {
                     storiesFab.setClickable(false);
                     storiesFab.setAlpha(0f);
@@ -550,23 +697,28 @@ public class Md3SpeedDialView extends FrameLayout {
             }
 
             for (CapsuleItemView item : itemViews) {
+                item.animate().cancel();
                 item.animate()
                         .alpha(0f)
-                        .scaleX(0.5f)
-                        .scaleY(0.5f)
-                        .translationY(dp(12))
-                        .setDuration(150)
+                        .scaleX(0.55f)
+                        .scaleY(0.55f)
+                        .translationY(dp(10))
+                        .setDuration(closeDur)
                         .start();
             }
 
-            postDelayed(() -> {
+            pendingCloseRunnable = () -> {
+                pendingCloseRunnable = null;
                 if (!isOpen) {
                     setVisibility(GONE);
                 }
-            }, 190);
+            };
+            postDelayed(pendingCloseRunnable, Math.max(110L, closeDur + 20));
         } else {
+            scrimView.animate().cancel();
             scrimView.setAlpha(0f);
             if (mainFab != null && mainFab.imageView != null) {
+                mainFab.imageView.animate().cancel();
                 mainFab.imageView.setRotation(0f);
             }
             if (storiesFab != null) {
@@ -704,9 +856,9 @@ public class Md3SpeedDialView extends FrameLayout {
             if (!TextUtils.isEmpty(target)) {
                 try {
                     app.exteraless.plugins.PluginsController.getInstance().executeOnAppEvent("fab_action_" + target);
-                    Toast.makeText(activity.getParentActivity(), "Команда: " + target, Toast.LENGTH_SHORT).show();
+                    Toast.makeText(activity.getParentActivity(), tr("Команда: ", "Command: ") + target, Toast.LENGTH_SHORT).show();
                 } catch (Throwable t) {
-                    Toast.makeText(activity.getParentActivity(), "Ошибка: " + t.getMessage(), Toast.LENGTH_SHORT).show();
+                    Toast.makeText(activity.getParentActivity(), LocaleController.getString(R.string.ErrorOccurred) + " " + t.getMessage(), Toast.LENGTH_SHORT).show();
                 }
             }
         } else { // "deeplink" or URL
@@ -752,21 +904,21 @@ public class Md3SpeedDialView extends FrameLayout {
 
         // Header Title & Subtitle
         TextView titleView = new TextView(context);
-        titleView.setText("Настройка пунктов меню FAB");
+        titleView.setText(tr("Настройка пунктов меню FAB", "Customize FAB Menu Items"));
         titleView.setTypeface(AndroidUtilities.bold());
         titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 19);
         titleView.setTextColor(textColor);
         root.addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 4));
 
         TextView subtitleView = new TextView(context);
-        subtitleView.setText("Стиль оформления, порядок, видимость и параметры действий кнопки FAB.");
+        subtitleView.setText(tr("Стиль оформления, порядок, видимость и параметры действий кнопки FAB.", "Style, order, visibility, and actions for the FAB speed-dial menu."));
         subtitleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         subtitleView.setTextColor(hintColor);
         root.addView(subtitleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 16));
 
         // Section 1: Item Style Selector
         TextView styleHeader = new TextView(context);
-        styleHeader.setText("СТИЛЬ ПУНКТОВ МЕНЮ");
+        styleHeader.setText(tr("СТИЛЬ ПУНКТОВ МЕНЮ", "MENU ITEM STYLE"));
         styleHeader.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
         styleHeader.setTypeface(AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM));
         styleHeader.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueHeader));
@@ -779,7 +931,12 @@ public class Md3SpeedDialView extends FrameLayout {
         LinearLayout styleChips = new LinearLayout(context);
         styleChips.setOrientation(LinearLayout.HORIZONTAL);
 
-        final String[] styleNames = new String[]{"Капсула (MD3)", "Карточка", "Тоновая", "Контур / Стекло"};
+        final String[] styleNames = new String[]{
+                tr("Капсула (MD3)", "Capsule (MD3)"),
+                tr("Карточка", "Card"),
+                tr("Тоновая", "Tonal"),
+                tr("Контур / Стекло", "Outline / Glass")
+        };
         final int[] styleIds = new int[]{
                 AppearanceConfig.FAB_ITEM_STYLE_CAPSULE,
                 AppearanceConfig.FAB_ITEM_STYLE_CARD,
@@ -827,7 +984,7 @@ public class Md3SpeedDialView extends FrameLayout {
 
         // Section 2: Items List with Visibility, Reordering and Edit
         TextView itemsHeader = new TextView(context);
-        itemsHeader.setText("ПУНКТЫ МЕНЮ И ПОРЯДОК");
+        itemsHeader.setText(tr("ПУНКТЫ МЕНЮ И ПОРЯДОК", "MENU ITEMS & ORDER"));
         itemsHeader.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
         itemsHeader.setTypeface(AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM));
         itemsHeader.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueHeader));
@@ -923,7 +1080,9 @@ public class Md3SpeedDialView extends FrameLayout {
                 nameTv.setEllipsize(TextUtils.TruncateAt.END);
                 textCol.addView(nameTv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
-                String sub = action.isCustom() ? ("Пользовательский (" + action.actionType + ")") : "Встроенный";
+                String sub = action.isCustom()
+                        ? (tr("Пользовательский", "Custom") + " (" + action.actionType + ")")
+                        : tr("Встроенный", "Built-in");
                 TextView subTv = new TextView(context);
                 subTv.setText(sub);
                 subTv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11.5f);
@@ -1021,9 +1180,9 @@ public class Md3SpeedDialView extends FrameLayout {
         rebuildList[0].run();
         root.addView(itemsContainer, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 14));
 
-        // Add Custom Action button (+ Добавить свой пункт...)
+        // Add Custom Action button
         TextView addCustomBtn = new TextView(context);
-        addCustomBtn.setText("+ Добавить свой пункт FAB...");
+        addCustomBtn.setText(tr("+ Добавить свой пункт FAB...", "+ Add Custom FAB Item..."));
         addCustomBtn.setGravity(Gravity.CENTER);
         addCustomBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14.5f);
         addCustomBtn.setTypeface(AndroidUtilities.bold());
@@ -1083,7 +1242,7 @@ public class Md3SpeedDialView extends FrameLayout {
     public static void showIconPickerGrid(Context context, String selectedIconName, Consumer<String> onSelected) {
         if (context == null) return;
         AlertDialog.Builder builder = new AlertDialog.Builder(context);
-        builder.setTitle("Выберите иконку");
+        builder.setTitle(tr("Выберите иконку", "Choose Icon"));
 
         LinearLayout mainLayout = new LinearLayout(context);
         mainLayout.setOrientation(LinearLayout.VERTICAL);
@@ -1105,7 +1264,7 @@ public class Md3SpeedDialView extends FrameLayout {
         searchContainer.addView(searchIcon, LayoutHelper.createLinear(20, 20, Gravity.CENTER_VERTICAL, 0, 0, 8, 0));
 
         final EditText searchEdit = new EditText(context);
-        searchEdit.setHint("Поиск иконки...");
+        searchEdit.setHint(tr("Поиск иконки...", "Search icon..."));
         searchEdit.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         searchEdit.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
         searchEdit.setHintTextColor(Theme.getColor(Theme.key_dialogTextGray2));
@@ -1142,7 +1301,7 @@ public class Md3SpeedDialView extends FrameLayout {
             gridLayout.removeAllViews();
             if (currentList.isEmpty()) {
                 TextView emptyView = new TextView(context);
-                emptyView.setText("Ничего не найдено");
+                emptyView.setText(LocaleController.getString(R.string.NoResult));
                 emptyView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
                 emptyView.setTextColor(Theme.getColor(Theme.key_dialogTextGray2));
                 emptyView.setGravity(Gravity.CENTER);
@@ -1176,7 +1335,7 @@ public class Md3SpeedDialView extends FrameLayout {
                         ImageView iv = new ImageView(context);
                         iv.setImageResource(choice.resId);
                         iv.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-                        int onAccent = app.exteraless.utils.UIUtil.getOnAccentColor(Theme.getColor(Theme.key_featuredStickers_addButton));
+                        int onAccent = AppearanceConfig.contrastOnAccent(Theme.getColor(Theme.key_featuredStickers_addButton));
                         iv.setColorFilter(isSelected ? onAccent : Theme.getColor(Theme.key_dialogTextBlack), PorterDuff.Mode.SRC_IN);
                         cell.addView(iv, LayoutHelper.createFrame(26, 26, Gravity.CENTER));
 
@@ -1266,18 +1425,24 @@ public class Md3SpeedDialView extends FrameLayout {
         layout.addView(handle, LayoutHelper.createLinear(36, 4, Gravity.CENTER_HORIZONTAL, 0, 0, 0, 14));
 
         TextView titleView = new TextView(context);
-        titleView.setText(existing != null ? "Редактирование пункта FAB" : "Новый пункт меню FAB");
+        titleView.setText(existing != null
+                ? tr("Редактирование пункта FAB", "Edit FAB Menu Item")
+                : tr("Новый пункт меню FAB", "New FAB Menu Item"));
         titleView.setTypeface(AndroidUtilities.bold());
         titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 19);
         titleView.setTextColor(textColor);
         layout.addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 4, 0, 16));
 
         final String[] types = new String[]{"deeplink", "chat", "setting"};
-        final String[] typeLabels = new String[]{"URL", "Чат", "Настройки"};
+        final String[] typeLabels = new String[]{
+                "URL",
+                tr("Чат", "Chat"),
+                LocaleController.getString(R.string.Settings)
+        };
         final String[] typePlaceholders = new String[]{
-                "https://... или tg://...",
-                "@username или ID канала",
-                "Раздел (appearance, general, chat...)"
+                tr("https://... или tg://...", "https://... or tg://..."),
+                tr("@username или ID канала", "@username or channel ID"),
+                tr("Раздел (appearance, general, chat...)", "Section (appearance, general, chat...)")
         };
         final int[] selectedType = new int[]{0};
 
@@ -1318,7 +1483,7 @@ public class Md3SpeedDialView extends FrameLayout {
                 chip.setOnClickListener(v -> {
                     selectedType[0] = idx;
                     updateChips.run();
-                    targetOutlineView.setText("Значение: " + typePlaceholders[idx]);
+                    targetOutlineView.setText(tr("Значение: ", "Target: ") + typePlaceholders[idx]);
                 });
                 chipsLayout.addView(chip, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 36, 0, 0, 8, 0));
                 chip.setPadding(dp(14), 0, dp(14), 0);
@@ -1332,7 +1497,7 @@ public class Md3SpeedDialView extends FrameLayout {
 
         // Title input (OutlineTextContainerView + EditTextBoldCursor)
         OutlineTextContainerView nameOutlineView = new OutlineTextContainerView(context);
-        nameOutlineView.setText("Название пункта");
+        nameOutlineView.setText(tr("Название пункта", "Item Title"));
 
         EditTextBoldCursor nameEdit = new EditTextBoldCursor(context);
         nameEdit.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
@@ -1374,7 +1539,7 @@ public class Md3SpeedDialView extends FrameLayout {
         // Target input (OutlineTextContainerView + EditTextBoldCursor)
         final EditTextBoldCursor targetEdit = new EditTextBoldCursor(context);
         if (isCustomAction) {
-            targetOutlineView.setText("Значение: " + typePlaceholders[selectedType[0]]);
+            targetOutlineView.setText(tr("Значение: ", "Target: ") + typePlaceholders[selectedType[0]]);
 
             targetEdit.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
             targetEdit.setTextColor(textColor);
@@ -1436,14 +1601,14 @@ public class Md3SpeedDialView extends FrameLayout {
         iconTextCol.setOrientation(LinearLayout.VERTICAL);
 
         TextView iconTitle = new TextView(context);
-        iconTitle.setText("Иконка кнопки");
+        iconTitle.setText(tr("Иконка кнопки", "Button Icon"));
         iconTitle.setTypeface(AndroidUtilities.bold());
         iconTitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         iconTitle.setTextColor(textColor);
         iconTextCol.addView(iconTitle, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
 
         TextView iconSubtitle = new TextView(context);
-        iconSubtitle.setText("Нажмите, чтобы выбрать из каталога иконок...");
+        iconSubtitle.setText(tr("Нажмите, чтобы выбрать из каталога иконок...", "Tap to choose from icon catalog..."));
         iconSubtitle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
         iconSubtitle.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText));
         iconTextCol.addView(iconSubtitle, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 0));
@@ -1460,7 +1625,7 @@ public class Md3SpeedDialView extends FrameLayout {
 
         // Save & Cancel buttons
         TextView saveButton = new TextView(context);
-        saveButton.setText(existing != null ? "Сохранить" : "Добавить");
+        saveButton.setText(LocaleController.getString(existing != null ? R.string.Save : R.string.Add));
         saveButton.setGravity(Gravity.CENTER);
         saveButton.setTypeface(AndroidUtilities.bold());
         saveButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
@@ -1675,14 +1840,22 @@ public class Md3SpeedDialView extends FrameLayout {
                     activeDrawable.invalidateDisplayList();
                     setBackground(activeDrawable);
                 } else {
-                    boolean dark = Theme.isCurrentThemeDark();
-                    int baseFill = dark ? 0xFF1D2228 : 0xFFF3F6FA;
+                    boolean dark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
+                    DynamicScheme fallbackScheme = AppearanceConfig.createDynamicScheme(
+                            AppearanceConfig.monetPaletteStyle(),
+                            Hct.fromInt((themeAccent != 0 ? themeAccent : 0xFF4285F4) | 0xFF000000),
+                            dark,
+                            0.0
+                    );
+                    boolean isAmoled = dark && AppearanceConfig.isCurrentThemeAmoled();
+                    int baseFill = (isAmoled ? fallbackScheme.neutralPalette.tone(15) : fallbackScheme.getSurfaceContainerHigh()) | 0xFF000000;
                     int tintedFill = useLiquid
                             ? ColorUtils.setAlphaComponent(app.exteraless.glass.SolegramGlass.tint(baseFill, resourcesProvider), 0xB8)
-                            : Theme.multAlpha(themeBg, 0.90f);
-                    int strokeColor = useLiquid
-                            ? (dark ? 0x38FFFFFF : 0x55FFFFFF)
-                            : Theme.multAlpha(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider), 0.22f);
+                            : ColorUtils.setAlphaComponent(baseFill, 0xE6);
+                    int strokeColor = ColorUtils.setAlphaComponent(
+                            fallbackScheme.getOutlineVariant() | 0xFF000000,
+                            useLiquid ? (dark ? 0x66 : 0x88) : 0xAA
+                    );
                     GradientDrawable gd = new GradientDrawable();
                     gd.setCornerRadius(currentCornerRadius);
                     gd.setColor(tintedFill);
@@ -1697,29 +1870,82 @@ public class Md3SpeedDialView extends FrameLayout {
                 textView.setTextColor(textColor);
                 return;
             }
+            boolean dark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
+            boolean isAmoled = dark && AppearanceConfig.isCurrentThemeAmoled();
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                setElevation(dp(3));
+                setElevation(dark ? 0 : dp(3));
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 setForeground(null);
             }
 
+            // Resolve M3 Expressive FAB Menu tokens (primaryContainer/onPrimaryContainer,
+            // secondaryContainer/onSecondaryContainer, surfaceContainerHigh/onSurface) in HCT.
+            int primaryContainer = 0;
+            int onPrimaryContainer = 0;
+            int secondaryContainer = 0;
+            int onSecondaryContainer = 0;
+            int surfaceHigh = 0;
+            int onSurface = 0;
+            boolean resolvedFromMonet = false;
+            Theme.ThemeInfo activeTheme = Theme.getActiveTheme();
+            if (resourcesProvider == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                    && activeTheme != null && activeTheme.isMonet()) {
+                String suffix = dark ? "_dark" : "_light";
+                Integer mPrimCont = tw.nekomimi.nekogram.helpers.MonetHelper.getColorOrNull("primary_container" + suffix);
+                Integer mOnPrimCont = tw.nekomimi.nekogram.helpers.MonetHelper.getColorOrNull("on_primary_container" + suffix);
+                Integer mSecCont = tw.nekomimi.nekogram.helpers.MonetHelper.getColorOrNull("secondary_container" + suffix);
+                Integer mOnSecCont = tw.nekomimi.nekogram.helpers.MonetHelper.getColorOrNull("on_secondary_container" + suffix);
+                Integer mSurfHigh = tw.nekomimi.nekogram.helpers.MonetHelper.getColorOrNull("surface_container_high" + suffix);
+                Integer mOnSurf = tw.nekomimi.nekogram.helpers.MonetHelper.getColorOrNull("on_surface" + suffix);
+                if (mPrimCont != null && mOnPrimCont != null && mSecCont != null && mOnSecCont != null) {
+                    primaryContainer = mPrimCont | 0xFF000000;
+                    onPrimaryContainer = mOnPrimCont | 0xFF000000;
+                    secondaryContainer = mSecCont | 0xFF000000;
+                    onSecondaryContainer = mOnSecCont | 0xFF000000;
+                    surfaceHigh = (mSurfHigh != null ? mSurfHigh : themeBg) | 0xFF000000;
+                    onSurface = (mOnSurf != null ? mOnSurf : Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider)) | 0xFF000000;
+                    resolvedFromMonet = true;
+                }
+            }
+            if (!resolvedFromMonet) {
+                int seed = (themeAccent != 0 ? themeAccent : 0xFF4285F4) | 0xFF000000;
+                DynamicScheme scheme = AppearanceConfig.createDynamicScheme(
+                        AppearanceConfig.monetPaletteStyle(),
+                        Hct.fromInt(seed),
+                        dark,
+                        0.0
+                );
+                primaryContainer = scheme.getPrimaryContainer() | 0xFF000000;
+                onPrimaryContainer = scheme.getOnPrimaryContainer() | 0xFF000000;
+                secondaryContainer = scheme.getSecondaryContainer() | 0xFF000000;
+                onSecondaryContainer = scheme.getOnSecondaryContainer() | 0xFF000000;
+                surfaceHigh = (isAmoled ? scheme.neutralPalette.tone(15) : scheme.getSurfaceContainerHigh()) | 0xFF000000;
+                onSurface = scheme.getOnSurface() | 0xFF000000;
+            }
+
             if (itemStyle == AppearanceConfig.FAB_ITEM_STYLE_FILLED_TONAL) {
-                int containerBg = ColorUtils.blendARGB(themeBg, themeAccent, 0.28f);
-                int onContainer = app.exteraless.utils.UIUtil.getOnAccentColor(containerBg);
+                int containerBg = secondaryContainer;
+                int onContainer = ColorUtils.calculateContrast(onSecondaryContainer, containerBg) >= 4.5
+                        ? onSecondaryContainer
+                        : AppearanceConfig.contrastOnAccent(containerBg);
                 setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), containerBg, pressedColor));
                 iconView.setColorFilter(new PorterDuffColorFilter(onContainer, PorterDuff.Mode.SRC_IN));
                 textView.setTextColor(onContainer);
             } else if (itemStyle == AppearanceConfig.FAB_ITEM_STYLE_CARD) {
-                int cardBg = ColorUtils.blendARGB(themeBg, themeAccent, 0.10f);
-                int textColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
+                int cardBg = surfaceHigh;
+                int textColor = ColorUtils.calculateContrast(onSurface, cardBg) >= 4.5
+                        ? onSurface
+                        : AppearanceConfig.contrastOnAccent(cardBg);
                 setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(12), cardBg, pressedColor));
                 iconView.setColorFilter(new PorterDuffColorFilter(textColor, PorterDuff.Mode.SRC_IN));
                 textView.setTextColor(textColor);
             } else {
-                // FAB_ITEM_STYLE_CAPSULE
-                int bgColor = ColorUtils.blendARGB(themeBg, themeAccent, 0.14f);
-                int textColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
+                // FAB_ITEM_STYLE_CAPSULE — M3 Expressive FAB Menu item (primaryContainer / onPrimaryContainer)
+                int bgColor = primaryContainer;
+                int textColor = ColorUtils.calculateContrast(onPrimaryContainer, bgColor) >= 4.5
+                        ? onPrimaryContainer
+                        : AppearanceConfig.contrastOnAccent(bgColor);
                 setBackground(Theme.createSimpleSelectorRoundRectDrawable(rad, bgColor, pressedColor));
                 iconView.setColorFilter(new PorterDuffColorFilter(textColor, PorterDuff.Mode.SRC_IN));
                 textView.setTextColor(textColor);

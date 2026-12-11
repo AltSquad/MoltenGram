@@ -31,7 +31,7 @@ jobs:
       CCACHE_COMPILERCHECK: "%compiler% -dumpmachine; %compiler% -dumpversion"
       CCACHE_HARDLINK: "true"
       CCACHE_NOHASHDIR: "true"
-      CCACHE_MAXSIZE: "2G"
+      CCACHE_MAXSIZE: "4G"
       NATIVE_TARGET: "universal"
     steps:
       - name: Checkout
@@ -41,11 +41,11 @@ jobs:
           submodules: recursive
       - name: Free Disk Space
         run: |
-          sudo rm -rf /usr/share/dotnet
-          sudo rm -rf /opt/ghc
-          sudo rm -rf /usr/local/share/boost
-          sudo rm -rf "$AGENT_TOOLSDIRECTORY"
-          sudo docker image prune --all --force || true
+          sudo rm -rf /usr/share/dotnet &
+          sudo rm -rf /opt/ghc &
+          sudo rm -rf /usr/local/share/boost &
+          sudo rm -rf "$AGENT_TOOLSDIRECTORY" &
+          wait
           df -h
       - name: Set up JDK
         uses: actions/setup-java@v5
@@ -61,13 +61,23 @@ jobs:
       - name: Set up Ccache
         uses: hendrikmuhs/ccache-action@v1.2.23
         with:
-          key: android-ndk
+          key: android-ndk-ndk29
+          max-size: 4G
+      - name: Cache Native Build (.cxx)
+        uses: actions/cache@v4
+        with:
+          path: |
+            TMessagesProj/.cxx
+            TMessagesProj/build/intermediates/cxx
+          key: cxx-ndk29-${{ hashFiles('TMessagesProj/jni/CMakeLists.txt', 'TMessagesProj/jni/*.c', 'TMessagesProj/jni/*.cpp', 'TMessagesProj/jni/*.h', 'TMessagesProj/build.gradle') }}
+          restore-keys: |
+            cxx-ndk29-
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
       - name: Set up Android SDK Tools
         uses: android-actions/setup-android@v4
         with:
-          packages: "build-tools;36.0.0 ndk;27.2.12479018 platforms;android-37.0 cmake;3.31.6"
+          packages: "build-tools;36.0.0 ndk;29.0.14206865 platforms;android-37.0 cmake;3.31.6"
       - name: Install Native Build Dependencies
         run: |
           which nasm || {
@@ -84,7 +94,9 @@ jobs:
           echo "Detected memory size: ${MEMORY_GB}GB"
           if [ $MEMORY_GB -ge 12 ]; then
             sed -i '/^org\.gradle\.jvmargs=/d' gradle.properties
-            echo "org.gradle.jvmargs=-Xmx8G -XX:MaxMetaspaceSize=2G -XX:+UseParallelGC -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8" >> gradle.properties
+            sed -i '/^kotlin\.daemon\.jvmargs=/d' gradle.properties
+            echo "org.gradle.jvmargs=-Xmx6G -XX:MaxMetaspaceSize=2G -XX:+UseParallelGC -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8" >> gradle.properties
+            echo "kotlin.daemon.jvmargs=-Xmx4G -XX:+UseParallelGC -Dfile.encoding=UTF-8" >> gradle.properties
           fi
           cat gradle.properties
       - name: Restore signing key
@@ -115,26 +127,38 @@ jobs:
           path: |
             TMessagesProj/build/outputs/apk/staging/*.apk
 
+      - name: Prepare Canary Release Metadata
+        id: release_meta
+        if: ${{ success() && !contains(github.event.head_commit.message, '[skip publish]') }}
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          APP_VER=$(sed -n 's/^APP_VERSION_NAME=//p' gradle.properties | tr -d '\r\n')
+          APP_VER="${APP_VER:-13.4.6}"
+          echo "short_sha=$SHORT_SHA" >> "$GITHUB_OUTPUT"
+          echo "version=$APP_VER" >> "$GITHUB_OUTPUT"
+          echo "tag=canary-${APP_VER}-${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+
       - name: Create Canary Pre-Release
         uses: softprops/action-gh-release@v2
         if: ${{ success() && !contains(github.event.head_commit.message, '[skip publish]') }}
         with:
-          tag_name: canary
-          name: MoltenGram Canary (Unstable)
+          tag_name: ${{ steps.release_meta.outputs.tag }}
+          name: MoltenGram ${{ steps.release_meta.outputs.version }} Canary #${{ github.run_number }} (${{ steps.release_meta.outputs.short_sha }})
           prerelease: true
           make_latest: false
           body: |
-            ### 🔥 MoltenGram Canary Build (Unstable / Test)
+            ## MoltenGram ${{ steps.release_meta.outputs.version }} Caramel · Canary `#${{ github.run_number }}` (`${{ steps.release_meta.outputs.short_sha }}`)
+            - **Коммит:** [`${{ steps.release_meta.outputs.short_sha }}`](${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}) — ${{ github.event.head_commit.message }}
+            - **База Telegram ${{ steps.release_meta.outputs.version }} (layer 237):** ускоренное открытие профилей, встроенный Tor без Orbot, объединённый переводчик Ленты и исправленный OTA-апдейтер — [Основные](tg://moltengram/general) и [Инструменты](tg://moltengram/tools)
 
-            **Полный ребрендинг проекта в MoltenGram!**
+            ## Плеер и Видео
+            - **Ползунок видеоплеера:** режимы «Как в музыкальном плеере», стандартный, Material 3 и волнистый с настройкой толщины, индикатора, амплитуды и скорости — [Плеер](tg://moltengram/player)
 
-            **Новый функционал и изменения:**
-            - Полный ребрендинг: **MoltenGram** (`com.moltengram.app`)
-            - 9 кураторских стилей иконки (MaterialYou, Monochrome, EndeavourOS, Sunrise, Frutiger Aero, Star, Coffee, Glacier, Google style)
-            - Новый полноэкранный выбор иконки с живой анимацией сжатия, акцентным свечением и чекбоксами (PR #98)
-            - Исправлен вылет приложения с Resource ID #0x0 в IconsResources
-            - Полноценная поддержка монохромных иконок Android 13+ для Nothing OS и Google Pixel
-            - Новый логотип MoltenGram на экране входа (Intro) и при запуске (Splash Screen)
+            ## Оформление и Лента
+            - **Material 3 Expressive и Monet:** темы Monet/Telemone, синхронизированные иконки Solar/Remix, официальный Material 3 Expressive LoadingIndicator и Лента без Premium — [Оформление](tg://moltengram/appearance) и [Чаты](tg://moltengram/chats)
+
+            ## Плагины и Безопасность
+            - **Песочница и магазин:** усиленная изоляция на Android 17, сохранение своих источников, `MoltenPluginRepo` и мгновенный поиск — [Плагины](tg://moltengram/plugins)
           files: |
             TMessagesProj/build/outputs/apk/staging/*.apk
 
@@ -166,7 +190,7 @@ jobs:
         env:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT_ID: "8451302032, 8673163423"
-          RELEASE_TITLE: "🧪 MoltenGram Canary (Private Test Build)"
+          RELEASE_TITLE: "MoltenGram Canary (Private Test Build)"
           COMMIT_SHA: ${{ github.sha }}
           COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
           COMMITS_JSON: ${{ toJSON(github.event.commits) }}

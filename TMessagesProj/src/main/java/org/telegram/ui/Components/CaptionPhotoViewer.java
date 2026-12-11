@@ -299,7 +299,7 @@ public class CaptionPhotoViewer extends CaptionContainerView {
             addPhotoButton.setVisibility(View.VISIBLE);
             addPhotoButton.animate().alpha(visible ? 1f : 0f).translationX(visible ? 0 : dp(-8)).withEndAction(() -> {
                 if (!visible) {
-                    timerButton.setVisibility(View.GONE);
+                    addPhotoButton.setVisibility(View.GONE);
                 }
             }).start();
         } else {
@@ -432,12 +432,12 @@ public class CaptionPhotoViewer extends CaptionContainerView {
 
     @Override
     protected int getCaptionDefaultLimit() {
-        return MessagesController.getInstance(currentAccount).captionLengthLimitDefault;
+        return MessagesController.getInstance(currentAccount).config.captionLengthLimitDefault.get();
     }
 
     @Override
     protected int getCaptionPremiumLimit() {
-        return MessagesController.getInstance(currentAccount).captionLengthLimitPremium;
+        return MessagesController.getInstance(currentAccount).config.captionLengthLimitPremium.get();
     }
 
     @Override

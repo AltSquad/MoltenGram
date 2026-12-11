@@ -8,6 +8,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.RectF;
@@ -145,49 +146,126 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     private float gestureSelectedOverride;
     private boolean skipDrawSelector;
     private boolean mainTabMaterial3;
+    // Skipii NavBar.kt exact motion vocabulary: Motion.Emphasized = CubicBezier(0.2, 0.9, 0.2, 1.0)
+    private static final CubicBezierInterpolator SKIPII_EMPHASIZED = new CubicBezierInterpolator(0.2f, 0.9f, 0.2f, 1.0f);
+
     private boolean mainTabExpressive;
     private float expressiveSlotWidth;
-    private float expressiveExpandFactor;
+    private float expressiveExpandFactor;     // weight progress (260ms Emphasized)
+    private float expressivePillAlpha;        // pill + content color progress (220ms Emphasized)
+    private float expressiveLabelExpand;      // label horizontal reveal (200ms in / 160ms out Emphasized)
+    private float expressiveLabelAlpha;       // label fade (160ms Emphasized in / 90ms Linear out)
     private float expressiveIconX;
+    private int expressiveContainerBg;
+    private int expressiveActivePillBg;
+    private float expressiveLabelWidth;
+    private final Paint expressivePillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path expressiveClipPath = new Path();
 
-    private final SpringAnimation expressiveExpandSpring = new SpringAnimation(this, new FloatPropertyCompat<GlassTabView>("expressiveExpandFactor") {
-        @Override
-        public float getValue(GlassTabView object) {
-            return object.expressiveExpandFactor;
-        }
+    private long expressiveAnimStartMs = -1L;
+    private boolean expressiveAnimActive;
+    private float expressiveFromWeight, expressiveFromPill, expressiveFromLabelExpand, expressiveFromLabelAlpha;
+    private float expressiveTarget;
 
-        @Override
-        public void setValue(GlassTabView object, float value) {
-            object.expressiveExpandFactor = value;
-            object.applyColors();
-            if (object.getParent() instanceof android.view.View) {
-                ((android.view.View) object.getParent()).invalidate();
+    private final Runnable expressiveTickRunnable = this::tickExpressiveAnimation;
+
+    private void startExpressiveTransition(boolean selected, boolean animated) {
+        final float target = selected ? 1f : 0f;
+        removeCallbacks(expressiveTickRunnable);
+        if (!animated) {
+            expressiveAnimActive = false;
+            expressiveTarget = target;
+            expressiveExpandFactor = target;
+            expressivePillAlpha = target;
+            expressiveLabelExpand = target;
+            expressiveLabelAlpha = target;
+            applyColors();
+            if (getParent() instanceof android.view.View) {
+                ((android.view.View) getParent()).invalidate();
             }
-            object.invalidate();
+            invalidate();
+            return;
         }
-    });
+        expressiveFromWeight = expressiveExpandFactor;
+        expressiveFromPill = expressivePillAlpha;
+        expressiveFromLabelExpand = expressiveLabelExpand;
+        expressiveFromLabelAlpha = expressiveLabelAlpha;
+        expressiveTarget = target;
+        expressiveAnimStartMs = android.os.SystemClock.uptimeMillis();
+        expressiveAnimActive = true;
+        tickExpressiveAnimation();
+    }
+
+    private void tickExpressiveAnimation() {
+        if (!expressiveAnimActive) {
+            return;
+        }
+        final long elapsed = Math.max(0L, android.os.SystemClock.uptimeMillis() - expressiveAnimStartMs);
+        final boolean entering = expressiveTarget > 0.5f;
+
+        // 1. Tab weight: 260ms Emphasized
+        final float wT = SKIPII_EMPHASIZED.getInterpolation(MathUtils.clamp(elapsed / 260f, 0f, 1f));
+        expressiveExpandFactor = lerp(expressiveFromWeight, expressiveTarget, wT);
+
+        // 2. Pill & icon/label color: 220ms Emphasized
+        final float pT = SKIPII_EMPHASIZED.getInterpolation(MathUtils.clamp(elapsed / 220f, 0f, 1f));
+        expressivePillAlpha = lerp(expressiveFromPill, expressiveTarget, pT);
+
+        // 3. Label horizontal expand/shrink: 200ms Emphasized enter / 160ms Emphasized exit
+        final float leDur = entering ? 200f : 160f;
+        final float leT = SKIPII_EMPHASIZED.getInterpolation(MathUtils.clamp(elapsed / leDur, 0f, 1f));
+        expressiveLabelExpand = lerp(expressiveFromLabelExpand, expressiveTarget, leT);
+
+        // 4. Label alpha: 160ms Emphasized enter / 90ms Linear exit
+        final float laRaw = MathUtils.clamp(elapsed / (entering ? 160f : 90f), 0f, 1f);
+        final float laT = entering ? SKIPII_EMPHASIZED.getInterpolation(laRaw) : laRaw;
+        expressiveLabelAlpha = lerp(expressiveFromLabelAlpha, expressiveTarget, laT);
+
+        applyColors();
+        if (getParent() instanceof android.view.View) {
+            ((android.view.View) getParent()).invalidate();
+        }
+        invalidate();
+
+        if (elapsed < 260L) {
+            postOnAnimation(expressiveTickRunnable);
+        } else {
+            expressiveAnimActive = false;
+            expressiveExpandFactor = expressiveTarget;
+            expressivePillAlpha = expressiveTarget;
+            expressiveLabelExpand = expressiveTarget;
+            expressiveLabelAlpha = expressiveTarget;
+            applyColors();
+            if (getParent() instanceof android.view.View) {
+                ((android.view.View) getParent()).invalidate();
+            }
+            invalidate();
+        }
+    }
 
     private void applyMainTabsExpressiveToolbar() {
         mainTabExpressive = true;
         textView.setVisibility(VISIBLE);
-        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f);
+        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f);
+        textView.setTypeface(AndroidUtilities.bold());
         textView.setIncludeFontPadding(false);
+        textView.setSingleLine(true);
         textView.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
         textView.setLayoutParams(LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.CENTER_VERTICAL));
-        expressiveExpandSpring.setSpring(new SpringForce()
-                .setStiffness(340f)
-                .setDampingRatio(0.85f));
-        expressiveExpandSpring.setMinimumVisibleChange(0.002f);
-        expressiveExpandSpring.cancel();
-        expressiveExpandFactor = isTabSelected() ? 1f : 0f;
+        final float init = isTabSelected() ? 1f : 0f;
+        expressiveTarget = init;
+        expressiveExpandFactor = init;
+        expressivePillAlpha = init;
+        expressiveLabelExpand = init;
+        expressiveLabelAlpha = init;
         isSelectedAnimator.setDuration(260L);
-        isSelectedAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        isSelectedAnimator.setInterpolator(SKIPII_EMPHASIZED);
         if (backupImageView != null) {
             backupImageView.setLayoutParams(LayoutHelper.createFrame(22, 22, Gravity.LEFT | Gravity.CENTER_VERTICAL));
         } else {
             imageView.setLayoutParams(LayoutHelper.createFrame(22, 22, Gravity.LEFT | Gravity.CENTER_VERTICAL));
         }
-        setExpressiveLayoutState(dp(44), expressiveExpandFactor);
+        setExpressiveLayoutState(dp(50), init);
     }
 
     public boolean isMainTabExpressive() {
@@ -204,29 +282,31 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     public void setExpressiveLayoutState(float slotWidth, float expandFactor) {
         this.expressiveSlotWidth = slotWidth;
-        if (!expressiveExpandSpring.isRunning()) {
-            this.expressiveExpandFactor = expandFactor;
-        }
-        final float clampedExpand = MathUtils.clamp(expandFactor, 0f, 1f);
         final float iconSize = dp(22);
-        final float collapsedX = (slotWidth - iconSize) / 2f;
-        final float expandedX = dp(16);
-        final float iconX = lerp(collapsedX, expandedX, clampedExpand);
+        final float iconTextGap = dp(8);
+        final float labelW = expressiveLabelWidth > 0f ? expressiveLabelWidth : measureTextWidth(14f);
+        final float revealedLabelSlot = labelW > 0f ? (iconTextGap + labelW) * MathUtils.clamp(expressiveLabelExpand, 0f, 1f) : 0f;
+        // Skipii Row(horizontalArrangement = Arrangement.Center): icon + revealed label stays dead-center!
+        final float groupW = iconSize + revealedLabelSlot;
+        final float iconX = Math.max(dp(8), (slotWidth - groupW) / 2f);
         this.expressiveIconX = iconX;
         if (backupImageView != null) {
             backupImageView.setTranslationX(iconX);
         } else {
             imageView.setTranslationX(iconX);
         }
-        textView.setTranslationX(iconX + iconSize + dp(8));
-        final float textAlpha = MathUtils.clamp((clampedExpand - 0.35f) / 0.55f, 0f, 1f);
-        textView.setAlpha(textAlpha);
+        textView.setTranslationX(iconX + iconSize + iconTextGap);
+        textView.setAlpha(MathUtils.clamp(expressiveLabelAlpha, 0f, 1f));
         invalidate();
     }
 
     public void setExpressiveTextMaxWidth(int maxWidthPx) {
         if (mainTabExpressive) {
             textView.setMaxWidth(maxWidthPx <= 0 ? Integer.MAX_VALUE : maxWidthPx);
+            expressiveLabelWidth = measureTextWidth(14f);
+            if (maxWidthPx > 0) {
+                expressiveLabelWidth = Math.min(expressiveLabelWidth, maxWidthPx);
+            }
         }
     }
 
@@ -285,14 +365,24 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         }
 
         final float hasCounter = (usePremiumCounter ? 1f : isHasCounterAnimator.getFloatValue()) * attachScale;
-        final boolean saveLayer = hasCounter > 0;
+        final boolean saveLayer = hasCounter > 0 && !mainTabExpressive;
         if (saveLayer) {
             canvas.saveLayer(0, 0, viewWidth, getHeight(), null);
         }
 
         if (mainTabExpressive && expressiveSlotWidth > 0) {
+            final float pillAlpha = MathUtils.clamp(expressivePillAlpha, 0f, 1f);
+            final float pillH = getHeight();
+            final float pillR = pillH / 2f;
+            tmpRectF.set(0f, 0f, Math.max(0f, expressiveSlotWidth), pillH);
+            if (pillAlpha > 0.004f) {
+                expressivePillPaint.setColor(Theme.multAlpha(expressiveActivePillBg, pillAlpha));
+                canvas.drawRoundRect(tmpRectF, pillR, pillR, expressivePillPaint);
+            }
             canvas.save();
-            canvas.clipRect(0, 0, Math.max(0f, expressiveSlotWidth), getHeight());
+            expressiveClipPath.rewind();
+            expressiveClipPath.addRoundRect(tmpRectF, pillR, pillR, Path.Direction.CW);
+            canvas.clipPath(expressiveClipPath);
             super.dispatchDraw(canvas);
             canvas.restore();
         } else {
@@ -303,8 +393,8 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
             canvas.save();
 
             final float gap = dpf2(1.33f);
-            final float cx = mainTabExpressive ? (expressiveIconX + dp(11) + dpf2(8)) : (viewWidth / 2f + dpf2(11));
-            final float cy = mainTabExpressive ? (getHeight() / 2f - dpf2(8)) : MainTabsUiHelper.getMainTabCounterCenterY(mainTabMaterial3, getHeight());
+            final float cx = mainTabExpressive ? (expressiveIconX + dp(17)) : (viewWidth / 2f + dpf2(11));
+            final float cy = mainTabExpressive ? (getHeight() / 2f - dpf2(9)) : MainTabsUiHelper.getMainTabCounterCenterY(mainTabMaterial3, getHeight());
             final float height = dpf2(16);
             final float width = Math.max(height, counter.getCurrentWidth() + dp(8));
             final float rOuter = dpf2(9.333f);
@@ -317,7 +407,13 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
             );
 
             canvas.scale(hasCounter, hasCounter, cx, cy);
-            canvas.drawRoundRect(tmpRectF, rOuter, rOuter, Theme.PAINT_CLEAR);
+            if (mainTabExpressive) {
+                final float sel = MathUtils.clamp(expressivePillAlpha, 0f, 1f);
+                paintCounterBackground.setColor(ColorUtils.blendARGB(expressiveContainerBg, expressiveActivePillBg, sel));
+                canvas.drawRoundRect(tmpRectF, rOuter, rOuter, paintCounterBackground);
+            } else {
+                canvas.drawRoundRect(tmpRectF, rOuter, rOuter, Theme.PAINT_CLEAR);
+            }
             tmpRectF.inset(gap, gap);
 
             if (usePremiumCounter) {
@@ -332,7 +428,10 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
                 premiumStarDrawable.setBounds(x, y, x + dp(14), y + dp(14));
                 premiumStarDrawable.draw(canvas);
             } else {
-                paintCounterBackground.setColor(ColorUtils.blendARGB(Theme.getColor(Theme.key_telegram_color), Theme.getColor(Theme.key_fill_RedNormal), isHasCounterErrorAnimator.getFloatValue()));
+                final int counterBgColor = mainTabExpressive
+                        ? Theme.getColor(Theme.key_fill_RedNormal, resourcesProvider)
+                        : ColorUtils.blendARGB(Theme.getColor(Theme.key_telegram_color), Theme.getColor(Theme.key_fill_RedNormal), isHasCounterErrorAnimator.getFloatValue());
+                paintCounterBackground.setColor(counterBgColor);
                 canvas.drawRoundRect(tmpRectF, rInner, rInner, paintCounterBackground);
                 counter.setBounds(tmpRectF);
                 counter.draw(canvas);
@@ -362,18 +461,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
             MainTabsUiHelper.setMaterial3MainTabSelected(isSelectedAnimator, selectedIndicatorAlphaAnimator, selected, animated);
         } else if (mainTabExpressive) {
             isSelectedAnimator.setValue(selected, animated);
-            final float target = selected ? 1f : 0f;
-            if (animated) {
-                expressiveExpandSpring.animateToFinalPosition(target);
-            } else {
-                expressiveExpandSpring.cancel();
-                expressiveExpandFactor = target;
-                applyColors();
-                if (getParent() instanceof android.view.View) {
-                    ((android.view.View) getParent()).invalidate();
-                }
-                invalidate();
-            }
+            startExpressiveTransition(selected, animated);
         } else {
             isSelectedAnimator.setValue(selected, animated);
         }
@@ -405,7 +493,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     private void applyColors() {
         final float selectionFactor = mainTabExpressive
-                ? MathUtils.clamp(expressiveExpandFactor, 0f, 1f)
+                ? MathUtils.clamp(expressivePillAlpha, 0f, 1f)
                 : isSelectedAnimator.getFloatValue();
         final int color = ColorUtils.blendARGB(colorDefault, colorSelected, selectionFactor);
         final int colorText = ColorUtils.blendARGB(colorDefault, colorSelectedText, selectionFactor);
@@ -423,6 +511,8 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         if (mainTabExpressive) {
             int[] ex = new int[4];
             MainTabsUiHelper.resolveExpressiveColors(resourcesProvider, ex);
+            expressiveContainerBg = ex[0];
+            expressiveActivePillBg = ex[1];
             colorDefault = ex[3];
             colorSelected = ex[2];
             colorSelectedText = ex[2];
@@ -438,6 +528,8 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         if (mainTabExpressive) {
             int[] ex = new int[4];
             MainTabsUiHelper.resolveExpressiveColors(resourcesProvider, ex);
+            expressiveContainerBg = ex[0];
+            expressiveActivePillBg = ex[1];
             if (colorDefault != ex[3] || colorSelected != ex[2] || colorSelectedText != ex[2]) {
                 updateColorsLottie();
             }
@@ -473,6 +565,14 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     private boolean lastIsSelected;
     private int lastIconAnimationRaw;
     private long lastBotIconId;
+    /**
+     * The attach strip's tabs (views that are rebound and re-attached): a state set without an animation shows its
+     * final frame at once and never plays, also when the view is attached again.
+     */
+    private boolean iconJumpsWithoutAnimation;
+    /** The icon rests at the final frame of the selected state {@code restingSelected} (see showIconStateNow). */
+    private boolean iconAtRest;
+    private boolean restingSelected;
 
     private void checkPlayAnimation(boolean animated) {
         final boolean isSelected = isSelectedAnimator.getValue();
@@ -524,6 +624,12 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
             applyColors();
             return;
         }
+
+        if (!animated && iconJumpsWithoutAnimation) {
+            showIconStateNow(isSelected);
+            return;
+        }
+        iconAtRest = false;
 
         final int animationToSet = isSelected ?
             tabAnimation.iconToFilled : tabAnimation.iconToOutline;
@@ -606,6 +712,46 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         }
     }
 
+    /**
+     * The icon at the final frame of {@code selected}'s state, at once: a running animation stops, nothing plays (also
+     * not when the view is attached again). Only the state shown decides the frame, never what the view showed before.
+     */
+    private void showIconStateNow(boolean selected) {
+        final RLottieDrawable shown = imageView.getAnimatedDrawable();
+        if (iconAtRest && restingSelected == selected && shown != null && !shown.isRunning()) {
+            imageView.stopAnimation();
+            return;
+        }
+        final int res = selected ? tabAnimation.iconToFilled : tabAnimation.iconToOutline;
+        // a new drawable: no frame of an animation that ran on the old one can land after this
+        imageView.clearAnimationDrawable();
+        imageView.setAnimation(res, 24, 24);
+        imageView.stopAnimation();
+        final RLottieDrawable drawable = imageView.getAnimatedDrawable();
+        if (drawable != null) {
+            final int end = (int) (drawable.getFramesCount() * 0.99f);
+            final int frame;
+            if (tabAnimation.endFrameMid != -1) {
+                frame = selected ? tabAnimation.endFrameMid : 0;
+            } else if (tabAnimation.iconToFilled != tabAnimation.iconToOutline) {
+                // each file ends at its state
+                frame = end;
+            } else {
+                frame = selected ? end : 0;
+            }
+            drawable.setPlayInDirectionOfCustomEndFrame(false);
+            drawable.setCustomEndFrame(frame);
+            if (frame > 0) {
+                drawable.setCurrentFrame(frame, false);
+            }
+        }
+        lastIconAnimationRaw = res;
+        lastIsSelected = selected;
+        iconAtRest = true;
+        restingSelected = selected;
+        applyColors();
+    }
+
     public static GlassTabView createMainTab(Context context, Theme.ResourcesProvider resourcesProvider, TabAnimation tabAnimation, @StringRes int stringRes) {
         GlassTabView tab = new GlassTabView(context);
         tab.resourcesProvider = resourcesProvider;
@@ -657,6 +803,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     public static GlassTabView createAttachTab(Context context, Theme.ResourcesProvider resourcesProvider) {
         GlassTabView tab = new GlassTabView(context);
         tab.resourcesProvider = resourcesProvider;
+        tab.iconJumpsWithoutAnimation = true;
         tab.selfMeasure = true;
         tab.textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
         tab.textView.setPadding(dp(8), 0, dp(8), 0);
@@ -740,6 +887,9 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     @Override
     public float measureTextWidth(float textSizeDp) {
+        if (mainTabExpressive) {
+            return textView.getPaint().measureText(textView.getText().toString());
+        }
         if (scaledTextPaint == null) {
             scaledTextPaint = new TextPaint(defaultTextPaint);
         }
@@ -763,6 +913,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     public enum TabAnimation {
         CONTACTS(R.raw.tab_contacts, R.drawable.tabs_contact_active_24, R.drawable.tabs_contacts_24, -1, -1),
+        NEWS(R.raw.tab_news),
         CALLS(R.raw.tab_calls, R.drawable.tabs_calls_active_24, R.drawable.tabs_calls_24, -1, -1),
         CHATS(R.raw.tab_chats, R.drawable.tabs_chats_active_24, R.drawable.tabs_chats_24, -1, -1),
         SETTINGS(R.raw.tab_settings, R.drawable.filled_profile_settings, R.drawable.outline_profile_settings, -1, -1),
@@ -860,6 +1011,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         tabAnimationBot = null;
         lastIconAnimationRaw = 0;
         lastBotIconId = 0;
+        iconAtRest = false;
         imageView.clearAnimationDrawable();
         checkPlayAnimation(false);
     }

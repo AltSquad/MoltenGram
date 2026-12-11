@@ -176,6 +176,10 @@ public class FileLoader extends BaseController {
         void fileLoadProgressChanged(FileLoadOperation operation, String location, long uploadedSize, long totalSize);
     }
 
+    public interface FileLoaderDelegateFactory {
+        FileLoaderDelegate create(int account);
+    }
+
     public static final int MEDIA_DIR_IMAGE = 0;
     public static final int MEDIA_DIR_AUDIO = 1;
     public static final int MEDIA_DIR_VIDEO = 2;
@@ -227,24 +231,36 @@ public class FileLoader extends BaseController {
     private String forceLoadingFile;
 
     private static SparseArray<File> mediaDirs = null;
-    private FileLoaderDelegate delegate = null;
+    private volatile FileLoaderDelegate delegate = null;
 
     private int lastReferenceId;
     private final ConcurrentHashMap<Integer, WeakReference<Object>> parentObjectReferences = new ConcurrentHashMap<>();
 
     private static final FileLoader[] Instance = new FileLoader[UserConfig.MAX_ACCOUNT_COUNT];
+    private static FileLoaderDelegateFactory delegateFactory;
 
-    public static FileLoader getInstance(int num) {
+    public static synchronized FileLoader getInstance(int num) {
         FileLoader localInstance = Instance[num];
         if (localInstance == null) {
-            synchronized (FileLoader.class) {
-                localInstance = Instance[num];
-                if (localInstance == null) {
-                    Instance[num] = localInstance = new FileLoader(num);
-                }
+            localInstance = new FileLoader(num);
+            if (delegateFactory != null) {
+                localInstance.setDelegate(delegateFactory.create(num));
             }
+            Instance[num] = localInstance;
         }
         return localInstance;
+    }
+
+    public static synchronized void setDelegateFactory(FileLoaderDelegateFactory factory) {
+        // Use the same lock as getInstance so registration cannot miss a new loader.
+        // ImageLoader supplies the factory; creating a loader must not initialize it recursively.
+        delegateFactory = factory;
+        for (int account = 0; account < Instance.length; account++) {
+            FileLoader fileLoader = Instance[account];
+            if (fileLoader != null) {
+                fileLoader.setDelegate(factory.create(account));
+            }
+        }
     }
 
     public FileLoader(int instance) {
@@ -591,6 +607,37 @@ public class FileLoader extends BaseController {
         for (int a = 0, N = fileNames.size(); a < N; a++) {
             cancelLoadFile(null, null, null, null, null, fileNames.get(a), true);
         }
+    }
+
+    public void deleteIncompleteDocumentTempFiles(ArrayList<TLRPC.Document> documents) {
+        if (documents == null || documents.isEmpty()) {
+            return;
+        }
+        final ArrayList<TLRPC.Document> docs = new ArrayList<>(documents);
+        fileLoaderQueue.postRunnable(() -> Utilities.stageQueue.postRunnable(() -> {
+            File tempDir = getDirectory(MEDIA_DIR_CACHE);
+            if (tempDir == null) {
+                return;
+            }
+            final String[] suffixes = {".temp", ".temp.enc", ".temp.gz", "_64.pt", "_64.preload", "_64.iv", "_64.iv.enc"};
+            for (int i = 0, N = docs.size(); i < N; i++) {
+                TLRPC.Document doc = docs.get(i);
+                if (doc == null || doc.dc_id == 0 || doc.id == 0) {
+                    continue;
+                }
+                String base = doc.dc_id + "_" + doc.id;
+                for (String suffix : suffixes) {
+                    try {
+                        File file = new File(tempDir, base + suffix);
+                        if (file.exists()) {
+                            file.delete();
+                        }
+                    } catch (Exception e) {
+                        FileLog.e(e);
+                    }
+                }
+            }
+        }));
     }
 
     private void cancelLoadFile(final TLRPC.Document document, final SecureDocument secureDocument, final WebFile webDocument, final TLRPC.FileLocation location, final String locationExt, String name, boolean deleteFile) {

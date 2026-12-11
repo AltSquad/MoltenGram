@@ -48,6 +48,15 @@ object GeneralConfig {
     @JvmField
     val botPrivacyUserId = addConfig("OEGeneralBotPrivacyUserId", ConfigItem.configTypeLong, 0L)
 
+    @JvmField
+    val allowScreenshots = addConfig("OEGeneralAllowScreenshots", ConfigItem.configTypeBool, true)
+
+    @JvmField
+    val moltenBadgesEnabled = addConfig("OEGeneralMoltenBadgesEnabled", ConfigItem.configTypeBool, true)
+
+    @JvmField
+    val moltenBadgesDisplayMode = addConfig("OEGeneralMoltenBadgesDisplayMode", ConfigItem.configTypeInt, 0)
+
     /**
      * «Download Speed Boost» — трёхпозиционный выбор (0: обычный, 1: быстрый,
      * 2: максимальный). Применяется в FileLoadOperation.updateParams: уровень 2
@@ -93,6 +102,28 @@ object GeneralConfig {
     fun crashReports(): Boolean {
         loadConfig(false)
         return crashReports.Bool()
+    }
+
+    @JvmField
+    val noBlurMedia = addConfig("OEGeneralNoBlurMedia", ConfigItem.configTypeBool, false)
+
+    @JvmStatic
+    fun noBlurMedia(): Boolean {
+        ensureLoaded()
+        return noBlurMedia.Bool()
+    }
+
+    @JvmField
+    val keepDownloadsOnChatLeave = addConfig("OEGeneralKeepDownloadsOnChatLeave", ConfigItem.configTypeBool, false)
+
+    @JvmStatic
+    fun keepDownloadsOnChatLeave(): Boolean {
+        ensureLoaded()
+        return keepDownloadsOnChatLeave.Bool()
+    }
+
+    private fun ensureLoaded() {
+        if (!configLoaded) loadConfig(false)
     }
 
     private fun addConfig(key: String, type: Int, defaultValue: Any?): ConfigItem {

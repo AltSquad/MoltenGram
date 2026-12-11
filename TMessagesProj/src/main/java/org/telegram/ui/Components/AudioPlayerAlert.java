@@ -176,6 +176,19 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
     private ActionBarMenuItem playbackSpeedButton;
     private SpeedIconDrawable speedIcon;
     private ActionBarMenuSlider.SpeedSlider speedSlider;
+    private int getSpeedAccentColor(int bgKey) {
+        int bg = androidx.core.graphics.ColorUtils.setAlphaComponent(getThemedColor(bgKey), 255);
+        int color = getThemedColor(Theme.key_featuredStickers_addButtonPressed);
+        if (androidx.core.graphics.ColorUtils.calculateContrast(androidx.core.graphics.ColorUtils.setAlphaComponent(color, 255), bg) >= 2.2) {
+            return color;
+        }
+        color = getThemedColor(Theme.key_featuredStickers_addButton);
+        if (androidx.core.graphics.ColorUtils.calculateContrast(androidx.core.graphics.ColorUtils.setAlphaComponent(color, 255), bg) >= 2.2) {
+            return color;
+        }
+        return getThemedColor(Theme.key_inappPlayerClose);
+    }
+
     private boolean slidingSpeed;
     private ActionBarMenuSubItem[] speedItems = new ActionBarMenuSubItem[6];
     private TextView durationTextView;
@@ -1787,7 +1800,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
     public void updateColors() {
         if (playbackSpeedButton != null) {
             float currentPlaybackSpeed = MediaController.getInstance().getPlaybackSpeed(true);
-            final int color = getThemedColor(!equals(currentPlaybackSpeed, 1.0f) ? Theme.key_featuredStickers_addButtonPressed : Theme.key_inappPlayerClose);
+            final int color = !equals(currentPlaybackSpeed, 1.0f) ? getSpeedAccentColor(Theme.key_dialogBackground) : getThemedColor(Theme.key_inappPlayerClose);
             if (speedIcon != null) {
                 speedIcon.setColor(color);
             }
@@ -3757,7 +3770,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         }
         if (playbackSpeedButton != null) {
             final float currentPlaybackSpeed = MediaController.getInstance().getPlaybackSpeed(true);
-            final int color = getThemedColor(!equals(currentPlaybackSpeed, 1.0f) ? Theme.key_featuredStickers_addButtonPressed : Theme.key_inappPlayerClose);
+            final int color = !equals(currentPlaybackSpeed, 1.0f) ? getSpeedAccentColor(isProfilePlaylist ? Theme.key_windowBackgroundGray : Theme.key_dialogBackground) : getThemedColor(Theme.key_inappPlayerClose);
             if (speedIcon != null) {
                 speedIcon.setColor(color);
             }

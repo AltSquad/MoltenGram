@@ -182,7 +182,7 @@
 <string name="OEBackupImportSectionsTitle">Разделы для импорта</string>
 <string name="OEBackupImportSectionsDesc">Выберите разделы для восстановления из резервной копии:</string>
 <string name="OEBackupSectionGeneral">Основные настройки и оформление</string>
-<string name="OEBackupSectionTor">Сеть и Orbot / Tor</string>
+<string name="OEBackupSectionTor">Сеть и Tor</string>
 <string name="OEBackupSectionShizuku">Обновления и Shizuku</string>
 <string name="OEBackupSectionPlugins">Плагины и дополнения</string>
 <string name="OEBackupSectionMedia">Плеер, медиа и субтитры</string>
@@ -221,4 +221,7 @@
 <string name="BlockedRequests_many">%1$d заблокировано</string>
 <string name="BlockedRequests_other">%1$d заблокировано</string>
 <string name="AdBlockFiltersLoading">Загрузка фильтров…</string>
+    <string name="OEGeneralPushToken">Токен</string>
+    <string name="OEGeneralPushTokenChars">Есть (%1$d симв.)</string>
+    <string name="OEGeneralPushLast">Последний пуш</string>
 </resources>

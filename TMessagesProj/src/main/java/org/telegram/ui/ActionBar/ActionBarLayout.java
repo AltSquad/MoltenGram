@@ -88,6 +88,7 @@ import org.telegram.ui.EmptyBaseFragment;
 import org.telegram.ui.MainTabsActivity;
 import org.telegram.ui.bots.BotWebViewSheet;
 import org.telegram.ui.Components.Bulletin;
+import org.telegram.ui.Components.AttachSheetDialog;
 import org.telegram.ui.Components.ChatAttachAlert;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.FloatingDebug.FloatingDebugController;
@@ -1573,6 +1574,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
     }
 
     private void prepareForMoving() {
+        endPreviewExpandAnimation();
         maybeStartTracking = false;
         startedTracking = true;
         layoutToIgnore = containerViewBack;
@@ -2053,7 +2055,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 currentSpringAnimation.setStartVelocity((velX / containerView.getMeasuredWidth()) * SPRING_MULTIPLIER);
             }
             currentSpringAnimation.addUpdateListener((animation, value, velocity) -> {
-                var progress = value / SPRING_MULTIPLIER;
+                var progress = MathUtils.clamp(value / SPRING_MULTIPLIER, 0f, 1f);
                 containerView.setTranslationX(progress * containerView.getMeasuredWidth());
                 containerViewBack.setTranslationX(-(containerView.getMeasuredWidth() - progress * containerView.getMeasuredWidth()) * 0.35f);
                 setInnerTranslationX(progress * containerView.getMeasuredWidth());
@@ -2652,6 +2654,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         if (bottomSheetTabs != null && !bottomSheetTabs.doNotDismiss) {
             LaunchActivity.dismissAllWeb();
         }
+        endPreviewExpandAnimation();
         if (inPreviewMode && transitionAnimationPreviewMode) {
             if (delayedOpenAnimationRunnable != null) {
                 AndroidUtilities.cancelRunOnUIThread(delayedOpenAnimationRunnable);
@@ -3160,6 +3163,12 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         layoutParams.height = LayoutHelper.MATCH_PARENT;
         fragment.fragmentView.setLayoutParams(layoutParams);
 
+        containerView.setShouldHandleBottomInsets(fragment.getEdgeToEdgeSupportMode());
+        containerView.setDrawNavigationBar(fragment.drawEdgeNavigationBar());
+        try {
+            AndroidUtilities.setLightStatusBar(parentActivity, fragment.isLightStatusBar());
+        } catch (Exception ignore) {}
+
         if (USE_SPRING_ANIMATION) {
             var view = fragment.fragmentView;
             rect.set(view.getLeft(), view.getTop(), view.getRight(), view.getBottom());
@@ -3171,7 +3180,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             }
 
             FloatValueHolder valueHolder = new FloatValueHolder(0);
-            currentSpringAnimation = new SpringAnimation(valueHolder)
+            currentSpringAnimation = previewExpandAnimation = new SpringAnimation(valueHolder)
                     .setSpring(new SpringForce(SPRING_MULTIPLIER)
                             .setStiffness(SPRING_STIFFNESS_PREVIEW_EXPAND)
                             .setDampingRatio(0.6f));
@@ -3188,6 +3197,14 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                 }
             });
             currentSpringAnimation.addEndListener((animation, canceled, value, velocity) -> {
+                if (previewExpandAnimation == animation) {
+                    previewExpandAnimation = null;
+                }
+                if (currentSpringAnimation == animation) {
+                    currentSpringAnimation = null;
+                }
+                view.setScaleX(1f);
+                view.setScaleY(1f);
                 presentFragmentInternalRemoveOld(false, prevFragment);
                 previewOpenAnimationInProgress = false;
                 fragment.onPreviewOpenAnimationEnd();
@@ -3220,14 +3237,20 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
             if (!NekoConfig.disableVibration.Bool()) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
         } catch (Exception ignore) {}
 
-        containerView.setShouldHandleBottomInsets(fragment.getEdgeToEdgeSupportMode());
-        containerView.setDrawNavigationBar(fragment.drawEdgeNavigationBar());
         fragment.setInPreviewMode(false);
         fragment.setInMenuMode(false);
+    }
 
-        try {
-            AndroidUtilities.setLightStatusBar(parentActivity, Theme.getColor(Theme.key_actionBarDefault) == Color.WHITE || (fragment.hasForceLightStatusBar() && !Theme.getCurrentTheme().isDark()));
-        } catch (Exception ignore) {}
+    private SpringAnimation previewExpandAnimation;
+
+    private void endPreviewExpandAnimation() {
+        final SpringAnimation animation = previewExpandAnimation;
+        if (animation != null) {
+            previewExpandAnimation = null;
+            if (animation.isRunning()) {
+                animation.cancel();
+            }
+        }
     }
 
     @Override
@@ -3258,6 +3281,7 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
         if (delegate != null && !delegate.needCloseLastFragment(this) || checkTransitionAnimation() || fragmentsStack.isEmpty()) {
             return;
         }
+        endPreviewExpandAnimation();
         if (transitionAnimationPreviewMode && transitionAnimationInProgress) {
             final boolean alreadyClosing = onCloseAnimationEndRunnable != null;
             onAnimationEndCheck(true);
@@ -3706,6 +3730,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     if (fragment.visibleDialog instanceof BottomSheet) {
                         BottomSheet sheet = (BottomSheet) fragment.visibleDialog;
                         addStartDescriptions(sheet.getThemeDescriptions());
+                    } else if (fragment.visibleDialog instanceof AttachSheetDialog) {
+                        addStartDescriptions(((AttachSheetDialog) fragment.visibleDialog).getThemeDescriptions());
                     } else if (fragment.visibleDialog instanceof AlertDialog) {
                         AlertDialog dialog = (AlertDialog) fragment.visibleDialog;
                         addStartDescriptions(dialog.getThemeDescriptions());
@@ -3723,6 +3749,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     addEndDescriptions(descriptions);
                     if (fragment.visibleDialog instanceof BottomSheet) {
                         addEndDescriptions(((BottomSheet) fragment.visibleDialog).getThemeDescriptions());
+                    } else if (fragment.visibleDialog instanceof AttachSheetDialog) {
+                        addEndDescriptions(((AttachSheetDialog) fragment.visibleDialog).getThemeDescriptions());
                     } else if (fragment.visibleDialog instanceof AlertDialog) {
                         addEndDescriptions(((AlertDialog) fragment.visibleDialog).getThemeDescriptions());
                     }

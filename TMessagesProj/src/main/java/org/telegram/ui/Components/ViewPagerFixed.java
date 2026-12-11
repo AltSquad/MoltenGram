@@ -2249,6 +2249,7 @@ public class ViewPagerFixed extends FrameLayout {
             canvas.translate(listView.getTranslationX(), 0);
             canvas.scale(listView.getScaleX(), 1f, listView.getPivotX() + listLeft, listView.getPivotY());
 
+            if (blurredBackgroundDrawable == null) {
             for (int i = 0, childCount = listView.getChildCount(); i < childCount; i++) {
                 View tabChild = listView.getChildAt(i);
                 if (!(tabChild instanceof TabView) || tabChild.getVisibility() != VISIBLE) {
@@ -2285,6 +2286,7 @@ public class ViewPagerFixed extends FrameLayout {
                 if (scaled) {
                     canvas.restore();
                 }
+            }
             }
 
             if (indicatorWidthf > 0f && pillRight > pillLeft && activeChildAlpha * transitionAlpha > 0.01f) {
@@ -2704,40 +2706,6 @@ public class ViewPagerFixed extends FrameLayout {
                     if (v != null) {
                         return v;
                     }
-                }
-            }
-        }
-        return null;
-    }
-
-    public void drawForBlur(Canvas blurCanvas) {
-        for (int i = 0 ; i < viewPages.length; i++) {
-            if (viewPages[i] != null && viewPages[i].getVisibility() == View.VISIBLE) {
-                RecyclerListView recyclerListView = findRecyclerView(viewPages[i]);
-                if (recyclerListView != null) {
-                    for (int j = 0; j < recyclerListView.getChildCount(); j++) {
-                        View child = recyclerListView.getChildAt(j);
-                        if (child.getY() < dp(203) + dp(100)) {
-                            int restore = blurCanvas.save();
-                            blurCanvas.translate(viewPages[i].getX(), getY() + viewPages[i].getY() + recyclerListView.getY() + child.getY());
-                            child.draw(blurCanvas);
-                            blurCanvas.restoreToCount(restore);
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private RecyclerListView findRecyclerView(View view) {
-        if (view instanceof ViewGroup) {
-            ViewGroup viewGroup = (ViewGroup) view;
-            for (int i = 0; i < viewGroup.getChildCount(); i++) {
-                View child = viewGroup.getChildAt(i);
-                if (child instanceof RecyclerListView) {
-                    return (RecyclerListView) child;
-                } else if (child instanceof ViewGroup) {
-                    findRecyclerView(child);
                 }
             }
         }

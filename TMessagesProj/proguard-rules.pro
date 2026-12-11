@@ -3,9 +3,25 @@
 -keepclassmembernames class * {
     @com.google.android.gms.common.annotation.KeepName *;
 }
--keep class org.webrtc.* { *; }
--keep class org.webrtc.audio.* { *; }
--keep class org.webrtc.voiceengine.* { *; }
+
+-keep @interface androidx.annotation.Keep
+-keep @androidx.annotation.Keep class * { *; }
+-keepclasseswithmembers class * { @androidx.annotation.Keep *; }
+
+# R8 removes the constructor call of an unused library object but keeps its new-instance.
+# ART registers the finalizer at allocation, so such a Path is finalized with mNativePath == 0,
+# and on Android 6-7.1 the native Path finalizer dereferences it (SIGSEGV in FinalizerDaemon).
+# Calls to kept constructors are never dropped, and kept Path fields keep their constructed values.
+-keepclassmembers class * extends android.graphics.Path {
+    <init>(...);
+}
+-keepclassmembers,allowobfuscation class * {
+    android.graphics.Path *;
+    android.graphics.Path[] *;
+}
+
+# org.webrtc and org.jni_zero: TMessagesProj_Modules/webrtc/consumer-rules.pro
+
 -keep class org.telegram.messenger.* { *; }
 # org.telegram.messenger: only the names that native code and reflection resolve at runtime.
 # Before changing these rules see TMessagesProj/proguard-checklist.md and run Tools/r8_keep_check.py.
@@ -27,7 +43,6 @@
 }
 -keep class org.telegram.messenger.camera.* { *; }
 -keep class org.telegram.messenger.secretmedia.* { *; }
--keep class org.telegram.messenger.support.* { *; }
 -keep class org.telegram.messenger.support.* { *; }
 -keep class org.telegram.messenger.time.* { *; }
 -keep class org.telegram.messenger.video.* { *; }
@@ -68,13 +83,20 @@
 # WidgetSandbox: JNI_OnLoad uses RegisterNatives; backend methods are called by native workers.
 -keep class org.telegram.utils.twidget.WidgetSandboxNative { *; }
 -keep class org.telegram.utils.twidget.WidgetSandboxBackend { *; }
+# The isolated engine process's backend (WidgetEngineService): the same JNI callbacks.
+-keep class org.telegram.utils.twidget.WidgetEngineBackend { *; }
+# The app zygote instantiates it by the name in the manifest (android:zygotePreloadName).
+-keep class org.telegram.utils.twidget.WidgetEnginePreload { *; }
+
+# Huawei Services
+
+# Don't warn about checkerframework and Kotlin annotations
+-dontwarn org.checkerframework.**
+-dontwarn javax.annotation.**
 
 -keep class io.nano.tex.** {*;}
 
 # JLatexMath: macro/atom classes are loaded reflectively by Class.forName
--keep class org.scilab.forge.jlatexmath.** { *; }
--keep class ru.noties.jlatexmath.** { *; }
--dontwarn org.scilab.forge.jlatexmath.**
 
 # Used by AtomicReferenceFieldUpdater and sun.misc.Unsafe
 -keepclassmembers class com.google.common.util.concurrent.AbstractFuture** {
@@ -226,6 +248,12 @@
 -keep class com.exteragram.messenger.** { *; }
 -keep class de.robv.android.xposed.** { *; }
 -keep class com.exteragram.hook.** { *; }
+-keep class org.lsposed.hiddenapibypass.** { *; }
+-keep class com.bytedance.shadowhook.** { *; }
+-dontwarn org.lsposed.hiddenapibypass.**
+-dontwarn com.bytedance.shadowhook.**
+-keep class com.google.mlkit.genai.** { *; }
+-dontwarn com.google.mlkit.genai.**
 -keep class kotlin.** { *; }
 -keep class com.google.android.material.** { *; }
 -keep class com.google.zxing.** { *; }
@@ -254,8 +282,6 @@
 -dontwarn com.sun.jna.**
 
 # ONNX Runtime (MobileCLIP-S0 multimodal semantic search)
--keep class ai.onnxruntime.** { *; }
--dontwarn ai.onnxruntime.**
 
 # Text Animation & Chip Folders built-in modules
 -keep class app.exteraless.chats.TextAnimation** { *; }
@@ -285,7 +311,6 @@
 -dontwarn com.nothing.**
 
 -keep class * extends org.telegram.ui.Components.UItem$UItemFactory { *; }
--keep class ** extends org.telegram.ui.Components.UItem$UItemFactory { *; }
 
 -keep class org.telegram.ui.Wallet.WalletPluginFreeze {
     static boolean frozen;

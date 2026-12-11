@@ -49,14 +49,19 @@ import android.text.StaticLayout;
 import android.text.TextPaint;
 import android.text.TextUtils;
 import android.text.TextWatcher;
+import android.util.AttributeSet;
+import android.util.TypedValue;
 import android.view.ActionMode;
 import android.view.Gravity;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.view.ViewTreeObserver;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.ListView;
 import android.widget.TextView;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -71,6 +76,8 @@ import org.telegram.ui.ActionBar.FloatingActionMode;
 import org.telegram.ui.ActionBar.FloatingToolbar;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
+
+import xyz.nextalone.nagram.NaConfig;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -126,6 +133,7 @@ public class EditTextBoldCursor extends EditTextEffects {
     private boolean forceCursorEnd = false;
     private float cursorWidth = 2.0f;
     private boolean supportRtlHint;
+    private boolean showDisableMarkdown;
 
     public boolean ignoreClipTop;
     private boolean cursorDrawn;
@@ -189,11 +197,15 @@ public class EditTextBoldCursor extends EditTextEffects {
         }
 
         public boolean onCreateActionMode(ActionMode mode, Menu menu) {
-            return mWrapped.onCreateActionMode(mode, menu);
+            boolean result = mWrapped.onCreateActionMode(mode, menu);
+            addMarkdownToggle(menu);
+            return result;
         }
 
         public boolean onPrepareActionMode(ActionMode mode, Menu menu) {
-            return mWrapped.onPrepareActionMode(mode, menu);
+            boolean result = mWrapped.onPrepareActionMode(mode, menu);
+            addMarkdownToggle(menu);
+            return result;
         }
 
         public boolean onActionItemClicked(ActionMode mode, MenuItem item) {
@@ -627,6 +639,28 @@ public class EditTextBoldCursor extends EditTextEffects {
         supportRtlHint = value;
     }
 
+    public void setShowDisableMarkdown(boolean value) {
+        showDisableMarkdown = value;
+    }
+
+    private void addMarkdownToggle(Menu menu) {
+        if (showDisableMarkdown && menu != null && menu.findItem(R.id.menu_markdown) == null) {
+            menu.add(R.id.menu_groupbolditalic, R.id.menu_markdown, 20, LocaleController.getString(NaConfig.INSTANCE.getDisableMarkdown().Bool() ? R.string.EnableMarkdown : R.string.DisableMarkdown));
+        }
+    }
+
+    @Override
+    public boolean onTextContextMenuItem(int id) {
+        if (id == R.id.menu_markdown) {
+            NaConfig.INSTANCE.getDisableMarkdown().toggleConfigBool();
+            if (floatingActionMode != null) {
+                floatingActionMode.finish();
+            }
+            return true;
+        }
+        return super.onTextContextMenuItem(id);
+    }
+
     @Override
     protected void onScrollChanged(int horiz, int vert, int oldHoriz, int oldVert) {
         super.onScrollChanged(horiz, vert, oldHoriz, oldVert);
@@ -816,11 +850,37 @@ public class EditTextBoldCursor extends EditTextEffects {
     }
 
     public int hintLayoutOffset;
+    /** [DICTATION] optional shader for the (animated) hint text, e.g. the dictation palette on "Listening…". */
+    public android.graphics.Shader hintShaderOverride;
+
+    /** [DICTATION] a hint drawn on its own, over the field's: one line scaled down to the field's width (never
+     *  ellipsized), its changes animated — "Downloading model… 20 / 30 MB". null = none. */
+    private org.telegram.ui.Dictation.FitHintText fitHint;
+
+    public void setFitHint(CharSequence text, boolean animated) {
+        if (fitHint == null) {
+            if (TextUtils.isEmpty(text)) return;
+            fitHint = new org.telegram.ui.Dictation.FitHintText(this, getPaint().getTextSize());
+        }
+        fitHint.setText(text, animated);
+    }
+
+    private float drawFitHint(Canvas canvas) {
+        if (fitHint == null) return 0f;
+        final float k = fitHint.shown();
+        if (k <= 0f || !hintVisible && hintAlpha == 0) return k;
+        // where the field's own hint is: the padding box, centred vertically; its colour, alpha and shader
+        fitHint.draw(canvas, getPaddingLeft(), getMeasuredWidth() - getPaddingRight(),
+            (getPaddingTop() + getMeasuredHeight() - getPaddingBottom()) / 2f,
+            getPaint().getTextSize(), hintColor, hintShaderOverride, (int) (Color.alpha(hintColor) * hintAlpha));
+        return k;
+    }
 
     private void drawHint(Canvas canvas) {
         if (length() != 0 && !transformHintToHeader) {
             return;
         }
+        final float fitK = drawFitHint(canvas);
         if (hintVisible && hintAlpha != 1.0f || !hintVisible && hintAlpha != 0.0f) {
             long newTime = System.currentTimeMillis();
             long dt = newTime - hintLastUpdateTime;
@@ -841,19 +901,23 @@ public class EditTextBoldCursor extends EditTextEffects {
             }
             invalidate();
         }
+        final float regularAlpha = hintAlpha * (1f - fitK);
+        if (regularAlpha <= 0f) {
+            return;
+        }
         if (hintAnimatedDrawable != null && !TextUtils.isEmpty(hintAnimatedDrawable.getText()) && (hintVisible || hintAlpha != 0)) {
             if (hintAnimatedDrawable2 != null) {
                 if (hintAnimatedDrawable.getCurrentWidth() + hintAnimatedDrawable2.getCurrentWidth() < getMeasuredWidth()) {
                     canvas.save();
                     canvas.translate(hintAnimatedDrawable2.getCurrentWidth() - getMeasuredWidth() + hintAnimatedDrawable.getCurrentWidth(), 0);
-                    hintAnimatedDrawable2.setAlpha((int) (Color.alpha(hintColor) * hintAlpha));
+                    hintAnimatedDrawable2.setAlpha((int) (Color.alpha(hintColor) * regularAlpha));
                     hintAnimatedDrawable2.draw(canvas);
                     canvas.restore();
                     hintAnimatedDrawable.setRightPadding(0);
                 } else {
                     canvas.save();
                     canvas.translate(rightHintOffset, 0);
-                    hintAnimatedDrawable2.setAlpha((int) (Color.alpha(hintColor) * hintAlpha));
+                    hintAnimatedDrawable2.setAlpha((int) (Color.alpha(hintColor) * regularAlpha));
                     hintAnimatedDrawable2.draw(canvas);
                     canvas.restore();
                     hintAnimatedDrawable.setRightPadding(hintAnimatedDrawable2.getCurrentWidth() + dp(2) - rightHintOffset);
@@ -861,8 +925,11 @@ public class EditTextBoldCursor extends EditTextEffects {
             } else {
                 hintAnimatedDrawable.setRightPadding(0);
             }
-            hintAnimatedDrawable.setAlpha((int) (Color.alpha(hintColor) * hintAlpha));
+            hintAnimatedDrawable.setAlpha((int) (Color.alpha(hintColor) * regularAlpha));
+            final android.graphics.Shader prevShader = hintAnimatedDrawable.getPaint().getShader();
+            if (hintShaderOverride != null) hintAnimatedDrawable.getPaint().setShader(hintShaderOverride); // [DICTATION]
             hintAnimatedDrawable.draw(canvas);
+            if (hintShaderOverride != null) hintAnimatedDrawable.getPaint().setShader(prevShader);
         } else if (hintLayout != null && (hintVisible || hintAlpha != 0)) {
             int oldColor = getPaint().getColor();
 
@@ -892,8 +959,10 @@ public class EditTextBoldCursor extends EditTextEffects {
                 getPaint().setColor(ColorUtils.blendARGB(hintColor, headerHintColor, headerAnimationProgress));
             } else {
                 getPaint().setColor(hintColor);
-                getPaint().setAlpha((int) (255 * hintAlpha * (Color.alpha(hintColor) / 255.0f)));
+                getPaint().setAlpha((int) (255 * regularAlpha * (Color.alpha(hintColor) / 255.0f)));
             }
+            final android.graphics.Shader prevPaintShader = getPaint().getShader();
+            if (hintShaderOverride != null && !transformHintToHeader) getPaint().setShader(hintShaderOverride); // [DICTATION]
             if (hintAnimator != null && hintAnimator.animateTextChange) {
                 canvas.save();
                 canvas.clipRect(0, 0, getMeasuredWidth(), getMeasuredHeight());
@@ -906,6 +975,7 @@ public class EditTextBoldCursor extends EditTextEffects {
                     hintLayout.draw(canvas);
                 }
             }
+            if (hintShaderOverride != null) getPaint().setShader(prevPaintShader);
             getPaint().setColor(oldColor);
             canvas.restore();
         }
@@ -999,6 +1069,7 @@ public class EditTextBoldCursor extends EditTextEffects {
                     rect.top = rect.centerY() - cursorSize / 2;
                     rect.bottom = rect.top + cursorSize;
                     gradientDrawable.setBounds(rect);
+                    smoothCursor(canvas, rect);
                     drawCursor(canvas, gradientDrawable);
                     canvas.restore();
                 }
@@ -1028,6 +1099,7 @@ public class EditTextBoldCursor extends EditTextEffects {
                     rect.top = rect.centerY() - cursorSize / 2;
                     rect.bottom = rect.top + cursorSize;
                     gradientDrawable.setBounds(rect);
+                    smoothCursor(canvas, rect);
                     drawCursor(canvas, gradientDrawable);
                     canvas.restore();
                     cursorDrawn = false;
@@ -1128,6 +1200,36 @@ public class EditTextBoldCursor extends EditTextEffects {
             }
         }
         return getTotalPaddingTop() - getExtendedPaddingTop();
+    }
+
+    /** [DICTATION] the cursor glides to its new position instead of jumping (dictated text grows in bursts). */
+    public boolean smoothCursorEnabled;
+    private float cursorAnimX = Float.NaN, cursorAnimY;
+    private long cursorAnimTime;
+
+    /** Moves the canvas from the cursor's target {@code r} to where it is on its way there. */
+    private void smoothCursor(Canvas canvas, Rect r) {
+        if (!smoothCursorEnabled) {
+            cursorAnimX = Float.NaN;
+            return;
+        }
+        final long now = SystemClock.uptimeMillis();
+        if (Float.isNaN(cursorAnimX)) {
+            cursorAnimX = r.left;
+            cursorAnimY = r.top;
+        } else {
+            final float k = 1f - (float) Math.exp(-Math.min(64, now - cursorAnimTime) / 60f);
+            cursorAnimX += (r.left - cursorAnimX) * k;
+            cursorAnimY += (r.top - cursorAnimY) * k;
+            if (Math.abs(r.left - cursorAnimX) < .5f && Math.abs(r.top - cursorAnimY) < .5f) {
+                cursorAnimX = r.left;
+                cursorAnimY = r.top;
+            } else {
+                postInvalidateOnAnimation();
+            }
+        }
+        cursorAnimTime = now;
+        canvas.translate(cursorAnimX - r.left, cursorAnimY - r.top);
     }
 
     protected void drawCursor(Canvas canvas, GradientDrawable drawable) {
@@ -1448,6 +1550,182 @@ public class EditTextBoldCursor extends EditTextEffects {
             ellipsizeGradient = new LinearGradient(0, 0, ellipsizeWidth, 0, new int[] {0xFFFFFFFF, 0x00FFFFFF}, new float[] {0.4f, 1}, Shader.TileMode.CLAMP);
             ellipsizePaint.setShader(ellipsizeGradient);
             ellipsizeMatrix = new Matrix();
+        }
+    }
+
+    /**
+     * Material 3 themed spellcheck suggestion item inflated by Android's
+     * {@code Editor.SuggestionsPopupWindow} via {@code android:textEditSuggestionItemLayout}.
+     * Ensures readable contrast in both dark and light Telegram themes and applies
+     * M3 surface, elevation, typography, and accent styling to the surrounding popup.
+     */
+    @Keep
+    public static class SuggestionItemView extends TextView {
+
+        public SuggestionItemView(Context context) {
+            super(context);
+            init();
+        }
+
+        public SuggestionItemView(Context context, @Nullable AttributeSet attrs) {
+            super(context, attrs);
+            init();
+        }
+
+        public SuggestionItemView(Context context, @Nullable AttributeSet attrs, int defStyleAttr) {
+            super(context, attrs, defStyleAttr);
+            init();
+        }
+
+        private void init() {
+            setMinHeight(dp(48));
+            setPadding(dp(16), dp(12), dp(16), dp(12));
+            setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+            setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+            setSingleLine(true);
+            setEllipsize(TextUtils.TruncateAt.END);
+            applyTheme();
+        }
+
+        private static int resolveSurfaceColor() {
+            int fallback = Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground) | 0xFF000000;
+            boolean dark = ColorUtils.calculateLuminance(fallback) < 0.5;
+            Integer monet = tw.nekomimi.nekogram.helpers.MonetHelper.getColorOrNull(
+                    dark ? "surface_container_high_dark" : "surface_container_high_light");
+            return monet != null ? (monet | 0xFF000000) : fallback;
+        }
+
+        private static int resolveOnSurfaceColor(int surfaceColor) {
+            boolean dark = ColorUtils.calculateLuminance(surfaceColor) < 0.5;
+            Integer monet = tw.nekomimi.nekogram.helpers.MonetHelper.getColorOrNull(
+                    dark ? "on_surface_dark" : "on_surface_light");
+            int textColor = monet != null
+                    ? (monet | 0xFF000000)
+                    : (Theme.getColor(Theme.key_windowBackgroundWhiteBlackText) | 0xFF000000);
+            if (ColorUtils.calculateContrast(textColor, surfaceColor) < 4.5) {
+                textColor = dark ? 0xFFE6E1E5 : 0xFF1C1B1F;
+            }
+            return textColor;
+        }
+
+        private static int resolvePrimaryColor(int surfaceColor) {
+            boolean dark = ColorUtils.calculateLuminance(surfaceColor) < 0.5;
+            Integer monet = tw.nekomimi.nekogram.helpers.MonetHelper.getColorOrNull(
+                    dark ? "primary_dark" : "primary_light");
+            int accentColor = monet != null
+                    ? (monet | 0xFF000000)
+                    : (Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4) | 0xFF000000);
+            if (ColorUtils.calculateContrast(accentColor, surfaceColor) < 3.0) {
+                accentColor = dark ? 0xFFA8C7FA : 0xFF0B57D0;
+            }
+            return accentColor;
+        }
+
+        @Override
+        public void setText(CharSequence text, BufferType type) {
+            if (text instanceof android.text.Spanned) {
+                android.text.SpannableStringBuilder clean = new android.text.SpannableStringBuilder(text);
+                Object[] spans = clean.getSpans(0, clean.length(), Object.class);
+                if (spans != null) {
+                    for (Object span : spans) {
+                        if (span instanceof android.text.style.TextAppearanceSpan
+                                || span instanceof android.text.style.ForegroundColorSpan) {
+                            clean.removeSpan(span);
+                        }
+                    }
+                }
+                super.setText(clean, BufferType.SPANNABLE);
+            } else {
+                super.setText(text, type);
+            }
+            applyTheme();
+        }
+
+        private void applyTheme() {
+            int surfaceColor = resolveSurfaceColor();
+            int textColor = resolveOnSurfaceColor(surfaceColor);
+            setTextColor(textColor);
+            setBackground(Theme.getSelectorDrawable(false));
+        }
+
+        @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            applyTheme();
+            styleSuggestionPopupContainer();
+        }
+
+        private void styleSuggestionPopupContainer() {
+            ViewParent parent = getParent();
+            if (!(parent instanceof ListView)) {
+                return;
+            }
+            ListView listView = (ListView) parent;
+            listView.setCacheColorHint(Color.TRANSPARENT);
+            listView.setDivider(null);
+            listView.setDividerHeight(0);
+            listView.setSelector(Theme.getSelectorDrawable(false));
+            listView.setPadding(0, dp(4), 0, dp(4));
+            listView.setClipToPadding(false);
+
+            ViewParent listParent = listView.getParent();
+            if (!(listParent instanceof ViewGroup)) {
+                return;
+            }
+            ViewGroup container = (ViewGroup) listParent;
+            int surfaceColor = resolveSurfaceColor();
+            int onSurface = resolveOnSurfaceColor(surfaceColor);
+            int dividerColor = ColorUtils.setAlphaComponent(onSurface, 18);
+            int accentColor = resolvePrimaryColor(surfaceColor);
+
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(surfaceColor);
+            bg.setCornerRadius(dp(16));
+            container.setBackground(bg);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                container.setElevation(dp(6));
+                container.setClipToOutline(true);
+            }
+
+            ViewParent popupDecor = container.getParent();
+            if (popupDecor instanceof View) {
+                ((View) popupDecor).setBackgroundColor(Color.TRANSPARENT);
+            }
+
+            stylePopupSiblings(container, listView, accentColor, dividerColor);
+        }
+
+        private static void stylePopupSiblings(ViewGroup group, View skipListView, int accentColor, int outlineColor) {
+            int count = group.getChildCount();
+            for (int i = 0; i < count; i++) {
+                View child = group.getChildAt(i);
+                if (child == skipListView) {
+                    continue;
+                }
+                if (child instanceof TextView) {
+                    TextView tv = (TextView) child;
+                    tv.setTextColor(accentColor);
+                    tv.setMinHeight(dp(48));
+                    tv.setPadding(dp(16), dp(12), dp(16), dp(12));
+                    tv.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+                    tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+                    tv.setTypeface(AndroidUtilities.bold());
+                    tv.setBackground(Theme.getSelectorDrawable(false));
+                    Drawable[] drawables = tv.getCompoundDrawablesRelative();
+                    if (drawables != null) {
+                        PorterDuffColorFilter filter = new PorterDuffColorFilter(accentColor, PorterDuff.Mode.SRC_IN);
+                        for (Drawable d : drawables) {
+                            if (d != null) {
+                                d.mutate().setColorFilter(filter);
+                            }
+                        }
+                    }
+                } else if (child instanceof ViewGroup) {
+                    stylePopupSiblings((ViewGroup) child, skipListView, accentColor, outlineColor);
+                } else {
+                    child.setBackgroundColor(outlineColor);
+                }
+            }
         }
     }
 

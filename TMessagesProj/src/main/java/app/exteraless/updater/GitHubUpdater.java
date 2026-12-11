@@ -44,14 +44,15 @@ import okhttp3.Request;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
 import tw.nekomimi.nekogram.helpers.remote.UpdateHelper;
+import tw.nekomimi.nekogram.utils.HttpClient;
 import xyz.nextalone.nagram.NaConfig;
 
 public final class GitHubUpdater {
 
-    private static final String REPO = "MoltenSt4r/MoltenGram";
+    private static final String REPO = "AltSquad/MoltenGram";
     public static final String RELEASES_URL = "https://github.com/" + REPO + "/releases";
     private static final String API = "https://api.github.com/repos/" + REPO;
-    private static final int RELEASES_PER_PAGE = 30;
+    private static final int RELEASES_PER_PAGE = 50;
     private static final int MAX_RELEASE_PAGES = 3;
     private static final long AUTO_INTERVAL = TimeUnit.HOURS.toMillis(6);
     private static final String PREFS = "exteraless_updater";
@@ -101,7 +102,8 @@ public final class GitHubUpdater {
         if (client == null) {
             synchronized (GitHubUpdater.class) {
                 if (client == null) {
-                    client = new OkHttpClient.Builder()
+                    client = HttpClient.INSTANCE.getInstance().newBuilder()
+                            .callTimeout(0, TimeUnit.SECONDS)
                             .connectTimeout(20, TimeUnit.SECONDS)
                             .readTimeout(60, TimeUnit.SECONDS)
                             .build();
@@ -220,7 +222,8 @@ public final class GitHubUpdater {
     private static JSONObject getJson(String url) throws Exception {
         Request request = new Request.Builder().url(url)
                 .header("Accept", "application/vnd.github+json")
-                .header("User-Agent", "exteraless")
+                .header("Cache-Control", "no-cache")
+                .header("User-Agent", "MoltenGram/" + BuildConfig.BUILD_VERSION_STRING + " (Android)")
                 .build();
         try (Response response = client().newCall(request).execute()) {
             ResponseBody body = response.body();
@@ -238,7 +241,15 @@ public final class GitHubUpdater {
     public static List<Release> fetchRecentReleases(boolean includeBeta, boolean includeCanary) throws Exception {
         List<Release> collected = new ArrayList<>();
         for (int page = 1; page <= MAX_RELEASE_PAGES; page++) {
-            JSONObject wrapper = getJson(API + "/releases?per_page=" + RELEASES_PER_PAGE + "&page=" + page);
+            JSONObject wrapper;
+            try {
+                wrapper = getJson(API + "/releases?per_page=" + RELEASES_PER_PAGE + "&page=" + page);
+            } catch (Exception e) {
+                if (page > 1 && !collected.isEmpty()) {
+                    break;
+                }
+                throw e;
+            }
             JSONArray releases = wrapper == null ? null : wrapper.optJSONArray("items");
             if (releases == null || releases.length() == 0) {
                 break;
@@ -277,7 +288,7 @@ public final class GitHubUpdater {
                 release.published = assetTime > 0 ? assetTime : relTime;
                 collected.add(release);
             }
-            if (releases.length() < RELEASES_PER_PAGE) {
+            if (releases.length() < RELEASES_PER_PAGE || !collected.isEmpty()) {
                 break;
             }
         }
@@ -406,16 +417,41 @@ public final class GitHubUpdater {
         return 0;
     }
 
+    private static boolean containsCommitHash(String text, String commit) {
+        if (TextUtils.isEmpty(text) || TextUtils.isEmpty(commit)) {
+            return false;
+        }
+        String shortCommit = commit.trim();
+        if (shortCommit.length() > 7) {
+            shortCommit = shortCommit.substring(0, 7);
+        }
+        if (shortCommit.length() < 7) {
+            return false;
+        }
+        return text.toLowerCase(Locale.US).contains(shortCommit.toLowerCase(Locale.US));
+    }
+
     private static Boolean isNewer(Release release) throws Exception {
+        if (release == null) {
+            return Boolean.FALSE;
+        }
+        String commit = BuildConfig.BUILD_COMMIT_ID;
+        if (!TextUtils.isEmpty(commit)) {
+            if (containsCommitHash(release.apkName, commit)
+                    || containsCommitHash(release.tag, commit)
+                    || containsCommitHash(release.name, commit)
+                    || containsCommitHash(release.body, commit)) {
+                return Boolean.FALSE;
+            }
+        }
         Integer versionOrder = compareVersion(release);
         if (versionOrder != null && versionOrder != 0) {
             return versionOrder > 0;
         }
         int remoteBuild = extractApkBuildCode(release.apkName);
-        if (remoteBuild > 0 && BuildConfig.VERSION_CODE > 0) {
+        if (remoteBuild >= 20000 && BuildConfig.VERSION_CODE >= 20000) {
             return remoteBuild > BuildConfig.VERSION_CODE;
         }
-        String commit = BuildConfig.BUILD_COMMIT_ID;
         if (!TextUtils.isEmpty(commit)) {
             JSONObject compare = getJson(API + "/compare/" + commit + "..." + Uri.encode(release.tag));
             if (compare != null) {
@@ -425,7 +461,11 @@ public final class GitHubUpdater {
         if (BuildConfig.BUILD_TIMESTAMP > 0) {
             JSONObject item = getJson(API + "/releases/tags/" + Uri.encode(release.tag));
             long published = item == null ? 0 : parseDate(item.optString("published_at"));
-            return published > BuildConfig.BUILD_TIMESTAMP * 1000L;
+            // Require a 45-minute grace margin so CI compile+upload time never triggers a self-update loop.
+            long buildMs = BuildConfig.BUILD_TIMESTAMP > 100000000000L
+                    ? BuildConfig.BUILD_TIMESTAMP
+                    : BuildConfig.BUILD_TIMESTAMP * 1000L;
+            return published > buildMs + 45L * 60L * 1000L;
         }
         return versionOrder != null ? Boolean.FALSE : null;
     }

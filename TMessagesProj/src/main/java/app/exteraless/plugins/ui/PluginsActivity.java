@@ -8,9 +8,16 @@ import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.text.SpannableStringBuilder;
+import android.text.Spanned;
 import android.text.TextUtils;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
+
+import androidx.annotation.NonNull;
+import androidx.recyclerview.widget.RecyclerView;
+
+import me.vkryl.android.animator.BoolAnimator;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.ui.Components.BulletinFactory;
@@ -25,8 +32,16 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalRecyclerView;
+import org.telegram.ui.Components.ColoredImageSpan;
+import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.RecyclerListView;
+import org.telegram.ui.Components.ScaleStateListAnimator;
+import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
+import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProviderThemed;
+import org.telegram.ui.ProfileActivity;
+import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
 import org.telegram.utils.glass.BaseFragmentSimpleGlass;
+import org.telegram.utils.glass.source.GlassSourceColor;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -69,6 +84,11 @@ public class PluginsActivity extends BaseFragment {
     private static final int MENU_CHECK_UPDATES = 5;
     private static final int MENU_EXPORT_PLUGINS = 6;
     private static final int MENU_IMPORT_PLUGINS = 7;
+    private static final int MENU_SORT_PLUGINS = 8;
+
+    private static final int SORT_BY_NAME = 0;
+    private static final int SORT_BY_ENABLED = 1;
+    private static final int SORT_BY_RECENT = 2;
     private static final int REQUEST_CODE_IMPORT_PLUGINS = 9801;
 
     private static final int ID_ENGINE_TOGGLE = -1;
@@ -76,10 +96,22 @@ public class PluginsActivity extends BaseFragment {
 
     private static final int REQUEST_CODE_PICK_PLUGIN = 9781;
 
+    private static final int STORE_BUTTON_HEIGHT = 60;
+
     private UniversalRecyclerView listView;
     private final List<Plugin> plugins = new ArrayList<>();
     private PluginsEmptyCell emptyCell;
     private String searchQuery;
+    private boolean searching = false;
+    private ProfileActivity.Button2 storeButton;
+    private boolean storeButtonScrollShown = true;
+    private int storeButtonInset = 0;
+    private final BoolAnimator storeButtonVisibility = new BoolAnimator(
+            0,
+            (id, factor, fraction, callee) -> updateStoreButtonPosition(),
+            CubicBezierInterpolator.EASE_OUT_QUINT,
+            380L
+    );
 
     @Override
     public View createView(Context context) {
@@ -105,6 +137,8 @@ public class PluginsActivity extends BaseFragment {
                     exportPlugins();
                 } else if (id == MENU_IMPORT_PLUGINS) {
                     openImportPicker();
+                } else if (id == MENU_SORT_PLUGINS) {
+                    showSortDialog();
                 } else if (id == MENU_CLEAR_LOGS) {
                     app.exteraless.plugins.PluginLog.clear();
                     BulletinFactory.of(PluginsActivity.this)
@@ -114,15 +148,32 @@ public class PluginsActivity extends BaseFragment {
             }
         });
 
+        org.telegram.ui.ActionBar.ActionBarMenu menu = actionBar.createMenu();
+        final org.telegram.ui.ActionBar.ActionBarMenuItem[] extraMenuItems = new org.telegram.ui.ActionBar.ActionBarMenuItem[2];
         org.telegram.ui.ActionBar.ActionBarMenuItem search =
-                actionBar.createMenu().addItem(MENU_SEARCH, R.drawable.ic_ab_search_solar)
+                menu.addItem(MENU_SEARCH, R.drawable.msg_search)
                         .setIsSearchField(true)
                         .setActionBarMenuItemSearchListener(
                                 new org.telegram.ui.ActionBar.ActionBarMenuItem.ActionBarMenuItemSearchListener() {
                                     @Override
+                                    public void onSearchExpand() {
+                                        searching = true;
+                                        for (org.telegram.ui.ActionBar.ActionBarMenuItem item : extraMenuItems) {
+                                            if (item != null) item.setVisibility(View.GONE);
+                                        }
+                                        updateStoreButton(true);
+                                    }
+
+                                    @Override
                                     public void onSearchCollapse() {
+                                        searching = false;
                                         searchQuery = null;
+                                        storeButtonScrollShown = true;
+                                        for (org.telegram.ui.ActionBar.ActionBarMenuItem item : extraMenuItems) {
+                                            if (item != null) item.setVisibility(View.VISIBLE);
+                                        }
                                         updateRows();
+                                        updateStoreButton(true);
                                     }
 
                                     @Override
@@ -132,13 +183,13 @@ public class PluginsActivity extends BaseFragment {
                                     }
                                 });
         search.setSearchFieldHint(getString(R.string.Search));
-        actionBar.createMenu().addItem(MENU_CHECK_UPDATES, R.drawable.msg_retry);
-        actionBar.createMenu().addItem(MENU_STORE, R.drawable.menu_shop);
-        actionBar.createMenu().addItem(MENU_INFO, R.drawable.msg_info);
+        extraMenuItems[0] = menu.addItem(MENU_INFO, R.drawable.msg_info);
         org.telegram.ui.ActionBar.ActionBarMenuItem other =
-                actionBar.createMenu().addItem(MENU_OTHER, R.drawable.ic_ab_other);
-        other.addSubItem(MENU_EXPORT_PLUGINS, R.drawable.msg_shareout, getString(R.string.PluginsExportAll));
-        other.addSubItem(MENU_IMPORT_PLUGINS, R.drawable.msg_download, getString(R.string.PluginsImportAll));
+                menu.addItem(MENU_OTHER, R.drawable.ic_ab_other);
+        extraMenuItems[1] = other;
+        other.addSubItem(MENU_STORE, R.drawable.menu_shop, getString(R.string.PluginsStoreTitle));
+        other.addSubItem(MENU_CHECK_UPDATES, R.drawable.msg_retry, getString(R.string.PluginsStoreUpdate));
+        addSortSubmenu(other);
         other.addSubItem(MENU_EXPORT_LOGS, R.drawable.msg_share, getString(R.string.PluginsExportLogs));
         other.addSubItem(MENU_CLEAR_LOGS, R.drawable.msg_delete, getString(R.string.PluginsClearLogs));
 
@@ -147,6 +198,13 @@ public class PluginsActivity extends BaseFragment {
 
         refreshPlugins(false);
         emptyCell = new PluginsEmptyCell(context, getCurrentAccount());
+        emptyCell.setOnStoreClick(() -> {
+            if (!TextUtils.isEmpty(searchQuery) && !searchQuery.trim().isEmpty()) {
+                openPluginStoreWithQuery(searchQuery.trim());
+            } else {
+                openPluginStore();
+            }
+        });
         listView = new UniversalRecyclerView(this, this::fillItems, this::onItemClick,
                 this::onItemLongClick) {
             @Override
@@ -160,6 +218,51 @@ public class PluginsActivity extends BaseFragment {
         contentView.addView(listView,
                 LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
+        SpannableStringBuilder storeText = new SpannableStringBuilder("C " + getString(R.string.PluginsStoreTitle));
+        storeText.setSpan(new ColoredImageSpan(R.drawable.menu_shop), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+
+        GlassSourceColor blurSource = new GlassSourceColor();
+        blurSource.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
+
+        storeButton = new ProfileActivity.Button2(context);
+        storeButton.setBackground(
+                new BlurredBackgroundDrawableViewFactory(blurSource)
+                        .create(storeButton, new BlurredBackgroundColorProviderThemed(resourceProvider, Theme.key_windowBackgroundWhite))
+                        .setPadding(dp(8))
+                        .setRadius(dp(22))
+        );
+        ScaleStateListAnimator.apply(storeButton, 0.02f, 1.2f);
+        ButtonWithCounterView innerButton = new ButtonWithCounterView(context, resourceProvider);
+        innerButton.setUseWrapContent(true);
+        innerButton.setPadding(dp(16), 0, dp(16), 0);
+        innerButton.setRoundRadius(19);
+        innerButton.setText(storeText, false);
+        innerButton.setStateListAnimator(null);
+        storeButton.addView(innerButton,
+                LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER));
+        storeButton.setOnClickListener(v -> openPluginStore());
+        contentView.addView(storeButton,
+                LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, STORE_BUTTON_HEIGHT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
+        updateStoreButton(false);
+        updateStoreButtonPosition();
+
+        listView.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override
+            public void onScrollStateChanged(@NonNull RecyclerView recyclerView, int newState) {
+                if (newState == RecyclerView.SCROLL_STATE_DRAGGING && getParentActivity() != null) {
+                    AndroidUtilities.hideKeyboard(getParentActivity().getCurrentFocus());
+                }
+            }
+
+            @Override
+            public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
+                if (dy != 0) {
+                    storeButtonScrollShown = dy < 0;
+                }
+                updateStoreButton(true);
+            }
+        });
+
         fragmentView = contentView;
         return fragmentView;
     }
@@ -172,14 +275,15 @@ public class PluginsActivity extends BaseFragment {
         presentFragment(store);
     }
 
+    private void openPluginStoreWithQuery(String query) {
+        PluginStoreActivity store = new PluginStoreActivity(query);
+        presentFragment(store);
+    }
+
     // ---------- список ----------
 
     private void refreshPlugins(boolean rescan) {
         PluginsController controller = PluginsController.getInstance();
-        if (rescan && controller.isEngineEnabled()) {
-            // Движок стартует асинхронно; rescan сам выйдет, если он ещё не поднялся.
-            controller.rescanPlugins();
-        }
         plugins.clear();
         plugins.addAll(controller.getPluginsSnapshot());
         final Set<String> pinnedIds = new HashSet<>();
@@ -188,27 +292,138 @@ public class PluginsActivity extends BaseFragment {
                 pinnedIds.add(plugin.id);
             }
         }
+        final int sortMode = getSortMode();
+        final java.util.Map<String, Long> modifiedMap = new java.util.HashMap<>();
+        if (sortMode == SORT_BY_RECENT) {
+            for (Plugin p : plugins) {
+                long m = 0L;
+                if (!TextUtils.isEmpty(p.path)) {
+                    try {
+                        m = new java.io.File(p.path).lastModified();
+                    } catch (Throwable ignore) {
+                    }
+                }
+                modifiedMap.put(p.id, m);
+            }
+        }
         plugins.sort((a, b) -> {
-            // Закреплённые — наверх: список плагинов растёт, и нужные иначе
-            // тонут среди остальных по алфавиту.
             boolean pinnedA = pinnedIds.contains(a.id);
             boolean pinnedB = pinnedIds.contains(b.id);
             if (pinnedA != pinnedB) {
                 return pinnedA ? -1 : 1;
             }
+            if (sortMode == SORT_BY_ENABLED && a.enabled != b.enabled) {
+                return a.enabled ? -1 : 1;
+            }
+            if (sortMode == SORT_BY_RECENT) {
+                long ma = modifiedMap.containsKey(a.id) ? modifiedMap.get(a.id) : 0L;
+                long mb = modifiedMap.containsKey(b.id) ? modifiedMap.get(b.id) : 0L;
+                if (ma != mb) {
+                    return Long.compare(mb, ma);
+                }
+            }
             return String.CASE_INSENSITIVE_ORDER.compare(a.getDisplayName(), b.getDisplayName());
         });
+        if (rescan && controller.isEngineEnabled()) {
+            // Never block the UI thread on synchronized rescanPlugins(); refresh on completion.
+            controller.rescanPlugins(() -> {
+                if (fragmentView == null) {
+                    return;
+                }
+                refreshPlugins(false);
+                updateRows();
+            });
+        }
+    }
+
+    private org.telegram.ui.ActionBar.ActionBarMenuSubItem sortItemName;
+    private org.telegram.ui.ActionBar.ActionBarMenuSubItem sortItemEnabled;
+    private org.telegram.ui.ActionBar.ActionBarMenuSubItem sortItemRecent;
+
+    private void addSortSubmenu(org.telegram.ui.ActionBar.ActionBarMenuItem menu) {
+        final org.telegram.ui.Components.PopupSwipeBackLayout swipeBack = menu.getPopupLayout().getSwipeBack();
+        final org.telegram.ui.ActionBar.ActionBarPopupWindow.ActionBarPopupWindowLayout sortLayout =
+                new org.telegram.ui.ActionBar.ActionBarPopupWindow.ActionBarPopupWindowLayout(menu.getContext(), 0, getResourceProvider());
+        sortLayout.setFitItems(true);
+        org.telegram.ui.ActionBar.ActionBarMenuItem.addItem(sortLayout, R.drawable.msg_arrow_back, getString(R.string.Back), false, getResourceProvider())
+                .setOnClickListener(view -> swipeBack.closeForeground());
+        org.telegram.ui.ActionBar.ActionBarMenuItem.addColoredGap(sortLayout, getResourceProvider());
+        sortItemName = addSortAction(menu, sortLayout, R.string.PluginsSortName, SORT_BY_NAME);
+        sortItemEnabled = addSortAction(menu, sortLayout, R.string.PluginsSortEnabled, SORT_BY_ENABLED);
+        sortItemRecent = addSortAction(menu, sortLayout, R.string.PluginsSortRecent, SORT_BY_RECENT);
+        updateSortChecks();
+        menu.addSwipeBackItem(R.drawable.msg_contacts_name, null, getString(R.string.PluginsSort), sortLayout);
+    }
+
+    private org.telegram.ui.ActionBar.ActionBarMenuSubItem addSortAction(
+            org.telegram.ui.ActionBar.ActionBarMenuItem menu,
+            org.telegram.ui.ActionBar.ActionBarPopupWindow.ActionBarPopupWindowLayout layout,
+            int titleRes,
+            int mode) {
+        final org.telegram.ui.ActionBar.ActionBarMenuSubItem item =
+                org.telegram.ui.ActionBar.ActionBarMenuItem.addItem(layout, 0, getString(titleRes), true, getResourceProvider());
+        item.setOnClickListener(view -> {
+            org.telegram.messenger.ApplicationLoader.applicationContext
+                    .getSharedPreferences("exteraless_plugins_ui", Context.MODE_PRIVATE)
+                    .edit().putInt("sort_mode", mode).apply();
+            updateSortChecks();
+            refreshPlugins(false);
+            updateRows();
+            menu.closeSubMenu();
+        });
+        return item;
+    }
+
+    private void updateSortChecks() {
+        int current = getSortMode();
+        if (sortItemName != null) sortItemName.setChecked(current == SORT_BY_NAME);
+        if (sortItemEnabled != null) sortItemEnabled.setChecked(current == SORT_BY_ENABLED);
+        if (sortItemRecent != null) sortItemRecent.setChecked(current == SORT_BY_RECENT);
+    }
+
+    private int getSortMode() {
+        return org.telegram.messenger.ApplicationLoader.applicationContext
+                .getSharedPreferences("exteraless_plugins_ui", Context.MODE_PRIVATE)
+                .getInt("sort_mode", SORT_BY_NAME);
+    }
+
+    private void showSortDialog() {
+        android.app.Activity activity = getParentActivity();
+        if (activity == null) return;
+        int current = getSortMode();
+        CharSequence[] options = {
+                getString(R.string.PluginsSortName),
+                getString(R.string.PluginsSortEnabled),
+                getString(R.string.PluginsSortRecent)
+        };
+        int[] icons = {
+                current == SORT_BY_NAME ? R.drawable.msg_select : 0,
+                current == SORT_BY_ENABLED ? R.drawable.msg_select : 0,
+                current == SORT_BY_RECENT ? R.drawable.msg_select : 0
+        };
+        new org.telegram.ui.ActionBar.AlertDialog.Builder(activity)
+                .setTitle(getString(R.string.PluginsSort))
+                .setItems(options, icons, (d, which) -> {
+                    org.telegram.messenger.ApplicationLoader.applicationContext
+                            .getSharedPreferences("exteraless_plugins_ui", Context.MODE_PRIVATE)
+                            .edit().putInt("sort_mode", which).apply();
+                    refreshPlugins(false);
+                    updateRows();
+                })
+                .show();
     }
 
     private List<Plugin> visiblePlugins() {
-        if (TextUtils.isEmpty(searchQuery)) {
+        if (TextUtils.isEmpty(searchQuery) || searchQuery.trim().isEmpty()) {
             return plugins;
         }
-        String query = searchQuery.toLowerCase(Locale.ROOT);
+        String query = searchQuery.trim().toLowerCase(Locale.ROOT);
         List<Plugin> filtered = new ArrayList<>();
         for (Plugin plugin : plugins) {
             if (plugin.getDisplayName().toLowerCase(Locale.ROOT).contains(query)
-                    || (plugin.id != null && plugin.id.toLowerCase(Locale.ROOT).contains(query))) {
+                    || (plugin.id != null && plugin.id.toLowerCase(Locale.ROOT).contains(query))
+                    || (plugin.author != null && plugin.author.toLowerCase(Locale.ROOT).contains(query))
+                    || (plugin.description != null && plugin.description.toLowerCase(Locale.ROOT).contains(query))) {
                 filtered.add(plugin);
             }
         }
@@ -322,21 +537,26 @@ public class PluginsActivity extends BaseFragment {
 
         List<Plugin> visible = visiblePlugins();
         if (visible.isEmpty()) {
-            CharSequence hint = TextUtils.isEmpty(searchQuery)
-                    ? AndroidUtilities.replaceSingleTag(
-                            getString(R.string.PluginsEmptyHint),
-                            Theme.key_windowBackgroundWhiteBlueText,
-                            AndroidUtilities.REPLACING_TAG_TYPE_LINK,
-                            this::openPluginStore,
-                            getResourceProvider())
-                    : getString(R.string.PluginsNotFound);
-            emptyCell.setState(engineEnabled, hint, listView != null);
+            boolean isSearching = !TextUtils.isEmpty(searchQuery) && !searchQuery.trim().isEmpty();
+            CharSequence title = isSearching ? null : getString(R.string.PluginsEmptyTitle);
+            CharSequence hint = isSearching
+                    ? getString(R.string.PluginsNotFound)
+                    : getString(R.string.PluginsEmptySubtitle);
+            if (isSearching) {
+                String trimmed = searchQuery.trim();
+                String shortQ = trimmed.length() > 24 ? trimmed.substring(0, 24) + "…" : trimmed;
+                emptyCell.setStoreButtonText("Искать «" + shortQ + "» в магазине");
+            } else {
+                emptyCell.setStoreButtonText(getString(R.string.PluginsEmptyOpenStore));
+            }
+            emptyCell.setState(engineEnabled, title, hint, true, listView != null);
             items.add(PluginUiItem.fullscreen(emptyCell, dp(74), true));
             return;
         }
         for (Plugin plugin : visible) {
             items.add(PluginCell.Factory.asPlugin(plugin, new PluginRowDelegate(plugin)));
         }
+        items.add(UItem.asSpace(dp(searching ? 4 : STORE_BUTTON_HEIGHT - 8)));
     }
 
 
@@ -511,6 +731,26 @@ public class PluginsActivity extends BaseFragment {
         if (listView != null) {
             listView.adapter.update(true);
         }
+        updateStoreButton(true);
+    }
+
+    private boolean hasStoreButton() {
+        return PluginsController.getInstance().isEngineEnabled() && !searching && !plugins.isEmpty();
+    }
+
+    private void updateStoreButton(boolean animated) {
+        boolean canScrollDown = listView != null && listView.canScrollVertically(1);
+        storeButtonVisibility.setValue(hasStoreButton() && (storeButtonScrollShown || !canScrollDown), animated);
+    }
+
+    private void updateStoreButtonPosition() {
+        if (storeButton == null) {
+            return;
+        }
+        float factor = storeButtonVisibility.getFloatValue();
+        storeButton.setTranslationY(-storeButtonInset + dp(STORE_BUTTON_HEIGHT) * (1f - factor));
+        storeButton.setAlpha(factor);
+        storeButton.setVisibility(factor > 0f ? View.VISIBLE : View.INVISIBLE);
     }
 
     // ---------- клики ----------
@@ -523,17 +763,21 @@ public class PluginsActivity extends BaseFragment {
             updateRows();
             if (enabling) {
                 // Python поднимается асинхронно (около 240 мс на Pixel 7), а
-                // rescanPlugins до его старта выходит рано. Без обновления по
-                // готовности пользователь видит пустой список при уже лежащих
-                // плагинах, и помогает только выйти и вернуться.
+                // rescanPlugins до его старта выходит рано. Сканируем на фоновом
+                // потоке движка до возврата на UI-поток.
                 PythonPluginsEngine.getInstance().ensureStarted(
                         org.telegram.messenger.ApplicationLoader.applicationContext,
-                        ok -> AndroidUtilities.runOnUIThread(() -> {
-                            if (getParentActivity() != null) {
-                                refreshPlugins(true);
-                                updateRows();
+                        ok -> {
+                            if (ok) {
+                                controller.rescanPlugins();
                             }
-                        }));
+                            AndroidUtilities.runOnUIThread(() -> {
+                                if (getParentActivity() != null && fragmentView != null) {
+                                    refreshPlugins(false);
+                                    updateRows();
+                                }
+                            });
+                        });
             }
             return;
         }
@@ -799,6 +1043,20 @@ public class PluginsActivity extends BaseFragment {
     }
 
     @Override
+    public void onPause() {
+        super.onPause();
+        clearNewBadges();
+    }
+
+    private void clearNewBadges() {
+        for (Plugin plugin : plugins) {
+            if (PluginsController.isPluginNew(plugin.id)) {
+                PluginsController.setPluginNew(plugin.id, false);
+            }
+        }
+    }
+
+    @Override
     public void onResume() {
         super.onResume();
         // Однократное уведомление о плагине, отключённом watchdog'ом после падений.
@@ -843,6 +1101,8 @@ public class PluginsActivity extends BaseFragment {
 
     @Override
     public void onInsets(int left, int top, int right, int bottom) {
+        storeButtonInset = bottom;
+        updateStoreButtonPosition();
         if (listView != null) {
             BaseFragmentSimpleGlass.setListViewParams(listView, top, bottom, ActionBar.getCurrentActionBarHeight(), 0);
             listView.setClipToPadding(false);

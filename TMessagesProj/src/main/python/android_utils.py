@@ -7,6 +7,7 @@ import error.
 
 import contextlib
 import sys
+import weakref
 
 
 _internal_modules = {}
@@ -92,7 +93,7 @@ def _plugin_mark(fn):
     """
     try:
         plugin_loader = _internal("plugin_loader")
-        owner = plugin_loader.owner_of_function(fn)
+        owner = plugin_loader.owner_of_function(_unwrap(fn))
         mark = plugin_loader.java_runtime_mark(owner) if owner is not None else contextlib.nullcontext()
         mark.__enter__()
     except Exception:
@@ -107,6 +108,16 @@ def _plugin_mark(fn):
         mark.__exit__(None, None, None)
 
 
+def _unwrap(fn):
+    try:
+        return _internal("lifecycle").unwrap(fn)
+    except Exception:
+        return fn
+
+
+_FAILED = object()
+
+
 def safe_call(fn, *args, **kwargs):
     """Вызвать колбэк плагина так, чтобы ошибка не убила приложение.
 
@@ -118,6 +129,11 @@ def safe_call(fn, *args, **kwargs):
     ``fn is None`` — не ошибка: у кнопок диалога это штатный способ сказать
     «просто закрой» (так делают 18 плагинов из публичного каталога).
     """
+    result = _guarded_call(fn, *args, **kwargs)
+    return None if result is _FAILED else result
+
+
+def _guarded_call(fn, *args, **kwargs):
     if fn is None:
         return None
     try:
@@ -129,19 +145,19 @@ def safe_call(fn, *args, **kwargs):
         # плагин»). Трассировка тут ничего не объясняет, текст исключения
         # объясняет всё, а сам отказ уже записан на Java-стороне.
         log(f"permission denied: {e}")
-        return None
+        return _FAILED
     except Exception as e:
         import traceback
         log("callback failed:\n" + traceback.format_exc())
         _note_overlay_denied(fn, e)
-        return None
+        return _FAILED
 
 
 def _note_overlay_denied(fn, error):
     try:
         if "permission denied for window type" not in str(error):
             return
-        owner = _internal("plugin_loader").owner_of_function(fn)
+        owner = _internal("plugin_loader").owner_of_function(_unwrap(fn))
         bridge = _bridge()
         if owner is not None and bridge is not None:
             bridge.noteOverlayDenied(owner)
@@ -183,6 +199,20 @@ def R(fn):
     return _listener("java.lang.Runnable", "run", fn)
 
 
+def _bound(fn, task=False, once=False, track=True):
+    if fn is None or not callable(fn):
+        return fn
+    try:
+        lifecycle = _internal("lifecycle")
+        if isinstance(fn, lifecycle.ManagedCallback):
+            return fn
+        callback = lifecycle.bind_task(fn, once=once, track=track) if task \
+            else lifecycle.bind(fn, once=once, track=track)
+    except Exception:
+        return fn
+    return callback if callback.scope is not None else fn
+
+
 def run_on_ui_thread(func, delay=0):
     """Run *func* on the Android UI thread, optionally after *delay* ms.
 
@@ -191,33 +221,126 @@ def run_on_ui_thread(func, delay=0):
     Chaquopy разворачивал бы его обратно в момент срабатывания. Если к этому
     времени плагин успели перезагрузить, разворот падает NotImplementedError
     прямо в UI-потоке и роняет приложение — поймать это из python нечем.
+
+    Returns a callback whose ``cancel()`` drops the pending run; it is also
+    dropped when the owning plugin is unloaded.
     """
     if func is None:
-        return
+        return None
     services = _services()
     if services is None:
         raise ImportError("app.exteraless.plugins.PluginServices is unavailable")
-    services.runOnUiThread(lambda: safe_call(func), int(delay or 0))
+    try:
+        lifecycle = _internal("lifecycle")
+        callback = func if isinstance(func, lifecycle.ManagedCallback) \
+            else lifecycle.bind_task(func, once=True)
+    except Exception:
+        callback = func
+    services.runOnUiThread(lambda: safe_call(callback), int(delay or 0))
+    return callback
 
 
-def OnClickListener(fn):
+def _proxy_base(interface):
+    try:
+        from java import dynamic_proxy, jclass
+        return dynamic_proxy(jclass(interface))
+    except Exception:
+        return object
+
+
+class _SubclassableDynamicProxy:
+    """Base for SDK dynamic_proxy wrappers that plugins may subclass freely.
+
+    Chaquopy's ProxyClass.__new__ rejects multi-level inheritance from a
+    dynamic_proxy subclass (`TypeError: dynamic_proxy must be used first in
+    class bases`). Keeping the SDK class a normal Python type and synthesizing
+    a cached `(dynamic_proxy(iface), cls)` proxy class at instantiation time
+    lets plugins subclass `NotificationCenterDelegate`, `RequestCallback`,
+    `OnClickListener`, etc. to any depth while preserving `isinstance()` and
+    Java interface dispatch.
+    """
+
+    _proxy_interface = None
+    _proxy_base_factory = None
+    _proxy_class_cache = None
+
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        if "_exteraless_proxy_cls" not in cls.__dict__ and cls._proxy_class_cache is None:
+            cls._proxy_class_cache = weakref.WeakKeyDictionary()
+
+    def __new__(cls, *args, **kwargs):
+        if "_exteraless_proxy_cls" in cls.__dict__:
+            return super().__new__(cls)
+        cache = cls._proxy_class_cache
+        if cache is None:
+            cache = weakref.WeakKeyDictionary()
+            cls._proxy_class_cache = cache
+        proxy_cls = cache.get(cls)
+        if proxy_cls is None:
+            factory = cls._proxy_base_factory
+            base = factory() if factory is not None else _proxy_base(cls._proxy_interface)
+            if base is object:
+                return object.__new__(cls)
+
+            def _proxy_init(self, *a, **kw):
+                super(proxy_cls, self).__init__()
+                if cls.__init__ is not object.__init__:
+                    cls.__init__(self, *a, **kw)
+
+            proxy_cls = type(
+                f"{cls.__name__}_JavaProxy",
+                (base, cls),
+                {
+                    "_exteraless_proxy_cls": True,
+                    "__module__": cls.__module__,
+                    "__init__": _proxy_init,
+                },
+            )
+            cache[cls] = proxy_cls
+        return proxy_cls.__mro__[1].__new__(proxy_cls)
+
+
+class OnClickListener(_SubclassableDynamicProxy):
     """android.view.View.OnClickListener proxy calling fn(view)."""
-    return _listener("android.view.View$OnClickListener", "onClick", fn)
+
+    _proxy_interface = "android.view.View$OnClickListener"
+
+    def __init__(self, fn=None):
+        super().__init__()
+        self._exteraless_fn = _bound(fn, track=False)
+
+    def onClick(self, view):
+        safe_call(self._exteraless_fn, view)
 
 
-def OnLongClickListener(fn):
-    """android.view.View.OnLongClickListener proxy; fn(view) must return bool."""
-    return _listener("android.view.View$OnLongClickListener", "onLongClick", fn, bool)
+class OnLongClickListener(_SubclassableDynamicProxy):
+    """android.view.View.OnLongClickListener proxy; fn(view) returns whether the click is consumed.
+
+    A callback returning None consumes the click; a failing one does not.
+    """
+
+    _proxy_interface = "android.view.View$OnLongClickListener"
+
+    def __init__(self, fn=None):
+        super().__init__()
+        self._exteraless_fn = _bound(fn, track=False)
+
+    def onLongClick(self, view):
+        result = _guarded_call(self._exteraless_fn, view)
+        if result is _FAILED:
+            return False
+        return True if result is None else bool(result)
 
 
 def OnTouchListener(fn):
     """android.view.View.OnTouchListener proxy; fn(view, event) must return bool."""
-    return _listener("android.view.View$OnTouchListener", "onTouch", fn, bool)
+    return _listener("android.view.View$OnTouchListener", "onTouch", _bound(fn, track=False), bool)
 
 
 def OnKeyListener(fn):
     """android.view.View.OnKeyListener proxy; fn(view, key_code, event) -> bool."""
-    return _listener("android.view.View$OnKeyListener", "onKey", fn, bool)
+    return _listener("android.view.View$OnKeyListener", "onKey", _bound(fn, track=False), bool)
 
 
 _seek_bar_listener_class = None
@@ -247,9 +370,9 @@ def OnSeekBarChangeListener(on_progress_changed, on_start=None, on_stop=None):
 
         cls = _seek_bar_listener_class = _Listener
     listener = cls()
-    listener._exteraless_progress = on_progress_changed
-    listener._exteraless_start = on_start
-    listener._exteraless_stop = on_stop
+    listener._exteraless_progress = _bound(on_progress_changed, track=False)
+    listener._exteraless_start = _bound(on_start, track=False)
+    listener._exteraless_stop = _bound(on_stop, track=False)
     return listener
 
 

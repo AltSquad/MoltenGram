@@ -170,19 +170,25 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
                     .apply();
             FileLog.e("PluginsController: repeated crashes right after launch, starting in safe mode");
         }
-        if (!isSafeMode() && hasEnabledPlugin()) {
-            app.exteraless.plugins.xposed.XposedHooks.ensureReady();
-        }
         watchdog.scheduleEarlyCrashReset();
         // Планировщик детекта зависаний живёт столько же, сколько движок.
         watchdog.start();
-        PythonPluginsEngine.getInstance().ensureStarted(appContext, ok -> {
-            if (ok) {
-                PluginGrantStore.warmUp();
-                rescanAndLoadEnabled();
-                executeOnAppEvent(PluginsConstants.EVENT_APP_START);
-            }
-        });
+        final boolean hasEnabled = hasEnabledPlugin();
+        if (!isSafeMode() && isSdkAutoUpdateEnabled()) {
+            AndroidUtilities.runOnUIThread(() -> PythonSdkUpdater.checkInBackgroundIfNeeded(appContext), 15000);
+        }
+        if (!isSafeMode() && (hasEnabled || isDeveloperMode())) {
+            PythonPluginsEngine.getInstance().ensureStarted(appContext, ok -> {
+                if (ok) {
+                    if (hasEnabled) {
+                        app.exteraless.plugins.xposed.XposedHooks.ensureReady();
+                    }
+                    PluginGrantStore.warmUp();
+                    rescanAndLoadEnabled();
+                    executeOnAppEvent(PluginsConstants.EVENT_APP_START);
+                }
+            });
+        }
     }
 
     private boolean hasEnabledPlugin() {
@@ -288,6 +294,13 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
         }
         FileLog.w("PluginsController: unsafe mode " + (value ? "ON" : "off"));
         PythonPluginsEngine.getInstance().setUnsafeMode(value);
+        if (!value && app.exteraless.plugins.xposed.XposedHooks.isReady()) {
+            for (Plugin p : getPluginsSnapshot()) {
+                if (p.loaded) {
+                    PluginSinkGate.installForPlugin(p.id);
+                }
+            }
+        }
     }
 
     private volatile Boolean unsafeMode;
@@ -345,6 +358,53 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
             prefs.edit().putBoolean("plugin_pinned_" + id, true).apply();
         } else {
             prefs.edit().remove("plugin_pinned_" + id).apply();
+        }
+    }
+
+    public static boolean isPluginNew(String id) {
+        SharedPreferences prefs = getInstance().preferences;
+        return id != null && prefs != null && prefs.getBoolean(PluginsConstants.KEY_PLUGIN_NEW_PREFIX + id, false);
+    }
+
+    public static void setPluginNew(String id, boolean isNew) {
+        SharedPreferences prefs = getInstance().preferences;
+        if (id == null || prefs == null) {
+            return;
+        }
+        if (isNew) {
+            prefs.edit().putBoolean(PluginsConstants.KEY_PLUGIN_NEW_PREFIX + id, true).apply();
+        } else {
+            prefs.edit().remove(PluginsConstants.KEY_PLUGIN_NEW_PREFIX + id).apply();
+        }
+    }
+
+    public boolean isStaticAnalysisEnabled() {
+        return preferences == null || preferences.getBoolean(PluginsConstants.KEY_STATIC_ANALYSIS, true);
+    }
+
+    public void setStaticAnalysisEnabled(boolean enabled) {
+        if (preferences != null) {
+            preferences.edit().putBoolean(PluginsConstants.KEY_STATIC_ANALYSIS, enabled).apply();
+        }
+    }
+
+    public boolean isConfirmSensitiveActionsEnabled() {
+        return preferences == null || preferences.getBoolean(PluginsConstants.KEY_CONFIRM_SENSITIVE, true);
+    }
+
+    public void setConfirmSensitiveActionsEnabled(boolean enabled) {
+        if (preferences != null) {
+            preferences.edit().putBoolean(PluginsConstants.KEY_CONFIRM_SENSITIVE, enabled).apply();
+        }
+    }
+
+    public boolean isSdkAutoUpdateEnabled() {
+        return preferences == null || preferences.getBoolean(PluginsConstants.KEY_SDK_AUTO_UPDATE, true);
+    }
+
+    public void setSdkAutoUpdateEnabled(boolean enabled) {
+        if (preferences != null) {
+            preferences.edit().putBoolean(PluginsConstants.KEY_SDK_AUTO_UPDATE, enabled).apply();
         }
     }
 
@@ -915,6 +975,20 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
         if (p == null) {
             return false;
         }
+        if (enabled && isSafeMode()) {
+            AndroidUtilities.runOnUIThread(() -> {
+                BaseFragment fragment = LaunchActivity.getSafeLastFragment();
+                if (fragment != null) {
+                    org.telegram.ui.Components.BulletinFactory.of(fragment)
+                            .createSimpleBulletin(
+                                    R.raw.info,
+                                    LocaleController.getString(R.string.PluginsSafeMode),
+                                    LocaleController.getString(R.string.PluginsSafeModeSummary))
+                            .show();
+                }
+            });
+            return false;
+        }
         preferences.edit().putBoolean(PluginsConstants.KEY_PLUGIN_ENABLED_PREFIX + id, enabled).apply();
         p.enabled = enabled;
         PythonPluginsEngine engine = PythonPluginsEngine.getInstance();
@@ -953,7 +1027,8 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
     public void setPluginEnabled(String id, boolean enabled, Utilities.Callback<String> callback) {
         final PluginToggleTrace trace = PluginToggleTrace.start(id, enabled);
         final Plugin requested = id == null ? null : getPlugin(id);
-        PythonPluginsEngine.getInstance().runOnEngine(() -> {
+        final PythonPluginsEngine engine = PythonPluginsEngine.getInstance();
+        final Runnable task = () -> {
             trace.enterEngine();
             boolean ok;
             try {
@@ -973,7 +1048,12 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
             } else {
                 trace.finish(ok);
             }
-        });
+        };
+        if (enabled && !engine.isStarted() && !engine.isStartFailed() && appContext != null) {
+            engine.ensureStarted(appContext, ok -> task.run());
+            return;
+        }
+        engine.runOnEngine(task);
     }
 
     private boolean disableDetached(Plugin p) {
@@ -1007,7 +1087,20 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
     }
 
     public void rescanPlugins(Runnable onDone) {
-        PythonPluginsEngine.getInstance().runOnEngine(() -> {
+        PythonPluginsEngine engine = PythonPluginsEngine.getInstance();
+        if (!engine.isStarted() && !engine.isStartFailed() && appContext != null) {
+            engine.ensureStarted(appContext, ok -> {
+                if (ok) {
+                    PluginGrantStore.warmUp();
+                    rescanPlugins();
+                }
+                if (onDone != null) {
+                    AndroidUtilities.runOnUIThread(onDone);
+                }
+            });
+            return;
+        }
+        engine.runOnEngine(() -> {
             rescanPlugins();
             if (onDone != null) {
                 AndroidUtilities.runOnUIThread(onDone);
@@ -1267,6 +1360,7 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
         PluginTrustLevel.clear(id);
         PluginCapabilityScan.clear(id);
         setPluginPinned(id, false);
+        setPluginNew(id, false);
         PythonPluginsEngine.getInstance().forgetAudit(id);
         File f = new File(p.path);
         // SharedPreferences plugin_settings_<id> — отдельный файл, удаляем напрямую.
@@ -1524,6 +1618,11 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
     /** @return JSON-список элементов ui.settings с текущими значениями или null. */
     public String getPluginSettingsJson(String pluginId) {
         return PythonPluginsEngine.getInstance().getSettingsJson(pluginId);
+    }
+
+    /** Non-blocking peek of the cached settings JSON (null on cache miss). */
+    public String getCachedPluginSettingsJson(String pluginId) {
+        return PythonPluginsEngine.getInstance().getCachedSettingsJson(pluginId);
     }
 
     // ---------- имена API exteraGram ----------
@@ -1854,8 +1953,8 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
             return;
         }
         list.remove(listener);
-        if (list.isEmpty()) {
-            settingsReloadListeners.remove(pluginId);
+        if (list.isEmpty() && settingsReloadListeners.remove(pluginId, list)) {
+            PythonPluginsEngine.getInstance().releaseSettings(pluginId);
         }
     }
 
@@ -2012,6 +2111,7 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
         app.exteraless.plugins.files.FilesControllerJava.unregisterAllForPlugin(pluginId);
         app.exteraless.plugins.intents.IntentsDispatcher.unregisterAllForPlugin(pluginId);
         app.exteraless.plugins.utils.ClassProxyFactory.releaseAllForPlugin(pluginId);
+        PluginServices.releaseAllForPlugin(pluginId);
     }
 
     @Override
@@ -2218,7 +2318,11 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
                 if (replacement != null) {
                     response = replacement;
                 }
-                last = new HookResult(r.strategy, response);
+                Object errorReplacement = r.errorReplacement(org.telegram.tgnet.TLRPC.TL_error.class);
+                if (errorReplacement != null) {
+                    error = errorReplacement;
+                }
+                last = new HookResult(r.strategy, response, error);
             }
             if (r.isFinal()) {
                 break;
@@ -2321,27 +2425,45 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
 
     /** Найти пункт меню и вызвать его Python on_click с Map-контекстом. */
     public void dispatchMenuClick(String pluginId, String itemId, java.util.Map<String, Object> context) {
-        MenuItemRecord target = null;
+        MenuItemRecord target = findMenuItem(pluginId, itemId);
+        if (target != null) {
+            invokeMenuCallback(pluginId, target.onClick, context);
+        }
+    }
+
+    public boolean dispatchMenuLongClick(String pluginId, String itemId, java.util.Map<String, Object> context) {
+        MenuItemRecord target = findMenuItem(pluginId, itemId);
+        return target != null && invokeMenuCallback(pluginId, target.onLongClick, context);
+    }
+
+    private MenuItemRecord findMenuItem(String pluginId, String itemId) {
         synchronized (menuItems) {
             for (MenuItemRecord item : menuItems) {
                 if (item.pluginId.equals(pluginId) && item.itemId.equals(itemId)) {
-                    target = item;
-                    break;
+                    return item;
                 }
             }
         }
-        if (target == null || target.onClick == null || org.telegram.ui.Wallet.WalletPluginFreeze.isFrozen()) {
-            return;
+        return null;
+    }
+
+    private boolean invokeMenuCallback(String pluginId, com.chaquo.python.PyObject callback,
+                                       java.util.Map<String, Object> context) {
+        if (callback == null || org.telegram.ui.Wallet.WalletPluginFreeze.isFrozen()) {
+            return false;
         }
         PluginsWatchdog wd = getWatchdog();
         wd.notePluginEnter(pluginId);
+        String previousRuntime = PluginRuntime.enter(pluginId);
         try {
-            target.onClick.callAttr("__call__", context);
+            callback.callAttr("__call__", context);
         } catch (Throwable t) {
             wd.handlePluginError(pluginId, t);
         } finally {
+            PluginRuntime.exit(previousRuntime);
             wd.notePluginExit(pluginId);
         }
+        return true;
     }
 
     // ---------- меню ----------
@@ -2350,6 +2472,12 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
 
     public String registerMenuItem(String pluginId, String jsonMenuItem,
                                    com.chaquo.python.PyObject onClick) {
+        return registerMenuItem(pluginId, jsonMenuItem, onClick, null);
+    }
+
+    public String registerMenuItem(String pluginId, String jsonMenuItem,
+                                   com.chaquo.python.PyObject onClick,
+                                   com.chaquo.python.PyObject onLongClick) {
         if (PluginSinkGate.refuseForeign(pluginId, "registerMenuItem")) {
             return null;
         }
@@ -2373,7 +2501,7 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
                 }
                 finalItemId = itemId;
                 MenuItemRecord record = new MenuItemRecord(pluginId, itemId, menuType, text, subtext,
-                        icon, condition, priority, onClick);
+                        icon, condition, priority, onClick, onLongClick);
                 menuItems.removeIf(i -> i.pluginId.equals(pluginId) && i.itemId.equals(finalItemId));
                 menuItems.add(record);
                 menuItems.sort(Comparator.comparingInt((MenuItemRecord i) -> i.priority).reversed());
@@ -2756,8 +2884,23 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
             "wav", "avi", "mkv", "tgs", "ttf", "otf", "woff", "gz", "bz2", "xz", "tar"
     ));
 
+    private static final java.util.regex.Pattern CMD_DICT_PATTERN = java.util.regex.Pattern.compile(
+            "(?:__commands__|commands)\\s*=\\s*\\{([^\\}]+)\\}");
+    private static final java.util.regex.Pattern CMD_KV_PATTERN = java.util.regex.Pattern.compile(
+            "[\"']([a-zA-Z0-9_.-]+)[\"']\\s*:\\s*[\"']([^\"']+)[\"']");
+    private static final java.util.regex.Pattern CMD_LIST_PATTERN = java.util.regex.Pattern.compile(
+            "(?:__commands__|commands)\\s*=\\s*\\[([^\\]]+)\\]");
+    private static final java.util.regex.Pattern CMD_ITEM_PATTERN = java.util.regex.Pattern.compile(
+            "[\"']([a-zA-Z0-9_.-]+)[\"']");
+    private static final java.util.regex.Pattern CMD_STARTSWITH_PATTERN = java.util.regex.Pattern.compile(
+            "startswith\\s*\\(\\s*[\"']([.!?,/$][a-zA-Z0-9_-]{1,32})[\"']");
+    private static final java.util.regex.Pattern CMD_DECORATOR_PATTERN = java.util.regex.Pattern.compile(
+            "(?:@command|@loader\\.command|@cmd)\\s*\\(\\s*[\"']([a-zA-Z0-9_-]{1,32})[\"']");
+    private static final java.util.regex.Pattern CMD_DOT_PATTERN = java.util.regex.Pattern.compile(
+            "[\"'](\\.[a-zA-Z][a-zA-Z0-9_-]{0,31})[\"']");
+
     public void scanPluginCommands(Plugin plugin) {
-        if (plugin == null || plugin.path == null) {
+        if (plugin == null || plugin.path == null || isStructuredPlugin(plugin)) {
             return;
         }
         fileExecutor.execute(() -> {
@@ -2776,49 +2919,35 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
                     content = new String(data, 0, len, StandardCharsets.UTF_8);
                 }
 
-                java.util.regex.Pattern dictPattern = java.util.regex.Pattern.compile(
-                        "(?:__commands__|commands)\\s*=\\s*\\{([^\\}]+)\\}");
-                java.util.regex.Matcher dictMatcher = dictPattern.matcher(content);
+                java.util.regex.Matcher dictMatcher = CMD_DICT_PATTERN.matcher(content);
                 while (dictMatcher.find()) {
                     String body = dictMatcher.group(1);
-                    java.util.regex.Pattern kvPattern = java.util.regex.Pattern.compile(
-                            "[\"']([a-zA-Z0-9_.-]+)[\"']\\s*:\\s*[\"']([^\"']+)[\"']");
-                    java.util.regex.Matcher kvMatcher = kvPattern.matcher(body);
+                    java.util.regex.Matcher kvMatcher = CMD_KV_PATTERN.matcher(body);
                     while (kvMatcher.find()) {
                         registerPluginCommand(plugin.id, kvMatcher.group(1), kvMatcher.group(2));
                     }
                 }
 
-                java.util.regex.Pattern listPattern = java.util.regex.Pattern.compile(
-                        "(?:__commands__|commands)\\s*=\\s*\\[([^\\]]+)\\]");
-                java.util.regex.Matcher listMatcher = listPattern.matcher(content);
+                java.util.regex.Matcher listMatcher = CMD_LIST_PATTERN.matcher(content);
                 while (listMatcher.find()) {
                     String body = listMatcher.group(1);
-                    java.util.regex.Pattern itemPattern = java.util.regex.Pattern.compile(
-                            "[\"']([a-zA-Z0-9_.-]+)[\"']");
-                    java.util.regex.Matcher itemMatcher = itemPattern.matcher(body);
+                    java.util.regex.Matcher itemMatcher = CMD_ITEM_PATTERN.matcher(body);
                     while (itemMatcher.find()) {
                         registerPluginCommand(plugin.id, itemMatcher.group(1), "");
                     }
                 }
 
-                java.util.regex.Pattern swPattern = java.util.regex.Pattern.compile(
-                        "startswith\\s*\\(\\s*[\"']([.!?,/$][a-zA-Z0-9_-]{1,32})[\"']");
-                java.util.regex.Matcher swMatcher = swPattern.matcher(content);
+                java.util.regex.Matcher swMatcher = CMD_STARTSWITH_PATTERN.matcher(content);
                 while (swMatcher.find()) {
                     registerPluginCommand(plugin.id, swMatcher.group(1), "");
                 }
 
-                java.util.regex.Pattern cmdPattern = java.util.regex.Pattern.compile(
-                        "(?:@command|@loader\\.command|@cmd)\\s*\\(\\s*[\"']([a-zA-Z0-9_-]{1,32})[\"']");
-                java.util.regex.Matcher cmdMatcher = cmdPattern.matcher(content);
+                java.util.regex.Matcher cmdMatcher = CMD_DECORATOR_PATTERN.matcher(content);
                 while (cmdMatcher.find()) {
                     registerPluginCommand(plugin.id, cmdMatcher.group(1), "");
                 }
 
-                java.util.regex.Pattern dotPattern = java.util.regex.Pattern.compile(
-                        "[\"'](\\.[a-zA-Z][a-zA-Z0-9_-]{0,31})[\"']");
-                java.util.regex.Matcher dotMatcher = dotPattern.matcher(content);
+                java.util.regex.Matcher dotMatcher = CMD_DOT_PATTERN.matcher(content);
                 while (dotMatcher.find()) {
                     String candidate = dotMatcher.group(1);
                     String ext = candidate.substring(1).toLowerCase();

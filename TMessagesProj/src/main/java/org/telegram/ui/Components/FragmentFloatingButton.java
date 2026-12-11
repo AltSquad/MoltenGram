@@ -420,6 +420,19 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
                             : defBg;
                     pressedColor = androidx.core.graphics.ColorUtils.blendARGB(fillColor, dark ? 0xFFFFFFFF : 0xFF000000, 0.12f);
                 }
+                if (customIconCode == 0) {
+                    int opaqueFill = fillColor | 0xFF000000;
+                    int opaqueIcon = iconCol | 0xFF000000;
+                    if (androidx.core.graphics.ColorUtils.calculateContrast(opaqueIcon, opaqueFill) < 3.0) {
+                        int fallbackIcon = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider) | 0xFF000000;
+                        if (androidx.core.graphics.ColorUtils.calculateContrast(fallbackIcon, opaqueFill) < 3.0) {
+                            fallbackIcon = dark ? 0xFFE6E1E5 : 0xFF1C1B1F;
+                        }
+                        currentIconColor = fallbackIcon;
+                        imageView.setColorFilter(fallbackIcon, PorterDuff.Mode.SRC_IN);
+                        progressView.setProgressColor(fallbackIcon);
+                    }
+                }
                 cachedSubGlassDefaultFill = false;
                 fabBgPaint.setColor(fillColor);
                 fabPressedPaint.setColor(pressedColor);

@@ -26,7 +26,9 @@ public class BuildVars {
     public static boolean NO_SCOPED_STORAGE = Build.VERSION.SDK_INT <= 29;
     public static String BUILD_VERSION_STRING = BuildConfig.BUILD_VERSION_STRING;
     public static String BUILD_COMMIT_ID = BuildConfig.BUILD_COMMIT_ID;
-    public static String BUILD_CODENAME = (BuildConfig.BUILD_CODENAME != null && !BuildConfig.BUILD_CODENAME.isEmpty()) ? BuildConfig.BUILD_CODENAME : "Affogato";
+    // Beta Saffron
+    public static String BUILD_CODENAME = (BuildConfig.BUILD_CODENAME != null && !BuildConfig.BUILD_CODENAME.isEmpty()) ? BuildConfig.BUILD_CODENAME : "Saffron";
+    public static String BUILD_CHANNEL = (BuildConfig.BUILD_CHANNEL != null) ? BuildConfig.BUILD_CHANNEL : "";
 
     public static int APP_ID = 39205442;
     public static String APP_HASH = "1090b570704d1d97975994ee9c177dba";
@@ -87,7 +89,7 @@ public class BuildVars {
         }
         for (ProductDetails.SubscriptionOfferDetails offerDetails : BillingController.PREMIUM_PRODUCT_DETAILS.getSubscriptionOfferDetails()) {
             for (ProductDetails.PricingPhase phase : offerDetails.getPricingPhases().getPricingPhaseList()) {
-                for (String cur : MessagesController.getInstance(UserConfig.selectedAccount).directPaymentsCurrency) {
+                for (String cur : MessagesController.getInstance(UserConfig.selectedAccount).config.directPaymentsCurrency.get()) {
                     if (Objects.equals(phase.getPriceCurrencyCode(), cur)) {
                         return true;
                     }

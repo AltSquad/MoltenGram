@@ -412,6 +412,7 @@ public abstract class FeedMessageUtils {
         copy.translatedText = message.translatedText;
         copy.replyStory = message.replyStory;
         copy.quick_reply_shortcut = message.quick_reply_shortcut;
+        copy.rich_message = message.rich_message;
         return copy;
     }
 }

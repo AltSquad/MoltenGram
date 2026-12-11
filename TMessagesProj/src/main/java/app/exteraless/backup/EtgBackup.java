@@ -16,6 +16,7 @@ import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
+import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 
 import java.io.BufferedReader;
@@ -35,6 +36,7 @@ import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 import app.exteraless.OpenExteraConfig;
+import app.exteraless.accounts.AccountLimits;
 import app.exteraless.appearance.AppearanceConfig;
 import app.exteraless.chats.ChatsConfig;
 import app.exteraless.drawer.MainMenuLayout;
@@ -105,7 +107,7 @@ public final class EtgBackup {
 
     public enum Category {
         GENERAL("general", R.string.OEGeneralTitle, "General"),
-        CHATS("chats", R.string.Chats, "Chats"),
+        CHATS("chats", R.string.OpenExteraChats, "Chats"),
         APPEARANCE("appearance", R.string.OEAppearanceTitle, "Appearance"),
         PLAYER("player", R.string.OEPlayerStyleTitle, "Player"),
         GLYPH("glyph", R.string.OEGlyphTitle, "Nothing Glyph"),
@@ -516,6 +518,7 @@ public final class EtgBackup {
         bool(list, Category.APPEARANCE, "sectionsSeparatedHeaders", AppearanceConfig.separateHeaders);
         bool(list, Category.APPEARANCE, "newLoadingStyle", AppearanceConfig.newLoadingStyle);
         bool(list, Category.APPEARANCE, "newChatHeaderStyle", AppearanceConfig.newChatHeaderStyle);
+        bool(list, Category.APPEARANCE, "iosChatHeader", AppearanceConfig.iosChatHeader);
         bool(list, Category.APPEARANCE, "newNavigationBarStyle", AppearanceConfig.newNavigationBarStyle);
         bool(list, Category.APPEARANCE, "iosNavigationBarStyle", AppearanceConfig.iosNavigationBarStyle);
         bool(list, Category.APPEARANCE, "iosFirstFolderOnTabTap", AppearanceConfig.iosFirstFolderOnTabTap);
@@ -537,7 +540,12 @@ public final class EtgBackup {
         bool(list, Category.CHATS, "disableGreetingSticker", NekoConfig.dontSendGreetingSticker);
         bool(list, Category.CHATS, "hideKeyboardOnScroll", NekoConfig.hideKeyboardOnChatScroll);
         bool(list, Category.CHATS, "addCommaAfterMention", OpenExteraConfig.addCommaAfterMention);
-        bool(list, Category.CHATS, "inlineMathResult", ChatsConfig.inlineMathResult);
+        bool(list, Category.CHATS, "inlineResults", ChatsConfig.inlineMathResult);
+        bool(list, Category.CHATS, "inlineMathResult", ChatsConfig.inlineMathCalculator);
+        bool(list, Category.CHATS, "inlineCurrencyRates", ChatsConfig.inlineMathCurrency);
+        bool(list, Category.CHATS, "inlineUnitConversion", ChatsConfig.inlineMathUnits);
+        bool(list, Category.CHATS, "inlineTimeZones", ChatsConfig.inlineMathTimeZones);
+        bool(list, Category.CHATS, "inlineDigitGrouping", ChatsConfig.inlineMathGrouping);
         bool(list, Category.CHATS, "hideSendAsPeer", NekoConfig.hideSendAsChannel);
         bool(list, Category.CHATS, "removeMessageTail", ChatsConfig.removeMessageTail);
         bool(list, Category.CHATS, "replaceEditedWithIcon", NaConfig.INSTANCE.getUseEditedIcon());
@@ -585,6 +593,10 @@ public final class EtgBackup {
 
         integer(list, Category.APPEARANCE, "titleText", AppearanceConfig.titleText, 0, 3);
         integer(list, Category.GENERAL, "downloadSpeedBoost", GeneralConfig.downloadSpeedBoost, 0, 2);
+        list.add(new Entry(Category.GENERAL, SECTION_EXTERA, "maxAccountCount", KIND_INT,
+                AccountLimits.MIN_LIMIT, AccountLimits.MAX_LIMIT, null,
+                () -> new JsonPrimitive(UserConfig.getMaxAccountCount()),
+                value -> UserConfig.setMaxAccountCount(value.getAsInt())));
         integer(list, Category.GENERAL, "tabletMode", NekoConfig.tabletMode, 0, 2);
         integer(list, Category.APPEARANCE, "glassOutlineStyle", AppearanceConfig.glassOutlineStyle, 0, 2);
         bool(list, Category.APPEARANCE, "glassMessages", AppearanceConfig.glassMessages);
@@ -792,6 +804,11 @@ public final class EtgBackup {
                 value -> value.matches("^[a-z_,]{1,128}$"));
         bool(list, Category.PLAYER, "OEAppearanceChatMediaSeekbarEnabled", AppearanceConfig.chatMediaSeekbarEnabled);
         bool(list, Category.PLAYER, "OEAppearanceClassicPlayerSeekbarEnabled", AppearanceConfig.classicPlayerSeekbarEnabled);
+        integer(list, Category.PLAYER, "OEAppearanceVideoSeekbarMode", AppearanceConfig.videoSeekbarMode, 0, 3);
+        integer(list, Category.PLAYER, "OEAppearanceVideoWaveAmplitude", AppearanceConfig.videoWaveAmplitude, 1, 16);
+        integer(list, Category.PLAYER, "OEAppearanceVideoWaveSpeed", AppearanceConfig.videoWaveSpeed, 1, 20);
+        integer(list, Category.PLAYER, "OEAppearanceVideoSeekbarThickness", AppearanceConfig.videoSeekbarThickness, 2, 16);
+        integer(list, Category.PLAYER, "OEAppearanceVideoSeekbarIndicator", AppearanceConfig.videoSeekbarIndicator, 0, 2);
     }
 
     private static void addGlyphEntries(List<Entry> list) {

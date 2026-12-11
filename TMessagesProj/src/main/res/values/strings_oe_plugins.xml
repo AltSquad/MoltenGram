@@ -53,12 +53,17 @@
     <string name="PluginsCompatibilityMode">Compatibility Mode</string>
     <string name="PluginsCompatibilityModeInfo">Prevents plugin hook failures by disabling ART Profile Saver.</string>
     <string name="PluginsPythonSdk">Python SDK</string>
+    <string name="PluginsSdkAutoUpdate">Auto-update Python SDK</string>
+    <string name="PluginsSdkAutoUpdateInfo">Automatically check and install Python SDK updates in the background</string>
     <string name="PluginsPythonSdkInfo">The SDK is bundled with the app, so there is nothing to download or update.</string>
     <string name="PluginsLinks">Links</string>
     <string name="PluginsDocumentation">Documentation</string>
     <string name="PluginsTrusted">Trusted Plugins</string>
     <string name="PluginsPoweredBy">Powered by Chaquopy.</string>
     <string name="PluginsEmptyHint">You can find plugins in **Plugin Store**.</string>
+    <string name="PluginsEmptyTitle">No plugins yet</string>
+    <string name="PluginsEmptySubtitle">Browse plugins in the store or open any .plugin file to install.</string>
+    <string name="PluginsEmptyOpenStore">Open Store</string>
     <string name="PluginsNotFound">No plugins found</string>
     <string name="EnablePluginsEngine">Enable Plugins Engine</string>
     <string name="RestartRequired">Restart the app to apply</string>
@@ -268,6 +273,8 @@ Source:
 <string name="PluginsStoreSettingsDeepSearchDesc">Search live across channel message history when typing a query</string>
 <string name="PluginsStoreSettingsHideOld">Hide Older Versions</string>
 <string name="PluginsStoreSettingsHideOldDesc">Deduplicate and show only the latest release of each plugin</string>
+<string name="PluginsStoreSettingsShowClosedSource">Closed-source plugins</string>
+<string name="PluginsStoreSettingsShowClosedSourceDesc">Show closed-source plugins (.eaf, .elyx) in the store</string>
 <string name="PluginsStoreSettingsAutoUpdate">Check Plugin Updates</string>
 <string name="PluginsStoreSettingsAutoUpdateDesc">Automatically check for newer versions of installed plugins</string>
 <string name="PluginsStoreSettingsPageSize">Items per page</string>
@@ -309,7 +316,7 @@ Source:
 <string name="CustomCommandsEdit">Edit Command</string>
 <string name="CustomCommandsDelete">Delete Command</string>
 <string name="CustomCommandsDeleteConfirm">Delete this custom command?</string>
-<string name="CustomCommandsEmpty">No custom commands yet</string>
+<string name="CustomCommandsEmpty">None</string>
 <string name="CustomCommandsEmptyDesc">Add custom commands with descriptions to quickly autocomplete them in chats.</string>
 <string name="CustomCommandName">Command</string>
 <string name="CustomCommandNameHint">e.g. .id or .tagall</string>
@@ -352,4 +359,56 @@ Source:
 <string name="PluginsImportInvalid">This file is not a plugins backup</string>
 <string name="PluginsRetryHooks">Retry hooks</string>
 <string name="PluginsHooksBrokenInfo">The app crashed twice while starting the hook engine, so plugin hooks were turned off. Tap to try again — it takes effect after a restart.</string>
+    <string name="PluginsSort">Sort plugins</string>
+    <string name="PluginsSortName">By name (A–Z)</string>
+    <string name="PluginsSortEnabled">Enabled first</string>
+    <string name="PluginsSortRecent">Recently updated</string>
+    <string name="PluginsInstalledOpenSettings">Settings</string>
+    <string name="PluginsNewBadge">New</string>
+    <string name="PluginVersionValue">Version %1$s</string>
+    <string name="PluginRequired">Required Plugins</string>
+    <string name="PluginRequiredMissing">Not installed</string>
+    <string name="PluginRequiredVersion">Requires version %1$s</string>
+    <string name="PluginRequiredDisabled">Installed, but disabled</string>
+    <string name="PluginRequiredOutdated">Version %1$s, requires %2$s</string>
+    <string name="PluginRequiredDownload">Download</string>
+    <string name="PluginRequiredUpdate">Update</string>
+    <string name="PluginRequiredInstalled">Installed</string>
+    <string name="PluginsStaticAnalysisTitle">Static analysis</string>
+    <string name="PluginsStaticAnalysisToggleInfo">Inspect plugin code before installation and show what it can do.</string>
+    <string name="PluginsStaticAnalysisRunning">Analyzing plugin code…</string>
+    <string name="PluginsStaticAnalysisUnavailable">Static analysis unavailable</string>
+    <string name="PluginsStaticAnalysisClean">No issues found</string>
+    <string name="PluginsStaticAnalysisCleanDesc">Static analysis found no suspicious behavior</string>
+    <string name="PluginsStaticAnalysisWarnings">Warnings found</string>
+    <string name="PluginsStaticAnalysisNoDanger">No critical or dangerous issues found</string>
+    <string name="PluginsStaticAnalysisDanger">Dangerous actions detected</string>
+    <string name="PluginsStaticAnalysisCritical">Critical risks detected</string>
+    <string name="PluginsStaticAnalysisTapDetails">Tap to inspect matched lines</string>
+    <string name="PluginsConfirmSensitiveToggle">Confirm sensitive actions</string>
+    <string name="PluginsConfirmSensitiveToggleInfo">Plugins cannot spend Stars, transfer gifts, or change account security without your confirmation.</string>
+    <string name="PluginsConfirmSensitiveTitle">Confirm sensitive action</string>
+    <string name="PluginsConfirmSensitiveMessage">Plugin "%1$s" wants to perform a sensitive action:
+
+%2$s
+
+Allow this request?</string>
+    <string name="PluginsConfirmSensitiveAllow">Allow</string>
+    <string name="PluginsConfirmSensitiveDeny">Deny</string>
+      <string name="PluginsStaticAnalysisThreats">Threats detected</string>
+      <string name="PluginsStaticAnalysisDisclaimer">Static analysis cannot see code that a plugin downloads or decrypts at runtime.</string>
+      <string name="PluginsAnalysisSecCritical">Critical</string>
+      <string name="PluginsAnalysisSecDanger">Dangerous</string>
+      <string name="PluginsAnalysisSecCaution">Requires attention</string>
+      <string name="PluginsAnalysisSecOther">Other</string>
+      <string name="PluginsAnalysisCatDevice">Device</string>
+      <string name="PluginsAnalysisCatApp">App</string>
+      <string name="PluginsAnalysisCatCode">Code</string>
+      <string name="PluginsAnalysisCatStealth">Stealth</string>
+      <string name="PluginsAnalysisCatMessages">Messages</string>
+      <string name="PluginsAnalysisCatFiles">Files</string>
+      <string name="PluginsAnalysisCatNetwork">Network</string>
+      <string name="PluginsAnalysisCatSecurity">Security</string>
+      <string name="PluginsAnalysisCatPayments">Payments</string>
+      <string name="PluginsAnalysisCatOther">Other</string>
 </resources>

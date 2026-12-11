@@ -242,6 +242,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
 
     private final static int search_button = 0;
     private final static int done_button = 1;
+    private final static int remove_deleted_button = 2;
 
     public final static int TYPE_BANNED = 0;
     public final static int TYPE_ADMIN = 1;
@@ -688,6 +689,8 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                     }
                 } else if (id == done_button) {
                     processDone();
+                } else if (id == remove_deleted_button) {
+                    removeDeletedAccounts();
                 }
             }
         });
@@ -744,6 +747,10 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
 
             if (type == TYPE_KICKED) {
                 doneItem = simpleActionBar.createDoneButton(done_button, getString(R.string.Save));
+            }
+            if (type == TYPE_USERS && selectType == SELECT_TYPE_MEMBERS && ChatObject.canBlockUsers(currentChat)) {
+                ActionBarMenuItem otherItem = menu.addItem(0, R.drawable.ic_ab_other);
+                otherItem.addSubItem(remove_deleted_button, R.drawable.msg_delete, getString(R.string.OERemoveDeletedAccounts));
             }
         } else if (type == TYPE_ADMIN && ChatObject.isChannelAndNotMegaGroup(currentChat) && ChatObject.hasAdminRights(currentChat)) {
             doneItem = simpleActionBar.createDoneButton(done_button, getString(R.string.Save));
@@ -1081,16 +1088,15 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                 } else if (position == antiSpamRow) {
                     final TextCell textCell = (TextCell) view;
                     // nagram: no this limit
-//                    if (info != null && !info.antispam && getParticipantsCount() < getMessagesController().telegramAntispamGroupSizeMin) {
                     if (false) {
-                        BulletinFactory.of(this).createSimpleBulletin(R.raw.msg_antispam, AndroidUtilities.replaceTags(LocaleController.formatPluralString("ChannelAntiSpamForbidden", getMessagesController().telegramAntispamGroupSizeMin))).show();
+                        BulletinFactory.of(this).createSimpleBulletin(R.raw.msg_antispam, AndroidUtilities.replaceTags(LocaleController.formatPluralString("ChannelAntiSpamForbidden", getMessagesController().config.telegramAntispamGroupSizeMin.get()))).show();
                     } else if (info != null && ChatObject.canUserDoAdminAction(currentChat, ChatObject.ACTION_DELETE_MESSAGES) && !antiSpamToggleLoading) {
                         antiSpamToggleLoading = true;
                         boolean wasAntispam = info.antispam;
                         TLRPC.TL_channels_toggleAntiSpam req = new TLRPC.TL_channels_toggleAntiSpam();
                         req.channel = getMessagesController().getInputChannel(chatId);
                         textCell.setChecked(req.enabled = (info.antispam = !info.antispam));
-                        textCell.getCheckBox().setIcon(ChatObject.canUserDoAdminAction(currentChat, ChatObject.ACTION_DELETE_MESSAGES) && (info == null || info.antispam || getParticipantsCount() >= getMessagesController().telegramAntispamGroupSizeMin) ? 0 : R.drawable.permission_locked);
+                        textCell.getCheckBox().setIcon(ChatObject.canUserDoAdminAction(currentChat, ChatObject.ACTION_DELETE_MESSAGES) && (info == null || info.antispam || getParticipantsCount() >= getMessagesController().config.telegramAntispamGroupSizeMin.get()) ? 0 : R.drawable.permission_locked);
                         getConnectionsManager().sendRequest(req, (res, err) -> {
                             if (res != null) {
                                 getMessagesController().processUpdates((TLRPC.Updates) res, false);
@@ -1102,7 +1108,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                                         return;
                                     }
                                     textCell.setChecked(info.antispam = wasAntispam);
-                                    textCell.getCheckBox().setIcon(ChatObject.canUserDoAdminAction(currentChat, ChatObject.ACTION_DELETE_MESSAGES) && (info == null || !info.antispam || getParticipantsCount() >= getMessagesController().telegramAntispamGroupSizeMin) ? 0 : R.drawable.permission_locked);
+                                    textCell.getCheckBox().setIcon(ChatObject.canUserDoAdminAction(currentChat, ChatObject.ACTION_DELETE_MESSAGES) && (info == null || !info.antispam || getParticipantsCount() >= getMessagesController().config.telegramAntispamGroupSizeMin.get()) ? 0 : R.drawable.permission_locked);
                                     BulletinFactory.of(ChatUsersActivity.this).createSimpleBulletin(R.raw.error, getString("UnknownError", R.string.UnknownError)).show();
                                 });
                             }
@@ -1112,15 +1118,15 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                     return;
                 } else if (position == hideMembersRow) {
                     final TextCell textCell = (TextCell) view;
-                    if (getParticipantsCount() < getMessagesController().hiddenMembersGroupSizeMin) {
-                        BulletinFactory.of(this).createSimpleBulletin(R.raw.contacts_sync_off, AndroidUtilities.replaceTags(LocaleController.formatPluralString("ChannelHiddenMembersForbidden", getMessagesController().hiddenMembersGroupSizeMin))).show();
+                    if (getParticipantsCount() < getMessagesController().config.hiddenMembersGroupSizeMin.get()) {
+                        BulletinFactory.of(this).createSimpleBulletin(R.raw.contacts_sync_off, AndroidUtilities.replaceTags(LocaleController.formatPluralString("ChannelHiddenMembersForbidden", getMessagesController().config.hiddenMembersGroupSizeMin.get()))).show();
                     } else if (info != null && ChatObject.canUserDoAdminAction(currentChat, ChatObject.ACTION_BLOCK_USERS) && !hideMembersToggleLoading) {
                         hideMembersToggleLoading = true;
                         final boolean wasParticipantsHidden = info.participants_hidden;
                         final TLRPC.TL_channels_toggleParticipantsHidden req = new TLRPC.TL_channels_toggleParticipantsHidden();
                         req.channel = getMessagesController().getInputChannel(chatId);
                         textCell.setChecked(req.enabled = (info.participants_hidden = !info.participants_hidden));
-                        textCell.getCheckBox().setIcon(ChatObject.canUserDoAdminAction(currentChat, ChatObject.ACTION_BLOCK_USERS) && (info == null || info.participants_hidden || getParticipantsCount() >= getMessagesController().hiddenMembersGroupSizeMin) ? 0 : R.drawable.permission_locked);
+                        textCell.getCheckBox().setIcon(ChatObject.canUserDoAdminAction(currentChat, ChatObject.ACTION_BLOCK_USERS) && (info == null || info.participants_hidden || getParticipantsCount() >= getMessagesController().config.hiddenMembersGroupSizeMin.get()) ? 0 : R.drawable.permission_locked);
                         getConnectionsManager().sendRequest(req, (res, err) -> {
                             if (res != null) {
                                 getMessagesController().processUpdates((TLRPC.Updates) res, false);
@@ -1132,7 +1138,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                                         return;
                                     }
                                     textCell.setChecked(info.participants_hidden = wasParticipantsHidden);
-                                    textCell.getCheckBox().setIcon(ChatObject.canUserDoAdminAction(currentChat, ChatObject.ACTION_BLOCK_USERS) && (info == null || !info.participants_hidden || getParticipantsCount() >= getMessagesController().hiddenMembersGroupSizeMin) ? 0 : R.drawable.permission_locked);
+                                    textCell.getCheckBox().setIcon(ChatObject.canUserDoAdminAction(currentChat, ChatObject.ACTION_BLOCK_USERS) && (info == null || !info.participants_hidden || getParticipantsCount() >= getMessagesController().config.hiddenMembersGroupSizeMin.get()) ? 0 : R.drawable.permission_locked);
                                     BulletinFactory.of(ChatUsersActivity.this).createSimpleBulletin(R.raw.error, getString("UnknownError", R.string.UnknownError)).show();
                                 });
                             }
@@ -1795,6 +1801,64 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
         finishFragment();
     }
 
+    private void removeDeletedAccounts() {
+        if (currentChat == null || !ChatObject.canBlockUsers(currentChat)) {
+            return;
+        }
+        ArrayList<TLRPC.User> deletedUsers = new ArrayList<>();
+        LongSparseArray<Boolean> seen = new LongSparseArray<>();
+        ArrayList<ArrayList<TLObject>> lists = new ArrayList<>();
+        lists.add(participants);
+        lists.add(contacts);
+        lists.add(bots);
+        for (int i = 0; i < lists.size(); i++) {
+            ArrayList<TLObject> list = lists.get(i);
+            if (list == null) continue;
+            for (int j = 0; j < list.size(); j++) {
+                TLObject obj = list.get(j);
+                long uid = 0;
+                if (obj instanceof TLRPC.ChannelParticipant) {
+                    if (obj instanceof TLRPC.TL_channelParticipantCreator || obj instanceof TLRPC.TL_channelParticipantAdmin) {
+                        continue;
+                    }
+                    uid = MessageObject.getPeerId(((TLRPC.ChannelParticipant) obj).peer);
+                } else if (obj instanceof TLRPC.ChatParticipant) {
+                    if (obj instanceof TLRPC.TL_chatParticipantCreator || obj instanceof TLRPC.TL_chatParticipantAdmin) {
+                        continue;
+                    }
+                    uid = ((TLRPC.ChatParticipant) obj).user_id;
+                }
+                if (uid <= 0 || seen.get(uid) != null) {
+                    continue;
+                }
+                TLRPC.User user = getMessagesController().getUser(uid);
+                if (user != null && !user.self && UserObject.isDeleted(user)) {
+                    seen.put(uid, Boolean.TRUE);
+                    deletedUsers.add(user);
+                }
+            }
+        }
+        if (deletedUsers.isEmpty()) {
+            BulletinFactory.of(this).createSimpleBulletin(R.raw.info, getString(R.string.OENoDeletedAccountsFound)).show();
+            return;
+        }
+        org.telegram.ui.Components.AlertsCreator.showRemoveDeletedAccountsDialog(this, deletedUsers.size(), () -> {
+            for (int i = 0; i < deletedUsers.size(); i++) {
+                TLRPC.User user = deletedUsers.get(i);
+                getMessagesController().deleteParticipantFromChat(chatId, user);
+                removeParticipants(user.id);
+                if (delegate != null) {
+                    delegate.didKickParticipant(user.id);
+                }
+            }
+            updateRows();
+            if (listViewAdapter != null) {
+                listViewAdapter.notifyDataSetChanged();
+            }
+            BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_delete, LocaleController.formatString(R.string.OERemovedDeletedAccounts, deletedUsers.size())).show();
+        });
+    }
+
     private TLObject getAnyParticipant(long userId) {
         for (int a = 0; a < 3; a++) {
             LongSparseArray<TLObject> map;
@@ -2101,7 +2165,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                     final TLRPC.Chat chat = getMessagesController().getChat(chatId);
                     final long stars = chat == null ? 0 : chat.send_paid_messages_stars;
                     initialEnablePrice = enablePrice = stars > 0;
-                    initialStarsPrice = starsPrice = Utilities.clamp(stars > 0 ? stars : 10, getMessagesController().starsPaidMessageAmountMax, 1);
+                    initialStarsPrice = starsPrice = Utilities.clamp(stars > 0 ? stars : 10, getMessagesController().config.starsPaidMessageAmountMax.get(), 1);
                 }
                 AndroidUtilities.runOnUIThread(() -> loadChatParticipants(0, 200));
             }
@@ -2404,7 +2468,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
             final TLRPC.Chat chat = getMessagesController().getChat(chatId);
             final long stars = chat == null ? 0 : chat.send_paid_messages_stars;
             initialEnablePrice = enablePrice = stars > 0;
-            initialStarsPrice = starsPrice = Utilities.clamp(stars > 0 ? stars : 10, getMessagesController().starsPaidMessageAmountMax, 1);
+            initialStarsPrice = starsPrice = Utilities.clamp(stars > 0 ? stars : 10, getMessagesController().config.starsPaidMessageAmountMax.get(), 1);
         }
     }
 
@@ -3611,9 +3675,9 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                     } else if (position == payInfoRow) {
                         privacyCell.setText(getString(R.string.GroupMessagesChargePriceInfo));
                     } else if (position == priceInfoRow) {
-                        final float revenuePercent = getMessagesController().starsPaidMessageCommissionPermille / 1000.0f;
-                        final String income = String.valueOf((int) ((starsPrice * revenuePercent / 1000.0 * getMessagesController().starsUsdWithdrawRate1000)) / 100.0);
-                        privacyCell.setText(LocaleController.formatString(R.string.GroupMessagesPriceInfo, percents(getMessagesController().starsPaidMessageCommissionPermille), income));
+                        final float revenuePercent = getMessagesController().config.starsPaidMessageCommissionPermille.get() / 1000.0f;
+                        final String income = String.valueOf((int) ((starsPrice * revenuePercent / 1000.0 * getMessagesController().config.starsUsdWithdrawRate1000.get())) / 100.0);
+                        privacyCell.setText(LocaleController.formatString(R.string.GroupMessagesPriceInfo, percents(getMessagesController().config.starsPaidMessageCommissionPermille.get()), income));
                     } else if (position == hideMembersInfoRow) {
                         privacyCell.setText(getString(R.string.ChannelHideMembersInfo));
                     } else if (position == tagsInfoRow) {
@@ -3783,10 +3847,10 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                 case 12:
                     TextCell textCell = (TextCell) holder.itemView;
                     if (position == antiSpamRow) {
-                        textCell.getCheckBox().setIcon(ChatObject.canUserDoAdminAction(currentChat, ChatObject.ACTION_DELETE_MESSAGES) && (info == null || info.antispam || getParticipantsCount() >= getMessagesController().telegramAntispamGroupSizeMin) ? 0 : R.drawable.permission_locked);
+                        textCell.getCheckBox().setIcon(ChatObject.canUserDoAdminAction(currentChat, ChatObject.ACTION_DELETE_MESSAGES) && (info == null || info.antispam || getParticipantsCount() >= getMessagesController().config.telegramAntispamGroupSizeMin.get()) ? 0 : R.drawable.permission_locked);
                         textCell.setTextAndCheckAndIcon(getString("ChannelAntiSpam", R.string.ChannelAntiSpam), info != null && info.antispam, R.drawable.msg_policy, false);
                     } else if (position == hideMembersRow) {
-                        textCell.getCheckBox().setIcon(ChatObject.canUserDoAdminAction(currentChat, ChatObject.ACTION_BLOCK_USERS) && (info == null || info.participants_hidden || getParticipantsCount() >= getMessagesController().hiddenMembersGroupSizeMin) ? 0 : R.drawable.permission_locked);
+                        textCell.getCheckBox().setIcon(ChatObject.canUserDoAdminAction(currentChat, ChatObject.ACTION_BLOCK_USERS) && (info == null || info.participants_hidden || getParticipantsCount() >= getMessagesController().config.hiddenMembersGroupSizeMin.get()) ? 0 : R.drawable.permission_locked);
                         textCell.setTextAndCheck(getString(R.string.ChannelHideMembers), info != null && info.participants_hidden, false);
                     } else if (position == tagsRow) {
                         textCell.getCheckBox().setIcon(0);
@@ -3841,8 +3905,8 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                 case VIEW_TYPE_SLIDER:
                     SlideIntChooseView cell = (SlideIntChooseView) holder.itemView;
                     if (position == priceRow) {
-                        final int[] steps = SlideIntChooseView.cut(new int[] { 1, 10, 50, 100, 200, 250, 400, 500, 1000, 2500, 5000, 7500, 9000, 10_000 }, (int) getMessagesController().starsPaidMessageAmountMax);
-                        cell.set((int) Utilities.clamp(starsPrice, getMessagesController().starsPaidMessageAmountMax, 1), SlideIntChooseView.Options.make(1, steps, 20, (type, val) -> type == 0 ? LocaleController.formatPluralStringComma("Stars", val) : "" + val), newValue -> {
+                        final int[] steps = SlideIntChooseView.cut(new int[] { 1, 10, 50, 100, 200, 250, 400, 500, 1000, 2500, 5000, 7500, 9000, 10_000 }, (int) getMessagesController().config.starsPaidMessageAmountMax.get());
+                        cell.set((int) Utilities.clamp(starsPrice, getMessagesController().config.starsPaidMessageAmountMax.get(), 1), SlideIntChooseView.Options.make(1, steps, 20, (type, val) -> type == 0 ? LocaleController.formatPluralStringComma("Stars", val) : "" + val), newValue -> {
                             starsPrice = newValue;
                             AndroidUtilities.updateVisibleRow(listView, priceInfoRow);
                         });

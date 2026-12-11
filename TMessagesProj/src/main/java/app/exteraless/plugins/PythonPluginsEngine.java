@@ -8,6 +8,9 @@ import com.chaquo.python.PyObject;
 import com.chaquo.python.Python;
 import com.chaquo.python.android.AndroidPlatform;
 
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.BuildConfig;
+import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.FileLog;
 import org.telegram.ui.Components.UItem;
 
@@ -91,21 +94,23 @@ public class PythonPluginsEngine extends com.exteragram.messenger.plugins.Python
     }
 
     /**
-     * Чей код лежит на питоновском стеке этого потока прямо сейчас.
-     *
-     * Нужно {@link PluginSinkGate}: колбэк, пришедший из Java, метки на потоке
-     * не имеет, а владелец определяется только по кадрам. Зовётся редко —
-     * лишь когда сработал сток и метки нет.
+     * Resolve a permission principal from the current Python call chain.
+     * The overload also includes an inherited runtime mark: a callback may
+     * have no mark, while a marked worker can contain a different live caller.
      */
     public String pluginFromPythonStack() {
+        return pluginFromPythonStack(null);
+    }
+
+    public String pluginFromPythonStack(String contextPluginId) {
         if (!started || loader == null) {
-            return null;
+            throw new SecurityException("Python permission attribution is unavailable");
         }
         try {
-            PyObject owner = loader.callAttr("plugin_frame_owner");
+            PyObject owner = loader.callAttr("permission_frame_owner", contextPluginId);
             return owner == null ? null : owner.toJava(String.class);
         } catch (Throwable t) {
-            return null;
+            throw new SecurityException("Python permission attribution failed", t);
         }
     }
 
@@ -155,10 +160,12 @@ public class PythonPluginsEngine extends com.exteragram.messenger.plugins.Python
                         FileLog.e("PluginsEngine: prepend pysdk failed", t);
                     }
                 }
+                Python.getInstance().getModule("sys").callAttr("setswitchinterval", 0.001);
                 loader = Python.getInstance().getModule("extera_utils.plugin_loader");
                 started = true;
-                // Dev-сервер (порт 42690) — только в developer mode; реализован в plugin_loader.
-                if (PluginsController.getInstance().isDeveloperMode()) {
+                AndroidUtilities.runOnUIThread(PythonThreadState::pinCurrentThread);
+                // Dev-сервер (порт 42690) — только в debug-сборке и developer mode; реализован в plugin_loader.
+                if ((BuildConfig.DEBUG || BuildVars.DEBUG_VERSION) && PluginsController.getInstance().isDeveloperMode()) {
                     try {
                         loader.callAttr("start_dev_server");
                     } catch (Throwable t) {
@@ -179,6 +186,18 @@ public class PythonPluginsEngine extends com.exteragram.messenger.plugins.Python
      * Что плагин может делать — статический разбор исходника перед установкой.
      * @return JSON {"network":["requests"],...} или null, если движок не поднят.
      */
+    public String analyzePluginJson(String path) {
+        if (!started || loader == null) {
+            return null;
+        }
+        try {
+            return loader.callAttr("analyze_plugin_json", path).toJava(String.class);
+        } catch (Throwable t) {
+            FileLog.e("PluginsEngine: static analysis failed", t);
+            return null;
+        }
+    }
+
     public String scanCapabilitiesJson(String path) {
         if (!started) {
             return null;
@@ -192,6 +211,9 @@ public class PythonPluginsEngine extends com.exteragram.messenger.plugins.Python
     }
 
     public void setUnsafeMode(boolean value) {
+        if (PluginSinkGate.refuseFromPlugin("setUnsafeMode", false)) {
+            return;
+        }
         if (!started) {
             return;
         }
@@ -232,6 +254,9 @@ public class PythonPluginsEngine extends com.exteragram.messenger.plugins.Python
 
     /** Забыть наблюдения плагина (удаление плагина, сброс профиля). */
     public void forgetAudit(String pluginId) {
+        if (PluginSinkGate.refuseFromPlugin("forgetAudit", false)) {
+            return;
+        }
         PluginAuditJournal.forget(pluginId);
         if (!started) {
             return;
@@ -265,34 +290,47 @@ public class PythonPluginsEngine extends com.exteragram.messenger.plugins.Python
 
     /** Загрузить плагин (импорт модуля, инстанс BasePlugin, on_plugin_load). Синхронно. */
     public String loadPlugin(Plugin plugin) {
+        if (PluginSinkGate.refuseFromPlugin("loadPlugin", true)) {
+            return "{\"ok\":false,\"error\":\"not allowed\"}";
+        }
         dropSettingsJson(plugin.id);
         if (!started) {
             return "{\"ok\":false,\"error\":\"engine not started\"}";
         }
         try {
-            PluginSinkGate.install();
+            PluginSinkGate.installForPlugin(plugin.id);
         } catch (Throwable t) {
             FileLog.e("PluginsEngine: sink gate install failed", t);
+            String detail = app.exteraless.plugins.xposed.XposedHooks.getLastInitError();
+            if (detail == null || detail.isEmpty()) {
+                detail = t.getMessage();
+            }
+            String err = (detail != null && !detail.isEmpty())
+                    ? "Java plugin security is unavailable (" + detail + ")"
+                    : "Java plugin security is unavailable";
+            return "{\"ok\":false,\"error\":" + quote(err) + "}";
         }
         PluginsWatchdog watchdog = PluginsController.getInstance().getWatchdog();
         // Загрузка — единственный заход, который пишется в маркер сразу.
+        String result;
         watchdog.notePluginEnter(plugin.id, true);
         final PluginToggleTrace trace = PluginToggleTrace.current();
         try {
             if (trace != null) {
                 trace.beforePython();
             }
-            String result = loader.callAttr("load_plugin", plugin.path, plugin.id).toJava(String.class);
+            result = loader.callAttr("load_plugin", plugin.path, plugin.id).toJava(String.class);
             if (trace != null) {
                 trace.afterPython(result);
             }
-            watchdog.notePluginExit(plugin.id);
-            rememberInstance(plugin.id);
-            return result;
         } catch (Throwable t) {
             watchdog.handlePluginError(plugin.id, t);
             return "{\"ok\":false,\"error\":" + quote(t.getMessage()) + "}";
+        } finally {
+            watchdog.notePluginExit(plugin.id);
         }
+        rememberInstance(plugin.id);
+        return result;
     }
 
     private void rememberInstance(String pluginId) {
@@ -330,6 +368,9 @@ public class PythonPluginsEngine extends com.exteragram.messenger.plugins.Python
 
     /** Выгрузить плагин (on_plugin_unload + очистка). Синхронно. */
     public void unload(Plugin plugin) {
+        if (PluginSinkGate.refuseFromPlugin("unload", true)) {
+            return;
+        }
         if (plugin == null) {
             return;
         }
@@ -344,6 +385,9 @@ public class PythonPluginsEngine extends com.exteragram.messenger.plugins.Python
     private final java.util.concurrent.ConcurrentHashMap<String, Plugin> unloadingPlugins = new java.util.concurrent.ConcurrentHashMap<>();
 
     public void unloadPlugin(String pluginId) {
+        if (PluginSinkGate.refuseForeign(pluginId, "unloadPlugin")) {
+            return;
+        }
         if (pluginId == null) {
             return;
         }
@@ -355,6 +399,7 @@ public class PythonPluginsEngine extends com.exteragram.messenger.plugins.Python
             return;
         }
         dropSettingsJson(plugin.id);
+        releaseSettingsFactories(plugin.id);
         if (!started) {
             return;
         }
@@ -383,6 +428,9 @@ public class PythonPluginsEngine extends com.exteragram.messenger.plugins.Python
     /** Полная деинсталляция на Python-стороне: pip-зависимости (refcount),
      *  вычистка elyx-экстракций. Звать ПОСЛЕ unloadPlugin. */
     public void uninstallPlugin(String pluginId) {
+        if (PluginSinkGate.refuseFromPlugin("uninstallPlugin", true)) {
+            return;
+        }
         if (!started) {
             return;
         }
@@ -432,6 +480,31 @@ public class PythonPluginsEngine extends com.exteragram.messenger.plugins.Python
 
     public void invalidateSettingsJson(String pluginId) {
         dropSettingsJson(pluginId);
+    }
+
+    public void releaseSettings(String pluginId) {
+        dropSettingsJson(pluginId);
+        if (!started || loader == null || pluginId == null) {
+            return;
+        }
+        try {
+            loader.callAttr("release_settings", pluginId);
+        } catch (Throwable t) {
+            FileLog.e("PluginsEngine: releaseSettings failed for " + pluginId, t);
+        }
+    }
+
+    /** Non-blocking cache read for UI thread; returns null on miss or expiration. */
+    public String getCachedSettingsJson(String pluginId) {
+        if (!started || pluginId == null) {
+            return null;
+        }
+        Object[] cached = settingsJsonCache.get(pluginId);
+        if (cached != null
+                && android.os.SystemClock.elapsedRealtime() - (Long) cached[1] < SETTINGS_JSON_TTL_MS) {
+            return (String) cached[0];
+        }
+        return null;
     }
 
     private void dropSettingsJson(String pluginId) {
@@ -487,7 +560,7 @@ public class PythonPluginsEngine extends com.exteragram.messenger.plugins.Python
                 if (factory == null) {
                     return setting.getItem();
                 }
-                UItem.UItemFactory.setup(factory);
+                registerSettingsFactory(pluginId, factory);
                 UItem item = factory.create(PluginsController.getInstance().getPlugin(pluginId),
                         setting, setting.getFactoryArgs());
                 if (item != null) {
@@ -502,6 +575,30 @@ public class PythonPluginsEngine extends com.exteragram.messenger.plugins.Python
         } finally {
             watchdog.notePluginExit(pluginId);
         }
+    }
+
+    private final ConcurrentHashMap<String, java.util.Set<Class<?>>> settingsFactories = new ConcurrentHashMap<>();
+
+    private void registerSettingsFactory(String pluginId, CustomSetting.Factory<?> factory) {
+        if (pluginId != null) {
+            settingsFactories.computeIfAbsent(pluginId, k -> ConcurrentHashMap.newKeySet()).add(factory.getClass());
+        }
+        UItem.UItemFactory.refresh(factory);
+    }
+
+    private void releaseSettingsFactories(String pluginId) {
+        if (pluginId == null) {
+            return;
+        }
+        java.util.Set<Class<?>> classes = settingsFactories.remove(pluginId);
+        if (classes == null || classes.isEmpty()) {
+            return;
+        }
+        AndroidUtilities.runOnUIThread(() -> {
+            for (Class<?> factoryClass : classes) {
+                UItem.UItemFactory.unregister(factoryClass);
+            }
+        });
     }
 
     public boolean dispatchSettingsCustomClick(String pluginId, UItem item, View view, boolean longClick) {
@@ -587,7 +684,10 @@ public class PythonPluginsEngine extends com.exteragram.messenger.plugins.Python
             if (strategyObject != null) {
                 HookResult.Strategy strategy = HookResult.Strategy.fromString(strategyObject.toJava(String.class));
                 PyObject value = result.get("value");
-                return new HookResult(strategy, value == null ? null : value.toJava(Object.class));
+                PyObject error = result.get("error");
+                return new HookResult(strategy,
+                        value == null ? null : value.toJava(Object.class),
+                        error == null ? null : error.toJava(Object.class));
             }
             HookResult.Strategy strategy = HookResult.Strategy.fromString(result.toJava(String.class));
             return strategy == HookResult.Strategy.DEFAULT ? HookResult.DEFAULT : new HookResult(strategy);

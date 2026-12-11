@@ -27,6 +27,7 @@ public class ShizukuSettingsActivity extends BaseNekoSettingsActivity implements
     private int statusHeaderRow = -1;
     private int statusRow = -1;
     private int actionRow = -1;
+    private int rootActionRow = -1;
     private int statusDividerRow = -1;
 
     private int featuresHeaderRow = -1;
@@ -94,6 +95,7 @@ public class ShizukuSettingsActivity extends BaseNekoSettingsActivity implements
     @Override
     public void onResume() {
         super.onResume();
+        shizuku.refreshRootAsync(null);
         updateRows();
         if (listAdapter != null) {
             listAdapter.notifyDataSetChanged();
@@ -112,6 +114,7 @@ public class ShizukuSettingsActivity extends BaseNekoSettingsActivity implements
         statusHeaderRow = addRow("statusHeader");
         statusRow = addRow("status");
         actionRow = addRow("action");
+        rootActionRow = addRow("rootAction");
         statusDividerRow = addRow();
 
         featuresHeaderRow = addRow("featuresHeader");
@@ -131,7 +134,7 @@ public class ShizukuSettingsActivity extends BaseNekoSettingsActivity implements
 
     @Override
     protected String getActionBarTitle() {
-        return getString(R.string.ShizukuSettings);
+        return isRussianLocale() ? "Shizuku и Root" : "Shizuku & Root";
     }
 
     @Override
@@ -142,13 +145,32 @@ public class ShizukuSettingsActivity extends BaseNekoSettingsActivity implements
     @Override
     protected void onItemClick(View view, int position, float x, float y) {
         if (position == actionRow) {
-            if (!shizuku.isAvailable()) {
+            if (!shizuku.isShizukuAvailable()) {
                 shizuku.openShizukuApp(getParentActivity());
-            } else if (!shizuku.hasPermission()) {
+            } else if (!shizuku.hasShizukuPermission()) {
                 shizuku.requestPermission(ShizukuController.REQUEST_CODE_SHIZUKU);
             } else {
                 shizuku.openShizukuApp(getParentActivity());
             }
+        } else if (position == rootActionRow) {
+            shizuku.requestRootPermission(granted -> {
+                boolean ru = isRussianLocale();
+                if (granted) {
+                    String mgr = shizuku.getRootManagerName();
+                    Utilities.globalQueue.postRunnable(() -> {
+                        shizuku.setUnrestrictedBackground();
+                        AndroidUtilities.runOnUIThread(() -> BulletinFactory.of(this).createSimpleBulletin(R.raw.done,
+                                ru ? (mgr + ": доступ получен, оптимизации применены") : (mgr + ": access granted, optimizations applied")).show());
+                    });
+                } else {
+                    BulletinFactory.of(this).createErrorBulletin(
+                            ru ? "Root-доступ не предоставлен (Magisk / KernelSU / APatch)" : "Root access not granted (Magisk / KernelSU / APatch)").show();
+                }
+                updateRows();
+                if (listAdapter != null) {
+                    listAdapter.notifyDataSetChanged();
+                }
+            });
         } else if (position == silentUpdatesRow) {
             boolean next = !config.isSilentUpdatesEnabled();
             config.setSilentUpdatesEnabled(next);
@@ -224,7 +246,7 @@ public class ShizukuSettingsActivity extends BaseNekoSettingsActivity implements
                 return TYPE_HEADER;
             } else if (position == silentUpdatesRow || position == silentApkRow || position == unrestrictedBgRow || position == notificationBoostRow || position == silentPluginsRow) {
                 return TYPE_CHECK;
-            } else if (position == statusRow || position == actionRow || position == trimCachesRow || position == optimizeDexRow) {
+            } else if (position == statusRow || position == actionRow || position == rootActionRow || position == trimCachesRow || position == optimizeDexRow) {
                 return TYPE_TEXT;
             } else if (position == infoRow) {
                 return TYPE_INFO_PRIVACY;
@@ -251,22 +273,42 @@ public class ShizukuSettingsActivity extends BaseNekoSettingsActivity implements
                 case TYPE_TEXT: {
                     TextCell cell = (TextCell) holder.itemView;
                     if (position == statusRow) {
+                        boolean hasShizuku = shizuku.hasShizukuPermission();
+                        boolean hasRoot = shizuku.hasRootPermission();
+                        String mgr = shizuku.getRootManagerName();
                         String statusText;
-                        if (shizuku.hasPermission()) {
-                            statusText = getString(R.string.ShizukuStatusConnected);
-                        } else if (shizuku.isAvailable()) {
+                        if (hasShizuku && hasRoot) {
+                            statusText = getString(R.string.ShizukuStatusConnected) + " (Shizuku + " + mgr + ")";
+                        } else if (hasRoot) {
+                            statusText = getString(R.string.ShizukuStatusConnected) + " (" + mgr + ")";
+                        } else if (hasShizuku) {
+                            statusText = getString(R.string.ShizukuStatusConnected) + " (Shizuku)";
+                        } else if (shizuku.isShizukuAvailable()) {
                             statusText = getString(R.string.ShizukuStatusPermissionRequired);
                         } else {
                             statusText = getString(R.string.ShizukuStatusDisconnected);
                         }
-                        cell.setTextAndValueAndIcon("Shizuku", statusText, R.drawable.msg_permissions, true);
+                        int statusIcon = hasRoot ? R.drawable.msg_root_su : R.drawable.msg_permissions;
+                        cell.setTextAndValueAndIcon(isRussianLocale() ? "Shizuku и Root" : "Shizuku & Root", statusText, statusIcon, true);
                     } else if (position == actionRow) {
-                        if (!shizuku.isAvailable()) {
-                            cell.setTextAndIcon(getString(R.string.ShizukuOpenApp), R.drawable.msg_link2_solar, false);
-                        } else if (!shizuku.hasPermission()) {
-                            cell.setTextAndIcon(getString(R.string.ShizukuRequestPermission), R.drawable.msg_permissions, false);
+                        if (!shizuku.isShizukuAvailable()) {
+                            cell.setTextAndIcon(getString(R.string.ShizukuOpenApp), R.drawable.msg_link2, true);
+                        } else if (!shizuku.hasShizukuPermission()) {
+                            cell.setTextAndIcon(getString(R.string.ShizukuRequestPermission), R.drawable.msg_permissions, true);
                         } else {
-                            cell.setTextAndIcon(getString(R.string.ShizukuOpenApp), R.drawable.msg_link2_solar, false);
+                            cell.setTextAndIcon(getString(R.string.ShizukuOpenApp), R.drawable.msg_link2, true);
+                        }
+                    } else if (position == rootActionRow) {
+                        boolean ru = isRussianLocale();
+                        boolean hasRoot = shizuku.hasRootPermission();
+                        String title = hasRoot
+                                ? (ru ? "Перепроверить Root-доступ" : "Re-check Root access")
+                                : (ru ? "Запросить Root (Magisk / KernelSU / APatch)" : "Request Root (Magisk / KernelSU / APatch)");
+                        String val = hasRoot ? shizuku.getRootManagerName() : (shizuku.isRootBinaryPresent() ? (ru ? "Доступен" : "Available") : "");
+                        if (val.isEmpty()) {
+                            cell.setTextAndIcon(title, R.drawable.msg_root_su, false);
+                        } else {
+                            cell.setTextAndValueAndIcon(title, val, R.drawable.msg_root_su, false);
                         }
                     } else if (position == trimCachesRow) {
                         cell.setTextAndIcon(getString(R.string.ShizukuTrimCaches), R.drawable.msg_delete, true);
@@ -293,11 +335,20 @@ public class ShizukuSettingsActivity extends BaseNekoSettingsActivity implements
                 case TYPE_INFO_PRIVACY: {
                     TextInfoPrivacyCell cell = (TextInfoPrivacyCell) holder.itemView;
                     if (position == infoRow) {
-                        cell.setText(getString(R.string.ShizukuSilentUpdatesDesc) + "\n\n" + getString(R.string.ShizukuUnrestrictedBackgroundDesc));
+                        String rootNote = isRussianLocale()
+                                ? "Все системные функции работают как через Shizuku, так и напрямую через Root (Magisk, KernelSU, KernelSU-Next, APatch)."
+                                : "All system tweaks work via either Shizuku or direct Root access (Magisk, KernelSU, KernelSU-Next, APatch).";
+                        cell.setText(getString(R.string.ShizukuSilentUpdatesDesc) + "\n\n" + getString(R.string.ShizukuUnrestrictedBackgroundDesc) + "\n\n" + rootNote);
                     }
                     break;
                 }
             }
         }
+    }
+
+    private static boolean isRussianLocale() {
+        String lang = LocaleController.getInstance().getCurrentLocaleInfo() != null
+                ? LocaleController.getInstance().getCurrentLocaleInfo().pluralLangCode : "en";
+        return "ru".equals(lang) || "uk".equals(lang) || "be".equals(lang);
     }
 }

@@ -4,6 +4,7 @@ import static org.telegram.messenger.LocaleController.getString;
 
 import android.app.Activity;
 import android.content.Context;
+import java.util.ArrayList;
 import android.content.Intent;
 import android.os.Build;
 import android.text.InputType;
@@ -19,9 +20,11 @@ import androidx.recyclerview.widget.RecyclerView;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
+import org.telegram.messenger.UserConfig;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.TextCell;
@@ -45,10 +48,12 @@ import app.exteraless.appearance.AvatarCornersPreviewCell;
 import app.exteraless.appearance.AvatarCornersSeekBar;
 import app.exteraless.appearance.ChatListPreviewCell;
 import app.exteraless.appearance.FoldersPreviewCell;
+import app.exteraless.chats.StartupFolder;
 import app.exteraless.icons.IconPacksActivity;
 import app.exteraless.pillstack.PillStackSettingsActivity;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.config.ConfigItem;
+import tw.nekomimi.nekogram.folder.FolderIconHelper;
 import tw.nekomimi.nekogram.helpers.AppRestartHelper;
 import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
 import tw.nekomimi.nekogram.settings.NekoEmojiSettingsActivity;
@@ -93,11 +98,12 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
 
     // Appearance
     private int appearanceHeaderRow;
-    private int useSystemFontsRow;
-    private int ndotFontHeadersRow;
-    private int useSystemEmojiRow;
+    private int stylePresetRow;
     private int gooeyAvatarRow;
     private int customThemesRow;
+    private int monetContrastRow;
+    private int appearanceNavDividerRow;
+    private int appearanceControlsDividerRow;
     private int appearanceDividerRow;
 
     // Sections (UI only)
@@ -117,8 +123,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
     private int glassMessagesOpacityRow;
     private int glassMessagesRefractionRow;
     private int glassMessagesStrokeRow;
-    private int glassMessagesTuningGroupRow;
-    private boolean glassMessagesTuningExpanded;
     private int customBubbleBgRow;
     private int chat3dScrollRow;
     private int chat3dScrollIntensityRow;
@@ -148,48 +152,39 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
     private int md3SwitchExpressiveColorsRow;
     private int navBarStyleRow;
     private int md3SwitchSizeRow;
-    private int controlsTuningGroupRow;
-    private boolean controlsTuningExpanded;
     private int md3ChatHeaderRow;
-    private int md3NavBarRow;
     private int md3ListItemsRow;
     private int md3ProfileActionsRow;
     private int md3PlayerRow;
     private int md3MiniPlayerRow;
-    private int md3ChatInputRow;
+    private int md3QrScannerRow;
+    private int md3DictationRow;
     private int mediaGroupCarouselRow;
     private int qrHeaderRow;
-    private int md3QrShareRow;
     private int freeQrPremiumRow;
-    private int md3QrCodeRow;
-    private int md3QrTopRightShapeRow;
-    private int md3QrBottomLeftShapeRow;
-    private int md3QrShapeRow;
-    private int md3QrPixelShapeRow;
-    private int md3QrColorSourceRow;
     private int qrDividerRow;
     private boolean md3Expanded;
     private int iosGroupRow;
     private int iosNavBarRow;
     private int iosChatHeaderRow;
-
     private boolean iosExpanded;
-    private int hidingHeaderRow;
-    private int hidingDividerRow;
-    // Скрытие апстримных AI-функций: своя сворачиваемая группа.
-    private int hideAiGroupRow;
-    private int hideAiEditorRow;
-    private int hideAiSummaryRow;
-    private int hideAiIvRow;
+    private int hideElementsRow;
+    private int hidingHeaderRow = -1;
+    private int hidingDividerRow = -1;
+    // Скрытие апстримных AI-функций: перенесено в OpenExteraHideElementsActivity.
+    private int hideAiGroupRow = -1;
+    private int hideAiEditorRow = -1;
+    private int hideAiSummaryRow = -1;
+    private int hideAiIvRow = -1;
     private boolean hideAiExpanded;
-    private int hideSettingsGroupRow;
-    private int hideAccountsSectionRow;
-    private int hidePremiumSectionRow;
-    private int hideHelpSectionRow;
+    private int hideSettingsGroupRow = -1;
+    private int hideAccountsSectionRow = -1;
+    private int hidePremiumSectionRow = -1;
+    private int hideHelpSectionRow = -1;
     private boolean hideSettingsExpanded;
-    private int hideStoriesRow;
-    private int hideFloatingButtonRow;
-    private int hideSearchBarRow;
+    private int hideStoriesRow = -1;
+    private int hideFloatingButtonRow = -1;
+    private int hideSearchBarRow = -1;
     private int senderMiniAvatarsRow;
     private int titleTextRow;
     private int chatListDividerRow;
@@ -199,15 +194,19 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
     private int foldersPreviewRow;
     private int chipFoldersRow;
     private int tabTitleStyleRow;
+    private int startupFolderRow;
     private int tabCounterRow;
     private int hideAllChatsRow;
+    private int localPremiumFolderIconsRow;
     private int foldersDividerRow;
 
     // Links
     private int linksHeaderRow;
     private int appNavigationRow;
+    private int fabStudioRow;
     private int appIconRow;
     private int iconPacksRow;
+    private int customFontsRow;
     private int emojiSetsRow;
     private int pillStackRow;
     private int playerSettingsRow;
@@ -233,133 +232,113 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
     @Override
     protected List<CollapsibleGroup> collapsibleGroups() {
         return Arrays.asList(
-                new CollapsibleGroup(() -> md3Expanded, expanded -> md3Expanded = expanded),
-                new CollapsibleGroup(() -> iosExpanded, expanded -> iosExpanded = expanded),
-                new CollapsibleGroup(() -> hideAiExpanded, expanded -> hideAiExpanded = expanded),
-                new CollapsibleGroup(() -> hideSettingsExpanded, expanded -> hideSettingsExpanded = expanded));
+                new CollapsibleGroup(() -> md3Expanded, expanded -> md3Expanded = expanded));
     }
 
     @Override
     protected void updateRows() {
         super.updateRows();
 
+        // Moved to OpenExteraHideElementsActivity
+        hideActionBarStatusRow = hideStoriesRow = hideFloatingButtonRow = hideSearchBarRow = hideAllChatsRow = -1;
+        hidingHeaderRow = hideAiGroupRow = hideAiEditorRow = hideAiSummaryRow = hideAiIvRow = -1;
+        hideSettingsGroupRow = hideAccountsSectionRow = hidePremiumSectionRow = hideHelpSectionRow = hidingDividerRow = -1;
+
+        // 1. Avatars
         avatarCornersPreviewRow = addRow("avatarCorners");
         singleCornerRadiusRow = addRow("singleCornerRadius");
         md3AvatarShapesRow = addRow("md3AvatarShapes");
         avatarsDividerRow = addRow();
 
+        // 2. Chat List
         chatListHeaderRow = addRow("chatListHeader");
         chatListPreviewRow = addRow("chatListPreview");
         forceSnowRow = addRow("forceSnow");
-        // Строка есть только у премиума — так же гейтит её exteraGram
-        // (AppearancePreferencesActivity.fillItems :440-442).
-        hideActionBarStatusRow = getUserConfig().isPremium() ? addRow("hideActionBarStatus") : -1;
         centerTitleRow = addRow("centerTitle");
-        hideStoriesRow = addRow("hideStories", "HideStoriesFromHeader", "DisableStories");
-        hideFloatingButtonRow = addRow("hideFloatingButton");
-        hideSearchBarRow = addRow("hideSearchBar");
         senderMiniAvatarsRow = addRow("senderMiniAvatars");
         titleTextRow = addRow("titleText");
         chatListDividerRow = addRow();
 
+        // 3. Folders
         foldersHeaderRow = addRow("foldersHeader");
         foldersPreviewRow = addRow("foldersPreview");
         chipFoldersRow = addRow("chipFolders");
         tabTitleStyleRow = addRow("tabTitleStyle");
+        startupFolderRow = getMessagesController().getDialogFilters().size() > 1 ? addRow("startupFolder") : -1;
         tabCounterRow = addRow("tabCounter");
-        hideAllChatsRow = addRow("hideAllChats");
+        localPremiumFolderIconsRow = addRow("localPremiumFolderIcons");
         foldersDividerRow = addRow();
 
-        // Карточка под «Chat Folders» точно как на скриншоте (Screenshot_20261007-134256.png)
-        linksHeaderRow = -1;
+        // 4. Interface
+        linksHeaderRow = addRow("linksHeader");
         appNavigationRow = addRow("appNavigation");
+        fabStudioRow = addRow("fabStudio");
         appIconRow = addRow("appIcon");
         iconPacksRow = addRow("iconPacks");
+        customFontsRow = addRow("customFonts");
         emojiSetsRow = addRow("emojiSets", "EmojiSets");
         pillStackRow = addRow("pillStack");
         playerSettingsRow = addRow("playerSettings");
+        hideElementsRow = addRow("hideElements");
         linksDividerRow = addRow();
 
+        // 5. General Appearance
         appearanceHeaderRow = addRow("appearanceHeader");
-        useSystemFontsRow = addRow("useSystemFonts");
-        ndotFontHeadersRow = addRow("ndotFontHeaders");
-        // Переключатели
+        stylePresetRow = addRow("stylePreset");
+        navBarStyleRow = addRow("navBarStyle");
+        appearanceNavDividerRow = addRow();
+
         md3SwitchRow = addRow("md3Switch");
         md3SwitchExpressiveColorsRow = isMd3Switch(NaConfig.INSTANCE.getSwitchStyle().Int()) ? addRow("md3SwitchExpressiveColors") : -1;
-        controlsTuningGroupRow = addRow("controlsTuning");
-        if (controlsTuningExpanded) {
-            md3SwitchSizeRow = addRow("md3SwitchSize");
-            md3SliderThicknessRow = isMd3(NaConfig.INSTANCE.getSliderStyle().Int()) ? addRow("md3SliderThickness") : -1;
-        } else {
-            md3SwitchSizeRow = -1;
-            md3SliderThicknessRow = -1;
-        }
-        navBarStyleRow = addRow("navBarStyle");
+        md3SwitchSizeRow = addRow("md3SwitchSize");
+        md3SliderThicknessRow = isMd3(NaConfig.INSTANCE.getSliderStyle().Int()) ? addRow("md3SliderThickness") : -1;
+        appearanceControlsDividerRow = addRow();
 
-        // Material Design 3 — сворачиваемая группа, как у exteraGram
+        monetContrastRow = addRow("monetContrast");
         md3GroupRow = addRow("md3Styles");
         if (md3Expanded) {
             md3LoadingRow = addRow("md3Loading");
             md3SliderRow = addRow("md3Slider");
             md3ChatHeaderRow = addRow("md3ChatHeader");
-            md3NavBarRow = addRow("md3NavBar");
             md3ListItemsRow = addRow("md3ListItems");
             md3ProfileActionsRow = addRow("md3ProfileActions");
-            md3PlayerRow = addRow("md3Player", "playerSettings");
+            md3PlayerRow = addRow("md3Player");
             md3MiniPlayerRow = addRow("md3MiniPlayer");
-            md3ChatInputRow = -1;
+            md3QrScannerRow = addRow("md3QrScanner");
+            md3DictationRow = addRow("md3Dictation");
             mediaGroupCarouselRow = addRow("mediaGroupCarousel");
         } else {
-            md3LoadingRow = md3SliderRow = md3ChatHeaderRow = md3NavBarRow = md3ListItemsRow = md3ProfileActionsRow = -1;
-            md3PlayerRow = md3MiniPlayerRow = md3ChatInputRow = mediaGroupCarouselRow = -1;
+            md3LoadingRow = md3SliderRow = md3ChatHeaderRow = md3ListItemsRow = md3ProfileActionsRow = -1;
+            md3PlayerRow = md3MiniPlayerRow = md3QrScannerRow = md3DictationRow = mediaGroupCarouselRow = -1;
         }
-        iosGroupRow = addRow("iosStyles");
-        if (iosExpanded) {
-            iosNavBarRow = addRow("iosNavBar");
-            iosChatHeaderRow = addRow("iosChatHeader");
-            liquidGlassRow = addRow("liquidGlass");
-        } else {
-            iosNavBarRow = iosChatHeaderRow = liquidGlassRow = -1;
-        }
+        iosGroupRow = -1;
+        iosNavBarRow = -1; // Managed via navBarStyleRow to avoid duplicate toggle
+        iosChatHeaderRow = addRow("iosChatHeader");
         gooeyAvatarRow = addRow("gooeyAvatar");
         customThemesRow = addRow("customThemes");
         appearanceDividerRow = addRow();
 
-        // QR-код (отдельная секция)
-        qrHeaderRow = addRow("qrHeader");
-        md3QrShareRow = addRow("md3QrShare");
-        freeQrPremiumRow = addRow("freeQrPremium");
-        md3QrCodeRow = addRow("md3QrCode");
-        md3QrTopRightShapeRow = AppearanceConfig.md3QrCode() ? addRow("md3QrTopRightShape") : -1;
-        md3QrBottomLeftShapeRow = AppearanceConfig.md3QrCode() ? addRow("md3QrBottomLeftShape") : -1;
-        md3QrShapeRow = md3QrPixelShapeRow = md3QrColorSourceRow = -1;
-        qrDividerRow = addRow();
-
+        // 6. Sections
         sectionsHeaderRow = addRow("sectionsHeader");
         sectionRadiusRow = addRow("sectionRadius");
         separateHeadersRow = addRow("separateHeaders");
         dividerStyleRow = addRow("dividerStyle");
         sectionsDividerRow = addRow();
 
+        // 7. Blur
         blurHeaderRow = addRow("blurHeader");
+        liquidGlassRow = addRow("liquidGlass");
         headerBlurStyleRow = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? addRow("headerBlurStyle") : -1;
         glassOutlineRow = addRow("glassOutline");
         glassMessageMenuRow = addRow("glassMessageMenu");
-        glassMessagesRow = addRow("glassMessages");
-        if (AppearanceConfig.glassMessages.Bool() && SharedConfig.chatBlurEnabled()
+        glassMessagesRow = -1; // Managed exclusively in LiquidGlassSettingsActivity to avoid duplicate toggle
+        boolean glassMessagesOn = AppearanceConfig.glassMessages.Bool() || app.exteraless.glass.LiquidGlassConfig.glassMessages;
+        if (glassMessagesOn && SharedConfig.chatBlurEnabled()
                 && !app.exteraless.glass.LiquidGlassConfig.isLiquidGlassEnabled()) {
-            glassMessagesTuningGroupRow = addRow("glassMessagesTuning");
-            if (glassMessagesTuningExpanded) {
-                glassMessagesOpacityRow = addRow("glassMessagesOpacity");
-                glassMessagesRefractionRow = addRow("glassMessagesRefraction");
-                glassMessagesStrokeRow = addRow("glassMessagesStroke");
-            } else {
-                glassMessagesOpacityRow = -1;
-                glassMessagesRefractionRow = -1;
-                glassMessagesStrokeRow = -1;
-            }
+            glassMessagesOpacityRow = addRow("glassMessagesOpacity");
+            glassMessagesRefractionRow = addRow("glassMessagesRefraction");
+            glassMessagesStrokeRow = addRow("glassMessagesStroke");
         } else {
-            glassMessagesTuningGroupRow = -1;
             glassMessagesOpacityRow = -1;
             glassMessagesRefractionRow = -1;
             glassMessagesStrokeRow = -1;
@@ -377,25 +356,41 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         disableAvatarBlurRow = addRow("disableAvatarBlur");
         blurDividerRow = addRow();
 
-        hidingHeaderRow = addRow("hidingHeader");
-        hideAiGroupRow = addRow("hideAi");
-        if (hideAiExpanded) {
-            hideAiEditorRow = addRow("hideAiEditor");
-            hideAiSummaryRow = addRow("hideAiSummary");
-            hideAiIvRow = addRow("hideAiIv");
-        } else {
-            hideAiEditorRow = hideAiSummaryRow = hideAiIvRow = -1;
-        }
-        hideSettingsGroupRow = addRow("hideSettingsSections", "HidePremiumSection", "HideHelpSection", "hideAccountsSection");
-        if (hideSettingsExpanded) {
-            hideAccountsSectionRow = addRow("hideAccountsSection", "OEAppearanceHideSettingsAccounts");
-            hidePremiumSectionRow = addRow("hidePremiumSection", "HidePremiumSection");
-            hideHelpSectionRow = addRow("hideHelpSection", "HideHelpSection");
-        } else {
-            hideAccountsSectionRow = hidePremiumSectionRow = hideHelpSectionRow = -1;
-        }
-        hidingDividerRow = addRow();
+        // 8. QR Code
+        qrHeaderRow = addRow("qrHeader");
+        freeQrPremiumRow = addRow("freeQrPremium");
+        qrDividerRow = addRow();
+    }
 
+    @Override
+    public ArrayList<org.telegram.ui.ActionBar.ThemeDescription> getThemeDescriptions() {
+        ArrayList<org.telegram.ui.ActionBar.ThemeDescription> descriptions = super.getThemeDescriptions();
+        org.telegram.ui.ActionBar.ThemeDescription.ThemeDescriptionDelegate delegate = () -> {
+            if (avatarCornersPreviewCell != null) {
+                avatarCornersPreviewCell.updateColors();
+            }
+            if (chatListPreviewCell != null) {
+                chatListPreviewCell.invalidate();
+            }
+            if (foldersPreviewCell != null) {
+                foldersPreviewCell.invalidate();
+            }
+            if (listView != null) {
+                for (int i = 0; i < listView.getChildCount(); i++) {
+                    View child = listView.getChildAt(i);
+                    if (child instanceof AvatarCornersPreviewCell) {
+                        ((AvatarCornersPreviewCell) child).updateColors();
+                    } else if (child instanceof AvatarCornersSeekBar) {
+                        ((AvatarCornersSeekBar) child).updateColors();
+                    }
+                }
+            }
+        };
+        descriptions.add(new org.telegram.ui.ActionBar.ThemeDescription(listView, 0, new Class[]{org.telegram.ui.Cells.TextCheckCell2.class}, new String[]{"textView"}, null, null, delegate, Theme.key_windowBackgroundWhiteBlackText));
+        descriptions.add(new org.telegram.ui.ActionBar.ThemeDescription(listView, 0, new Class[]{org.telegram.ui.Cells.CheckBoxCell.class}, new String[]{"textView"}, null, null, null, Theme.key_windowBackgroundWhiteBlackText));
+        descriptions.add(new org.telegram.ui.ActionBar.ThemeDescription(listView, 0, new Class[]{AvatarCornersPreviewCell.class}, null, null, delegate, Theme.key_windowBackgroundWhite));
+        descriptions.add(new org.telegram.ui.ActionBar.ThemeDescription(listView, 0, new Class[]{AvatarCornersSeekBar.class}, null, null, delegate, Theme.key_windowBackgroundWhiteBlueHeader));
+        return descriptions;
     }
 
     @Override
@@ -460,9 +455,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         }
         if (listAdapter != null && md3GroupRow >= 0) {
             listAdapter.notifyItemChanged(md3GroupRow);
-        }
-        if (listAdapter != null && iosGroupRow >= 0) {
-            listAdapter.notifyItemChanged(iosGroupRow);
         }
         if (listView != null) {
             for (int i = 0; i < listView.getChildCount(); i++) {
@@ -607,6 +599,63 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
      */
     private static final int[] TAB_TITLE_ORDER = {2, 0, 1};
 
+    private CharSequence startupFolderName(MessagesController.DialogFilter filter) {
+        return filter.isDefault() ? getString(R.string.FilterAllChats) : filter.name;
+    }
+
+    private CharSequence startupFolderValue() {
+        int mode = StartupFolder.getMode(currentAccount);
+        if (mode == StartupFolder.MODE_LAST) {
+            return getString(R.string.OEStartupFolderLast);
+        }
+        ArrayList<MessagesController.DialogFilter> filters = getMessagesController().getDialogFilters();
+        int index = StartupFolder.targetIndex(currentAccount, filters);
+        return index >= 0 ? startupFolderName(filters.get(index)) : getString(R.string.OEStartupFolderFirst);
+    }
+
+    private void showStartupFolderDialog(int position) {
+        if (getParentActivity() == null) {
+            return;
+        }
+        ArrayList<Integer> modes = new ArrayList<>();
+        ArrayList<CharSequence> titles = new ArrayList<>();
+        ArrayList<Integer> icons = new ArrayList<>();
+        modes.add(StartupFolder.MODE_FIRST);
+        titles.add(getString(R.string.OEStartupFolderFirst));
+        icons.add(R.drawable.msg_folders);
+        modes.add(StartupFolder.MODE_LAST);
+        titles.add(getString(R.string.OEStartupFolderLast));
+        icons.add(R.drawable.msg_recent);
+        for (MessagesController.DialogFilter filter : getMessagesController().getDialogFilters()) {
+            if (filter.isDefault() && NekoConfig.hideAllTab.Bool()) {
+                continue;
+            }
+            modes.add(filter.id);
+            titles.add(startupFolderName(filter));
+            icons.add(filter.isDefault() ? R.drawable.filter_all : FolderIconHelper.getTabIcon(filter.emoticon));
+        }
+        int[] iconIds = new int[icons.size()];
+        for (int i = 0; i < iconIds.length; i++) {
+            iconIds[i] = icons.get(i);
+        }
+        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+        builder.setTitle(getString(R.string.OEStartupFolder));
+        builder.setItems(titles.toArray(new CharSequence[0]), iconIds, (dialog, which) -> {
+            StartupFolder.setMode(currentAccount, modes.get(which));
+            if (listAdapter != null) {
+                listAdapter.notifyItemChanged(position);
+            }
+        });
+        builder.setNegativeButton(getString(R.string.Cancel), null);
+        AlertDialog dialog = builder.create();
+        showDialog(dialog);
+        int selected = modes.indexOf(StartupFolder.getMode(currentAccount));
+        if (selected >= 0) {
+            int accent = getThemedColor(Theme.key_windowBackgroundWhiteBlueText);
+            dialog.setItemColor(selected, accent, accent);
+        }
+    }
+
     private CharSequence[] tabTitleOptions() {
         return new CharSequence[]{
                 getString(R.string.OEAppearanceTabTitleStyleTextWithIcons),
@@ -643,9 +692,13 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         // Цвет разделителя лежит в общей теме,
         // без applyCommonTheme новые значения не подхватят уже созданные ячейки.
         Theme.applyCommonTheme();
+        if (listAdapter != null) {
+            listAdapter.notifyDataSetChanged();
+        }
         if (listView != null) {
-            listView.invalidate();
             listView.invalidateItemDecorations();
+            listView.requestLayout();
+            listView.invalidate();
         }
         invalidatePreviews();
         rebuildAll();
@@ -787,6 +840,9 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         } else if (position == iconPacksRow) {
             presentFragment(new IconPacksActivity());
             return;
+        } else if (position == customFontsRow) {
+            presentFragment(new FontSettingsActivity());
+            return;
         } else if (position == appIconRow) {
             presentFragment(new app.exteraless.appicons.AppIconsActivity());
             return;
@@ -808,16 +864,14 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         } else if (position == appNavigationRow) {
             presentFragment(new OpenExteraAppNavigationActivity());
             return;
+        } else if (position == fabStudioRow) {
+            presentFragment(new app.exteraless.appearance.Md3FabAppearanceActivity());
+            return;
+        } else if (position == hideElementsRow) {
+            presentFragment(new OpenExteraHideElementsActivity());
+            return;
         } else if (position == md3GroupRow) {
             md3Expanded = !md3Expanded;
-            rebuildRowsAndNotify();
-            return;
-        } else if (position == controlsTuningGroupRow) {
-            controlsTuningExpanded = !controlsTuningExpanded;
-            rebuildRowsAndNotify();
-            return;
-        } else if (position == glassMessagesTuningGroupRow) {
-            glassMessagesTuningExpanded = !glassMessagesTuningExpanded;
             rebuildRowsAndNotify();
             return;
         } else if (position == md3LoadingRow) {
@@ -866,16 +920,81 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
             });
             showDialog(builder.create());
             return;
+        } else if (position == monetContrastRow) {
+            AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+            builder.setTitle(getString(R.string.OEAppearanceMonetContrast));
+            CharSequence[] options = {
+                    getString(R.string.OEAppearanceMonetContrastReduced),
+                    getString(R.string.OEAppearanceMonetContrastStandard),
+                    getString(R.string.OEAppearanceMonetContrastMedium),
+                    getString(R.string.OEAppearanceMonetContrastHigh)
+            };
+            int[] values = {
+                    AppearanceConfig.MONET_CONTRAST_REDUCED,
+                    AppearanceConfig.MONET_CONTRAST_STANDARD,
+                    AppearanceConfig.MONET_CONTRAST_MEDIUM,
+                    AppearanceConfig.MONET_CONTRAST_HIGH
+            };
+            builder.setItems(options, (d, which) -> {
+                if (which < 0 || which >= values.length) return;
+                AppearanceConfig.monetContrastLevel.setConfigInt(values[which]);
+                Theme.ThemeInfo activeTheme = Theme.getActiveTheme();
+                if (activeTheme != null) {
+                    Theme.applyTheme(activeTheme, false, Theme.isCurrentThemeNight());
+                }
+                if (listAdapter != null && monetContrastRow >= 0) {
+                    listAdapter.notifyItemChanged(monetContrastRow);
+                }
+                if (parentLayout != null) {
+                    parentLayout.rebuildFragments(org.telegram.ui.ActionBar.INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
+                }
+            });
+            showDialog(builder.create());
+            return;
+        } else if (position == stylePresetRow) {
+            if (getParentActivity() == null) {
+                return;
+            }
+            int current = UiStylePresetHelper.detectCurrentPreset();
+            int selected = current <= UiStylePresetHelper.PRESET_LIQUID_GLASS ? current : -1;
+            showDialog(org.telegram.ui.Components.AlertsCreator.createSingleChoiceDialog(
+                    getParentActivity(),
+                    UiStylePresetHelper.getSelectablePresetNames(),
+                    UiStylePresetHelper.getPresetRowTitle(),
+                    selected,
+                    (dialog, which) -> {
+                        UiStylePresetHelper.applyPreset(which, OpenExteraAppearanceActivity.this);
+                        if (chatListPreviewCell != null) {
+                            chatListPreviewCell.invalidate();
+                        }
+                        if (avatarCornersPreviewCell != null) {
+                            avatarCornersPreviewCell.invalidate();
+                        }
+                        if (foldersPreviewCell != null) {
+                            foldersPreviewCell.invalidate();
+                        }
+                        rebuildRowsAndNotify();
+                    }));
+            return;
         } else if (position == navBarStyleRow) {
             AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-            builder.setTitle(getString(R.string.OEAppearanceNewNavigationBarStyle));
+            builder.setTitle(getString(R.string.OEAppearanceNavBarStyle));
             CharSequence[] options = {
                     getString(R.string.Default),
                     "Material 3",
-                    "M3 Expressive"
+                    "M3 Expressive",
+                    "iOS"
             };
             builder.setItems(options, (dialog, which) -> {
-                if (which == 2) {
+                if (which == 3) {
+                    AppearanceConfig.iosNavigationBarStyle.setConfigBool(true);
+                    AppearanceConfig.newNavigationBarStyle.setConfigBool(false);
+                    if (MainTabsLayout.isBottomNavigationHidden()) {
+                        MainTabsLayout.setBottomNavigationMode(MainTabsLayout.BOTTOM_NAVIGATION_MODE_SHOW);
+                    } else {
+                        leaveFloatingBottomNavigation();
+                    }
+                } else if (which == 2) {
                     MainTabsLayout.setBottomNavigationMode(MainTabsLayout.BOTTOM_NAVIGATION_MODE_EXPRESSIVE);
                     AppearanceConfig.newNavigationBarStyle.setConfigBool(false);
                     AppearanceConfig.iosNavigationBarStyle.setConfigBool(false);
@@ -889,6 +1008,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                     }
                 } else {
                     AppearanceConfig.newNavigationBarStyle.setConfigBool(false);
+                    AppearanceConfig.iosNavigationBarStyle.setConfigBool(false);
                     if (MainTabsLayout.isBottomNavigationHidden()) {
                         MainTabsLayout.setBottomNavigationMode(MainTabsLayout.BOTTOM_NAVIGATION_MODE_SHOW);
                     } else {
@@ -906,15 +1026,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         } else if (position == md3ChatHeaderRow) {
             AppearanceConfig.newChatHeaderStyle.setConfigBool(!AppearanceConfig.newChatHeaderStyle.Bool());
             rebuildAllAndSelf(view, AppearanceConfig.newChatHeaderStyle.Bool());
-            return;
-        } else if (position == md3NavBarRow) {
-            boolean enable = !AppearanceConfig.newNavigationBarStyle.Bool();
-            AppearanceConfig.newNavigationBarStyle.setConfigBool(enable);
-            if (enable) {
-                AppearanceConfig.iosNavigationBarStyle.setConfigBool(false);
-                leaveFloatingBottomNavigation();
-            }
-            rebuildAllAndSelf(view, enable);
             return;
         } else if (position == md3PlayerRow) {
             AppearanceConfig.md3Player.setConfigBool(!AppearanceConfig.md3Player.Bool());
@@ -942,9 +1053,14 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
             AppearanceConfig.md3MiniPlayer.setConfigBool(!AppearanceConfig.md3MiniPlayer.Bool());
             rebuildAllAndSelf(view, AppearanceConfig.md3MiniPlayer.Bool());
             return;
-        } else if (position == md3ChatInputRow && md3ChatInputRow != -1) {
-            app.exteraless.chats.ChatsConfig.md3ChatInput.setConfigBool(!app.exteraless.chats.ChatsConfig.md3ChatInput.Bool());
-            rebuildAllAndSelf(view, app.exteraless.chats.ChatsConfig.md3ChatInput.Bool());
+        } else if (position == md3QrScannerRow) {
+            AppearanceConfig.md3QrScanner.setConfigBool(!AppearanceConfig.md3QrScanner.Bool());
+            org.telegram.ui.QrShare.QrGlass.clearCache();
+            rebuildAllAndSelf(view, AppearanceConfig.md3QrScanner.Bool());
+            return;
+        } else if (position == md3DictationRow) {
+            AppearanceConfig.md3Dictation.setConfigBool(!AppearanceConfig.md3Dictation.Bool());
+            rebuildAllAndSelf(view, AppearanceConfig.md3Dictation.Bool());
             return;
         } else if (position == mediaGroupCarouselRow) {
             AppearanceConfig.mediaGroupCarousel.setConfigBool(!AppearanceConfig.mediaGroupCarousel.Bool());
@@ -952,76 +1068,42 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
             return;
         } else if (position == qrHeaderRow) {
             return;
-        } else if (position == md3QrShareRow) {
-            AppearanceConfig.md3QrShare.setConfigBool(!AppearanceConfig.md3QrShare.Bool());
-            rebuildAllAndSelf(view, AppearanceConfig.md3QrShare.Bool());
-            return;
         } else if (position == freeQrPremiumRow) {
-            AppearanceConfig.freeQrPremium.setConfigBool(!AppearanceConfig.freeQrPremium.Bool());
-            rebuildAllAndSelf(view, AppearanceConfig.freeQrPremium.Bool());
-            return;
-        } else if (position == md3QrCodeRow) {
-            AppearanceConfig.md3QrCode.setConfigBool(!AppearanceConfig.md3QrCode.Bool());
-            rebuildRowsAndNotify();
-            rebuildAllAndSelf(view, AppearanceConfig.md3QrCode.Bool());
-            return;
-        } else if (position == md3QrTopRightShapeRow) {
-            LocaleController.LocaleInfo locale = LocaleController.getInstance().getCurrentLocaleInfo();
-            boolean isRu = locale != null && locale.shortName != null && locale.shortName.toLowerCase().startsWith("ru");
-            CharSequence[] shapeNames = isRu ? Md3AvatarShapesActivity.SHAPE_NAMES_RU : Md3AvatarShapes.SHAPE_NAMES;
-            showSelector(position, getString(R.string.OEAppearanceMd3QrTopRightShape), shapeNames, AppearanceConfig.md3QrTopRightShape, null);
-            return;
-        } else if (position == md3QrBottomLeftShapeRow) {
-            LocaleController.LocaleInfo locale = LocaleController.getInstance().getCurrentLocaleInfo();
-            boolean isRu = locale != null && locale.shortName != null && locale.shortName.toLowerCase().startsWith("ru");
-            CharSequence[] shapeNames = isRu ? Md3AvatarShapesActivity.SHAPE_NAMES_RU : Md3AvatarShapes.SHAPE_NAMES;
-            showSelector(position, getString(R.string.OEAppearanceMd3QrBottomLeftShape), shapeNames, AppearanceConfig.md3QrBottomLeftShape, null);
-            return;
-        } else if (position == md3QrShapeRow) {
-            LocaleController.LocaleInfo locale = LocaleController.getInstance().getCurrentLocaleInfo();
-            boolean isRu = locale != null && locale.shortName != null && locale.shortName.toLowerCase().startsWith("ru");
-            CharSequence[] shapeNames = isRu ? Md3AvatarShapesActivity.SHAPE_NAMES_RU : Md3AvatarShapes.SHAPE_NAMES;
-            showSelector(position, getString(R.string.OEAppearanceMd3QrShape), shapeNames, AppearanceConfig.md3QrShape, null);
-            return;
-        } else if (position == md3QrPixelShapeRow) {
-            showSelector(position, getString(R.string.OEAppearanceMd3QrPixelShape), new CharSequence[]{
-                    getString(R.string.OEAppearanceMd3QrShapeRounded),
-                    getString(R.string.OEAppearanceMd3QrShapeDots),
-                    getString(R.string.OEAppearanceMd3QrShapeSquircle),
-                    getString(R.string.OEAppearanceMd3QrShapeDiamond),
-                    getString(R.string.OEAppearanceMd3QrShapeSquare)
-            }, AppearanceConfig.md3QrPixelShape, null);
-            return;
-        } else if (position == md3QrColorSourceRow) {
-            showSelector(position, getString(R.string.OEAppearanceMd3QrColorSource), new CharSequence[]{
-                    getString(R.string.OEAppearanceMd3QrColorMonetPrimary),
-                    getString(R.string.OEAppearanceMd3QrColorMonetSecondary),
-                    getString(R.string.OEAppearanceMd3QrColorMonetTertiary),
-                    getString(R.string.OEAppearanceMd3QrColorThemeAccent),
-                    getString(R.string.OEAppearanceMd3QrColorSceneDefault)
-            }, AppearanceConfig.md3QrColorSource, null);
+            boolean enabled = AppearanceConfig.freeQrPremium.toggleConfigBool();
+            if (view instanceof TextCheckCell) {
+                ((TextCheckCell) view).setChecked(enabled);
+            }
+            rebuildAll();
             return;
         } else if (position == iosGroupRow) {
             iosExpanded = !iosExpanded;
             rebuildRowsAndNotify();
             return;
         } else if (position == iosNavBarRow) {
-            boolean enable = !AppearanceConfig.iosNavigationBarStyle.Bool();
-            AppearanceConfig.iosNavigationBarStyle.setConfigBool(enable);
-            if (enable) {
+            boolean enabled = AppearanceConfig.iosNavigationBarStyle.toggleConfigBool();
+            if (enabled) {
                 AppearanceConfig.newNavigationBarStyle.setConfigBool(false);
+                leaveFloatingBottomNavigation();
             }
-            rebuildAllAndSelf(view, enable);
-            return;
-        } else if (position == iosChatHeaderRow) {
-            AppearanceConfig.iosChatHeader.setConfigBool(!AppearanceConfig.iosChatHeader.Bool());
             if (view instanceof org.telegram.ui.Cells.CheckBoxCell) {
-                ((org.telegram.ui.Cells.CheckBoxCell) view).setChecked(AppearanceConfig.iosChatHeader.Bool(), true);
+                ((org.telegram.ui.Cells.CheckBoxCell) view).setChecked(enabled, true);
             }
             if (listAdapter != null && iosGroupRow >= 0) {
                 listAdapter.notifyItemChanged(iosGroupRow);
             }
-            rebuildAllAndSelf(view, AppearanceConfig.iosChatHeader.Bool());
+            if (listAdapter != null && navBarStyleRow >= 0) {
+                listAdapter.notifyItemChanged(navBarStyleRow);
+            }
+            rebuildAll();
+            return;
+        } else if (position == iosChatHeaderRow) {
+            boolean enabled = AppearanceConfig.iosChatHeader.toggleConfigBool();
+            if (view instanceof TextCheckCell) {
+                ((TextCheckCell) view).setChecked(enabled);
+            } else if (view instanceof org.telegram.ui.Cells.CheckBoxCell) {
+                ((org.telegram.ui.Cells.CheckBoxCell) view).setChecked(enabled, true);
+            }
+            rebuildAll();
             return;
 
         } else if (position == hideAiGroupRow) {
@@ -1044,8 +1126,8 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         } else if (position == hideAccountsSectionRow) {
             boolean next = !AppearanceConfig.hideSettingsAccounts();
             AppearanceConfig.hideSettingsAccounts.setConfigBool(next);
-            if (view instanceof TextCheckCell) {
-                ((TextCheckCell) view).setChecked(next);
+            if (view instanceof org.telegram.ui.Cells.CheckBoxCell) {
+                ((org.telegram.ui.Cells.CheckBoxCell) view).setChecked(next, true);
             }
             if (listAdapter != null && hideSettingsGroupRow >= 0) {
                 listAdapter.notifyItemChanged(hideSettingsGroupRow);
@@ -1095,7 +1177,8 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                 }
                 return;
             }
-            boolean enabled = AppearanceConfig.glassMessages.toggleConfigBool();
+            boolean enabled = !(AppearanceConfig.glassMessages.Bool() || app.exteraless.glass.LiquidGlassConfig.glassMessages);
+            AppearanceConfig.glassMessages.setConfigBool(enabled);
             app.exteraless.glass.LiquidGlassConfig.putBoolean("glassMessages", enabled);
             if (view instanceof TextCheckCell) {
                 ((TextCheckCell) view).setChecked(enabled);
@@ -1148,6 +1231,9 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
             }
             return;
         } else if (position == chat3dScrollIntensityRow || position == chat3dScrollSizeRow) {
+            return;
+        } else if (position == startupFolderRow) {
+            showStartupFolderDialog(position);
             return;
         } else if (position == tabTitleStyleRow) {
             if (getParentActivity() == null) {
@@ -1280,18 +1366,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         boolean restart = false;
         boolean clearTypefaces = false;
 
-        if (position == useSystemFontsRow) {
-            item = NekoConfig.typeface;
-            restart = true;
-            clearTypefaces = true;
-        } else if (position == ndotFontHeadersRow) {
-            item = AppearanceConfig.ndotFontHeaders;
-            restart = true;
-            clearTypefaces = true;
-        } else if (position == useSystemEmojiRow) {
-            item = NekoConfig.useSystemEmoji;
-            rebuild = true;
-        } else if (position == gooeyAvatarRow) {
+        if (position == gooeyAvatarRow) {
             item = AppearanceConfig.gooeyAvatarAnimation;
         } else if (position == customThemesRow) {
             item = AppearanceConfig.customThemes;
@@ -1317,6 +1392,8 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         } else if (position == hideAllChatsRow) {
             item = NekoConfig.hideAllTab;
             rebuild = true;
+        } else if (position == localPremiumFolderIconsRow) {
+            item = AppearanceConfig.localPremiumFolderIcons;
         }
 
         if (item == null) {
@@ -1324,6 +1401,16 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         }
 
         boolean value = item.toggleConfigBool();
+        if (position == localPremiumFolderIconsRow) {
+            for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
+                if (UserConfig.isValidAccount(account)) {
+                    NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.localFolderIconsChanged);
+                }
+            }
+            if (listAdapter != null && foldersDividerRow >= 0) {
+                listAdapter.notifyItemChanged(foldersDividerRow);
+            }
+        }
         if (clearTypefaces) {
             AndroidUtilities.clearTypefaceCache();
         }
@@ -1364,6 +1451,29 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
             super(context);
         }
 
+        @Override
+        protected boolean isSectionContent(int viewType) {
+            switch (viewType) {
+                case TYPE_EXPANDABLE_SWITCH:
+                case TYPE_ROUND_CHECK:
+                case TYPE_AVATAR_CORNERS:
+                case TYPE_CHAT_LIST:
+                case TYPE_FOLDERS:
+                case TYPE_DETAIL_SETTINGS:
+                case TYPE_SECTION_SLIDER:
+                case TYPE_3D_SCROLL_SLIDER:
+                case TYPE_3D_SCROLL_SIZE_SLIDER:
+                case TYPE_GLASS_OPACITY_SLIDER:
+                case TYPE_GLASS_REFRACTION_SLIDER:
+                case TYPE_GLASS_STROKE_SLIDER:
+                case TYPE_SLIDER_THICKNESS:
+                case TYPE_SWITCH_SIZE:
+                    return true;
+                default:
+                    return super.isSectionContent(viewType);
+            }
+        }
+
         @NonNull
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
@@ -1371,7 +1481,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
             switch (viewType) {
                 case TYPE_EXPANDABLE_SWITCH:
                     view = new org.telegram.ui.Cells.TextCheckCell2(mContext);
-                    view.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
                     break;
                 case TYPE_ROUND_CHECK: {
                     // Тип 4 — круглая галочка с отступом под вложенный пункт,
@@ -1380,7 +1489,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                             new org.telegram.ui.Cells.CheckBoxCell(mContext, 4, 21, resourcesProvider);
                     checkBoxCell.getCheckBoxRound().setColor(Theme.key_switch2TrackChecked,
                             Theme.key_radioBackground, Theme.key_checkboxCheck);
-                    checkBoxCell.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
                     view = checkBoxCell;
                     break;
                 }
@@ -1402,7 +1510,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                     // Базовый класс делает такую же ячейку, но многострочной; exteraGram
                     // (asButtonWithSubtext(..., 64, 60) :456-458) держит ровно 64 dp.
                     TextDetailSettingsCell detailCell = new TextDetailSettingsCell(mContext);
-                    detailCell.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
                     detailCell.setMultilineDetail(false);
                     view = detailCell;
                     break;
@@ -1416,7 +1523,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                             getString(R.string.OEAppearanceSectionRadiusMax));
                     slider.setValueSuffix("dp");
                     slider.setValue(AppearanceConfig.sectionRadius.Int());
-                    slider.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
                     view = slider;
                     break;
                 case TYPE_3D_SCROLL_SLIDER:
@@ -1429,7 +1535,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                             AppearanceConfig.CHAT_3D_SCROLL_ANGLE_MAX + "°");
                     slider3d.setValueSuffix("°");
                     slider3d.setValue(AppearanceConfig.chat3dScrollAngle.Int());
-                    slider3d.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
                     view = slider3d;
                     break;
                 case TYPE_3D_SCROLL_SIZE_SLIDER:
@@ -1442,7 +1547,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                             AppearanceConfig.CHAT_3D_SCROLL_SIZE_MAX + "%");
                     slider3dSize.setValueSuffix("%");
                     slider3dSize.setValue(AppearanceConfig.chat3dScrollSize());
-                    slider3dSize.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
                     view = slider3dSize;
                     break;
                 case TYPE_GLASS_OPACITY_SLIDER:
@@ -1455,7 +1559,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                             AppearanceConfig.GLASS_MESSAGES_OPACITY_MAX + "%");
                     sliderOpacity.setValueSuffix("%");
                     sliderOpacity.setValue(AppearanceConfig.glassMessagesOpacity.Int());
-                    sliderOpacity.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
                     view = sliderOpacity;
                     break;
                 case TYPE_GLASS_REFRACTION_SLIDER:
@@ -1468,7 +1571,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                             AppearanceConfig.GLASS_MESSAGES_REFRACTION_MAX + "%");
                     sliderRefraction.setValueSuffix("%");
                     sliderRefraction.setValue(AppearanceConfig.glassMessagesRefraction.Int());
-                    sliderRefraction.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
                     view = sliderRefraction;
                     break;
                 case TYPE_GLASS_STROKE_SLIDER:
@@ -1482,7 +1584,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                     sliderStroke.setValueScale(0.1f);
                     sliderStroke.setValueSuffix("dp");
                     sliderStroke.setValue(AppearanceConfig.glassMessagesStrokeWidth.Int());
-                    sliderStroke.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
                     view = sliderStroke;
                     break;
                 case TYPE_SLIDER_THICKNESS:
@@ -1511,7 +1612,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                             "24 dp");
                     sliderThickness.setValueSuffix("dp");
                     sliderThickness.setValue(AppearanceConfig.sliderThickness());
-                    sliderThickness.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
                     view = sliderThickness;
                     break;
                 case TYPE_SWITCH_SIZE:
@@ -1533,7 +1633,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                             "130%");
                     sliderSwitchSize.setValueSuffix("%");
                     sliderSwitchSize.setValue(AppearanceConfig.switchSize());
-                    sliderSwitchSize.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
                     view = sliderSwitchSize;
                     break;
                 default:
@@ -1546,6 +1645,11 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
 
         @Override
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position, boolean partial) {
+            if (holder.itemView instanceof AvatarCornersPreviewCell) {
+                ((AvatarCornersPreviewCell) holder.itemView).updateColors();
+            } else if (holder.itemView instanceof AvatarCornersSeekBar) {
+                ((AvatarCornersSeekBar) holder.itemView).updateColors();
+            }
             switch (holder.getItemViewType()) {
                 case TYPE_HEADER: {
                     HeaderCell cell = (HeaderCell) holder.itemView;
@@ -1579,16 +1683,14 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                     if (position == centerTitleRow) {
                         cell.setTextAndCheck(getString(R.string.OEAppearanceCenterTitle),
                                 AppearanceConfig.INSTANCE.centerTitle(), true);
-                    } else if (position == useSystemFontsRow) {
-                        cell.setTextAndCheck(getString(R.string.OEAppearanceUseSystemFonts), NekoConfig.typeface.Bool(), true);
-                    } else if (position == ndotFontHeadersRow) {
-                        cell.setTextAndCheck(getString(R.string.OEAppearanceNdotFontHeaders), AppearanceConfig.ndotFontHeaders(), true);
-                    } else if (position == useSystemEmojiRow) {
-                        cell.setTextAndCheck(getString(R.string.OEAppearanceUseSystemEmoji), NekoConfig.useSystemEmoji.Bool(), true);
                     } else if (position == gooeyAvatarRow) {
                         cell.setTextAndCheck(getString(R.string.OEAppearanceGooeyAvatar), AppearanceConfig.gooeyAvatarAnimation.Bool(), true);
+                    } else if (position == iosChatHeaderRow) {
+                        cell.setTextAndCheck(getString(R.string.OEAppearanceIosChatHeader), AppearanceConfig.iosChatHeader.Bool(), true);
                     } else if (position == customThemesRow) {
                         cell.setTextAndCheck(getString(R.string.OEAppearanceCustomThemes), AppearanceConfig.customThemes.Bool(), false);
+                    } else if (position == freeQrPremiumRow) {
+                        cell.setTextAndCheck(getString(R.string.OEAppearanceFreeQrPremium), AppearanceConfig.freeQrPremium.Bool(), false);
                     } else if (position == md3SwitchExpressiveColorsRow) {
                         cell.setTextAndCheck(getString(R.string.OEAppearanceSwitchExpressiveColors), AppearanceConfig.switchExpressiveColors(), true);
                     } else if (position == separateHeadersRow) {
@@ -1596,7 +1698,8 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                     } else if (position == glassMessageMenuRow) {
                         cell.setTextAndCheck(getString(R.string.OEAppearanceGlassMessageMenu), SharedConfig.chatBlurEnabled() && AppearanceConfig.glassMessageMenu.Bool(), true);
                     } else if (position == glassMessagesRow) {
-                        cell.setTextAndCheck(getString(R.string.OEAppearanceGlassMessages), SharedConfig.chatBlurEnabled() && AppearanceConfig.glassMessages.Bool(), true);
+                        boolean gm = AppearanceConfig.glassMessages.Bool() || app.exteraless.glass.LiquidGlassConfig.glassMessages;
+                        cell.setTextAndCheck(getString(R.string.OEAppearanceGlassMessages), SharedConfig.chatBlurEnabled() && gm, true);
                     } else if (position == chat3dScrollRow) {
                         cell.setTextAndCheck(getString(R.string.OEAppearanceChat3dScroll), AppearanceConfig.chat3dScroll.Bool(), true);
                     } else if (position == forceBlurRow) {
@@ -1604,7 +1707,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                     } else if (position == disableAvatarBlurRow) {
                         cell.setTextAndCheck(getString(R.string.OEAppearanceDisableAvatarBlur), NaConfig.INSTANCE.getDisableAvatarBlur().Bool(), false);
                     } else if (position == singleCornerRadiusRow) {
-                        cell.setTextAndCheck(getString(R.string.OEAppearanceSingleCornerRadius), AppearanceConfig.singleCornerRadius.Bool(), false);
+                        cell.setTextAndCheck(getString(R.string.OEAppearanceSingleCornerRadius), AppearanceConfig.singleCornerRadius.Bool(), true);
                     } else if (position == forceSnowRow) {
                         cell.setTextAndCheck(getString(R.string.OEAppearanceForceSnow), NekoConfig.actionBarDecoration.Int() == 1, true);
                     } else if (position == hideActionBarStatusRow) {
@@ -1614,9 +1717,11 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                     } else if (position == hideSearchBarRow) {
                         cell.setTextAndCheck(getString(R.string.OEAppearanceHideSearchBar), NaConfig.INSTANCE.getHideDialogsSearchField().Bool(), true);
                     } else if (position == senderMiniAvatarsRow) {
-                        cell.setTextAndCheck(getString(R.string.OEAppearanceSenderMiniAvatars), AppearanceConfig.senderMiniAvatars.Bool(), false);
+                        cell.setTextAndCheck(getString(R.string.OEAppearanceSenderMiniAvatars), AppearanceConfig.senderMiniAvatars.Bool(), true);
                     } else if (position == hideAllChatsRow) {
-                        cell.setTextAndCheck(LocaleController.formatString(R.string.OEAppearanceHideAllChats, getString(R.string.FilterAllChats)), NekoConfig.hideAllTab.Bool(), false);
+                        cell.setTextAndCheck(LocaleController.formatString(R.string.OEAppearanceHideAllChats, getString(R.string.FilterAllChats)), NekoConfig.hideAllTab.Bool(), true);
+                    } else if (position == localPremiumFolderIconsRow) {
+                        cell.setTextAndCheck(getString(R.string.OEAppearanceLocalPremiumFolderIcons), AppearanceConfig.localPremiumFolderIcons(), false);
                     }
                     break;
                 }
@@ -1635,15 +1740,16 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                     }
                     if (position == hideSettingsGroupRow) {
                         cell.setTextAndCheck(getString(R.string.OEAppearanceHideSettingsSections),
-                                hideSettingsSelectedCount() > 0, true);
+                                hideSettingsSelectedCount() > 0, hideSettingsExpanded);
                         cell.setCollapseArrow(hideSettingsSelectedCount() + "/" + HIDE_SETTINGS_COUNT, !hideSettingsExpanded,
                                 OpenExteraAppearanceActivity.this::toggleAllHideSettingsSections);
                         break;
                     }
                     if (position == iosGroupRow) {
+                        int count = iosSelectedCount();
                         cell.setTextAndCheck(getString(R.string.OEAppearanceIosDesign),
-                                iosSelectedCount() > 0, true);
-                        cell.setCollapseArrow(iosSelectedCount() + "/" + IOS_STYLE_COUNT, !iosExpanded,
+                                count > 0, true);
+                        cell.setCollapseArrow(count + "/1", !iosExpanded,
                                 OpenExteraAppearanceActivity.this::toggleAllIosStyles);
                         break;
                     }
@@ -1667,9 +1773,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                     } else if (position == md3ChatHeaderRow) {
                         cell.setText(getString(R.string.OEAppearanceNewChatHeaderStyle), "",
                                 AppearanceConfig.newChatHeaderStyle.Bool(), true, true);
-                    } else if (position == md3NavBarRow) {
-                        cell.setText(getString(R.string.OEAppearanceNewNavigationBarStyle), "",
-                                AppearanceConfig.newNavigationBarStyle.Bool(), true, true);
                     } else if (position == md3ListItemsRow) {
                         cell.setText(getString(R.string.OEAppearanceM3ListItems), "",
                                 AppearanceConfig.m3ListItems.Bool(), true, true);
@@ -1682,27 +1785,21 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                     } else if (position == md3MiniPlayerRow) {
                         cell.setText(getString(R.string.OEAppearanceMd3MiniPlayer), "",
                                 AppearanceConfig.md3MiniPlayer.Bool(), true, true);
-                    } else if (position == md3ChatInputRow && md3ChatInputRow != -1) {
-                        cell.setText(getString(R.string.OEAppearanceMd3ChatInput), "",
-                                app.exteraless.chats.ChatsConfig.md3ChatInput.Bool(), true, true);
+                    } else if (position == md3QrScannerRow) {
+                        cell.setText(getString(R.string.OEAppearanceMd3QrScanner), "",
+                                AppearanceConfig.md3QrScanner.Bool(), true, true);
+                    } else if (position == md3DictationRow) {
+                        cell.setText(getString(R.string.OEAppearanceMd3Dictation), "",
+                                AppearanceConfig.md3Dictation.Bool(), true, true);
                     } else if (position == mediaGroupCarouselRow) {
                         cell.setText(getString(R.string.media_group_carousel), "",
-                                AppearanceConfig.mediaGroupCarousel.Bool(), true, true);
-                    } else if (position == md3QrShareRow) {
-                        cell.setText(getString(R.string.OEAppearanceMd3QrShare), "",
-                                AppearanceConfig.md3QrShare.Bool(), true, true);
-                    } else if (position == freeQrPremiumRow) {
-                        cell.setText(getString(R.string.OEAppearanceFreeQrPremium), "",
-                                AppearanceConfig.freeQrPremium.Bool(), true, true);
-                    } else if (position == md3QrCodeRow) {
-                        cell.setText(getString(R.string.OEAppearanceMd3QrCode), "",
-                                AppearanceConfig.md3QrCode.Bool(), true, true);
+                                AppearanceConfig.mediaGroupCarousel.Bool(), false, true);
                     } else if (position == iosNavBarRow) {
                         cell.setText(getString(R.string.OEAppearanceIosNavigationBarStyle), "",
                                 AppearanceConfig.iosNavigationBarStyle.Bool(), true, true);
                     } else if (position == iosChatHeaderRow) {
                         cell.setText(getString(R.string.OEAppearanceIosChatHeader), "",
-                                AppearanceConfig.iosChatHeader.Bool(), true, true);
+                                AppearanceConfig.iosChatHeader.Bool(), false, true);
 
                     } else if (position == hideAiEditorRow) {
                         cell.setText(getString(R.string.OEAppearanceHideAiEditor), "",
@@ -1735,12 +1832,12 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                         String v = AppearanceConfig.hasAnyCustomAvatarShape()
                                 ? getString(R.string.md3_avatar_shape_custom)
                                 : getString(R.string.md3_avatar_shape_circle);
-                        cell.setTextAndValue(getString(R.string.md3_avatar_shapes), v, true);
+                        cell.setTextAndValue(getString(R.string.md3_avatar_shapes), v, false);
                     } else if (position == dividerStyleRow) {
                         String[] v = {getString(R.string.OEAppearanceDividerHidden), getString(R.string.OEAppearanceDividerLine), getString(R.string.OEAppearanceDividerSegments)};
                         cell.setTextAndValue(getString(R.string.OEAppearanceDividerStyle), v[clamp(AppearanceConfig.dividerStyle.Int(), v.length)], false);
                     } else if (position == headerBlurStyleRow) {
-                        cell.setTextAndValue(org.telegram.ui.Cells.TextCell.applyNewSpan(getString(R.string.OEAppearanceHeaderBlurStyle)), getHeaderBlurStyleValue(), true);
+                        cell.setTextAndValue(getString(R.string.OEAppearanceHeaderBlurStyle), getHeaderBlurStyleValue(), true);
                     } else if (position == glassOutlineRow) {
                         String[] v = {getString(R.string.OEAppearanceGlassOutlineGlare), getString(R.string.OEAppearanceGlassOutlineSolid), getString(R.string.OEAppearanceGlassOutlineHidden)};
                         cell.setTextAndValue(getString(R.string.OEAppearanceGlassOutline), v[clamp(AppearanceConfig.glassOutlineStyle.Int(), v.length)], true);
@@ -1749,6 +1846,8 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                                 ? getString(R.string.OEAppearanceCustomBubbleBgSet)
                                 : getString(R.string.OEAppearanceSectionRadiusOff);
                         cell.setTextAndValue(getString(R.string.OEAppearanceCustomBubbleBg), val, true);
+                    } else if (position == startupFolderRow) {
+                        cell.setTextAndValue(getString(R.string.OEStartupFolder), startupFolderValue(), true);
                     } else if (position == tabTitleStyleRow) {
                         CharSequence[] v = tabTitleOptions();
                         cell.setTextAndValue(getString(R.string.OEAppearanceTabTitleStyle), v[tabTitleIndex(NekoConfig.tabsTitleType.Int())], true);
@@ -1766,47 +1865,24 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                         int cur = NaConfig.INSTANCE.getSwitchStyle().Int();
                         String name = cur == Switch.SWITCH_STYLE_EXPRESSIVE ? "Expressive (M3)" : (cur == Switch.SWITCH_STYLE_MD3 ? "Material 3" : getString(R.string.Default));
                         cell.setTextAndValue(getString(R.string.OEAppearanceSwitchStyle), name, true);
+                    } else if (position == monetContrastRow) {
+                        int c = AppearanceConfig.monetContrastLevel();
+                        int resId = R.string.OEAppearanceMonetContrastStandard;
+                        if (c == AppearanceConfig.MONET_CONTRAST_REDUCED) resId = R.string.OEAppearanceMonetContrastReduced;
+                        else if (c == AppearanceConfig.MONET_CONTRAST_MEDIUM) resId = R.string.OEAppearanceMonetContrastMedium;
+                        else if (c == AppearanceConfig.MONET_CONTRAST_HIGH) resId = R.string.OEAppearanceMonetContrastHigh;
+                        cell.setTextAndValue(getString(R.string.OEAppearanceMonetContrast), getString(resId), true);
+                    } else if (position == stylePresetRow) {
+                        cell.setTextAndValue(UiStylePresetHelper.getPresetRowTitle(),
+                                UiStylePresetHelper.getCurrentPresetName(), true);
                     } else if (position == navBarStyleRow) {
                         String name = MainTabsLayout.isBottomNavigationExpressive()
                                 ? "M3 Expressive"
-                                : (AppearanceConfig.newNavigationBarStyle.Bool() ? "Material 3" : getString(R.string.Default));
-                        cell.setTextAndValue(getString(R.string.OEAppearanceNewNavigationBarStyle), name, true);
-                    } else if (position == md3QrTopRightShapeRow) {
-                        LocaleController.LocaleInfo locale = LocaleController.getInstance().getCurrentLocaleInfo();
-                        boolean isRu = locale != null && locale.shortName != null && locale.shortName.toLowerCase().startsWith("ru");
-                        CharSequence[] shapeNames = isRu ? Md3AvatarShapesActivity.SHAPE_NAMES_RU : Md3AvatarShapes.SHAPE_NAMES;
-                        int shapeIndex = clamp(AppearanceConfig.md3QrTopRightShape(), shapeNames.length);
-                        cell.setTextAndValue(getString(R.string.OEAppearanceMd3QrTopRightShape), shapeNames[shapeIndex], true);
-                    } else if (position == md3QrBottomLeftShapeRow) {
-                        LocaleController.LocaleInfo locale = LocaleController.getInstance().getCurrentLocaleInfo();
-                        boolean isRu = locale != null && locale.shortName != null && locale.shortName.toLowerCase().startsWith("ru");
-                        CharSequence[] shapeNames = isRu ? Md3AvatarShapesActivity.SHAPE_NAMES_RU : Md3AvatarShapes.SHAPE_NAMES;
-                        int shapeIndex = clamp(AppearanceConfig.md3QrBottomLeftShape(), shapeNames.length);
-                        cell.setTextAndValue(getString(R.string.OEAppearanceMd3QrBottomLeftShape), shapeNames[shapeIndex], true);
-                    } else if (position == md3QrShapeRow) {
-                        LocaleController.LocaleInfo locale = LocaleController.getInstance().getCurrentLocaleInfo();
-                        boolean isRu = locale != null && locale.shortName != null && locale.shortName.toLowerCase().startsWith("ru");
-                        CharSequence[] shapeNames = isRu ? Md3AvatarShapesActivity.SHAPE_NAMES_RU : Md3AvatarShapes.SHAPE_NAMES;
-                        int shapeIndex = clamp(AppearanceConfig.md3QrShape.Int(), shapeNames.length);
-                        cell.setTextAndValue(getString(R.string.OEAppearanceMd3QrShape), shapeNames[shapeIndex], true);
-                    } else if (position == md3QrPixelShapeRow) {
-                        String[] v = {
-                                getString(R.string.OEAppearanceMd3QrShapeRounded),
-                                getString(R.string.OEAppearanceMd3QrShapeDots),
-                                getString(R.string.OEAppearanceMd3QrShapeSquircle),
-                                getString(R.string.OEAppearanceMd3QrShapeDiamond),
-                                getString(R.string.OEAppearanceMd3QrShapeSquare)
-                        };
-                        cell.setTextAndValue(getString(R.string.OEAppearanceMd3QrPixelShape), v[clamp(AppearanceConfig.md3QrPixelShape.Int(), v.length)], true);
-                    } else if (position == md3QrColorSourceRow) {
-                        String[] v = {
-                                getString(R.string.OEAppearanceMd3QrColorMonetPrimary),
-                                getString(R.string.OEAppearanceMd3QrColorMonetSecondary),
-                                getString(R.string.OEAppearanceMd3QrColorMonetTertiary),
-                                getString(R.string.OEAppearanceMd3QrColorThemeAccent),
-                                getString(R.string.OEAppearanceMd3QrColorSceneDefault)
-                        };
-                        cell.setTextAndValue(getString(R.string.OEAppearanceMd3QrColorSource), v[clamp(AppearanceConfig.md3QrColorSource.Int(), v.length)], true);
+                                : (AppearanceConfig.newNavigationBarStyle.Bool()
+                                ? "Material 3"
+                                : (AppearanceConfig.iosNavigationBarStyle.Bool() ? "iOS" : getString(R.string.Default)));
+                        cell.setTextAndValue(getString(R.string.OEAppearanceNavBarStyle), name, true);
+
                     } else if (position == titleTextRow) {
                         CharSequence[] v = titleTextOptions();
                         int titleText = clamp(AppearanceConfig.titleText.Int(), v.length);
@@ -1860,38 +1936,37 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                     TextDetailSettingsCell cell = (TextDetailSettingsCell) holder.itemView;
                     if (position == appNavigationRow) {
                         cell.setTextAndValueAndIcon(getString(R.string.OEAppearanceNavigation), getString(R.string.OEAppearanceNavigationSub), R.drawable.msg_newphone, true);
+                    } else if (position == fabStudioRow) {
+                        cell.setTextAndValueAndIcon(org.telegram.ui.Cells.TextCell.applyNewSpan(getString(R.string.OEFabStudioTitle)), getString(R.string.OEFabStudioSubtitle), R.drawable.msg_customize, true);
                     } else if (position == appIconRow) {
                         LauncherIconController.LauncherIcon currentIcon = LauncherIconController.getCurrentIcon();
                         cell.setTextAndValueAndIcon(getString(R.string.OEAppearanceAppIcon), getString(currentIcon.title), R.drawable.msg_theme, true);
                         cell.setRightLauncherIcon(currentIcon);
                     } else if (position == iconPacksRow) {
                         cell.setTextAndValueAndIcon(getString(R.string.OEAppearanceIconPacks), getString(R.string.OEAppearanceIconPacksInfo), R.drawable.msg_sticker, true);
+                    } else if (position == customFontsRow) {
+                        cell.setTextAndValueAndIcon(getString(R.string.CustomFontsTitle), getString(R.string.CustomFontsInfo), R.drawable.msg_photo_text_regular, true);
                     } else if (position == emojiSetsRow) {
                         cell.setTextAndValueAndIcon(getString(R.string.EmojiSets), getString(NekoConfig.useSystemEmoji.Bool()
                                 ? R.string.OEAppearanceUseSystemEmoji : R.string.OEAppearanceEmojiSetsInfo), R.drawable.msg_emoji_smiles, true);
                     } else if (position == pillStackRow) {
-                        cell.setTextAndValueAndIcon(org.telegram.ui.Cells.TextCell.applyNewSpan(getString(R.string.OEAppearancePillStack)), getString(R.string.OEAppearancePillStackInfo), R.drawable.outline_header_search, true);
+                        cell.setTextAndValueAndIcon(getString(R.string.OEAppearancePillStack), getString(R.string.OEAppearancePillStackInfo), R.drawable.outline_header_search, true);
                     } else if (position == playerSettingsRow) {
-                        cell.setTextAndValueAndIcon(getString(R.string.OEAppearancePlayerSettings), getString(R.string.OEAppearancePlayerAppearanceHeader), R.drawable.baseline_music_note_outline_24, false);
+                        cell.setTextAndValueAndIcon(org.telegram.ui.Cells.TextCell.applyNewSpan(getString(R.string.OEAppearancePlayerSettings)), getString(R.string.OEAppearancePlayerAppearanceHeader), R.drawable.msg_filled_data_music, true);
+                    } else if (position == hideElementsRow) {
+                        cell.setTextAndValueAndIcon(getString(R.string.OEAppearanceHiding), getString(R.string.OEAppearanceHidingInfo), R.drawable.msg_archive_hide, false);
                     } else if (position == liquidGlassRow) {
-                        cell.setTextAndValueAndIcon(getString(R.string.SG_GlassSettings), getString(R.string.SG_GlassSub), R.drawable.msg_customize, true);
+                        cell.setTextAndValueAndIcon(getString(R.string.SG_GlassSettings), getString(R.string.SG_GlassSub), R.drawable.msg_photo_blur, true);
                     }
                     break;
                 }
                 case TYPE_COLLAPSIBLE_HEADER: {
-                    tw.nekomimi.nekogram.ui.cells.CollapsibleHeaderCell cell =
-                            (tw.nekomimi.nekogram.ui.cells.CollapsibleHeaderCell) holder.itemView;
-                    if (position == controlsTuningGroupRow) {
-                        cell.set(getString(R.string.OEAppearanceControlsTuning), controlsTuningExpanded);
-                    } else if (position == glassMessagesTuningGroupRow) {
-                        cell.set(getString(R.string.OEAppearanceGlassMessagesTuning), glassMessagesTuningExpanded);
-                    }
                     break;
                 }
                 case TYPE_INFO_PRIVACY: {
                     TextInfoPrivacyCell cell = (TextInfoPrivacyCell) holder.itemView;
                     // Скруглённый «хвост» списка положен последней тени.
-                    boolean bottom = position == hidingDividerRow;
+                    boolean bottom = position == qrDividerRow;
                     if (position == appearanceDividerRow) {
                         cell.setText(getString(R.string.OEAppearanceCustomThemesInfo));
                     } else if (position == blurDividerRow) {
@@ -1901,7 +1976,8 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                     } else if (position == chatListDividerRow) {
                         cell.setText(getString(R.string.OEAppearanceChatListInfo));
                     } else if (position == foldersDividerRow) {
-                        cell.setText(getString(R.string.OEAppearanceFoldersInfo));
+                        cell.setText(getString(AppearanceConfig.localPremiumFolderIcons()
+                                ? R.string.OELocalFolderIconDeviceOnly : R.string.OEAppearanceFoldersInfo));
                     } else {
                         cell.setText(null);
                     }
@@ -1959,46 +2035,41 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                     || position == foldersHeaderRow || position == linksHeaderRow
                     || position == hidingHeaderRow || position == qrHeaderRow) {
                 return TYPE_HEADER;
-            } else if (position == appearanceDividerRow || position == sectionsDividerRow
+            } else if (position == appearanceNavDividerRow || position == appearanceControlsDividerRow
+                    || position == appearanceDividerRow || position == sectionsDividerRow
                     || position == blurDividerRow || position == avatarsDividerRow
                     || position == chatListDividerRow || position == foldersDividerRow
                     || position == linksDividerRow || position == hidingDividerRow
                     || position == qrDividerRow) {
                 return TYPE_INFO_PRIVACY;
-            } else if (position == appNavigationRow || position == appIconRow
-                    || position == iconPacksRow || position == emojiSetsRow || position == pillStackRow
-                    || position == playerSettingsRow || position == liquidGlassRow) {
+            } else if (position == appNavigationRow || position == fabStudioRow || position == appIconRow
+                    || position == iconPacksRow || position == customFontsRow || position == emojiSetsRow || position == pillStackRow
+                    || position == playerSettingsRow || position == hideElementsRow
+                    || position == liquidGlassRow) {
                 return TYPE_DETAIL_SETTINGS;
-            } else if (position == md3GroupRow || position == hideAiGroupRow
-                    || position == iosGroupRow || hideSettingsGroupRow == position) {
+            } else if (position == md3GroupRow || position == iosGroupRow
+                    || position == hideAiGroupRow || hideSettingsGroupRow == position) {
                 return TYPE_EXPANDABLE_SWITCH;
-            } else if (position == controlsTuningGroupRow || position == glassMessagesTuningGroupRow) {
-                return TYPE_COLLAPSIBLE_HEADER;
             } else if (position == md3LoadingRow || position == md3SliderRow
                     || position == md3ChatHeaderRow
-                    || position == md3NavBarRow || position == md3ListItemsRow
+                    || position == md3ListItemsRow
                     || position == md3ProfileActionsRow
                     || position == md3PlayerRow || position == md3MiniPlayerRow
-                    || (position == md3ChatInputRow && md3ChatInputRow != -1)
+                    || position == md3QrScannerRow
+                    || position == md3DictationRow
                     || position == mediaGroupCarouselRow
-                    || position == md3QrShareRow || position == freeQrPremiumRow
-                    || position == md3QrCodeRow
+                    || position == iosNavBarRow
                     || position == hideAiEditorRow
                     || position == hideAiSummaryRow || position == hideAiIvRow
-                    || position == iosNavBarRow || position == iosChatHeaderRow
                     || position == hideAccountsSectionRow
                     || position == hidePremiumSectionRow || position == hideHelpSectionRow) {
                 return TYPE_ROUND_CHECK;
             } else if (position == dividerStyleRow || position == headerBlurStyleRow || position == glassOutlineRow
                     || position == customBubbleBgRow
-                    || position == tabTitleStyleRow || position == hideStoriesRow
+                    || position == tabTitleStyleRow || position == startupFolderRow || position == hideStoriesRow
                     || position == tabCounterRow || position == titleTextRow
                     || position == chipFoldersRow || position == md3AvatarShapesRow
-                    || position == md3SwitchRow || position == navBarStyleRow || position == md3QrShapeRow
-                    || position == md3QrPixelShapeRow
-                    || position == md3QrColorSourceRow
-                    || position == md3QrTopRightShapeRow
-                    || position == md3QrBottomLeftShapeRow) {
+                    || position == md3SwitchRow || position == stylePresetRow || position == navBarStyleRow || position == monetContrastRow) {
                 return TYPE_SETTINGS;
             }
             return TYPE_CHECK;
@@ -2014,6 +2085,19 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         if (AppearanceConfig.hideMessageSummary.Bool()) n++;
         if (AppearanceConfig.hideIvSummary.Bool()) n++;
         return n;
+    }
+
+    private int iosSelectedCount() {
+        int n = 0;
+        if (AppearanceConfig.iosChatHeader.Bool()) n++;
+        return n;
+    }
+
+    private void toggleAllIosStyles() {
+        boolean enable = iosSelectedCount() == 0;
+        AppearanceConfig.iosChatHeader.setConfigBool(enable);
+        rebuildRowsAndNotify();
+        rebuildAll();
     }
 
     private void toggleHideAi(View clicked, tw.nekomimi.nekogram.config.ConfigItem item) {
@@ -2151,8 +2235,8 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         showDialog(builder.create());
     }
 
-    /** Сколько стилей MD3 включено. Счётчик «N/9» рядом с шевроном. */
-    private static final int MD3_STYLE_COUNT = 9;
+    /** Сколько стилей MD3 включено. Счётчик «N/10» рядом с шевроном. */
+    private static final int MD3_STYLE_COUNT = 10;
     /** Значение селектора NagramX, соответствующее Material Design 3. */
     private static final int STYLE_MD3 = 2;
 
@@ -2169,11 +2253,12 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         if (AppearanceConfig.newLoadingStyle.Bool()) n++;
         if (isMd3(NaConfig.INSTANCE.getSliderStyle().Int())) n++;
         if (AppearanceConfig.newChatHeaderStyle.Bool()) n++;
-        if (AppearanceConfig.newNavigationBarStyle.Bool()) n++;
         if (AppearanceConfig.m3ListItems.Bool()) n++;
         if (AppearanceConfig.newProfileActionsStyle.Bool()) n++;
         if (AppearanceConfig.md3Player.Bool()) n++;
         if (AppearanceConfig.md3MiniPlayer.Bool()) n++;
+        if (AppearanceConfig.md3QrScanner.Bool()) n++;
+        if (AppearanceConfig.md3Dictation.Bool()) n++;
         if (AppearanceConfig.mediaGroupCarousel.Bool()) n++;
         return n;
     }
@@ -2203,54 +2288,27 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         }
     }
 
-    private static final int IOS_STYLE_COUNT = 3;
-
-    private int iosSelectedCount() {
-        int n = 0;
-        if (AppearanceConfig.iosNavigationBarStyle.Bool()) n++;
-        if (AppearanceConfig.iosChatHeader.Bool()) n++;
-        if (app.exteraless.glass.LiquidGlassConfig.glassOn) n++;
-        return n;
-    }
-
-    private void toggleAllIosStyles() {
-        boolean enable = iosSelectedCount() == 0;
-        AppearanceConfig.iosNavigationBarStyle.setConfigBool(enable);
-        AppearanceConfig.iosChatHeader.setConfigBool(enable);
-        app.exteraless.glass.LiquidGlassConfig.putBoolean("glassOn", enable);
-        if (enable) {
-            app.exteraless.glass.LiquidGlassConfig.enableTexturedGlass();
-        }
-        if (enable) {
-            AppearanceConfig.newNavigationBarStyle.setConfigBool(false);
-        }
-        rebuildAll();
-        rebuildRowsAndNotify();
-    }
-
     private void toggleAllMd3Styles() {
         boolean enable = md3SelectedCount() == 0;
         NaConfig.INSTANCE.getSliderStyle().setConfigInt(enable ? STYLE_MD3 : 0);
         AppearanceConfig.newLoadingStyle.setConfigBool(enable);
         AppearanceConfig.newChatHeaderStyle.setConfigBool(enable);
-        AppearanceConfig.newNavigationBarStyle.setConfigBool(enable);
         AppearanceConfig.m3ListItems.setConfigBool(enable);
         AppearanceConfig.newProfileActionsStyle.setConfigBool(enable);
         AppearanceConfig.md3Player.setConfigBool(enable);
         AppearanceConfig.md3MiniPlayer.setConfigBool(enable);
+        AppearanceConfig.md3QrScanner.setConfigBool(enable);
+        org.telegram.ui.QrShare.QrGlass.clearCache();
+        AppearanceConfig.md3Dictation.setConfigBool(enable);
         AppearanceConfig.mediaGroupCarousel.setConfigBool(enable);
         onM3ListItemsChanged();
-        if (enable) {
-            AppearanceConfig.iosNavigationBarStyle.setConfigBool(false);
-            leaveFloatingBottomNavigation();
-        }
         if (chatListPreviewCell != null) {
             chatListPreviewCell.invalidate();
         }
         if (avatarCornersPreviewCell != null) {
             avatarCornersPreviewCell.invalidate();
         }
-        // Перезапуск не нужен: все восемь стилей читаются при отрисовке или при создании вьюх.
+        // Перезапуск не нужен: все стили читаются при отрисовке или при создании вьюх.
         rebuildAll();
         rebuildRowsAndNotify();
         if (parentLayout != null) {
@@ -2282,14 +2340,9 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
     @Override
     public void onResume() {
         super.onResume();
-        if (listAdapter != null && chipFoldersRow != -1) {
-            listAdapter.notifyItemChanged(chipFoldersRow);
-        }
-        if (listAdapter != null && appIconRow != -1) {
-            listAdapter.notifyItemChanged(appIconRow);
-        }
-        if (listAdapter != null && emojiSetsRow != -1) {
-            listAdapter.notifyItemChanged(emojiSetsRow);
+        if (listAdapter != null) {
+            updateRows();
+            listAdapter.notifyDataSetChanged();
         }
         AndroidUtilities.runOnUIThread(this::invalidatePreviews);
     }

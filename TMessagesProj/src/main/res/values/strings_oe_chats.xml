@@ -148,7 +148,7 @@
     <string name="OEChatsHdrPhotos">HDR photos</string>
     <string name="OEChatsHdrPhotosInfo">Show HDR photos at full brightness. Turn this off if photos look dark.</string>
     <string name="SendLockedCustomEmojiAsSticker">Premium Emoji as Stickers</string>
-    <string name="SendLockedCustomEmojiAsStickerInfo">Without Premium, premium emoji are sent as regular stickers. Only WebP and WebM emoji are supported.</string>
+    <string name="SendLockedCustomEmojiAsStickerInfo">Without Premium, premium emoji are sent as regular stickers. All emoji types (WebP, WebM, and animated TGS) are supported with on-the-fly conversion.</string>
     <string name="SendCustomEmojiWithoutPremium">Custom emoji without Premium</string>
     <string name="SendCustomEmojiWithoutPremiumInfo">Send premium emoji via deep links (tg://emoji?id=...). Rendered as animated emoji by MoltenGram and exteragram clients.</string>
 
@@ -199,8 +199,8 @@
     <string name="OEChatsInlineMathCurrency">Currencies via @calcmulabot</string>
     <string name="OEChatsInlineMathCurrencyInfo">Expressions with currencies like “10 usd to rub =” are sent to @calcmulabot to get the rate.</string>
     <string name="OEChatsInlineMathAnnouncement">Result: %1$s</string>
-    <string name="OELocalPremiumInfo">Premium emoji are sent as links that exteraless and other clients that support this show as the real emoji. Other Premium features work only on this device.</string>
-    <string name="OELocalPremiumEmojiHint">You don\'t have **Telegram Premium**, so this emoji is sent as a link: only users of **exteraless** and clients that support this will see it.</string>
+    <string name="OELocalPremiumInfo">Premium emoji are sent as links that MoltenGram and other clients that support this show as the real emoji. Other Premium features work only on this device.</string>
+    <string name="OELocalPremiumEmojiHint">You don\'t have **Telegram Premium**, so this emoji is sent as a link: only users of **MoltenGram** and clients that support this will see it.</string>
     <string name="OEChatsStripTracking">Remove tracking from links</string>
     <string name="OEChatsStripTrackingOnOpen">When opening links</string>
     <string name="OEChatsStripTrackingOnPaste">When pasting links</string>
@@ -220,17 +220,27 @@
 <string name="OEPluginCommandPrefixesInfo">Prefix characters that trigger command suggestions (e.g. .,!,$,?).</string>
 <string name="OEChatsMd3ChatInput">MD3 chat input field</string>
 <string name="OEChatsMd3ChatInputInfo">Material 3 floating pill-shaped input bar and send button</string>
-<string name="OEChatsIncomingMessageAnimation">Incoming message animation</string>
-<string name="OEChatsOutgoingMessageAnimation">Outgoing message animation</string>
+<string name="OEChatsMessageAnimationsHeader">Message animations</string>
+<string name="OEChatsIncomingMessageAnimation">Incoming messages</string>
+<string name="OEChatsOutgoingMessageAnimation">Outgoing messages</string>
 <string name="OEChatsMessageAnimDefault">Default</string>
 <string name="OEChatsMessageAnimNone">None</string>
 <string name="OEChatsMessageAnimFade">Fade</string>
 <string name="OEChatsMessageAnimSlide">Slide</string>
 <string name="OEChatsMessageAnimScale">Scale</string>
 <string name="OEChatsMessageAnimPop">Pop</string>
+<string name="OEChatsDeleteMessageAnimation">Message deletion</string>
+<string name="OEChatsDeleteAnimNone">None</string>
+<string name="OEChatsDeleteAnimMd3Spring">MD3 Spring</string>
+<string name="OEChatsDeleteAnimDissolve">Dissolve (Thanos)</string>
+<string name="OEChatsDeleteAnimFade">Fade</string>
+<string name="OEChatsDeleteAnimSlide">Slide</string>
+<string name="OEChatsDeleteAnimShrink">Shrink</string>
+<string name="OEChatsDeleteAnimDrop">Drop</string>
+<string name="OEChatsDeleteAnimPopOut">Pop Out</string>
 <string name="OECustomEmojiStatus">Custom Emoji Statuses</string>
 <string name="OEFreeProfileAppearance">Profile Styling without Premium</string>
-<string name="OEBotProfileSync">Sync via @BotFather Bot</string>
+<string name="OEBotProfileSync">Bot sync</string>
 <string name="OEBotProfileSyncInfo">Creates a companion bot via your account to store statuses, colors and QR styling inside the bot bio, keeping your own last name and bio clean.</string>
 <string name="OEBotProfileSyncProgress">Setting up bot via @BotFather...</string>
 <string name="OEBotProfileSyncFailedTitle">Could not enable bot sync</string>

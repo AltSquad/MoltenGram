@@ -26,6 +26,7 @@
     <uses-permission android:name="android.permission.READ_CLIPBOARD"/>
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
@@ -98,8 +99,9 @@
     <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
 
     <uses-permission android:name="android.permission.CREDENTIAL_MANAGER_SET_ORIGIN" />
+    <uses-permission android:name="android.permission.DETECT_SCREEN_CAPTURE" />
 
-    <uses-sdk tools:overrideLibrary="com.google.mlkit.vision.segmentation.subject, com.nothing.thirdparty"/>
+    <uses-sdk tools:overrideLibrary="com.google.mlkit.genai.prompt,com.google.mlkit.genai.common,com.google.mlkit.vision.segmentation.subject, com.nothing.thirdparty"/>
 
     <queries>
         <package android:name="com.google.android.apps.maps"/>
@@ -134,19 +136,44 @@
         android:hasFragileUserData="true"
         android:preserveLegacyExternalStorage="true"
         android:allowAudioPlaybackCapture="true"
+        android:zygotePreloadName="org.telegram.utils.twidget.WidgetEnginePreload"
         tools:replace="android:supportsRtl"
         android:usesCleartextTraffic="true"
         android:enableOnBackInvokedCallback="true"
     >
+
+        <!-- media3-session (1.11+) adds it so that Bluetooth on API 36/37 lists a
+             MediaLibraryService app as a media player. Telegram has no MediaLibraryService. -->
+        <activity
+            android:name="androidx.media3.session.BluetoothValidationActivity"
+            tools:node="remove" />
+
         <!-- usesCleartextTraffic for browser supporting opening http:// links -->
 
         <!-- Единственный включённый по умолчанию alias: MoltenGramClassicIcon -->
+
         <activity-alias
             android:enabled="true"
             android:name="org.telegram.messenger.MoltenGramClassicIcon"
             android:targetActivity="org.telegram.ui.LaunchActivity"
             android:icon="@mipmap/ic_launcher_moltengram_classic"
             android:roundIcon="@mipmap/ic_launcher_moltengram_classic_round"
+            android:exported="true">
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.MULTIWINDOW_LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:enabled="false"
+            android:name="org.telegram.messenger.MoltenGramLightIcon"
+            android:targetActivity="org.telegram.ui.LaunchActivity"
+            android:icon="@mipmap/ic_launcher_moltengram_light"
+            android:roundIcon="@mipmap/ic_launcher_moltengram_light_round"
             android:exported="true">
 
             <intent-filter>
@@ -175,10 +202,24 @@
 
         <activity-alias
             android:enabled="false"
-            android:name="org.telegram.messenger.MoltenGramProtonIcon"
+            android:name="org.telegram.messenger.MoltenGramAltSquadDarkIcon"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/ic_launcher_moltengram_proton"
-            android:roundIcon="@mipmap/ic_launcher_moltengram_proton_round"
+            android:icon="@mipmap/ic_launcher_moltengram_altsquad_dark"
+            android:roundIcon="@mipmap/ic_launcher_moltengram_altsquad_dark_round"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.MULTIWINDOW_LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:enabled="false"
+            android:name="org.telegram.messenger.MoltenGramAltSquadIcon"
+            android:targetActivity="org.telegram.ui.LaunchActivity"
+            android:icon="@mipmap/ic_launcher_moltengram_altsquad"
+            android:roundIcon="@mipmap/ic_launcher_moltengram_altsquad_round"
             android:exported="true">
 
             <intent-filter>
@@ -191,10 +232,10 @@
 
         <activity-alias
             android:enabled="false"
-            android:name="org.telegram.messenger.MoltenGramSchizophreniaIcon"
+            android:name="org.telegram.messenger.MoltenGramBlueprintDarkIcon"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/ic_launcher_moltengram_schizophrenia"
-            android:roundIcon="@mipmap/ic_launcher_moltengram_schizophrenia_round"
+            android:icon="@mipmap/ic_launcher_moltengram_blueprint_dark"
+            android:roundIcon="@mipmap/ic_launcher_moltengram_blueprint_dark_round"
             android:exported="true">
 
             <intent-filter>
@@ -207,74 +248,10 @@
 
         <activity-alias
             android:enabled="false"
-            android:name="org.telegram.messenger.MoltenGramBurningIcon"
+            android:name="org.telegram.messenger.MoltenGramBlueprintLightIcon"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/ic_launcher_moltengram_burning"
-            android:roundIcon="@mipmap/ic_launcher_moltengram_burning_round"
-            android:exported="true">
-
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-                <category android:name="android.intent.category.MULTIWINDOW_LAUNCHER" />
-            </intent-filter>
-            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
-        </activity-alias>
-
-        <activity-alias
-            android:enabled="false"
-            android:name="org.telegram.messenger.MoltenGramAnotherChanceIcon"
-            android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/ic_launcher_moltengram_anotherchance"
-            android:roundIcon="@mipmap/ic_launcher_moltengram_anotherchance_round"
-            android:exported="true">
-
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-                <category android:name="android.intent.category.MULTIWINDOW_LAUNCHER" />
-            </intent-filter>
-            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
-        </activity-alias>
-
-        <activity-alias
-            android:enabled="false"
-            android:name="org.telegram.messenger.MoltenGramCoffeeIcon"
-            android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/ic_launcher_moltengram_coffee"
-            android:roundIcon="@mipmap/ic_launcher_moltengram_coffee_round"
-            android:exported="true">
-
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-                <category android:name="android.intent.category.MULTIWINDOW_LAUNCHER" />
-            </intent-filter>
-            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
-        </activity-alias>
-
-        <activity-alias
-            android:enabled="false"
-            android:name="org.telegram.messenger.MoltenGramGlacierIcon"
-            android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/ic_launcher_moltengram_glacier"
-            android:roundIcon="@mipmap/ic_launcher_moltengram_glacier_round"
-            android:exported="true">
-
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-                <category android:name="android.intent.category.MULTIWINDOW_LAUNCHER" />
-            </intent-filter>
-            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
-        </activity-alias>
-
-        <activity-alias
-            android:enabled="false"
-            android:name="org.telegram.messenger.MoltenGramGoogleIcon"
-            android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/ic_launcher_moltengram_google"
-            android:roundIcon="@mipmap/ic_launcher_moltengram_google_round"
+            android:icon="@mipmap/ic_launcher_moltengram_blueprint_light"
+            android:roundIcon="@mipmap/ic_launcher_moltengram_blueprint_light_round"
             android:exported="true">
 
             <intent-filter>
@@ -303,10 +280,10 @@
 
         <activity-alias
             android:enabled="false"
-            android:name="org.telegram.messenger.MoltenGramStillLifeIcon"
+            android:name="org.telegram.messenger.MoltenGramMonoDarkIcon"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/ic_launcher_moltengram_stilllife"
-            android:roundIcon="@mipmap/ic_launcher_moltengram_stilllife_round"
+            android:icon="@mipmap/ic_launcher_moltengram_mono_dark"
+            android:roundIcon="@mipmap/ic_launcher_moltengram_mono_dark_round"
             android:exported="true">
 
             <intent-filter>
@@ -319,26 +296,10 @@
 
         <activity-alias
             android:enabled="false"
-            android:name="org.telegram.messenger.MoltenGramToxicIcon"
+            android:name="org.telegram.messenger.MoltenGramMonoLightIcon"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/ic_launcher_moltengram_toxic"
-            android:roundIcon="@mipmap/ic_launcher_moltengram_toxic_round"
-            android:exported="true">
-
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-                <category android:name="android.intent.category.MULTIWINDOW_LAUNCHER" />
-            </intent-filter>
-            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
-        </activity-alias>
-
-        <activity-alias
-            android:enabled="false"
-            android:name="org.telegram.messenger.MoltenGramCoralIcon"
-            android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/ic_launcher_moltengram_coral"
-            android:roundIcon="@mipmap/ic_launcher_moltengram_coral_round"
+            android:icon="@mipmap/ic_launcher_moltengram_mono_light"
+            android:roundIcon="@mipmap/ic_launcher_moltengram_mono_light_round"
             android:exported="true">
 
             <intent-filter>
@@ -367,10 +328,10 @@
 
         <activity-alias
             android:enabled="false"
-            android:name="org.telegram.messenger.MoltenGramAeroIcon"
+            android:name="org.telegram.messenger.MoltenGramNothingLightIcon"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/ic_launcher_moltengram_aero"
-            android:roundIcon="@mipmap/ic_launcher_moltengram_aero_round"
+            android:icon="@mipmap/ic_launcher_moltengram_nothing_light"
+            android:roundIcon="@mipmap/ic_launcher_moltengram_nothing_light_round"
             android:exported="true">
 
             <intent-filter>
@@ -383,10 +344,88 @@
 
         <activity-alias
             android:enabled="false"
-            android:name="org.telegram.messenger.MoltenGramChildhoodIcon"
+            android:name="org.telegram.messenger.MoltenGramGoogleIcon"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/ic_launcher_moltengram_childhood"
-            android:roundIcon="@mipmap/ic_launcher_moltengram_childhood_round"
+            android:icon="@mipmap/ic_launcher_moltengram_google"
+            android:roundIcon="@mipmap/ic_launcher_moltengram_google_round"
+            android:exported="true">
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.MULTIWINDOW_LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:enabled="false"
+            android:name="org.telegram.messenger.MoltenGramProtonIcon"
+            android:targetActivity="org.telegram.ui.LaunchActivity"
+            android:icon="@mipmap/ic_launcher_moltengram_proton"
+            android:roundIcon="@mipmap/ic_launcher_moltengram_proton_round"
+            android:exported="true">
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.MULTIWINDOW_LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:enabled="false"
+            android:name="org.telegram.messenger.MoltenGramExteraGramDarkIcon"
+            android:targetActivity="org.telegram.ui.LaunchActivity"
+            android:icon="@mipmap/ic_launcher_moltengram_exteragram_dark"
+            android:roundIcon="@mipmap/ic_launcher_moltengram_exteragram_dark_round"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.MULTIWINDOW_LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <activity-alias
+            android:enabled="false"
+            android:name="org.telegram.messenger.MoltenGramExteraGramIcon"
+            android:targetActivity="org.telegram.ui.LaunchActivity"
+            android:icon="@mipmap/ic_launcher_moltengram_exteragram"
+            android:roundIcon="@mipmap/ic_launcher_moltengram_exteragram_round"
+            android:exported="true">
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.MULTIWINDOW_LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:enabled="false"
+            android:name="org.telegram.messenger.MoltenGramCoffeeIcon"
+            android:targetActivity="org.telegram.ui.LaunchActivity"
+            android:icon="@mipmap/ic_launcher_moltengram_coffee"
+            android:roundIcon="@mipmap/ic_launcher_moltengram_coffee_round"
+            android:exported="true">
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.MULTIWINDOW_LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:enabled="false"
+            android:name="org.telegram.messenger.MoltenGramCoffeeLightIcon"
+            android:targetActivity="org.telegram.ui.LaunchActivity"
+            android:icon="@mipmap/ic_launcher_moltengram_coffee_light"
+            android:roundIcon="@mipmap/ic_launcher_moltengram_coffee_light_round"
             android:exported="true">
 
             <intent-filter>
@@ -415,10 +454,10 @@
 
         <activity-alias
             android:enabled="false"
-            android:name="org.telegram.messenger.MoltenGramDreamsIcon"
+            android:name="org.telegram.messenger.MoltenGramDamagedFileLightIcon"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/ic_launcher_moltengram_dreams"
-            android:roundIcon="@mipmap/ic_launcher_moltengram_dreams_round"
+            android:icon="@mipmap/ic_launcher_moltengram_damagedfile_light"
+            android:roundIcon="@mipmap/ic_launcher_moltengram_damagedfile_light_round"
             android:exported="true">
 
             <intent-filter>
@@ -431,10 +470,10 @@
 
         <activity-alias
             android:enabled="false"
-            android:name="org.telegram.messenger.MoltenGramAeroSolidIcon"
+            android:name="org.telegram.messenger.MoltenGramAeroIcon"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/ic_launcher_moltengram_aerosolid"
-            android:roundIcon="@mipmap/ic_launcher_moltengram_aerosolid_round"
+            android:icon="@mipmap/ic_launcher_moltengram_aero"
+            android:roundIcon="@mipmap/ic_launcher_moltengram_aero_round"
             android:exported="true">
 
             <intent-filter>
@@ -463,10 +502,58 @@
 
         <activity-alias
             android:enabled="false"
-            android:name="org.telegram.messenger.MoltenGramSunshineIcon"
+            android:name="org.telegram.messenger.MoltenGramDreamsIcon"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/ic_launcher_moltengram_sunshine"
-            android:roundIcon="@mipmap/ic_launcher_moltengram_sunshine_round"
+            android:icon="@mipmap/ic_launcher_moltengram_dreams"
+            android:roundIcon="@mipmap/ic_launcher_moltengram_dreams_round"
+            android:exported="true">
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.MULTIWINDOW_LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:enabled="false"
+            android:name="org.telegram.messenger.MoltenGramChildhoodIcon"
+            android:targetActivity="org.telegram.ui.LaunchActivity"
+            android:icon="@mipmap/ic_launcher_moltengram_childhood"
+            android:roundIcon="@mipmap/ic_launcher_moltengram_childhood_round"
+            android:exported="true">
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.MULTIWINDOW_LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:enabled="false"
+            android:name="org.telegram.messenger.MoltenGramSchizophreniaIcon"
+            android:targetActivity="org.telegram.ui.LaunchActivity"
+            android:icon="@mipmap/ic_launcher_moltengram_schizophrenia"
+            android:roundIcon="@mipmap/ic_launcher_moltengram_schizophrenia_round"
+            android:exported="true">
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.MULTIWINDOW_LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity-alias>
+
+        <activity-alias
+            android:enabled="false"
+            android:name="org.telegram.messenger.MoltenGramWinterIcon"
+            android:targetActivity="org.telegram.ui.LaunchActivity"
+            android:icon="@mipmap/ic_launcher_moltengram_winter"
+            android:roundIcon="@mipmap/ic_launcher_moltengram_winter_round"
             android:exported="true">
 
             <intent-filter>
@@ -663,6 +750,12 @@
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize"
             android:exported="true">
+            <layout
+                android:defaultWidth="1280dp"
+                android:defaultHeight="720dp"
+                android:minWidth="320dp"
+                android:minHeight="320dp"
+                android:gravity="center" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
             </intent-filter>
@@ -712,10 +805,19 @@
                 <data android:scheme="content"/>
                 <data android:host="*"/>
                 <data android:pathPattern=".*\\.plugin"/>
+                <data android:pathPattern=".*\\..*\\.plugin"/>
                 <data android:pathPattern=".*\\.elyx"/>
+                <data android:pathPattern=".*\\..*\\.elyx"/>
                 <data android:pathPattern=".*\\.eaf"/>
-                <data android:mimeType="application/*"/>
-                <data android:mimeType="text/*"/>
+                <data android:pathPattern=".*\\..*\\.eaf"/>
+                <data android:pathPattern=".*\\.py"/>
+                <data android:pathPattern=".*\\..*\\.py"/>
+                <data android:pathPattern=".*\\.molten"/>
+                <data android:pathPattern=".*\\..*\\.molten"/>
+                <data android:pathPattern=".*\\.extera"/>
+                <data android:pathPattern=".*\\..*\\.extera"/>
+                <data android:pathPattern=".*\\.exteraless\\.json"/>
+                <data android:mimeType="*/*"/>
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
@@ -794,7 +896,15 @@
             android:documentLaunchMode="always"
             android:resizeableActivity="true"/>
         <!-- Development: widget-sandbox's conformance set on the widget renderer, launched by adb.
-             Finishes at once outside internal (DEBUG_PRIVATE_VERSION) builds. -->
+             Finishes at once outside internal (DEBUG_PRIVATE_VERSION) builds. Its extras switch the engine's
+             isolation off, so only a caller with DUMP may start it: adb's shell has it, no installed app can. -->
+        <activity
+            android:name="org.telegram.ui.WidgetConformanceActivity"
+            android:exported="true"
+            android:permission="android.permission.DUMP"
+            android:launchMode="singleTask"
+            android:hardwareAccelerated="true"
+            android:taskAffinity="org.telegram.widget.conformance"/>
         <activity
             android:name="org.telegram.ui.ShareActivity"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize|uiMode"
@@ -926,6 +1036,23 @@
             </intent-filter>
         </receiver>
 
+        <!-- The widget engine (HTML widgets' code): no permissions, files or network; one process for every widget. -->
+        <service
+            android:name="org.telegram.utils.twidget.WidgetEngineService"
+            android:process=":widgets"
+            android:isolatedProcess="true"
+            android:exported="false" />
+
+        <!-- The same, its processes forked from the app zygote, which has the engine's library and bundles loaded
+             (WidgetEnginePreload). Android 10+; the client binds the one above where this does not come up. -->
+        <service
+            android:name="org.telegram.utils.twidget.WidgetEngineService$Forked"
+            android:process=":widgets"
+            android:isolatedProcess="true"
+            android:useAppZygote="true"
+            android:exported="false"
+            tools:targetApi="29" />
+
         <service
             android:name=".AuthenticatorService"
             android:exported="true"
@@ -970,6 +1097,12 @@
             android:exported="true"
             android:stopWithTask="false"
             android:foregroundServiceType="remoteMessaging"
+        />
+        <service
+            android:name="com.exteragram.messenger.export.ExportService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="dataSync"
         />
         <service
             android:name=".NotificationRepeat"
@@ -1084,6 +1217,9 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="app.exteraless.ota.ACTION_CHECK_UPDATES" />
+                <action android:name="app.exteraless.ota.ACTION_PAUSE_DOWNLOAD" />
+                <action android:name="app.exteraless.ota.ACTION_RESUME_DOWNLOAD" />
+                <action android:name="app.exteraless.ota.ACTION_CANCEL_DOWNLOAD" />
             </intent-filter>
         </receiver>
 

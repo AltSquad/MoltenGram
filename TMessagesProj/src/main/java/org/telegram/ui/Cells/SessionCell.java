@@ -366,8 +366,7 @@ public class SessionCell extends FrameLayout {
             iconId = R.drawable.device_desktop_osx;
             colorKey = Theme.key_avatar_backgroundCyan;
             colorKey2 = Theme.key_avatar_background2Cyan;
-        } else if (session.app_name.contains("Nagram X") || session.app_name.contains("NagramX")
-                || session.app_name.contains("exteraless")) {
+        } else if (session.app_name != null && session.app_name.toLowerCase().contains("moltengram")) {
             iconId = R.drawable.exteraless_notification;
             colorKey = Theme.key_avatar_backgroundBlue;
             colorKey2 = Theme.key_avatar_background2Blue;
@@ -413,8 +412,19 @@ public class SessionCell extends FrameLayout {
             colorKey2 = Theme.key_avatar_background2Pink;
         }
         Drawable iconDrawable = ContextCompat.getDrawable(ApplicationLoader.applicationContext, iconId).mutate();
-        iconDrawable.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_avatar_text), PorterDuff.Mode.SRC_IN));
-        Drawable bgDrawable = new CircleGradientDrawable(dp(sz), colorKey == -1 ? 0xFF000000 : Theme.getColor(colorKey), colorKey2 == -1 ? 0xFF000000 : Theme.getColor(colorKey2));
+        Drawable bgDrawable;
+        if (app.exteraless.appearance.AppearanceConfig.m3ListItems() && colorKey != -1) {
+            final boolean dark = Theme.isCurrentThemeDark();
+            int c1 = Theme.getColor(colorKey);
+            int c2 = colorKey2 == -1 ? c1 : Theme.getColor(colorKey2);
+            int tonalBg = app.exteraless.appearance.M3ListItems.tonalBackground(c1, c2, dark);
+            int tonalFg = app.exteraless.appearance.M3ListItems.tonalForeground(c1, c2, dark);
+            iconDrawable.setColorFilter(new PorterDuffColorFilter(tonalFg, PorterDuff.Mode.SRC_IN));
+            bgDrawable = new CircleGradientDrawable(dp(sz), tonalBg, tonalBg);
+        } else {
+            iconDrawable.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_avatar_text), PorterDuff.Mode.SRC_IN));
+            bgDrawable = new CircleGradientDrawable(dp(sz), colorKey == -1 ? 0xFF000000 : Theme.getColor(colorKey), colorKey2 == -1 ? 0xFF000000 : Theme.getColor(colorKey2));
+        }
         CombinedDrawable drawable = new CombinedDrawable(bgDrawable, iconDrawable);
         if (platform != null && platform.contains("fragment")) {
             drawable.setIconSize((int) (iconDrawable.getIntrinsicWidth() / 44.0f * sz), (int) (iconDrawable.getIntrinsicHeight() / 44.0f * sz));

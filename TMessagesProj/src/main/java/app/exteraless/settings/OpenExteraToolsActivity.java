@@ -131,7 +131,7 @@ public class OpenExteraToolsActivity extends BaseNekoSettingsActivity {
                                 getString(vcEnabled ? R.string.NotificationsOn : R.string.OEVoiceChangerOff),
                                 R.drawable.msg_voicechat, true);
                     } else if (position == ayuMomentsRow) {
-                        cell.setTextAndIcon(getString(R.string.OEGeneralAyuMoments), R.drawable.msg_secret_solar, true);
+                        cell.setTextAndIcon(getString(R.string.OEGeneralAyuMoments), R.drawable.ayu_ghost, true);
                     } else if (position == torRow) {
                         int torStatus = app.exteraless.tor.TorController.getInstance().getStatus();
                         String statusStr;
@@ -144,22 +144,35 @@ public class OpenExteraToolsActivity extends BaseNekoSettingsActivity {
                         } else {
                             statusStr = getString(R.string.TorDisabled);
                         }
-                        cell.setTextAndValueAndIcon(getString(R.string.TorSettingsTitle), statusStr, R.drawable.ic_orbot, true);
+                        cell.setTextAndValueAndIcon(TextCell.applyNewSpan(getString(R.string.TorSettingsTitle)), statusStr, R.drawable.ic_orbot, true);
                     } else if (position == deviceSpoofRow) {
                         boolean spoofing = app.exteraless.spoof.DeviceSpoofManager.getInstance().isSpoofingEnabled();
                         String val = spoofing ? app.exteraless.spoof.DeviceSpoofManager.getInstance().getDeviceModel() : null;
                         if (val != null) {
-                            cell.setTextAndValueAndIcon(getString(R.string.DeviceSpoofing), val, R.drawable.msg_devices_solar, true);
+                            cell.setTextAndValueAndIcon(getString(R.string.DeviceSpoofing), val, R.drawable.msg2_devices, true);
                         } else {
-                            cell.setTextAndIcon(getString(R.string.DeviceSpoofing), R.drawable.msg_devices_solar, true);
+                            cell.setTextAndIcon(getString(R.string.DeviceSpoofing), R.drawable.msg2_devices, true);
                         }
                     } else if (position == shizukuRow) {
-                        String statusStr = app.exteraless.shizuku.ShizukuController.getInstance().hasPermission()
-                                ? getString(R.string.ShizukuStatusConnected)
-                                : (app.exteraless.shizuku.ShizukuController.getInstance().isAvailable()
-                                ? getString(R.string.ShizukuStatusPermissionRequired)
-                                : getString(R.string.ShizukuStatusDisconnected));
-                        cell.setTextAndValueAndIcon(getString(R.string.ShizukuSettings), statusStr, R.drawable.msg_permissions, false);
+                        app.exteraless.shizuku.ShizukuController sc = app.exteraless.shizuku.ShizukuController.getInstance();
+                        boolean hasRoot = sc.hasRootPermission();
+                        boolean hasShizuku = sc.hasShizukuPermission();
+                        String statusStr;
+                        if (hasRoot && hasShizuku) {
+                            statusStr = getString(R.string.ShizukuStatusConnected) + " (Shizuku + " + sc.getRootManagerName() + ")";
+                        } else if (hasRoot) {
+                            statusStr = getString(R.string.ShizukuStatusConnected) + " (" + sc.getRootManagerName() + ")";
+                        } else if (hasShizuku) {
+                            statusStr = getString(R.string.ShizukuStatusConnected);
+                        } else if (sc.isShizukuAvailable()) {
+                            statusStr = getString(R.string.ShizukuStatusPermissionRequired);
+                        } else {
+                            statusStr = getString(R.string.ShizukuStatusDisconnected);
+                        }
+                        String lang = org.telegram.messenger.LocaleController.getInstance().getCurrentLocaleInfo() != null
+                                ? org.telegram.messenger.LocaleController.getInstance().getCurrentLocaleInfo().pluralLangCode : "en";
+                        boolean ru = "ru".equals(lang) || "uk".equals(lang) || "be".equals(lang);
+                        cell.setTextAndValueAndIcon(TextCell.applyNewSpan(ru ? "Shizuku и Root" : "Shizuku & Root"), statusStr, hasRoot ? R.drawable.msg_root_su : R.drawable.msg_permissions, false);
                     }
                     cell.setImageLeft(21);
                     cell.setOffsetFromImage(71);

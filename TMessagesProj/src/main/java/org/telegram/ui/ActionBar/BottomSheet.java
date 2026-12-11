@@ -81,6 +81,7 @@ import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.LaunchActivity;
+import org.telegram.utils.glass.BaseFragmentSimpleGlass;
 import org.telegram.utils.glass.GlassEngine;
 
 import java.util.ArrayList;
@@ -1116,6 +1117,83 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
     protected final GlassEngine glassEngine = new GlassEngine();
 
+    /* Glass menus: a menu growing out of a button of the sheet, as the menus of the simple headers */
+
+    @Nullable
+    private SimpleActionBarMenuOverlay simpleMenuOverlay;
+    @Nullable
+    private BaseFragmentSimpleGlass simpleMenuGlass;
+    @Nullable
+    private SimpleButtonMenuHost simpleButtonMenuHost;
+
+    /**
+     * The layer where the glass menus of this sheet open, above the sheet. Its glass has its own engine (the sheets'
+     * {@link #glassEngine} has their own listeners) and blurs the sheet under the menu.
+     */
+    public SimpleActionBarMenuOverlay getSimpleMenuOverlay() {
+        if (simpleMenuOverlay == null) {
+            final GlassEngine engine = new GlassEngine();
+            engine.setRoot(container);
+            simpleMenuGlass = new BaseFragmentSimpleGlass(engine, () -> getThemedColor(Theme.key_dialogBackground));
+            simpleMenuGlass.setViews(container, null, resourcesProvider);
+            simpleMenuGlass.setCapture((canvas, position) -> {
+                final View sheet = containerView;
+                if (sheet == null || sheet.getVisibility() != View.VISIBLE || sheet.getParent() != container) {
+                    return;
+                }
+                canvas.save();
+                canvas.translate(sheet.getX(), sheet.getY());
+                sheet.draw(canvas);
+                canvas.restore();
+            });
+            simpleMenuOverlay = new SimpleActionBarMenuOverlay(getContext());
+            container.addView(simpleMenuOverlay, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+        }
+        return simpleMenuOverlay;
+    }
+
+    /** The glass of {@link #getSimpleMenuOverlay()}, for hosts of its menus. */
+    public BaseFragmentSimpleGlass getSimpleMenuGlass() {
+        getSimpleMenuOverlay();
+        return simpleMenuGlass;
+    }
+
+    /**
+     * Shows the menu of {@code options} growing out of {@code button}, a button without glass of its own (an icon);
+     * the rows dismissing it pour it back into the button. Without the button laid out, as a popup.
+     */
+    public void showSimpleMenu(View button, ItemOptions options) {
+        showSimpleMenu(button, options, false);
+    }
+
+    /**
+     * As {@link #showSimpleMenu(View, ItemOptions)}; with {@code down} the menu always grows down out of the button
+     * and rises over it only as far as it has to, staying on the screen.
+     */
+    public void showSimpleMenu(View button, ItemOptions options, boolean down) {
+        if (!(options.getLayout() instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout) || !button.isAttachedToWindow() || button.getWidth() <= 0 || !container.isAttachedToWindow()) { // not isLaidOut(): reset when the sheet's screen comes back
+            options.show();
+            return;
+        }
+        final SimpleActionBarMenuOverlay overlay = getSimpleMenuOverlay();
+        if (overlay.isOpened()) {
+            return;
+        }
+        if (simpleButtonMenuHost == null) {
+            simpleButtonMenuHost = new SimpleButtonMenuHost(overlay, simpleMenuGlass, resourcesProvider);
+        }
+        simpleButtonMenuHost.setButton(button);
+        simpleButtonMenuHost.setMenuDown(down);
+        // without a popup window ItemOptions#dismiss only runs this
+        options.setOnDismiss(() -> overlay.close(true));
+        overlay.open(simpleButtonMenuHost, (ActionBarPopupWindow.ActionBarPopupWindowLayout) options.getLayout());
+    }
+
+    /** Whether a glass menu of this sheet is on screen (opening, open or closing). */
+    public boolean isSimpleMenuShown() {
+        return simpleMenuOverlay != null && simpleMenuOverlay.getVisibility() == View.VISIBLE;
+    }
+
     public static class BottomSheetDelegate implements BottomSheetDelegateInterface {
         @Override
         public void onOpenAnimationStart() {
@@ -1296,8 +1374,8 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     public BottomSheet(Context context, boolean needFocus, EdgeToEdge edgeToEdge, Theme.ResourcesProvider resourcesProvider) {
         super(context, R.style.TransparentDialog);
         org.telegram.ui.Wallet.WalletPluginFreeze.enterIfWallet(this);
-        this.resourcesProvider = resourcesProvider;
-        if (BuildConfig.DEBUG) {
+        this.resourcesProvider = resourcesProvider = Theme.getWindowsProvider(resourcesProvider);
+        if (BuildConfig.DEBUG_PRIVATE_VERSION) {
             LeakDetector.getInstance().add(this);
         }
 
@@ -1983,7 +2061,6 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 currentSheetAnimation.setInterpolator(openInterpolator);
             }
             currentSheetAnimation.setStartDelay(waitingKeyboard ? 0 : 20);
-            currentSheetAnimation.setInterpolator(openInterpolator);
             int finalAccount = currentAccount;
             notificationsLocker.lock();
             currentSheetAnimation.addListener(new AnimatorListenerAdapter() {
@@ -2269,14 +2346,21 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 if (dismissed || container == null || containerView == null) {
                     return;
                 }
-                final float progress = event.getProgress();
+                final float progress = Math.max(0f, Math.min(1f, event.getProgress()));
                 if (customBackAnimation) {
                     onCustomBackProgressed(progress);
                     return;
                 }
-                containerView.setTranslationY(containerView.getMeasuredHeight() * 0.15f * progress);
+                final float eased = CubicBezierInterpolator.EASE_OUT.getInterpolation(progress);
+                containerView.setPivotX(containerView.getMeasuredWidth() * 0.5f);
+                containerView.setPivotY(containerView.getMeasuredHeight());
+                final float scale = 1.0f - 0.04f * eased;
+                containerView.setScaleX(scale);
+                containerView.setScaleY(scale);
+                containerView.setTranslationY(containerView.getMeasuredHeight() * 0.16f * eased);
+                onContainerViewTranslation();
                 if (backDrawable != null) {
-                    backDrawable.setAlpha((int) (dimBehindAlpha * (1.0f - progress)));
+                    backDrawable.setAlpha((int) (dimBehindAlpha * (1.0f - 0.65f * eased)));
                 }
             }
 
@@ -2294,13 +2378,18 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 }
                 container.cancelCurrentAnimation();
                 final AnimatorSet set = new AnimatorSet();
-                set.playTogether(ObjectAnimator.ofFloat(containerView, View.TRANSLATION_Y, 0.0f));
+                final ObjectAnimator ty = ObjectAnimator.ofFloat(containerView, View.TRANSLATION_Y, 0.0f);
+                ty.addUpdateListener(a -> onContainerViewTranslation());
+                set.playTogether(
+                        ty,
+                        ObjectAnimator.ofFloat(containerView, View.SCALE_X, 1.0f),
+                        ObjectAnimator.ofFloat(containerView, View.SCALE_Y, 1.0f));
                 if (backDrawable != null) {
                     set.playTogether(ObjectAnimator.ofInt(backDrawable,
                             AnimationProperties.COLOR_DRAWABLE_ALPHA, dimBehind ? dimBehindAlpha : 0));
                 }
-                set.setDuration(250L);
-                set.setInterpolator(CubicBezierInterpolator.DEFAULT);
+                set.setDuration(240L);
+                set.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
                 container.setCurrentAnimation(set);
                 set.start();
             }
@@ -2408,6 +2497,10 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                         );
                         anim.addUpdateListener(a -> onContainerViewTranslation());
                         animators.add(anim);
+                        if (containerView.getScaleX() != 1f || containerView.getScaleY() != 1f) {
+                            animators.add(ObjectAnimator.ofFloat(containerView, View.SCALE_X, 1f));
+                            animators.add(ObjectAnimator.ofFloat(containerView, View.SCALE_Y, 1f));
+                        }
                     }
                 }
                 animators.add(ObjectAnimator.ofInt(backDrawable, AnimationProperties.COLOR_DRAWABLE_ALPHA, 0));

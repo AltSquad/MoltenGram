@@ -146,7 +146,7 @@
     <string name="OEChatsHdrPhotos">HDR-фото</string>
     <string name="OEChatsHdrPhotosInfo">Показывать HDR-фото в полной яркости. Выключите, если фото темнеют.</string>
     <string name="SendLockedCustomEmojiAsSticker">Премиум-эмодзи как стикеры</string>
-    <string name="SendLockedCustomEmojiAsStickerInfo">Без Premium премиум-эмодзи отправляются обычными стикерами. Поддерживаются только эмодзи WebP и WebM.</string>
+    <string name="SendLockedCustomEmojiAsStickerInfo">Без Premium премиум-эмодзи отправляются обычными стикерами. Поддерживаются все типы эмодзи (WebP, WebM и анимированные TGS) с преобразованием на лету.</string>
     <string name="SendCustomEmojiWithoutPremium">Кастомные эмодзи без Premium</string>
     <string name="SendCustomEmojiWithoutPremiumInfo">Отправка премиум-эмодзи ссылками (tg://emoji?id=...). Пользователи форка и exteragram увидят их анимированными.</string>
 
@@ -196,8 +196,8 @@
     <string name="OEChatsInlineMathCurrency">Валюты через @calcmulabot</string>
     <string name="OEChatsInlineMathCurrencyInfo">Выражения с валютами, например «10 usd to rub =», отправляются боту @calcmulabot за курсом.</string>
     <string name="OEChatsInlineMathAnnouncement">Результат: %1$s</string>
-    <string name="OELocalPremiumInfo">Премиум-эмодзи уходят ссылками, которые exteraless и поддерживающие это клиенты показывают как настоящие эмодзи. Остальные функции Premium работают только на этом устройстве.</string>
-    <string name="OELocalPremiumEmojiHint">У вас нет **Telegram Premium**, поэтому эмодзи уйдёт ссылкой: увидят его только пользователи **exteraless** и клиентов, поддерживающих это.</string>
+    <string name="OELocalPremiumInfo">Премиум-эмодзи уходят ссылками, которые MoltenGram и поддерживающие это клиенты показывают как настоящие эмодзи. Остальные функции Premium работают только на этом устройстве.</string>
+    <string name="OELocalPremiumEmojiHint">У вас нет **Telegram Premium**, поэтому эмодзи уйдёт ссылкой: увидят его только пользователи **MoltenGram** и клиентов, поддерживающих это.</string>
     <string name="OEChatsStripTracking">Убирать трекинг из ссылок</string>
     <string name="OEChatsStripTrackingOnOpen">При открытии ссылок</string>
     <string name="OEChatsStripTrackingOnPaste">При вставке ссылок</string>
@@ -217,17 +217,27 @@
 <string name="OEPluginCommandPrefixesInfo">Символы префиксов для подсказок команд плагинов через запятую (по умолчанию .,!,$,?).</string>
 <string name="OEChatsMd3ChatInput">Поле ввода MD3</string>
 <string name="OEChatsMd3ChatInputInfo">Плавающее поле ввода в форме пилюли и кнопка отправки в стиле Material 3</string>
-<string name="OEChatsIncomingMessageAnimation">Анимация входящих сообщений</string>
-<string name="OEChatsOutgoingMessageAnimation">Анимация исходящих сообщений</string>
+<string name="OEChatsMessageAnimationsHeader">Анимации сообщений</string>
+<string name="OEChatsIncomingMessageAnimation">Входящие сообщения</string>
+<string name="OEChatsOutgoingMessageAnimation">Исходящие сообщения</string>
 <string name="OEChatsMessageAnimDefault">По умолчанию</string>
 <string name="OEChatsMessageAnimNone">Без анимации</string>
 <string name="OEChatsMessageAnimFade">Затухание (Fade)</string>
 <string name="OEChatsMessageAnimSlide">Выдвижение (Slide)</string>
 <string name="OEChatsMessageAnimScale">Масштабирование (Scale)</string>
 <string name="OEChatsMessageAnimPop">Всплывание (Pop)</string>
+<string name="OEChatsDeleteMessageAnimation">Удаление сообщений</string>
+<string name="OEChatsDeleteAnimNone">Без анимации</string>
+<string name="OEChatsDeleteAnimMd3Spring">Пружина MD3</string>
+<string name="OEChatsDeleteAnimDissolve">Растворение (Танос)</string>
+<string name="OEChatsDeleteAnimFade">Затухание (Fade)</string>
+<string name="OEChatsDeleteAnimSlide">Сдвиг (Slide)</string>
+<string name="OEChatsDeleteAnimShrink">Схлопывание (Shrink)</string>
+<string name="OEChatsDeleteAnimDrop">Падение вниз (Drop)</string>
+<string name="OEChatsDeleteAnimPopOut">Вспышка (Pop Out)</string>
 <string name="OECustomEmojiStatus">Кастомные эмодзи-статусы</string>
 <string name="OEFreeProfileAppearance">Оформление без премиума</string>
-<string name="OEBotProfileSync">Синхронизация через бота (@BotFather)</string>
+<string name="OEBotProfileSync">Синхронизация через бота</string>
 <string name="OEBotProfileSyncInfo">Создаёт служебного бота от вашего имени и хранит статусы, цвета и тему QR в его описании, оставляя вашу фамилию и «О себе» почти нетронутыми.</string>
 <string name="OEBotProfileSyncProgress">Настройка бота через @BotFather...</string>
 <string name="OEBotProfileSyncFailedTitle">Не удалось включить синхронизацию</string>

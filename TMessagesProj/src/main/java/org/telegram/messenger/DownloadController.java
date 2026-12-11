@@ -260,6 +260,13 @@ public class DownloadController extends BaseController implements NotificationCe
         return localInstance;
     }
 
+    // Cleanup must include existing logged-out accounts without creating unused slots.
+    public static DownloadController peekInstance(int num) {
+        synchronized (DownloadController.class) {
+            return num >= 0 && num < Instance.length ? Instance[num] : null;
+        }
+    }
+
     public DownloadController(int instance) {
         super(instance);
         SharedPreferences preferences = MessagesController.getMainSettings(currentAccount);
@@ -354,6 +361,9 @@ public class DownloadController extends BaseController implements NotificationCe
     }
 
     public void loadAutoDownloadConfig(boolean force) {
+        if (!getUserConfig().isClientActivated()) {
+            return;
+        }
         if (loadingAutoDownloadConfig || !force && Math.abs(System.currentTimeMillis() - getUserConfig().autoDownloadConfigLoadTime) < 24 * 60 * 60 * 1000) {
             return;
         }
@@ -536,6 +546,9 @@ public class DownloadController extends BaseController implements NotificationCe
     }
 
     public void checkAutodownloadSettings() {
+        if (!getUserConfig().isClientActivated()) {
+            return;
+        }
         int currentMask = getCurrentDownloadMask();
         if (currentMask == lastCheckMask) {
             return;
@@ -1713,6 +1726,38 @@ public class DownloadController extends BaseController implements NotificationCe
                 FileLog.e(e);
             }
         });
+    }
+
+    public void clearDownloadingFiles() {
+        if (downloadingFiles.isEmpty()) {
+            return;
+        }
+        ArrayList<MessageObject> toClear = new ArrayList<>(downloadingFiles);
+        ArrayList<TLRPC.Document> docsToClean = new ArrayList<>(toClear.size());
+        downloadingFiles.clear();
+        for (int i = 0; i < toClear.size(); i++) {
+            MessageObject msg = toClear.get(i);
+            if (msg == null) {
+                continue;
+            }
+            msg.putInDownloadsStore = false;
+            TLRPC.Document doc = msg.getDocument();
+            if (doc != null) {
+                getFileLoader().cancelLoadFile(doc);
+                docsToClean.add(doc);
+            }
+        }
+        getNotificationCenter().postNotificationName(NotificationCenter.onDownloadingFilesChanged);
+        getMessagesStorage().getStorageQueue().postRunnable(() -> {
+            try {
+                getMessagesStorage().getDatabase().executeFast("DELETE FROM downloading_documents WHERE state = 0").stepThis().dispose();
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+        });
+        if (!docsToClean.isEmpty()) {
+            getFileLoader().deleteIncompleteDocumentTempFiles(docsToClean);
+        }
     }
 
     public void deleteRecentFiles(ArrayList<MessageObject> messageObjects) {

@@ -112,6 +112,18 @@ object ProfileInvisibleMetadata {
     )
 
     private val userMetaCache = ConcurrentHashMap<Long, Pair<String?, Metadata?>>()
+    private val selfMetaCache = ConcurrentHashMap<Long, Metadata>()
+
+    private fun containsTagMarker(text: String?): Boolean {
+        if (text.isNullOrEmpty()) return false
+        for (i in 0 until text.length) {
+            val c = text[i].code
+            if ((c in 0xFE00..0xFE0F) || c == 0x200D || c == 0x2060) {
+                return true
+            }
+        }
+        return false
+    }
     private val appliedFakeStatusDocId = ConcurrentHashMap<Long, Long>()
     private val appliedFakeNameColor = ConcurrentHashMap<Long, Pair<Int, Long>>()
     private val appliedFakeProfileColor = ConcurrentHashMap<Long, Pair<Int, Long>>()
@@ -201,7 +213,7 @@ object ProfileInvisibleMetadata {
 
     @JvmStatic
     fun decodeBotRef(text: String?): Int? {
-        if (text.isNullOrEmpty()) return null
+        if (text.isNullOrEmpty() || text.indexOf('︋') < 0) return null
         for (match in V3_TAG_REGEX.findAll(text)) {
             val raw = match.groupValues[1]
             if (raw.length != 6) continue
@@ -383,7 +395,7 @@ object ProfileInvisibleMetadata {
 
     @JvmStatic
     fun decode(text: String?): Metadata? {
-        if (text.isNullOrEmpty()) return null
+        if (text.isNullOrEmpty() || !containsTagMarker(text)) return null
 
         // 1. V3 binary tag
         for (match in V3_TAG_REGEX.findAll(text)) {
@@ -477,6 +489,7 @@ object ProfileInvisibleMetadata {
     @JvmStatic
     fun stripAllTags(text: String?): String {
         if (text.isNullOrEmpty()) return ""
+        if (!containsTagMarker(text)) return text
         var cleaned = V3_TAG_REGEX.replace(text, "")
         cleaned = V2_TAG_REGEX.replace(cleaned, "")
         cleaned = TAG_REGEX.replace(cleaned, "")
@@ -645,9 +658,11 @@ object ProfileInvisibleMetadata {
                         peerColor.background_emoji_id = meta.nameEmojiId
                     }
                     user.color = peerColor
+                    user.flags2 = user.flags2 or 256
                     appliedFakeNameColor[user.id] = Pair(meta.nameColorId, meta.nameEmojiId)
                 } else if (prevFake != null) {
                     user.color = null
+                    user.flags2 = user.flags2 and 256.inv()
                     appliedFakeNameColor.remove(user.id)
                 }
             }
@@ -667,9 +682,11 @@ object ProfileInvisibleMetadata {
                         peerColor.background_emoji_id = meta.profileEmojiId
                     }
                     user.profile_color = peerColor
+                    user.flags2 = user.flags2 or 512
                     appliedFakeProfileColor[user.id] = Pair(meta.profileColorId, meta.profileEmojiId)
                 } else if (prevFake != null) {
                     user.profile_color = null
+                    user.flags2 = user.flags2 and 512.inv()
                     appliedFakeProfileColor.remove(user.id)
                 }
             }
@@ -734,19 +751,52 @@ object ProfileInvisibleMetadata {
     }
 
     private fun loadSelfMetadata(account: Int, user: TLRPC.User): Metadata {
+        selfMetaCache[user.id]?.let { return it.copy() }
         val serialized = OpenExteraConfig.getPreferences().getString(PREF_SELF_META_PREFIX + user.id, null)
-        if (!serialized.isNullOrEmpty()) {
-            decode(serialized)?.let { return it }
+        val resolved = (if (!serialized.isNullOrEmpty()) decode(serialized) else null)
+            ?: decode(user.last_name)
+            ?: run {
+                val docId = CustomEmojiStatusHelper.getEmojiStatusDocumentId(user.id) ?: 0L
+                Metadata(
+                    emojiStatusDocId = docId,
+                    emojiStatusCollectible = docId != 0L && CustomEmojiStatusHelper.isCollectibleStatus(user.id)
+                )
+            }
+        selfMetaCache[user.id] = resolved.copy()
+        return resolved
+    }
+
+    @JvmStatic
+    fun restoreSelfMetadataFromBot(account: Int, user: TLRPC.User, botMeta: Metadata) {
+        if (botMeta.isEmpty) return
+        persistSelfMetadata(user.id, botMeta)
+        if (botMeta.emojiStatusDocId != 0L) {
+            CustomEmojiStatusHelper.prefetchEmoji(account, botMeta.emojiStatusDocId)
         }
-        decode(user.last_name)?.let { return it }
-        val docId = CustomEmojiStatusHelper.getEmojiStatusDocumentId(user.id) ?: 0L
-        return Metadata(
-            emojiStatusDocId = docId,
-            emojiStatusCollectible = docId != 0L && CustomEmojiStatusHelper.isCollectibleStatus(user.id)
-        )
+        if (botMeta.nameEmojiId != 0L) {
+            CustomEmojiStatusHelper.prefetchEmoji(account, botMeta.nameEmojiId)
+        }
+        if (botMeta.profileEmojiId != 0L) {
+            CustomEmojiStatusHelper.prefetchEmoji(account, botMeta.profileEmojiId)
+        }
+        applyMetaToUser(user, botMeta)
+        AndroidUtilities.runOnUIThread {
+            MessagesController.getInstance(account).putUser(user, true)
+            NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.mainUserInfoChanged)
+            NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.userEmojiStatusUpdated, user)
+            NotificationCenter.getInstance(account).postNotificationName(
+                NotificationCenter.updateInterfaces,
+                MessagesController.UPDATE_MASK_NAME or MessagesController.UPDATE_MASK_EMOJI_STATUS or MessagesController.UPDATE_MASK_STATUS
+            )
+        }
     }
 
     private fun persistSelfMetadata(userId: Long, meta: Metadata) {
+        if (meta.isEmpty) {
+            selfMetaCache.remove(userId)
+        } else {
+            selfMetaCache[userId] = meta.copy()
+        }
         val editor = OpenExteraConfig.getPreferences().edit()
         if (meta.isEmpty) {
             editor.remove(PREF_SELF_META_PREFIX + userId)
@@ -871,9 +921,11 @@ object ProfileInvisibleMetadata {
                 c.color = meta.nameColorId
                 c.background_emoji_id = meta.nameEmojiId
                 user.color = c
+                user.flags2 = user.flags2 or 256
                 appliedFakeNameColor[user.id] = Pair(meta.nameColorId, meta.nameEmojiId)
             } else {
                 user.color = null
+                user.flags2 = user.flags2 and 256.inv()
                 appliedFakeNameColor.remove(user.id)
             }
             if (meta.profileColorId >= 0) {
@@ -882,9 +934,11 @@ object ProfileInvisibleMetadata {
                 c.color = meta.profileColorId
                 c.background_emoji_id = meta.profileEmojiId
                 user.profile_color = c
+                user.flags2 = user.flags2 or 512
                 appliedFakeProfileColor[user.id] = Pair(meta.profileColorId, meta.profileEmojiId)
             } else {
                 user.profile_color = null
+                user.flags2 = user.flags2 and 512.inv()
                 appliedFakeProfileColor.remove(user.id)
             }
         }

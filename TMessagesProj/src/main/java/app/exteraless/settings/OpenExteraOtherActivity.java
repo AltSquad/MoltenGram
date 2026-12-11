@@ -73,12 +73,12 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
 
     private int experimentalHeaderRow;
     private int localPremiumRow;
+    private int lockedEmojiAsStickerRow;
     private int unlimitedPinnedDialogsRow;
     private int voiceEnhancementsRow;
     private int enhancedVideoBitrateRow;
     private int sensitiveContentRow;
-    private int experimentalMoreRow;
-    private boolean experimentalMoreExpanded;
+    private int noBlurMediaRow;
     private int experimentalDividerRow;
     private boolean sensitiveEnabled;
     private boolean sensitiveCanChange;
@@ -135,30 +135,21 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
 
         experimentalHeaderRow = addRow("experimentalHeader");
         localPremiumRow = addRow("localPremium");
-        unlimitedPinnedDialogsRow = addRow("unlimitedPinnedDialogs", "UnlimitedPinnedDialogs");
-        experimentalMoreRow = addRow();
-        if (experimentalMoreExpanded) {
-            voiceEnhancementsRow = addRow("noiseSuppressAndVoiceEnhance", "NoiseSuppressAndVoiceEnhance");
-            enhancedVideoBitrateRow = addRow("enhancedVideoBitrate", "EnhancedVideoBitrate");
-            sensitiveContentRow = addRow("sensitiveDisableFiltering", "SensitiveDisableFiltering");
-        } else {
-            voiceEnhancementsRow = -1;
-            enhancedVideoBitrateRow = -1;
-            sensitiveContentRow = -1;
-        }
+        lockedEmojiAsStickerRow = addRow(NaConfig.INSTANCE.getSendLockedCustomEmojiAsSticker().getKey());
+        unlimitedPinnedDialogsRow = -1;
+        voiceEnhancementsRow = -1;
+        enhancedVideoBitrateRow = -1;
+        sensitiveContentRow = addRow("sensitiveDisableFiltering", "SensitiveDisableFiltering");
+        noBlurMediaRow = addRow("noBlurMedia");
         experimentalDividerRow = addRow();
 
         exportEtgRow = addRow("exportEtgSettings");
         importEtgRow = addRow("importEtgSettings");
         etgDividerRow = addRow();
 
-        if (app.exteraless.glyph.GlyphController.isNothingGlyphDevice()) {
-            glyphRow = addRow("glyph");
-            glyphDividerRow = addRow();
-        } else {
-            glyphRow = -1;
-            glyphDividerRow = -1;
-        }
+        // Moved to OpenExteraGeneralActivity (Notifications)
+        glyphRow = -1;
+        glyphDividerRow = -1;
 
         resetSettingsRow = addRow("resetSettings");
         deleteAccountRow = addRow("deleteAccount");
@@ -182,7 +173,7 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
 
     @Override
     public String getSearchPrefix() {
-        return "OEGeneral";
+        return "OEOther";
     }
 
     @Override
@@ -196,25 +187,15 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
     }
 
     @Override
-    protected java.util.List<CollapsibleGroup> collapsibleGroups() {
-        return java.util.Collections.singletonList(
-                new CollapsibleGroup(() -> experimentalMoreExpanded, expanded -> experimentalMoreExpanded = expanded));
-    }
-
-    @Override
     protected void onItemClick(View view, int position, float x, float y) {
-        if (position == experimentalMoreRow) {
-            experimentalMoreExpanded = !experimentalMoreExpanded;
-            updateRows();
-            if (listAdapter != null) listAdapter.notifyDataSetChanged();
-            return;
-        }
         if (position == updatesRow) {
             presentFragment(new OpenExteraUpdatesActivity());
         } else if (position == localPremiumRow) {
             toggleCheck(view, NekoConfig.localPremium);
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.mainUserInfoChanged);
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
+        } else if (position == lockedEmojiAsStickerRow) {
+            toggleCheck(view, NaConfig.INSTANCE.getSendLockedCustomEmojiAsSticker());
         } else if (position == unlimitedPinnedDialogsRow) {
             toggleCheck(view, NekoConfig.unlimitedPinnedDialogs);
         } else if (position == voiceEnhancementsRow) {
@@ -223,6 +204,8 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
             toggleCheck(view, NaConfig.INSTANCE.getEnhancedVideoBitrate());
         } else if (position == sensitiveContentRow) {
             toggleSensitiveContent(view);
+        } else if (position == noBlurMediaRow) {
+            toggleCheck(view, GeneralConfig.noBlurMedia);
         } else if (position == exportEtgRow) {
             exportEtgSettings();
         } else if (position == importEtgRow) {
@@ -291,24 +274,7 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
     }
 
     private void exportEtgSettings() {
-        Activity activity = getParentActivity();
-        if (activity == null) {
-            return;
-        }
-        AlertDialog.Builder builder = new AlertDialog.Builder(activity, getResourceProvider());
-        builder.setTitle(getString(R.string.OEGeneralExportEtgSettings));
-        builder.setItems(new CharSequence[]{
-                getString(R.string.OEGeneralExportFormatFull),
-                getString(R.string.OEGeneralExportFormatExtera)
-        }, (dialog, which) -> {
-            if (which == 0) {
-                SettingsBackupHelper.backupSettings(activity, getResourceProvider());
-            } else {
-                EtgBackupUi.export(this);
-            }
-        });
-        builder.setNegativeButton(getString(R.string.Cancel), null);
-        showDialog(builder.create());
+        app.exteraless.backup.MoltenBackupUi.showExportChooser(this);
     }
 
     private void openEtgFilePicker() {
@@ -337,30 +303,41 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
         }
         Uri uri = data.getData();
         String name = MediaController.getFileName(uri);
-        boolean json = name != null && name.toLowerCase(Locale.ROOT).endsWith(".json");
+        String lower = name != null ? name.toLowerCase(Locale.ROOT) : "";
+        String ext = app.exteraless.backup.MoltenBackup.EXTENSION;
+        if (lower.endsWith(EtgBackup.EXTENSION)) {
+            ext = EtgBackup.EXTENSION;
+        } else if (lower.endsWith(".plugins.zip")) {
+            ext = ".plugins.zip";
+        } else if (lower.endsWith(".json")) {
+            ext = ".json";
+        }
         File file = new File(AndroidUtilities.getCacheDir(),
-                UUID.randomUUID().toString().replace("-", "") + (json ? ".nekox-settings.json" : EtgBackup.EXTENSION));
+                UUID.randomUUID().toString().replace("-", "") + ext);
         try (InputStream input = ApplicationLoader.applicationContext.getContentResolver().openInputStream(uri)) {
             if (input == null) {
                 return;
             }
             try (OutputStream output = new FileOutputStream(file)) {
-                byte[] buffer = new byte[4096];
+                byte[] buffer = new byte[8192];
+                long total = 0L;
                 int read;
                 while ((read = input.read(buffer)) != -1) {
+                    total += read;
+                    if (total > 64L * 1024 * 1024) {
+                        file.delete();
+                        return;
+                    }
                     output.write(buffer, 0, read);
                 }
                 output.flush();
             }
         } catch (Exception e) {
+            file.delete();
             AlertUtil.showSimpleAlert(getParentActivity(), e);
             return;
         }
-        if (json) {
-            SettingsBackupHelper.importSettings(getParentActivity(), file);
-        } else {
-            EtgBackupUi.confirmImport(this, file);
-        }
+        app.exteraless.backup.MoltenBackupUi.importFile(getParentActivity(), this, file, name);
     }
 
     private void showResetSettingsDialog() {
@@ -500,12 +477,6 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
         @Override
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position, boolean partial) {
             switch (holder.getItemViewType()) {
-                case TYPE_COLLAPSIBLE_HEADER: {
-                    tw.nekomimi.nekogram.ui.cells.CollapsibleHeaderCell cell =
-                            (tw.nekomimi.nekogram.ui.cells.CollapsibleHeaderCell) holder.itemView;
-                    cell.set(getString(R.string.OEOtherExperimentalMore), experimentalMoreExpanded);
-                    break;
-                }
                 case TYPE_HEADER: {
                     HeaderCell cell = (HeaderCell) holder.itemView;
                     if (position == updatesHeaderRow) {
@@ -522,6 +493,10 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
                     if (position == localPremiumRow) {
                             cell.setTextAndValueAndCheck(getString(R.string.localPremium),
                                     getString(R.string.OELocalPremiumInfo), NekoConfig.localPremium.Bool(), true, true);
+                        } else if (position == lockedEmojiAsStickerRow) {
+                            cell.setTextAndValueAndCheck(getString(R.string.SendLockedCustomEmojiAsSticker),
+                                    getString(R.string.SendLockedCustomEmojiAsStickerInfo),
+                                    NaConfig.INSTANCE.getSendLockedCustomEmojiAsSticker().Bool(), true, true);
                         } else if (position == unlimitedPinnedDialogsRow) {
                             cell.setTextAndValueAndCheck(getString(R.string.UnlimitedPinnedDialogs),
                                     getString(R.string.UnlimitedPinnedDialogsAbout),
@@ -534,8 +509,12 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
                                     NaConfig.INSTANCE.getEnhancedVideoBitrate().Bool(), true);
                         } else if (position == sensitiveContentRow) {
                             cell.setTextAndValueAndCheck(getString(R.string.SensitiveDisableFiltering),
-                                    getString(R.string.SensitiveAbout), sensitiveEnabled, true, false);
+                                    getString(R.string.SensitiveAbout), sensitiveEnabled, true, true);
                             cell.setEnabled(sensitiveCanChange, null);
+                        } else if (position == noBlurMediaRow) {
+                            cell.setTextAndValueAndCheck(getString(R.string.OEGeneralNoBlurMedia),
+                                    getString(R.string.OEGeneralNoBlurMediaInfo),
+                                    GeneralConfig.noBlurMedia.Bool(), true, false);
                         }
                     break;
                 }
@@ -546,7 +525,7 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
                         boolean hasUpd = app.exteraless.ota.MoltenGramOtaManager.getInstance().isUpdateAvailable();
                         cell.setTextAndValueAndIcon(getString(R.string.OpenExteraUpdates),
                                 hasUpd ? getString(R.string.OpenExteraUpdatesAvailable) : ("v" + org.telegram.messenger.BuildConfig.BUILD_VERSION_STRING),
-                                R.drawable.sync_outline_28, false);
+                                R.drawable.baseline_system_update_24, false);
                     } else if (position == exportEtgRow) {
                         cell.setColors(Theme.key_windowBackgroundWhiteGrayIcon, Theme.key_windowBackgroundWhiteBlackText);
                         cell.setTextAndIcon(getString(R.string.OEGeneralExportEtgSettings), R.drawable.msg_shareout, true);
@@ -555,7 +534,7 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
                         cell.setTextAndIcon(getString(R.string.OEGeneralImportEtgSettings), R.drawable.msg_download, false);
                     } else if (position == glyphRow) {
                         cell.setColors(Theme.key_windowBackgroundWhiteGrayIcon, Theme.key_windowBackgroundWhiteBlackText);
-                        cell.setTextAndValueAndIcon(getString(R.string.OEGlyphTitle),
+                        cell.setTextAndValueAndIcon(org.telegram.ui.Cells.TextCell.applyNewSpan(getString(R.string.OEGlyphTitle)),
                                 app.exteraless.glyph.GlyphConfig.enabled() ? getString(R.string.NotificationsOn) : getString(R.string.NotificationsOff),
                                 R.drawable.deproko_baseline_lamp_filled_24, false);
                     } else if (position == resetSettingsRow) {
@@ -594,8 +573,6 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
             } else if (position == glyphDividerRow
                     || position == bottomDividerRow) {
                 return TYPE_INFO_PRIVACY;
-            } else if (position == experimentalMoreRow) {
-                return TYPE_COLLAPSIBLE_HEADER;
             } else if (position == updatesRow || position == exportEtgRow || position == importEtgRow
                     || position == resetSettingsRow || position == deleteAccountRow
                     || position == glyphRow) {

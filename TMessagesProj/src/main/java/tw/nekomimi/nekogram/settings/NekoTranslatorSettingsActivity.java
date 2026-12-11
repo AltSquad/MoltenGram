@@ -117,6 +117,7 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
     private final AbstractConfigCell headerOptions = cellGroup.appendCell(new ConfigCellHeader(getString(R.string.TranslatorOptions)));
     private final AbstractConfigCell showTranslateRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.showTranslate, null, getString(R.string.ShowTranslateButton)));
     private final AbstractConfigCell useTelegramUIAutoTranslateRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getTelegramUIAutoTranslate()));
+    private final AbstractConfigCell feedTranslateRow = cellGroup.appendCell(new ConfigCellCustom("FeedTranslatePosts", CellGroup.ITEM_TYPE_TEXT_CHECK, true));
     private final AbstractConfigCell keepMarkdownRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getTranslatorKeepMarkdown()));
     private final AbstractConfigCell dividerOptions = cellGroup.appendCell(new ConfigCellDivider());
 
@@ -455,6 +456,24 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
             presentFragment(new RestrictedLanguagesSelectActivity());
         } else if (position == cellGroup.rows.indexOf(articleTranslationProviderRow)) {
             showProviderSelectionPopup(view, NaConfig.INSTANCE.getArticleTranslationProvider(), () -> listAdapter.notifyItemChanged(position));
+        } else if (position == cellGroup.rows.indexOf(feedTranslateRow)) {
+            boolean enabled = org.telegram.ui.NewsSettings.isTranslateEnabled(currentAccount);
+            if (!enabled && !org.telegram.ui.NewsTranslator.canTranslate(currentAccount)) {
+                BulletinFactory.of(this).createSimpleBulletin(R.raw.info, getString(R.string.LoginEmailResetPremiumRequiredTitle)).show();
+                AndroidUtil.showInputError(view);
+                return;
+            }
+            boolean next = !enabled;
+            if (next) {
+                org.telegram.ui.NewsSettings.setSkippedLanguages(currentAccount, new java.util.HashSet<>(RestrictedLanguagesSelectActivity.getRestrictedLanguages()));
+            }
+            org.telegram.ui.NewsSettings.setTranslate(currentAccount, true, next);
+            org.telegram.ui.NewsSettings.saveForYou(currentAccount, null);
+            if (view instanceof org.telegram.ui.Cells.TextCheckCell) {
+                ((org.telegram.ui.Cells.TextCheckCell) view).setChecked(next);
+            } else {
+                listAdapter.notifyItemChanged(position);
+            }
         }
     }
 
@@ -487,6 +506,10 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
                     textCell.setTextAndValue(getString(R.string.LlmModelName), LlmConfig.getEffectiveModelName(preset), true);
                 } else if (position == cellGroup.rows.indexOf(articleTranslationProviderRow)) {
                     textCell.setTextAndValue(getString(R.string.ArticleTranslationProvider), getProviderName(NaConfig.INSTANCE.getArticleTranslationProvider().Int()), true);
+                }
+            } else if (holder.itemView instanceof org.telegram.ui.Cells.TextCheckCell checkCell) {
+                if (position == cellGroup.rows.indexOf(feedTranslateRow)) {
+                    checkCell.setTextAndCheck(getString(R.string.NewsSettingsTranslatePosts), org.telegram.ui.NewsSettings.isTranslateEnabled(currentAccount), true);
                 }
             }
         }
@@ -612,6 +635,7 @@ public class NekoTranslatorSettingsActivity extends BaseNekoXSettingsActivity {
         cellGroup.appendCell(headerOptions);
         cellGroup.appendCell(showTranslateRow);
         cellGroup.appendCell(useTelegramUIAutoTranslateRow);
+        cellGroup.appendCell(feedTranslateRow);
         cellGroup.appendCell(keepMarkdownRow);
         cellGroup.appendCell(dividerOptions);
 

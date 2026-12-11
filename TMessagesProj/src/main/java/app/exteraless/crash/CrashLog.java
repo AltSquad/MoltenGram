@@ -5,6 +5,9 @@ import android.os.Build;
 import android.os.Debug;
 import android.os.Process;
 import android.os.SystemClock;
+import android.text.TextUtils;
+
+import androidx.annotation.Nullable;
 
 import org.json.JSONObject;
 import org.lsposed.hiddenapibypass.HiddenApiBypass;
@@ -30,9 +33,11 @@ import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.Iterator;
 import java.util.Locale;
+import java.util.TimeZone;
 
 public final class CrashLog {
 
@@ -70,6 +75,82 @@ public final class CrashLog {
         return new File(context.getFilesDir(), OUT_OF_MEMORY_FILE_NAME);
     }
 
+    public static String buildMetadataHeader(@Nullable Thread thread, @Nullable String extraLine) {
+        final StringBuilder header = new StringBuilder();
+        header.append("=== MoltenGram Crash Report ===\n");
+        header.append("App: MoltenGram ").append(BuildConfig.VERSION_NAME)
+                .append(" (").append(BuildConfig.VERSION_CODE)
+                .append(", commit ").append(BuildConfig.BUILD_COMMIT_ID)
+                .append(", ").append(BuildConfig.BUILD_TYPE).append(")\n");
+
+        final String[] abis = Build.SUPPORTED_ABIS;
+        final String primaryAbi = (abis != null && abis.length > 0) ? abis[0] : "unknown";
+        header.append("ABI: ").append(primaryAbi);
+        if (abis != null && abis.length > 1) {
+            header.append(' ').append(Arrays.toString(abis));
+        }
+        header.append('\n');
+
+        header.append("Device: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL)
+                .append(" (").append(Build.DEVICE).append(")\n");
+
+        header.append("Android: ").append(Build.VERSION.RELEASE)
+                .append(" (SDK ").append(Build.VERSION.SDK_INT);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !TextUtils.isEmpty(Build.VERSION.SECURITY_PATCH)) {
+            header.append(", patch ").append(Build.VERSION.SECURITY_PATCH);
+        }
+        header.append(")\n");
+
+        final SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss 'UTC'", Locale.US);
+        fmt.setTimeZone(TimeZone.getTimeZone("UTC"));
+        header.append("Time: ").append(fmt.format(new Date())).append('\n');
+
+        if (thread != null) {
+            header.append("Thread: ").append(thread.getName()).append('\n');
+        }
+
+        appendActivePluginsSummary(header);
+
+        if (!TextUtils.isEmpty(extraLine)) {
+            header.append(extraLine);
+            if (!extraLine.endsWith("\n")) {
+                header.append('\n');
+            }
+        }
+        header.append("===============================\n");
+        return header.toString();
+    }
+
+    private static void appendActivePluginsSummary(StringBuilder out) {
+        try {
+            PluginsController controller = PluginsController.peekInstance();
+            if (controller == null) {
+                out.append("Plugins: unavailable\n");
+                return;
+            }
+            int total = 0;
+            int enabled = 0;
+            final StringBuilder ids = new StringBuilder();
+            for (Plugin plugin : controller.plugins.values()) {
+                total++;
+                if (plugin.isEnabled()) {
+                    enabled++;
+                    if (ids.length() > 0) {
+                        ids.append(", ");
+                    }
+                    ids.append(plugin.getId());
+                }
+            }
+            out.append("Plugins: ").append(enabled).append('/').append(total);
+            if (ids.length() > 0) {
+                out.append(" [").append(ids).append(']');
+            }
+            out.append('\n');
+        } catch (Throwable ignore) {
+            out.append("Plugins: error\n");
+        }
+    }
+
     public static void record(Thread thread, Throwable error) {
         final Context context = ApplicationLoader.applicationContext;
         if (context == null || error == null) {
@@ -83,22 +164,17 @@ public final class CrashLog {
             printer.flush();
 
             final StringBuilder report = new StringBuilder();
-            report.append("MoltenGram ").append(BuildConfig.VERSION_NAME)
-                    .append(" (").append(BuildConfig.BUILD_COMMIT_ID).append(")\n");
-            report.append("Android ").append(android.os.Build.VERSION.RELEASE)
-                    .append(" (API ").append(android.os.Build.VERSION.SDK_INT).append(")\n");
-            report.append(android.os.Build.MANUFACTURER).append(' ').append(android.os.Build.MODEL).append('\n');
-            report.append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date())).append('\n');
-            if (thread != null) {
-                report.append("thread: ").append(thread.getName()).append('\n');
-            }
+            report.append(buildMetadataHeader(thread, null));
             if (isOutOfMemory(error)) {
                 outOfMemory = new JSONObject();
                 appendMemoryState(report, outOfMemory);
             }
             report.append('\n').append(stack);
 
-            String text = report.toString();
+            String text = CrashSanitizer.sanitize(report.toString());
+            if (text == null) {
+                text = "";
+            }
             if (text.length() > MAX_LENGTH) {
                 text = text.substring(0, MAX_LENGTH);
             }
@@ -270,11 +346,13 @@ public final class CrashLog {
             return null;
         }
         final File file = file(context);
-        if (!file.exists() || file.length() == 0) {
-            return null;
+        final boolean hasJavaCrash = file.exists() && file.length() > 0;
+        final String nativeReport = NativeExitCollector.collect(context, hasJavaCrash);
+        if (!hasJavaCrash) {
+            return CrashSanitizer.sanitize(nativeReport);
         }
         try {
-            return read(file);
+            return CrashSanitizer.sanitize(read(file));
         } catch (Throwable ignore) {
             return null;
         } finally {

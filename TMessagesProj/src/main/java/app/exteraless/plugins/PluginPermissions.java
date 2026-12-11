@@ -129,6 +129,10 @@ public final class PluginPermissions {
     }
 
     private static SharedPreferences prefs() {
+        SharedPreferences grants = PluginGrantStore.get();
+        if (grants != null) {
+            return grants;
+        }
         SharedPreferences p = PluginsController.getInstance().getPreferences();
         if (p != null) {
             return p;
@@ -180,6 +184,9 @@ public final class PluginPermissions {
      * её наличие отличает установленный при модели плагин от старого.
      */
     public static void setGranted(String pluginId, Collection<String> perms) {
+        if (PluginSinkGate.refuseFromPlugin("PluginPermissions.setGranted", false)) {
+            return;
+        }
         SharedPreferences p = prefs();
         if (p == null || pluginId == null) {
             return;
@@ -194,6 +201,9 @@ public final class PluginPermissions {
     }
 
     public static void grant(String pluginId, String perm) {
+        if (PluginSinkGate.refuseFromPlugin("PluginPermissions.grant", false)) {
+            return;
+        }
         if (!isKnown(perm)) {
             return;
         }
@@ -204,6 +214,9 @@ public final class PluginPermissions {
     }
 
     public static void revoke(String pluginId, String perm) {
+        if (PluginSinkGate.refuseFromPlugin("PluginPermissions.revoke", false)) {
+            return;
+        }
         if (UI.equals(perm)) {
             return; // ui не отзывается
         }
@@ -215,6 +228,9 @@ public final class PluginPermissions {
 
     /** Стереть запись (вызывается при удалении плагина). */
     public static void clear(String pluginId) {
+        if (PluginSinkGate.refuseFromPlugin("PluginPermissions.clear", false)) {
+            return;
+        }
         SharedPreferences p = prefs();
         if (p == null || pluginId == null) {
             return;
@@ -246,9 +262,6 @@ public final class PluginPermissions {
             return new ArrayList<>(Collections.singletonList(UI));
         }
         if (level == PluginTrustLevel.TRUSTED) {
-            if (!raw.contains(HOOKS)) {
-                raw.add(HOOKS);
-            }
             return raw;
         }
         raw.remove(HOOKS);

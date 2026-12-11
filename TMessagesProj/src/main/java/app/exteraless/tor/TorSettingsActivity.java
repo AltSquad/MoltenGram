@@ -63,7 +63,7 @@ import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
 import tw.nekomimi.nekogram.ui.cells.HeaderCell;
 
 /**
- * Экран настроек встроенного Tor (Orbot) в ExteraMS с Material 3 дизайном:
+ * Экран настроек встроенного Tor в ExteraMS с Material 3 дизайном:
  * - Главная интерактивная карточка со статусом, кнопкой включения и MD3-линией прогресса.
  * - Интеграция с официальным ботом Tor Project в Telegram (@GetBridgesBot).
  * - Автоматическая вставка и парсинг мостов из буфера обмена.
@@ -1201,7 +1201,7 @@ public class TorSettingsActivity extends BaseNekoSettingsActivity implements Tor
                     Theme.multAlpha(getThemedColor(Theme.key_featuredStickers_addButton), 0.12f),
                     Theme.multAlpha(getThemedColor(Theme.key_featuredStickers_addButton), 0.25f)
             ));
-            Drawable refreshIcon = ContextCompat.getDrawable(context, R.drawable.msg_retry_solar);
+            Drawable refreshIcon = ContextCompat.getDrawable(context, R.drawable.msg_retry);
             if (refreshIcon != null) {
                 refreshIcon = refreshIcon.mutate();
                 refreshIcon.setColorFilter(new PorterDuffColorFilter(getThemedColor(Theme.key_featuredStickers_addButton), PorterDuff.Mode.SRC_IN));

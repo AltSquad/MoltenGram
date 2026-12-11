@@ -4,8 +4,10 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 import org.telegram.messenger.LocaleController;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
@@ -18,6 +20,8 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -35,6 +39,7 @@ import android.widget.FrameLayout;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
+import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.AlertDialog;
@@ -43,12 +48,14 @@ import org.telegram.ui.Cells.CheckBoxCell;
 import org.telegram.ui.Cells.SlideIntChooseView;
 import org.telegram.ui.Cells.TextCheckCell;
 import org.telegram.ui.Cells.TextDetailSettingsCell;
-import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Cells.TextSettingsCell;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.EditTextBoldCursor;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.Switch;
+import org.telegram.ui.Components.VideoPlayerSeekBar;
+import org.telegram.ui.PhotoViewer;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -57,56 +64,87 @@ import java.util.List;
 import app.exteraless.appearance.AppearanceConfig;
 import app.exteraless.appearance.Md3AvatarShapes;
 import app.exteraless.appearance.Md3AvatarShapesActivity;
-import org.telegram.messenger.NotificationCenter;
 import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
 import tw.nekomimi.nekogram.ui.cells.HeaderCell;
 
 public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
 
+    private static final int TAB_PLAYER = 0;
+    private static final int TAB_SEEKBARS = 1;
+    private static final int TAB_LYRICS = 2;
+    private static final int TAB_AUDIO = 3;
+
+    private static final int TYPE_SLIDER = 101;
+    private static final int TYPE_VIDEO_PREVIEW = 102;
+    private static final int TYPE_COVER_SHAPE_PICKER = 103;
+
+    private int activeTab = TAB_PLAYER;
+
+    // Unified folder-style / MD3 chip tab bar
+    private FrameLayout tabBarHost;
+    private app.exteraless.appearance.MoltenTabBar moltenTabBar;
+    private VideoSeekBarPreviewCell videoPreviewCell;
+
+    // Player tab rows
     private int appearanceHeaderRow;
     private int bgStyleRow;
     private int colorStyleRow;
     private int monetPaletteRow;
-    private int coverShapeRow;
-    private int miniCoverShapeRow;
+    private int coverShapePickerRow;
     private int swipeTrackRow;
     private int cropCoverRow;
     private int keepScreenOnRow;
     private int actionButtonsRow;
+    private int appearanceShadowRow;
+
+    // Seekbars tab rows
+    private int videoPreviewRow;
+    private int videoSeekbarHeaderRow;
+    private int videoSeekbarEnabledRow;
+    private int videoSeekbarFollowMusicRow;
+    private int videoSeekbarWavyRow;
+    private int videoSeekbarWaveAmplitudeRow;
+    private int videoSeekbarWaveSpeedRow;
+    private int videoSeekbarThicknessRow;
+    private int videoSeekbarIndicatorRow;
+    private int videoSeekbarShadowRow;
+
+    private int musicSeekbarHeaderRow;
     private int seekbarWavyRow;
     private int seekbarWaveAmplitudeRow;
     private int seekbarWaveSpeedRow;
-    private int miniPlayerWavyRow;
     private int seekbarThicknessRow;
     private int seekbarIndicatorRow;
+    private int miniPlayerWavyRow;
+    private int musicSeekbarShadowRow;
+
+    private int chatSeekbarHeaderRow;
     private int chatMediaSeekbarRow;
     private int classicPlayerSeekbarRow;
     private int mediaSeekbarStyleRow;
     private int mediaSeekbarIndicatorRow;
-    private int appearanceMoreRow;
-    private int appearanceShadowRow;
+    private int chatSeekbarShadowRow;
 
+    // Lyrics tab rows
     private int lyricsHeaderRow;
     private int lyricsStyleRow;
-    private int lyricsPreviewRow;
+    private int lyricsAlignmentRow;
+    private int lyricsTextSizeRow;
+    private int lyricsAutoscrollRow;
+    private int lyricsTranslateRow;
+    private int lyricsSourcesRow;
+    private int lyricsPriorityRow;
+    private int lyricsExperimentalRow;
+    private int lyricsShadowRow;
+
+    private int recognitionHeaderRow;
     private int lyricsAudioRecognitionRow;
     private int songrecFetchCoverRow;
     private int songrecBackgroundRecognitionRow;
-    private int lyricsExperimentalRow;
-    private int lyricsSourcesRow;
-    private int lyricsPriorityRow;
-    private int lyricsTranslateRow;
-    private int lyricsAlignmentRow;
-    private int lyricsAutoscrollRow;
-    private int lyricsTextSizeRow;
-    private int lyricsMoreRow;
-    private int lyricsShadowRow;
+    private int recognitionShadowRow;
 
-    private boolean appearanceMoreExpanded;
-    private boolean lyricsMoreExpanded;
-
+    // Audio tab rows
     private int audioHeaderRow;
-    private int miniPreviewRow;
     private int pauseOnMuteRow;
     private int resumeOnBluetoothRow;
     private int crossfadeRow;
@@ -121,79 +159,269 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
     }
 
     @Override
+    protected int getListTopExtraPadding() {
+        return dp(app.exteraless.appearance.Md3ChipTabHelper.isEnabled() ? 52 : 46);
+    }
+
+    @Override
     protected String getActionBarTitle() {
         return getString(R.string.OEAppearancePlayerSettings);
     }
 
     @Override
+    public View createView(Context context) {
+        View root = super.createView(context);
+        if (root instanceof FrameLayout && listView != null) {
+            FrameLayout frameLayout = (FrameLayout) root;
+
+            tabBarHost = new FrameLayout(context);
+            tabBarHost.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
+
+            moltenTabBar = new app.exteraless.appearance.MoltenTabBar(context, getResourceProvider());
+            moltenTabBar.setEqualWidth(true);
+            moltenTabBar.setShowBottomDivider(true);
+            List<app.exteraless.appearance.MoltenTabBar.TabItem> tabItems = new ArrayList<>();
+            tabItems.add(new app.exteraless.appearance.MoltenTabBar.TabItem(TAB_PLAYER, getString(R.string.OEPlayerTabPlayer)));
+            tabItems.add(new app.exteraless.appearance.MoltenTabBar.TabItem(TAB_SEEKBARS, getString(R.string.OEPlayerTabSeekbars)));
+            tabItems.add(new app.exteraless.appearance.MoltenTabBar.TabItem(TAB_LYRICS, getString(R.string.OEPlayerTabLyrics)));
+            tabItems.add(new app.exteraless.appearance.MoltenTabBar.TabItem(TAB_AUDIO, getString(R.string.OEPlayerTabAudio)));
+            moltenTabBar.setTabs(tabItems, activeTab);
+            moltenTabBar.setOnTabSelectedListener((index, item) -> switchTab(index));
+
+            int barHeightPx = dp(moltenTabBar.getRecommendedHeightDp());
+            tabBarHost.addView(moltenTabBar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, barHeightPx));
+            frameLayout.addView(tabBarHost, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, barHeightPx, Gravity.TOP));
+        }
+        return root;
+    }
+
+    private void updateTabBarTopMargin(int topInset) {
+        if (tabBarHost == null) return;
+        int safeTop = (actionBar != null && actionBar.getOccupyStatusBar())
+                ? Math.max(topInset, AndroidUtilities.statusBarHeight)
+                : topInset;
+        int headerBottom = safeTop
+                + org.telegram.ui.ActionBar.ActionBar.getCurrentActionBarHeight()
+                + (actionBar != null ? actionBar.getExtraHeight() : 0);
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) tabBarHost.getLayoutParams();
+        if (lp != null && lp.topMargin != headerBottom) {
+            lp.topMargin = headerBottom;
+            tabBarHost.setLayoutParams(lp);
+        }
+    }
+
+    @Override
+    protected void onViewCreated(View view) {
+        super.onViewCreated(view);
+        updateTabBarTopMargin(mSystemInsets.top);
+    }
+
+    @Override
+    public void onInsets(int left, int top, int right, int bottom) {
+        super.onInsets(left, top, right, bottom);
+        updateTabBarTopMargin(top);
+    }
+
+    private void switchTab(int newTab) {
+        if (newTab == activeTab) return;
+        int direction = newTab > activeTab ? 1 : -1;
+        activeTab = newTab;
+        if (moltenTabBar != null) {
+            moltenTabBar.setSelectedIndex(newTab, true);
+        }
+
+        updateRows();
+        if (listAdapter != null) {
+            listAdapter.notifyDataSetChanged();
+        }
+        if (listView != null) {
+            listView.scrollToPosition(0);
+            listView.animate().cancel();
+            listView.setAlpha(0f);
+            listView.setTranslationX(direction * dp(16));
+            listView.animate()
+                    .alpha(1f)
+                    .translationX(0f)
+                    .setDuration(200)
+                    .setInterpolator(new DecelerateInterpolator(1.6f))
+                    .start();
+        }
+    }
+
+    private void notifyVideoSeekbarChanged() {
+        if (videoPreviewCell != null) {
+            videoPreviewCell.invalidateSeekBar();
+        }
+        if (PhotoViewer.hasInstance()) {
+            PhotoViewer.getInstance().invalidateVideoSeekbar();
+        }
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (listAdapter != null) {
+            updateRows();
+            listAdapter.notifyDataSetChanged();
+        }
+    }
+
+    private static boolean isPlayerSeekbarWavy() {
+        return AppearanceConfig.playerSeekbarStyle() != 1 && AppearanceConfig.playerWavy.Bool();
+    }
+
+    private void resetRowIds() {
+        appearanceHeaderRow = -1;
+        bgStyleRow = -1;
+        colorStyleRow = -1;
+        monetPaletteRow = -1;
+        coverShapePickerRow = -1;
+        swipeTrackRow = -1;
+        cropCoverRow = -1;
+        keepScreenOnRow = -1;
+        actionButtonsRow = -1;
+        appearanceShadowRow = -1;
+
+        videoPreviewRow = -1;
+        videoSeekbarHeaderRow = -1;
+        videoSeekbarEnabledRow = -1;
+        videoSeekbarFollowMusicRow = -1;
+        videoSeekbarWavyRow = -1;
+        videoSeekbarWaveAmplitudeRow = -1;
+        videoSeekbarWaveSpeedRow = -1;
+        videoSeekbarThicknessRow = -1;
+        videoSeekbarIndicatorRow = -1;
+        videoSeekbarShadowRow = -1;
+
+        musicSeekbarHeaderRow = -1;
+        seekbarWavyRow = -1;
+        seekbarWaveAmplitudeRow = -1;
+        seekbarWaveSpeedRow = -1;
+        seekbarThicknessRow = -1;
+        seekbarIndicatorRow = -1;
+        miniPlayerWavyRow = -1;
+        musicSeekbarShadowRow = -1;
+
+        chatSeekbarHeaderRow = -1;
+        chatMediaSeekbarRow = -1;
+        classicPlayerSeekbarRow = -1;
+        mediaSeekbarStyleRow = -1;
+        mediaSeekbarIndicatorRow = -1;
+        chatSeekbarShadowRow = -1;
+
+        lyricsHeaderRow = -1;
+        lyricsStyleRow = -1;
+        lyricsAlignmentRow = -1;
+        lyricsTextSizeRow = -1;
+        lyricsAutoscrollRow = -1;
+        lyricsTranslateRow = -1;
+        lyricsSourcesRow = -1;
+        lyricsPriorityRow = -1;
+        lyricsExperimentalRow = -1;
+        lyricsShadowRow = -1;
+
+        recognitionHeaderRow = -1;
+        lyricsAudioRecognitionRow = -1;
+        songrecFetchCoverRow = -1;
+        songrecBackgroundRecognitionRow = -1;
+        recognitionShadowRow = -1;
+
+        audioHeaderRow = -1;
+        pauseOnMuteRow = -1;
+        resumeOnBluetoothRow = -1;
+        crossfadeRow = -1;
+        crossfadeDurationRow = -1;
+        playlistsRow = -1;
+        sleepTimerRow = -1;
+        audioShadowRow = -1;
+    }
+
+    @Override
     protected void updateRows() {
         super.updateRows();
+        resetRowIds();
 
-        // Appearance
-        appearanceHeaderRow = addRow("appearanceHeader");
-        bgStyleRow = addRow("bgStyle");
-        colorStyleRow = addRow("colorStyle");
-        monetPaletteRow = addRow("monetPalette");
-        coverShapeRow = addRow("coverShape");
-        miniCoverShapeRow = addRow("miniCoverShape");
-        seekbarWavyRow = addRow("seekbarWavy");
-        if (AppearanceConfig.playerWavy.Bool()) {
-            seekbarWaveAmplitudeRow = addRow("seekbarWaveAmplitude");
-            seekbarWaveSpeedRow = addRow("seekbarWaveSpeed");
-        } else {
-            seekbarWaveAmplitudeRow = -1;
-            seekbarWaveSpeedRow = -1;
-        }
-        seekbarThicknessRow = addRow("seekbarThickness");
-        seekbarIndicatorRow = addRow("seekbarIndicator");
-        appearanceMoreRow = addRow();
-        if (appearanceMoreExpanded) {
+        if (activeTab == TAB_PLAYER) {
+            appearanceHeaderRow = addRow("appearanceHeader");
+            bgStyleRow = addRow("bgStyle");
+            colorStyleRow = addRow("colorStyle");
+            monetPaletteRow = addRow("monetPalette");
+            coverShapePickerRow = addRow("coverShapePicker");
+            actionButtonsRow = addRow("actionButtons");
             swipeTrackRow = addRow("swipeTrack");
             cropCoverRow = addRow("cropCover");
             keepScreenOnRow = addRow("keepScreenOn");
-            actionButtonsRow = addRow("actionButtons");
+            appearanceShadowRow = addRow();
+        } else if (activeTab == TAB_SEEKBARS) {
+            videoPreviewRow = addRow("videoPreview");
+
+            videoSeekbarHeaderRow = addRow("videoSeekbarHeader");
+            videoSeekbarEnabledRow = addRow("videoSeekbarEnabled");
+            int videoMode = VideoSeekBarConfig.getMode();
+            if (videoMode != VideoSeekBarConfig.MODE_DEFAULT) {
+                videoSeekbarFollowMusicRow = addRow("videoSeekbarFollowMusic");
+                if (videoMode == VideoSeekBarConfig.MODE_MD3 || videoMode == VideoSeekBarConfig.MODE_WAVY) {
+                    videoSeekbarWavyRow = addRow("videoSeekbarWavy");
+                    if (videoMode == VideoSeekBarConfig.MODE_WAVY) {
+                        videoSeekbarWaveAmplitudeRow = addRow("videoSeekbarWaveAmplitude");
+                        videoSeekbarWaveSpeedRow = addRow("videoSeekbarWaveSpeed");
+                    }
+                    videoSeekbarThicknessRow = addRow("videoSeekbarThickness");
+                    videoSeekbarIndicatorRow = addRow("videoSeekbarIndicator");
+                }
+            }
+            videoSeekbarShadowRow = addRow();
+
+            musicSeekbarHeaderRow = addRow("musicSeekbarHeader");
+            seekbarWavyRow = addRow("seekbarWavy");
+            if (isPlayerSeekbarWavy()) {
+                seekbarWaveAmplitudeRow = addRow("seekbarWaveAmplitude");
+                seekbarWaveSpeedRow = addRow("seekbarWaveSpeed");
+            }
+            seekbarThicknessRow = addRow("seekbarThickness");
+            seekbarIndicatorRow = addRow("seekbarIndicator");
             miniPlayerWavyRow = addRow("miniPlayerWavy");
+            musicSeekbarShadowRow = addRow();
+
+            chatSeekbarHeaderRow = addRow("chatSeekbarHeader");
             chatMediaSeekbarRow = addRow("chatMediaSeekbar");
             classicPlayerSeekbarRow = addRow("classicPlayerSeekbar");
-            mediaSeekbarStyleRow = addRow("mediaSeekbarStyle");
-            mediaSeekbarIndicatorRow = addRow("mediaSeekbarIndicator");
-        } else {
-            swipeTrackRow = cropCoverRow = keepScreenOnRow = actionButtonsRow = -1;
-            miniPlayerWavyRow = chatMediaSeekbarRow = classicPlayerSeekbarRow = -1;
-            mediaSeekbarStyleRow = mediaSeekbarIndicatorRow = -1;
-        }
-        appearanceShadowRow = addRow();
-
-        // Lyrics
-        lyricsHeaderRow = addRow("lyricsHeader");
-        lyricsStyleRow = addRow("lyricsStyle");
-        lyricsAudioRecognitionRow = addRow("lyricsAudioRecognition");
-        lyricsSourcesRow = addRow("lyricsSources");
-        lyricsTranslateRow = addRow("lyricsTranslate");
-        lyricsAlignmentRow = addRow("lyricsAlignment");
-        lyricsTextSizeRow = addRow("lyricsTextSize");
-        lyricsMoreRow = addRow();
-        if (lyricsMoreExpanded) {
-            songrecFetchCoverRow = addRow("songrecFetchCover");
-            songrecBackgroundRecognitionRow = addRow("songrecBackgroundRecognition");
-            lyricsExperimentalRow = addRow("lyricsExperimental");
-            lyricsPriorityRow = addRow("lyricsPriority");
+            if (AppearanceConfig.chatMediaSeekbarEnabled() || AppearanceConfig.classicPlayerSeekbarEnabled()) {
+                mediaSeekbarStyleRow = addRow("mediaSeekbarStyle");
+                mediaSeekbarIndicatorRow = addRow("mediaSeekbarIndicator");
+            }
+            chatSeekbarShadowRow = addRow();
+        } else if (activeTab == TAB_LYRICS) {
+            lyricsHeaderRow = addRow("lyricsHeader");
+            lyricsStyleRow = addRow("lyricsStyle");
+            lyricsAlignmentRow = addRow("lyricsAlignment");
+            lyricsTextSizeRow = addRow("lyricsTextSize");
             lyricsAutoscrollRow = addRow("lyricsAutoscroll");
-        } else {
-            songrecFetchCoverRow = songrecBackgroundRecognitionRow = -1;
-            lyricsExperimentalRow = lyricsPriorityRow = lyricsAutoscrollRow = -1;
-        }
-        lyricsShadowRow = addRow();
+            lyricsTranslateRow = addRow("lyricsTranslate");
+            lyricsSourcesRow = addRow("lyricsSources");
+            lyricsPriorityRow = addRow("lyricsPriority");
+            lyricsExperimentalRow = addRow("lyricsExperimental");
+            lyricsShadowRow = addRow();
 
-        // Audio
-        audioHeaderRow = addRow("audioHeader");
-        pauseOnMuteRow = addRow("pauseOnMute");
-        resumeOnBluetoothRow = addRow("resumeOnBluetooth");
-        crossfadeRow = addRow("crossfade");
-        crossfadeDurationRow = addRow("crossfadeDuration");
-        playlistsRow = addRow("playlists");
-        sleepTimerRow = addRow("sleepTimer");
-        audioShadowRow = addRow();
+            recognitionHeaderRow = addRow("recognitionHeader");
+            lyricsAudioRecognitionRow = addRow("lyricsAudioRecognition");
+            if (AppearanceConfig.playerLyricsAudioRecognition()) {
+                songrecFetchCoverRow = addRow("songrecFetchCover");
+                songrecBackgroundRecognitionRow = addRow("songrecBackgroundRecognition");
+            }
+            recognitionShadowRow = addRow();
+        } else if (activeTab == TAB_AUDIO) {
+            audioHeaderRow = addRow("audioHeader");
+            pauseOnMuteRow = addRow("pauseOnMute");
+            resumeOnBluetoothRow = addRow("resumeOnBluetooth");
+            crossfadeRow = addRow("crossfade");
+            if (AppearanceConfig.playerCrossfade()) {
+                crossfadeDurationRow = addRow("crossfadeDuration");
+            }
+            playlistsRow = addRow("playlists");
+            sleepTimerRow = addRow("sleepTimer");
+            audioShadowRow = addRow();
+        }
     }
 
     @Override
@@ -202,25 +430,7 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
     }
 
     @Override
-    protected java.util.List<CollapsibleGroup> collapsibleGroups() {
-        return java.util.Arrays.asList(
-                new CollapsibleGroup(() -> appearanceMoreExpanded, expanded -> appearanceMoreExpanded = expanded),
-                new CollapsibleGroup(() -> lyricsMoreExpanded, expanded -> lyricsMoreExpanded = expanded));
-    }
-
-    @Override
     protected void onItemClick(View view, int position, float x, float y) {
-        if (position == appearanceMoreRow) {
-            appearanceMoreExpanded = !appearanceMoreExpanded;
-            updateRows();
-            if (listAdapter != null) listAdapter.notifyDataSetChanged();
-            return;
-        } else if (position == lyricsMoreRow) {
-            lyricsMoreExpanded = !lyricsMoreExpanded;
-            updateRows();
-            if (listAdapter != null) listAdapter.notifyDataSetChanged();
-            return;
-        }
         if (position == bgStyleRow) {
             CharSequence[] options = {
                     getString(R.string.OEAppearancePlayerBackgroundStyleTheme),
@@ -235,14 +445,16 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
         } else if (position == actionButtonsRow) {
             showActionButtonsDialog();
         } else if (position == seekbarWavyRow) {
-            boolean nextVal = !AppearanceConfig.playerWavy.Bool();
+            boolean nextVal = !isPlayerSeekbarWavy();
             AppearanceConfig.playerWavy.setConfigBool(nextVal);
+            AppearanceConfig.playerSeekbarStyle.setConfigInt(nextVal ? 0 : 1);
             if (view instanceof TextCheckCell) {
                 ((TextCheckCell) view).setChecked(nextVal);
             }
             updateRows();
             if (listAdapter != null) listAdapter.notifyDataSetChanged();
             refreshPlayerUi();
+            notifyVideoSeekbarChanged();
         } else if (position == miniPlayerWavyRow) {
             boolean nextVal = !AppearanceConfig.playerMiniWavy();
             AppearanceConfig.playerMiniWavy.setConfigBool(nextVal);
@@ -254,26 +466,27 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
             CharSequence[] options = {
                     getString(R.string.OEPlayerSeekbarIndicatorDot),
                     getString(R.string.OEPlayerSeekbarIndicatorBar),
-                    "Скрыть"
+                    getString(R.string.OEPlayerSeekbarIndicatorNone)
             };
             showSelector(getString(R.string.OEPlayerSeekbarIndicator), options, which -> {
                 AppearanceConfig.playerSeekbarIndicator.setConfigInt(which);
                 if (listAdapter != null) listAdapter.notifyItemChanged(seekbarIndicatorRow);
+                notifyVideoSeekbarChanged();
             });
         } else if (position == chatMediaSeekbarRow) {
             boolean nextVal = !AppearanceConfig.chatMediaSeekbarEnabled();
             AppearanceConfig.chatMediaSeekbarEnabled.setConfigBool(nextVal);
-            if (view instanceof TextCheckCell) {
-                ((TextCheckCell) view).setChecked(nextVal);
-            }
+            updateRows();
+            if (listAdapter != null) listAdapter.notifyDataSetChanged();
             refreshPlayerUi();
+            notifyVideoSeekbarChanged();
         } else if (position == classicPlayerSeekbarRow) {
             boolean nextVal = !AppearanceConfig.classicPlayerSeekbarEnabled();
             AppearanceConfig.classicPlayerSeekbarEnabled.setConfigBool(nextVal);
-            if (view instanceof TextCheckCell) {
-                ((TextCheckCell) view).setChecked(nextVal);
-            }
+            updateRows();
+            if (listAdapter != null) listAdapter.notifyDataSetChanged();
             refreshPlayerUi();
+            notifyVideoSeekbarChanged();
         } else if (position == mediaSeekbarStyleRow) {
             CharSequence[] options = {
                     getString(R.string.OEAppearancePlayerSeekbarWavy),
@@ -293,6 +506,39 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
                 AppearanceConfig.mediaSeekbarIndicator.setConfigInt(which);
                 if (listAdapter != null) listAdapter.notifyItemChanged(mediaSeekbarIndicatorRow);
             });
+        } else if (position == videoSeekbarEnabledRow) {
+            boolean nextEnabled = VideoSeekBarConfig.getMode() == VideoSeekBarConfig.MODE_DEFAULT;
+            VideoSeekBarConfig.setMode(nextEnabled ? VideoSeekBarConfig.MODE_WAVY : VideoSeekBarConfig.MODE_DEFAULT);
+            updateRows();
+            if (listAdapter != null) listAdapter.notifyDataSetChanged();
+            notifyVideoSeekbarChanged();
+        } else if (position == videoSeekbarFollowMusicRow) {
+            boolean nextFollow = VideoSeekBarConfig.getMode() != VideoSeekBarConfig.MODE_FOLLOW_AUDIO;
+            if (nextFollow) {
+                VideoSeekBarConfig.setMode(VideoSeekBarConfig.MODE_FOLLOW_AUDIO);
+            } else {
+                VideoSeekBarConfig.setMode(isPlayerSeekbarWavy() ? VideoSeekBarConfig.MODE_WAVY : VideoSeekBarConfig.MODE_MD3);
+            }
+            updateRows();
+            if (listAdapter != null) listAdapter.notifyDataSetChanged();
+            notifyVideoSeekbarChanged();
+        } else if (position == videoSeekbarWavyRow) {
+            boolean nextWavy = VideoSeekBarConfig.getMode() != VideoSeekBarConfig.MODE_WAVY;
+            VideoSeekBarConfig.setMode(nextWavy ? VideoSeekBarConfig.MODE_WAVY : VideoSeekBarConfig.MODE_MD3);
+            updateRows();
+            if (listAdapter != null) listAdapter.notifyDataSetChanged();
+            notifyVideoSeekbarChanged();
+        } else if (position == videoSeekbarIndicatorRow) {
+            CharSequence[] options = {
+                    getString(R.string.OEPlayerSeekbarIndicatorDot),
+                    getString(R.string.OEPlayerSeekbarIndicatorBar),
+                    getString(R.string.OEPlayerSeekbarIndicatorNone)
+            };
+            showSelector(getString(R.string.OEAppearancePlayerVideoSeekbarIndicator), options, which -> {
+                VideoSeekBarConfig.setIndicator(which);
+                if (listAdapter != null) listAdapter.notifyItemChanged(videoSeekbarIndicatorRow);
+                notifyVideoSeekbarChanged();
+            });
         } else if (position == pauseOnMuteRow) {
             boolean nextVal = !AppearanceConfig.playerPauseOnMute();
             AppearanceConfig.playerPauseOnMute.setConfigBool(nextVal);
@@ -308,9 +554,8 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
         } else if (position == lyricsAudioRecognitionRow) {
             boolean nextVal = !AppearanceConfig.playerLyricsAudioRecognition();
             AppearanceConfig.playerLyricsAudioRecognition.setConfigBool(nextVal);
-            if (view instanceof TextCheckCell) {
-                ((TextCheckCell) view).setChecked(nextVal);
-            }
+            updateRows();
+            if (listAdapter != null) listAdapter.notifyDataSetChanged();
             if (nextVal) preloadNow();
         } else if (position == songrecFetchCoverRow) {
             boolean nextVal = !AppearanceConfig.songrecFetchCover();
@@ -351,88 +596,17 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
                     getString(R.string.MonetPaletteContent)
             };
             showSelector(getString(R.string.MonetPaletteHeader), options, which -> {
-                int paletteVal = which - 1; // 0 -> -1 (FOLLOW_THEME), 1..9 -> 0..8
+                int paletteVal = which - 1;
                 AppearanceConfig.monetPaletteStyle.setConfigInt(paletteVal);
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                    tw.nekomimi.nekogram.helpers.MonetHelper.invalidateCache();
+                tw.nekomimi.nekogram.helpers.MonetHelper.invalidateCache();
+                Theme.ThemeInfo activeTheme = Theme.getActiveTheme();
+                if (activeTheme != null) {
+                    Theme.applyTheme(activeTheme, false, Theme.isCurrentThemeNight());
                 }
                 refreshPlayerUi();
                 if (listAdapter != null) listAdapter.notifyItemChanged(monetPaletteRow);
             });
-        } else if (position == coverShapeRow) {
-            CharSequence[] options = {
-                    getString(R.string.OEAppearancePlayerCoverShapeDisabled),
-                    getString(R.string.OEAppearancePlayerCoverShapeCycle),
-                    getString(R.string.OEAppearancePlayerCoverShapeRandom),
-                    getString(R.string.OEAppearancePlayerCoverShapeCustom)
-            };
-            showSelector(getString(R.string.OEAppearancePlayerCoverShape), options, which -> {
-                if (which == 0) {
-                    AppearanceConfig.playerCoverShape.setConfigInt(AppearanceConfig.COVER_SHAPE_DISABLED);
-                    PlayerArt.clearTrackShapesCache();
-                    NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.audioInfoLoaded);
-                    if (listAdapter != null) listAdapter.notifyItemChanged(coverShapeRow);
-                } else if (which == 1) {
-                    AppearanceConfig.playerCoverShape.setConfigInt(AppearanceConfig.COVER_SHAPE_CYCLE);
-                    PlayerArt.clearTrackShapesCache();
-                    NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.audioInfoLoaded);
-                    if (listAdapter != null) listAdapter.notifyItemChanged(coverShapeRow);
-                } else if (which == 2) {
-                    AppearanceConfig.playerCoverShape.setConfigInt(AppearanceConfig.COVER_SHAPE_RANDOM);
-                    PlayerArt.clearTrackShapesCache();
-                    NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.audioInfoLoaded);
-                    if (listAdapter != null) listAdapter.notifyItemChanged(coverShapeRow);
-                } else if (which == 3) {
-                    int currentShape = AppearanceConfig.playerCoverShape();
-                    if (currentShape < 0) currentShape = 0;
-                    Md3AvatarShapesActivity.openShapePicker(getContext(), getResourceProvider(), getString(R.string.OEAppearancePlayerCoverShape), currentShape, shapeId -> {
-                        AppearanceConfig.playerCoverShape.setConfigInt(shapeId);
-                        PlayerArt.clearTrackShapesCache();
-                        NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.audioInfoLoaded);
-                        if (listAdapter != null) listAdapter.notifyItemChanged(coverShapeRow);
-                    });
-                }
-            });
-        } else if (position == miniCoverShapeRow) {
-            CharSequence[] options = {
-                    getString(R.string.OEAppearancePlayerCoverShapeFollow),
-                    getString(R.string.OEAppearancePlayerCoverShapeDisabled),
-                    getString(R.string.OEAppearancePlayerCoverShapeCycle),
-                    getString(R.string.OEAppearancePlayerCoverShapeRandom),
-                    getString(R.string.OEAppearancePlayerCoverShapeCustom)
-            };
-            showSelector(getString(R.string.OEAppearancePlayerMiniCoverShape), options, which -> {
-                if (which == 0) {
-                    AppearanceConfig.playerMiniCoverShape.setConfigInt(AppearanceConfig.COVER_SHAPE_FOLLOW);
-                    PlayerArt.clearTrackShapesCache();
-                    NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.audioInfoLoaded);
-                    if (listAdapter != null) listAdapter.notifyItemChanged(miniCoverShapeRow);
-                } else if (which == 1) {
-                    AppearanceConfig.playerMiniCoverShape.setConfigInt(AppearanceConfig.COVER_SHAPE_DISABLED);
-                    PlayerArt.clearTrackShapesCache();
-                    NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.audioInfoLoaded);
-                    if (listAdapter != null) listAdapter.notifyItemChanged(miniCoverShapeRow);
-                } else if (which == 2) {
-                    AppearanceConfig.playerMiniCoverShape.setConfigInt(AppearanceConfig.COVER_SHAPE_CYCLE);
-                    PlayerArt.clearTrackShapesCache();
-                    NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.audioInfoLoaded);
-                    if (listAdapter != null) listAdapter.notifyItemChanged(miniCoverShapeRow);
-                } else if (which == 3) {
-                    AppearanceConfig.playerMiniCoverShape.setConfigInt(AppearanceConfig.COVER_SHAPE_RANDOM);
-                    PlayerArt.clearTrackShapesCache();
-                    NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.audioInfoLoaded);
-                    if (listAdapter != null) listAdapter.notifyItemChanged(miniCoverShapeRow);
-                } else if (which == 4) {
-                    int currentShape = AppearanceConfig.playerMiniCoverShape();
-                    if (currentShape < 0) currentShape = 0;
-                    Md3AvatarShapesActivity.openShapePicker(getContext(), getResourceProvider(), getString(R.string.OEAppearancePlayerMiniCoverShape), currentShape, shapeId -> {
-                        AppearanceConfig.playerMiniCoverShape.setConfigInt(shapeId);
-                        PlayerArt.clearTrackShapesCache();
-                        NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.audioInfoLoaded);
-                        if (listAdapter != null) listAdapter.notifyItemChanged(miniCoverShapeRow);
-                    });
-                }
-            });
+
         } else if (position == swipeTrackRow) {
             AppearanceConfig.playerSwipeTrack.setConfigBool(!AppearanceConfig.playerSwipeTrack());
             if (view instanceof TextCheckCell) {
@@ -496,9 +670,8 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
             });
         } else if (position == crossfadeRow) {
             AppearanceConfig.playerCrossfade.setConfigBool(!AppearanceConfig.playerCrossfade());
-            if (view instanceof TextCheckCell) {
-                ((TextCheckCell) view).setChecked(AppearanceConfig.playerCrossfade());
-            }
+            updateRows();
+            if (listAdapter != null) listAdapter.notifyDataSetChanged();
         } else if (position == crossfadeDurationRow) {
             showCrossfadeDurationDialog();
         } else if (position == playlistsRow) {
@@ -508,7 +681,429 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
         }
     }
 
-    private static final int TYPE_SLIDER = 101;
+    private class VideoSeekBarPreviewCell extends FrameLayout {
+
+        private final View seekBarView;
+        private final VideoPlayerSeekBar seekBar;
+        private boolean isPlayingPreview = true;
+        private boolean isDragging = false;
+        private float currentProgress = 0.38f;
+        private long lastTickMs = 0L;
+
+        private final Runnable playbackTicker = new Runnable() {
+            @Override
+            public void run() {
+                if (!isAttachedToWindow() || !isPlayingPreview) {
+                    lastTickMs = 0L;
+                    return;
+                }
+                long now = android.os.SystemClock.uptimeMillis();
+                if (lastTickMs != 0L && !isDragging) {
+                    float dt = Math.min(0.1f, (now - lastTickMs) / 1000f);
+                    currentProgress += dt / 16f;
+                    if (currentProgress >= 1f) {
+                        currentProgress -= 1f;
+                    }
+                    seekBar.setProgress(currentProgress);
+                    seekBarView.invalidate();
+                }
+                lastTickMs = now;
+                postOnAnimation(this);
+            }
+        };
+
+        public VideoSeekBarPreviewCell(Context context) {
+            super(context);
+            setPadding(dp(12), dp(6), dp(12), dp(8));
+            setClipChildren(false);
+            setClipToPadding(false);
+
+            final int radiusDp = Math.max(14, Math.min(18, AppearanceConfig.sectionRadius()));
+
+            FrameLayout card = new FrameLayout(context);
+            card.setClipChildren(false);
+            card.setClipToPadding(false);
+            GradientDrawable cardBg = new GradientDrawable();
+            cardBg.setColor(0xFF141519);
+            cardBg.setCornerRadius(dp(radiusDp));
+            cardBg.setStroke(Math.max(1, dp(0.66f)), 0x18FFFFFF);
+            card.setBackground(cardBg);
+
+            seekBarView = new View(context) {
+                @Override
+                protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+                    super.onSizeChanged(w, h, oldw, oldh);
+                    if (w > 0 && h > 0) {
+                        seekBar.setSize(w, h);
+                        seekBar.setProgress(currentProgress);
+                    }
+                }
+
+                @Override
+                protected void onDraw(Canvas canvas) {
+                    seekBar.setPlaying(isPlayingPreview);
+                    seekBar.draw(canvas, this);
+                }
+
+                @Override
+                public boolean onTouchEvent(MotionEvent event) {
+                    int act = event.getAction();
+                    if (act == MotionEvent.ACTION_DOWN) {
+                        isDragging = true;
+                    } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
+                        isDragging = false;
+                    }
+                    if (seekBar.onTouch(act, event.getX(), event.getY())) {
+                        getParent().requestDisallowInterceptTouchEvent(true);
+                        invalidate();
+                        return true;
+                    }
+                    return super.onTouchEvent(event);
+                }
+            };
+
+            seekBar = new VideoPlayerSeekBar(seekBarView);
+            seekBar.setHorizontalPadding(dp(4));
+            seekBar.setColors(0x33FFFFFF, 0x4DFFFFFF, Color.WHITE, Color.WHITE, Color.WHITE, 0x59FFFFFF);
+            seekBar.setBufferedProgress(0.82f);
+            seekBar.setProgress(currentProgress);
+            seekBar.setPlaying(true);
+            seekBar.setDelegate(new VideoPlayerSeekBar.SeekBarDelegate() {
+                @Override
+                public void onSeekBarDrag(float progress) {
+                    currentProgress = progress;
+                    isDragging = false;
+                }
+
+                @Override
+                public void onSeekBarContinuousDrag(float progress) {
+                    currentProgress = progress;
+                }
+            });
+
+            card.addView(seekBarView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.CENTER_VERTICAL, 14, 0, 14, 0));
+
+            card.setOnClickListener(v -> {
+                isPlayingPreview = !isPlayingPreview;
+                seekBar.setPlaying(isPlayingPreview);
+                seekBarView.invalidate();
+                if (isPlayingPreview) {
+                    lastTickMs = 0L;
+                    removeCallbacks(playbackTicker);
+                    postOnAnimation(playbackTicker);
+                } else {
+                    removeCallbacks(playbackTicker);
+                }
+            });
+
+            addView(card, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 64));
+        }
+
+        @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            if (isPlayingPreview) {
+                lastTickMs = 0L;
+                removeCallbacks(playbackTicker);
+                postOnAnimation(playbackTicker);
+            }
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            super.onDetachedFromWindow();
+            removeCallbacks(playbackTicker);
+            lastTickMs = 0L;
+        }
+
+        public void invalidateSeekBar() {
+            seekBar.setPlaying(isPlayingPreview);
+            seekBarView.invalidate();
+        }
+    }
+
+    private class CoverShapePickerCell extends LinearLayout {
+
+        private static final int TARGET_PLAYER = 0;
+        private static final int TARGET_MINI = 1;
+
+        private int selectedTarget = TARGET_PLAYER;
+        private final app.exteraless.appearance.MoltenTabBar targetTabBar;
+        private final Md3AvatarShapesActivity.BigMorphingShapeView bigPreview;
+        private final TextView titleView;
+        private final TextView subtitleView;
+        private final app.exteraless.appearance.MoltenTabBar modeTabBar;
+        private int modeTabTarget = -1;
+        private int[] currentModeValues = new int[0];
+        private final RecyclerListView carouselView;
+        private final LinearLayoutManager carouselLayoutManager;
+        private final CarouselAdapter carouselAdapter;
+
+        private int animShapeIdx = 0;
+        private final java.util.Random previewRandom = new java.util.Random();
+        private final Runnable liveMorphTicker = new Runnable() {
+            @Override
+            public void run() {
+                if (!isAttachedToWindow()) {
+                    return;
+                }
+                int mode = getEffectiveMode();
+                if (mode == AppearanceConfig.COVER_SHAPE_CYCLE) {
+                    animShapeIdx = (animShapeIdx + 1) % Md3AvatarShapes.SHAPES_COUNT;
+                    bigPreview.setShape(animShapeIdx, true);
+                    postDelayed(this, 1350L);
+                } else if (mode == AppearanceConfig.COVER_SHAPE_RANDOM) {
+                    int next = previewRandom.nextInt(Md3AvatarShapes.SHAPES_COUNT);
+                    if (next == animShapeIdx) {
+                        next = (next + 1) % Md3AvatarShapes.SHAPES_COUNT;
+                    }
+                    animShapeIdx = next;
+                    bigPreview.setShape(animShapeIdx, true);
+                    postDelayed(this, 1350L);
+                }
+            }
+        };
+
+        public CoverShapePickerCell(Context context) {
+            super(context);
+            setOrientation(VERTICAL);
+            setPadding(0, dp(8), 0, dp(14));
+
+            targetTabBar = new app.exteraless.appearance.MoltenTabBar(context, getResourceProvider());
+            targetTabBar.setEqualWidth(true);
+            targetTabBar.setShowBottomDivider(true);
+            targetTabBar.setTabs(java.util.Arrays.asList(
+                    new app.exteraless.appearance.MoltenTabBar.TabItem(TARGET_PLAYER, getString(R.string.OEAppearancePlayerCoverShape)),
+                    new app.exteraless.appearance.MoltenTabBar.TabItem(TARGET_MINI, getString(R.string.OEAppearancePlayerMiniCoverShape))
+            ), selectedTarget);
+            targetTabBar.setOnTabSelectedListener((index, item) -> selectTarget(index, true));
+            addView(targetTabBar, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, targetTabBar.getRecommendedHeightDp()));
+
+            bigPreview = new Md3AvatarShapesActivity.BigMorphingShapeView(context);
+            bigPreview.setPeerIcon(R.drawable.msg_filled_data_music);
+            addView(bigPreview, LayoutHelper.createLinear(110, 110, Gravity.CENTER_HORIZONTAL, 0, 14, 0, 6));
+
+            titleView = new TextView(context);
+            titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
+            titleView.setTypeface(AndroidUtilities.getTypeface(AndroidUtilities.TYPEFACE_ROBOTO_MEDIUM));
+            titleView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()));
+            titleView.setGravity(Gravity.CENTER);
+            addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 16, 0, 16, 0));
+
+            subtitleView = new TextView(context);
+            subtitleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+            subtitleView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2, getResourceProvider()));
+            subtitleView.setGravity(Gravity.CENTER);
+            addView(subtitleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 16, 2, 16, 12));
+
+            modeTabBar = new app.exteraless.appearance.MoltenTabBar(context, getResourceProvider());
+            modeTabBar.setEqualWidth(false);
+            modeTabBar.setShowBottomDivider(false);
+            modeTabBar.setOnTabSelectedListener((index, item) -> {
+                if (index >= 0 && index < currentModeValues.length) {
+                    modeTabBar.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+                    applyShapeValue(currentModeValues[index]);
+                }
+            });
+            addView(modeTabBar, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, modeTabBar.getRecommendedHeightDp(), 0, 0, 0, 8));
+
+            carouselView = new RecyclerListView(context) {
+                private float startX;
+                private float startY;
+
+                @Override
+                public boolean onInterceptTouchEvent(MotionEvent e) {
+                    int action = e.getActionMasked();
+                    if (action == MotionEvent.ACTION_DOWN) {
+                        startX = e.getX();
+                        startY = e.getY();
+                        if (getParent() != null) {
+                            getParent().requestDisallowInterceptTouchEvent(true);
+                        }
+                    } else if (action == MotionEvent.ACTION_MOVE) {
+                        float dx = Math.abs(e.getX() - startX);
+                        float dy = Math.abs(e.getY() - startY);
+                        if (getParent() != null) {
+                            getParent().requestDisallowInterceptTouchEvent(dx >= dy * 0.7f);
+                        }
+                    }
+                    return super.onInterceptTouchEvent(e);
+                }
+            };
+            carouselView.setClipToPadding(false);
+            carouselView.setPadding(dp(12), 0, dp(12), 0);
+            carouselView.setHorizontalScrollBarEnabled(false);
+            carouselView.setItemAnimator(null);
+            carouselLayoutManager = new LinearLayoutManager(context, LinearLayoutManager.HORIZONTAL, false);
+            carouselView.setLayoutManager(carouselLayoutManager);
+            carouselAdapter = new CarouselAdapter();
+            carouselView.setAdapter(carouselAdapter);
+            carouselView.setOnItemClickListener((view, position) -> {
+                if (position >= 0 && position < Md3AvatarShapes.SHAPES_COUNT) {
+                    view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+                    applyShapeValue(position);
+                }
+            });
+            addView(carouselView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 84));
+        }
+
+        private int getCurrentMode() {
+            return selectedTarget == TARGET_MINI
+                    ? AppearanceConfig.playerMiniCoverShape()
+                    : AppearanceConfig.playerCoverShape();
+        }
+
+        private int getEffectiveMode() {
+            int mode = getCurrentMode();
+            if (selectedTarget == TARGET_MINI && mode == AppearanceConfig.COVER_SHAPE_FOLLOW) {
+                return AppearanceConfig.playerCoverShape();
+            }
+            return mode;
+        }
+
+        private void applyShapeValue(int val) {
+            if (selectedTarget == TARGET_MINI) {
+                AppearanceConfig.playerMiniCoverShape.setConfigInt(val);
+            } else {
+                AppearanceConfig.playerCoverShape.setConfigInt(val);
+            }
+            PlayerArt.clearTrackShapesCache();
+            NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.audioInfoLoaded);
+            updateUi(true);
+        }
+
+        public void bind() {
+            targetTabBar.refreshStyle();
+            modeTabBar.refreshStyle();
+            selectTarget(selectedTarget, false);
+        }
+
+        private void selectTarget(int target, boolean animate) {
+            selectedTarget = target;
+            targetTabBar.setSelectedIndex(target, animate);
+            updateUi(animate);
+            int cur = getCurrentMode();
+            if (cur >= 0 && cur < Md3AvatarShapes.SHAPES_COUNT) {
+                carouselLayoutManager.scrollToPositionWithOffset(cur, dp(16));
+            }
+        }
+
+        private void updateUi(boolean animate) {
+            removeCallbacks(liveMorphTicker);
+            int cur = getCurrentMode();
+            int eff = getEffectiveMode();
+            String targetLabel = getString(selectedTarget == TARGET_MINI
+                    ? R.string.OEAppearancePlayerMiniCoverShape
+                    : R.string.OEAppearancePlayerCoverShape);
+
+            if (cur == AppearanceConfig.COVER_SHAPE_FOLLOW) {
+                titleView.setText(getString(R.string.OEAppearancePlayerCoverShapeFollow));
+                subtitleView.setText(targetLabel);
+            } else if (cur == AppearanceConfig.COVER_SHAPE_DISABLED) {
+                titleView.setText(getString(R.string.OEAppearancePlayerCoverShapeDisabled));
+                subtitleView.setText(targetLabel);
+            } else if (cur == AppearanceConfig.COVER_SHAPE_CYCLE) {
+                titleView.setText(getString(R.string.OEAppearancePlayerCoverShapeCycle));
+                subtitleView.setText(targetLabel);
+            } else if (cur == AppearanceConfig.COVER_SHAPE_RANDOM) {
+                titleView.setText(getString(R.string.OEAppearancePlayerCoverShapeRandom));
+                subtitleView.setText(targetLabel);
+            } else {
+                int clamped = Math.max(0, Math.min(cur, Md3AvatarShapes.SHAPES_COUNT - 1));
+                titleView.setText(Md3AvatarShapesActivity.getShapeName(clamped));
+                subtitleView.setText(String.format(java.util.Locale.getDefault(),
+                        "%d / %d • %s", clamped + 1, Md3AvatarShapes.SHAPES_COUNT, targetLabel));
+            }
+
+            if (eff == AppearanceConfig.COVER_SHAPE_DISABLED) {
+                bigPreview.setShape(1, animate);
+                bigPreview.setAlpha(0.45f);
+            } else if (eff == AppearanceConfig.COVER_SHAPE_CYCLE || eff == AppearanceConfig.COVER_SHAPE_RANDOM) {
+                bigPreview.setAlpha(1f);
+                bigPreview.setShape(animShapeIdx, animate);
+                if (isAttachedToWindow()) {
+                    postDelayed(liveMorphTicker, 1200L);
+                }
+            } else {
+                int clamped = Math.max(0, Math.min(eff, Md3AvatarShapes.SHAPES_COUNT - 1));
+                animShapeIdx = clamped;
+                bigPreview.setAlpha(1f);
+                bigPreview.setShape(clamped, animate);
+            }
+
+            rebuildModeChips(cur);
+            carouselAdapter.notifyDataSetChanged();
+        }
+
+        private void rebuildModeChips(int curMode) {
+            boolean isMini = selectedTarget == TARGET_MINI;
+            int[] modes = isMini
+                    ? new int[]{AppearanceConfig.COVER_SHAPE_FOLLOW, AppearanceConfig.COVER_SHAPE_DISABLED, AppearanceConfig.COVER_SHAPE_CYCLE, AppearanceConfig.COVER_SHAPE_RANDOM}
+                    : new int[]{AppearanceConfig.COVER_SHAPE_DISABLED, AppearanceConfig.COVER_SHAPE_CYCLE, AppearanceConfig.COVER_SHAPE_RANDOM};
+            int[] labels = isMini
+                    ? new int[]{R.string.OEAppearancePlayerCoverShapeFollow, R.string.OEAppearancePlayerCoverShapeDisabled, R.string.OEAppearancePlayerCoverShapeCycle, R.string.OEAppearancePlayerCoverShapeRandom}
+                    : new int[]{R.string.OEAppearancePlayerCoverShapeDisabled, R.string.OEAppearancePlayerCoverShapeCycle, R.string.OEAppearancePlayerCoverShapeRandom};
+            int[] icons = isMini
+                    ? new int[]{0, 0, R.drawable.msg_repeat, R.drawable.player_new_repeat_shuffle}
+                    : new int[]{0, R.drawable.msg_repeat, R.drawable.player_new_repeat_shuffle};
+
+            int selectedModeIdx = -1;
+            for (int i = 0; i < modes.length; i++) {
+                if (modes[i] == curMode) {
+                    selectedModeIdx = i;
+                    break;
+                }
+            }
+
+            if (modeTabTarget != selectedTarget) {
+                modeTabTarget = selectedTarget;
+                currentModeValues = modes;
+                java.util.ArrayList<app.exteraless.appearance.MoltenTabBar.TabItem> items = new java.util.ArrayList<>(modes.length);
+                for (int i = 0; i < modes.length; i++) {
+                    items.add(new app.exteraless.appearance.MoltenTabBar.TabItem(modes[i], getString(labels[i]), icons[i]));
+                }
+                modeTabBar.setTabs(items, selectedModeIdx);
+            } else {
+                modeTabBar.setSelectedIndex(selectedModeIdx, true);
+            }
+        }
+
+        @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            int eff = getEffectiveMode();
+            if (eff == AppearanceConfig.COVER_SHAPE_CYCLE || eff == AppearanceConfig.COVER_SHAPE_RANDOM) {
+                removeCallbacks(liveMorphTicker);
+                postDelayed(liveMorphTicker, 1200L);
+            }
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            super.onDetachedFromWindow();
+            removeCallbacks(liveMorphTicker);
+        }
+
+        private class CarouselAdapter extends RecyclerView.Adapter<RecyclerListView.Holder> {
+            @NonNull
+            @Override
+            public RecyclerListView.Holder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+                Md3AvatarShapesActivity.ShapeItemCell cell = new Md3AvatarShapesActivity.ShapeItemCell(parent.getContext(), true);
+                return new RecyclerListView.Holder(cell);
+            }
+
+            @Override
+            public void onBindViewHolder(@NonNull RecyclerListView.Holder holder, int position) {
+                Md3AvatarShapesActivity.ShapeItemCell cell = (Md3AvatarShapesActivity.ShapeItemCell) holder.itemView;
+                cell.setShape(position, position == getCurrentMode());
+            }
+
+            @Override
+            public int getItemCount() {
+                return Md3AvatarShapes.SHAPES_COUNT;
+            }
+        }
+    }
 
     private class ListAdapter extends BaseListAdapter {
 
@@ -518,8 +1113,11 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
 
         @Override
         protected boolean isSectionContent(int viewType) {
-            if (viewType == TYPE_SLIDER || viewType == TYPE_COLLAPSIBLE_HEADER) {
+            if (viewType == TYPE_SLIDER || viewType == TYPE_COLLAPSIBLE_HEADER || viewType == TYPE_COVER_SHAPE_PICKER) {
                 return true;
+            }
+            if (viewType == TYPE_VIDEO_PREVIEW) {
+                return false;
             }
             return super.isSectionContent(viewType);
         }
@@ -527,31 +1125,48 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
             int type = holder.getItemViewType();
+            if (type == TYPE_VIDEO_PREVIEW || type == TYPE_SLIDER || type == TYPE_COVER_SHAPE_PICKER) {
+                return false;
+            }
             return type == TYPE_CHECK || type == TYPE_SETTINGS || type == TYPE_DETAIL_SETTINGS || type == TYPE_COLLAPSIBLE_HEADER || super.isEnabled(holder);
         }
 
         @Override
         public int getItemViewType(int position) {
-            if (position == appearanceHeaderRow || position == lyricsHeaderRow || position == audioHeaderRow) {
+            if (position == videoPreviewRow) {
+                return TYPE_VIDEO_PREVIEW;
+            } else if (position == coverShapePickerRow) {
+                return TYPE_COVER_SHAPE_PICKER;
+            } else if (position == appearanceHeaderRow || position == videoSeekbarHeaderRow
+                    || position == musicSeekbarHeaderRow || position == chatSeekbarHeaderRow
+                    || position == lyricsHeaderRow || position == recognitionHeaderRow
+                    || position == audioHeaderRow) {
                 return TYPE_HEADER;
-            } else if (position == appearanceMoreRow || position == lyricsMoreRow) {
-                return TYPE_COLLAPSIBLE_HEADER;
-            } else if (position == lyricsStyleRow) {
-                return TYPE_DETAIL_SETTINGS;
-            } else if (position == seekbarThicknessRow || position == seekbarWaveAmplitudeRow || position == seekbarWaveSpeedRow) {
+            } else if (position == seekbarThicknessRow || position == seekbarWaveAmplitudeRow
+                    || position == seekbarWaveSpeedRow || position == videoSeekbarThicknessRow
+                    || position == videoSeekbarWaveAmplitudeRow || position == videoSeekbarWaveSpeedRow) {
                 return TYPE_SLIDER;
             } else if (position == swipeTrackRow || position == cropCoverRow || position == keepScreenOnRow
-                    || position == seekbarWavyRow || position == miniPlayerWavyRow || position == chatMediaSeekbarRow || position == classicPlayerSeekbarRow
+                    || position == videoSeekbarEnabledRow || position == videoSeekbarFollowMusicRow || position == videoSeekbarWavyRow
+                    || position == seekbarWavyRow || position == miniPlayerWavyRow
+                    || position == chatMediaSeekbarRow || position == classicPlayerSeekbarRow
                     || position == pauseOnMuteRow || position == resumeOnBluetoothRow
-                    || position == lyricsAudioRecognitionRow || position == songrecFetchCoverRow || position == songrecBackgroundRecognitionRow || position == lyricsExperimentalRow
+                    || position == lyricsAudioRecognitionRow || position == songrecFetchCoverRow
+                    || position == songrecBackgroundRecognitionRow || position == lyricsExperimentalRow
                     || position == lyricsTranslateRow || position == lyricsAutoscrollRow || position == crossfadeRow) {
                 return TYPE_CHECK;
-            } else if (position == bgStyleRow || position == colorStyleRow || position == monetPaletteRow || position == coverShapeRow || position == miniCoverShapeRow
-                    || position == actionButtonsRow || position == seekbarIndicatorRow || position == mediaSeekbarStyleRow || position == mediaSeekbarIndicatorRow
-                    || position == lyricsSourcesRow || position == lyricsPriorityRow || position == lyricsAlignmentRow
-                    || position == lyricsTextSizeRow || position == crossfadeDurationRow || position == playlistsRow || position == sleepTimerRow) {
+            } else if (position == bgStyleRow || position == colorStyleRow || position == monetPaletteRow
+                    || position == actionButtonsRow || position == seekbarIndicatorRow
+                    || position == mediaSeekbarStyleRow || position == mediaSeekbarIndicatorRow
+                    || position == videoSeekbarIndicatorRow
+                    || position == lyricsStyleRow || position == lyricsSourcesRow || position == lyricsPriorityRow
+                    || position == lyricsAlignmentRow || position == lyricsTextSizeRow
+                    || position == crossfadeDurationRow || position == playlistsRow || position == sleepTimerRow) {
                 return TYPE_SETTINGS;
-            } else if (position == appearanceShadowRow || position == lyricsShadowRow || position == audioShadowRow) {
+            } else if (position == appearanceShadowRow || position == videoSeekbarShadowRow
+                    || position == musicSeekbarShadowRow || position == chatSeekbarShadowRow
+                    || position == lyricsShadowRow || position == recognitionShadowRow
+                    || position == audioShadowRow) {
                 return TYPE_SHADOW;
             }
             return TYPE_SETTINGS;
@@ -560,6 +1175,16 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
         @NonNull
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            if (viewType == TYPE_VIDEO_PREVIEW) {
+                videoPreviewCell = new VideoSeekBarPreviewCell(mContext);
+                videoPreviewCell.setLayoutParams(new RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT, RecyclerView.LayoutParams.WRAP_CONTENT));
+                return new RecyclerListView.Holder(videoPreviewCell);
+            }
+            if (viewType == TYPE_COVER_SHAPE_PICKER) {
+                CoverShapePickerCell cell = new CoverShapePickerCell(mContext);
+                cell.setLayoutParams(new RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT, RecyclerView.LayoutParams.WRAP_CONTENT));
+                return new RecyclerListView.Holder(cell);
+            }
             if (viewType == TYPE_SLIDER) {
                 SlideIntChooseView cell = new SlideIntChooseView(mContext, getResourceProvider());
                 cell.setLayoutParams(new RecyclerView.LayoutParams(RecyclerView.LayoutParams.MATCH_PARENT, RecyclerView.LayoutParams.WRAP_CONTENT));
@@ -571,21 +1196,21 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
         @Override
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position, boolean partial) {
             int type = holder.getItemViewType();
-            if (type == TYPE_COLLAPSIBLE_HEADER) {
-                tw.nekomimi.nekogram.ui.cells.CollapsibleHeaderCell cell = (tw.nekomimi.nekogram.ui.cells.CollapsibleHeaderCell) holder.itemView;
-                if (position == appearanceMoreRow) {
-                    cell.set(getString(R.string.OEAppearancePlayerAppearanceMore), appearanceMoreExpanded);
-                } else if (position == lyricsMoreRow) {
-                    cell.set(getString(R.string.OEAppearancePlayerLyricsMore), lyricsMoreExpanded);
-                }
+            if (type == TYPE_VIDEO_PREVIEW) {
+                ((VideoSeekBarPreviewCell) holder.itemView).invalidateSeekBar();
+            } else if (type == TYPE_COVER_SHAPE_PICKER) {
+                ((CoverShapePickerCell) holder.itemView).bind();
             } else if (type == TYPE_SLIDER) {
                 if (position == seekbarThicknessRow) {
                     SlideIntChooseView cell = (SlideIntChooseView) holder.itemView;
                     SlideIntChooseView.Options options = SlideIntChooseView.Options.make(0, 2, 16, val -> val + " dp");
-                    options.toString = (typ, val) -> typ == 0 ? ("Толщина линии прогресса: " + val + " dp") : (val + " dp");
-                    cell.setLabel("Толщина линии прогресса");
+                    String thickLabel = getString(R.string.OEPlayerSeekbarThickness);
+                    options.toString = (typ, val) -> typ == 0 ? (thickLabel + ": " + val + " dp") : (val + " dp");
+                    cell.setLabel(thickLabel);
                     cell.set(AppearanceConfig.playerSeekbarThickness(), options, newValue -> {
                         AppearanceConfig.playerSeekbarThickness.setConfigInt(newValue);
+                        refreshPlayerUi();
+                        notifyVideoSeekbarChanged();
                     });
                 } else if (position == seekbarWaveAmplitudeRow) {
                     SlideIntChooseView cell = (SlideIntChooseView) holder.itemView;
@@ -595,6 +1220,7 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
                     cell.set(AppearanceConfig.playerWaveAmplitude(), options, newValue -> {
                         AppearanceConfig.playerWaveAmplitude.setConfigInt(newValue);
                         refreshPlayerUi();
+                        notifyVideoSeekbarChanged();
                     });
                 } else if (position == seekbarWaveSpeedRow) {
                     SlideIntChooseView cell = (SlideIntChooseView) holder.itemView;
@@ -604,14 +1230,53 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
                     cell.set(AppearanceConfig.playerWaveSpeed(), options, newValue -> {
                         AppearanceConfig.playerWaveSpeed.setConfigInt(newValue);
                         refreshPlayerUi();
+                        notifyVideoSeekbarChanged();
+                    });
+                } else if (position == videoSeekbarThicknessRow) {
+                    SlideIntChooseView cell = (SlideIntChooseView) holder.itemView;
+                    SlideIntChooseView.Options options = SlideIntChooseView.Options.make(0, 2, 16, val -> val + " dp");
+                    String thickLabel = getString(R.string.OEPlayerSeekbarThickness);
+                    options.toString = (typ, val) -> typ == 0 ? (thickLabel + ": " + val + " dp") : (val + " dp");
+                    cell.setLabel(thickLabel);
+                    cell.set(VideoSeekBarConfig.getThicknessDp(), options, newValue -> {
+                        VideoSeekBarConfig.setThicknessDp(newValue);
+                        notifyVideoSeekbarChanged();
+                    });
+                } else if (position == videoSeekbarWaveAmplitudeRow) {
+                    SlideIntChooseView cell = (SlideIntChooseView) holder.itemView;
+                    SlideIntChooseView.Options options = SlideIntChooseView.Options.make(0, 1, 16, val -> val + " dp");
+                    String ampLabel = getString(R.string.OEPlayerWaveAmplitude);
+                    options.toString = (typ, val) -> typ == 0 ? (ampLabel + ": " + val + " dp") : (val + " dp");
+                    cell.setLabel(ampLabel);
+                    cell.set(VideoSeekBarConfig.getAmplitudeDp(), options, newValue -> {
+                        VideoSeekBarConfig.setAmplitudeDp(newValue);
+                        notifyVideoSeekbarChanged();
+                    });
+                } else if (position == videoSeekbarWaveSpeedRow) {
+                    SlideIntChooseView cell = (SlideIntChooseView) holder.itemView;
+                    SlideIntChooseView.Options options = SlideIntChooseView.Options.make(0, 1, 20, String::valueOf);
+                    String spdLabel = getString(R.string.OEAppearancePlayerVideoWaveSpeed);
+                    options.toString = (typ, val) -> typ == 0 ? (spdLabel + ": " + val) : String.valueOf(val);
+                    cell.setLabel(spdLabel);
+                    cell.set(VideoSeekBarConfig.getWaveSpeed(), options, newValue -> {
+                        VideoSeekBarConfig.setWaveSpeed(newValue);
+                        notifyVideoSeekbarChanged();
                     });
                 }
             } else if (type == TYPE_HEADER) {
                 HeaderCell cell = (HeaderCell) holder.itemView;
                 if (position == appearanceHeaderRow) {
                     cell.setText(getString(R.string.OEAppearancePlayerAppearanceHeader));
+                } else if (position == videoSeekbarHeaderRow) {
+                    cell.setText(getString(R.string.OEPlayerSeekbarsVideoHeader));
+                } else if (position == musicSeekbarHeaderRow) {
+                    cell.setText(getString(R.string.OEPlayerSeekbarsMusicHeader));
+                } else if (position == chatSeekbarHeaderRow) {
+                    cell.setText(getString(R.string.OEPlayerSeekbarsChatHeader));
                 } else if (position == lyricsHeaderRow) {
                     cell.setText(getString(R.string.OEAppearancePlayerLyricsHeader));
+                } else if (position == recognitionHeaderRow) {
+                    cell.setText(getString(R.string.OEPlayerLyricsRecognitionHeader));
                 } else if (position == audioHeaderRow) {
                     cell.setText(getString(R.string.OEAppearancePlayerAudioHeader));
                 }
@@ -623,32 +1288,43 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
                     cell.setTextAndCheck(getString(R.string.OEAppearancePlayerCropCover), AppearanceConfig.playerCropCover(), true);
                 } else if (position == keepScreenOnRow) {
                     cell.setTextAndCheck(getString(R.string.OEAppearancePlayerKeepScreenOn), AppearanceConfig.playerKeepScreenOn(), false);
+                } else if (position == videoSeekbarEnabledRow) {
+                    boolean enabled = VideoSeekBarConfig.getMode() != VideoSeekBarConfig.MODE_DEFAULT;
+                    cell.setTextAndCheck(getString(R.string.OEPlayerVideoCustomSeekbar), enabled, enabled);
+                } else if (position == videoSeekbarFollowMusicRow) {
+                    boolean follow = VideoSeekBarConfig.getMode() == VideoSeekBarConfig.MODE_FOLLOW_AUDIO;
+                    cell.setTextAndCheck(getString(R.string.OEAppearancePlayerVideoSeekbarFollowAudio), follow, !follow);
+                } else if (position == videoSeekbarWavyRow) {
+                    boolean wavy = VideoSeekBarConfig.getMode() == VideoSeekBarConfig.MODE_WAVY;
+                    cell.setTextAndCheck(getString(R.string.OEPlayerShowWave), wavy, true);
                 } else if (position == seekbarWavyRow) {
-                    cell.setTextAndCheck("Волнистая линия прогресса", AppearanceConfig.playerWavy.Bool(), true);
+                    cell.setTextAndCheck(getString(R.string.OEPlayerShowWave), isPlayerSeekbarWavy(), true);
                 } else if (position == miniPlayerWavyRow) {
-                    cell.setTextAndCheck("Волнистая линия в мини-плеере", AppearanceConfig.playerMiniWavy(), true);
+                    cell.setTextAndCheck(getString(R.string.OEPlayerMiniWavy), AppearanceConfig.playerMiniWavy(), false);
                 } else if (position == chatMediaSeekbarRow) {
-                    cell.setTextAndValueAndCheck(getString(R.string.OEAppearancePlayerChatSeekbar), getString(R.string.OEAppearancePlayerChatSeekbarDesc), AppearanceConfig.chatMediaSeekbarEnabled(), true, true);
+                    cell.setTextAndCheck(getString(R.string.OEAppearancePlayerChatSeekbar), AppearanceConfig.chatMediaSeekbarEnabled(), true);
                 } else if (position == classicPlayerSeekbarRow) {
-                    cell.setTextAndValueAndCheck(getString(R.string.OEAppearancePlayerClassicSeekbar), getString(R.string.OEAppearancePlayerClassicSeekbarDesc), AppearanceConfig.classicPlayerSeekbarEnabled(), true, true);
+                    boolean hasMore = mediaSeekbarStyleRow != -1;
+                    cell.setTextAndCheck(getString(R.string.OEAppearancePlayerClassicSeekbar), AppearanceConfig.classicPlayerSeekbarEnabled(), hasMore);
                 } else if (position == pauseOnMuteRow) {
-                    cell.setTextAndCheck("Пауза при отключении звука", AppearanceConfig.playerPauseOnMute(), true);
+                    cell.setTextAndCheck(getString(R.string.OEAppearancePlayerPauseOnMute), AppearanceConfig.playerPauseOnMute(), true);
                 } else if (position == resumeOnBluetoothRow) {
-                    cell.setTextAndCheck("Возобновлять при подключении Bluetooth", AppearanceConfig.playerResumeOnBluetooth(), true);
+                    cell.setTextAndCheck(getString(R.string.OEAppearancePlayerResumeOnBluetooth), AppearanceConfig.playerResumeOnBluetooth(), true);
                 } else if (position == lyricsAudioRecognitionRow) {
-                    cell.setTextAndValueAndCheck(getString(R.string.OEAppearancePlayerLyricsAudioRecognition), getString(R.string.OEAppearancePlayerLyricsAudioRecognitionDesc), AppearanceConfig.playerLyricsAudioRecognition(), true, true);
+                    boolean hasMore = songrecFetchCoverRow != -1;
+                    cell.setTextAndCheck(getString(R.string.OEAppearancePlayerLyricsAudioRecognition), AppearanceConfig.playerLyricsAudioRecognition(), hasMore);
                 } else if (position == songrecFetchCoverRow) {
-                    cell.setTextAndValueAndCheck(getString(R.string.OEAppearanceSongrecFetchCover), getString(R.string.OEAppearanceSongrecFetchCoverDesc), AppearanceConfig.songrecFetchCover(), true, true);
+                    cell.setTextAndCheck(getString(R.string.OEAppearanceSongrecFetchCover), AppearanceConfig.songrecFetchCover(), true);
                 } else if (position == songrecBackgroundRecognitionRow) {
-                    cell.setTextAndValueAndCheck(getString(R.string.OEAppearanceSongrecBackgroundRecognition), getString(R.string.OEAppearanceSongrecBackgroundRecognitionDesc), AppearanceConfig.songrecBackgroundRecognition(), true, true);
+                    cell.setTextAndCheck(getString(R.string.OEAppearanceSongrecBackgroundRecognition), AppearanceConfig.songrecBackgroundRecognition(), false);
                 } else if (position == lyricsExperimentalRow) {
-                    cell.setTextAndCheck(getString(R.string.OEAppearancePlayerLyricsExperimental), AppearanceConfig.playerLyricsExperimental(), true);
+                    cell.setTextAndCheck(getString(R.string.OEAppearancePlayerLyricsExperimental), AppearanceConfig.playerLyricsExperimental(), false);
                 } else if (position == lyricsTranslateRow) {
-                    cell.setTextAndValueAndCheck(getString(R.string.OEAppearancePlayerLyricsTranslate), getString(R.string.OEAppearancePlayerLyricsTranslateDesc), AppearanceConfig.playerLyricsTranslate(), true, true);
+                    cell.setTextAndCheck(getString(R.string.OEAppearancePlayerLyricsTranslate), AppearanceConfig.playerLyricsTranslate(), true);
                 } else if (position == lyricsAutoscrollRow) {
                     cell.setTextAndCheck(getString(R.string.OEAppearancePlayerLyricsAutoScroll), AppearanceConfig.playerLyricsAutoScroll(), true);
                 } else if (position == crossfadeRow) {
-                    cell.setTextAndValueAndCheck(getString(R.string.OEAppearancePlayerCrossfade), getString(R.string.OEAppearancePlayerCrossfadeDesc), AppearanceConfig.playerCrossfade(), true, true);
+                    cell.setTextAndCheck(getString(R.string.OEAppearancePlayerCrossfade), AppearanceConfig.playerCrossfade(), true);
                 }
             } else if (type == TYPE_SETTINGS) {
                 TextSettingsCell cell = (TextSettingsCell) holder.itemView;
@@ -660,22 +1336,27 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
                 } else if (position == actionButtonsRow) {
                     String active = AppearanceConfig.playerActionButtons();
                     String[] parts = (active != null && !active.isEmpty()) ? active.split(",") : new String[]{"speed", "lyrics", "playlist", "sleep", "queue"};
-                    StringBuilder sb = new StringBuilder();
-                    for (int i = 0; i < parts.length; i++) {
-                        if (i > 0) sb.append(", ");
-                        String a = parts[i].trim();
-                        if ("speed".equals(a)) sb.append("Скорость");
-                        else if ("lyrics".equals(a)) sb.append("Текст");
-                        else if ("playlist".equals(a)) sb.append("Плейлист");
-                        else if ("sleep".equals(a)) sb.append("Таймер");
-                        else if ("queue".equals(a)) sb.append("Очередь");
-                        else if ("share".equals(a)) sb.append("Поделиться");
-                        else if ("like".equals(a)) sb.append("В профиль");
+                    List<String> names = new ArrayList<>();
+                    for (String raw : parts) {
+                        String a = raw.trim();
+                        if ("speed".equals(a)) names.add(getString(R.string.OEPlayerSpeed));
+                        else if ("lyrics".equals(a)) names.add(getString(R.string.OEPlayerLyrics));
+                        else if ("playlist".equals(a)) names.add(getString(R.string.AudioAddToPlaylist));
+                        else if ("sleep".equals(a)) names.add(getString(R.string.OEAppearancePlayerSleepTimer));
+                        else if ("queue".equals(a)) names.add(getString(R.string.OEPlayerQueue));
+                        else if ("share".equals(a)) names.add(getString(R.string.Forward));
+                        else if ("like".equals(a)) names.add(getString(R.string.AudioSaveToMyProfile));
                     }
-                    cell.setTextAndValue("Кнопки панели действий", sb.toString(), true);
+                    String summary;
+                    if (names.size() <= 2) {
+                        summary = TextUtils.join(", ", names);
+                    } else {
+                        summary = names.get(0) + ", " + names.get(1) + " +" + (names.size() - 2);
+                    }
+                    cell.setTextAndValue(getString(R.string.OEPlayerActionButtons), summary, true);
                 } else if (position == seekbarIndicatorRow) {
                     int ind = AppearanceConfig.playerSeekbarIndicator();
-                    String indName = ind == 1 ? getString(R.string.OEPlayerSeekbarIndicatorBar) : ind == 2 ? "Скрыть" : getString(R.string.OEPlayerSeekbarIndicatorDot);
+                    String indName = ind == 1 ? getString(R.string.OEPlayerSeekbarIndicatorBar) : ind == 2 ? getString(R.string.OEPlayerSeekbarIndicatorNone) : getString(R.string.OEPlayerSeekbarIndicatorDot);
                     cell.setTextAndValue(getString(R.string.OEPlayerSeekbarIndicator), indName, true);
                 } else if (position == mediaSeekbarStyleRow) {
                     int style = AppearanceConfig.mediaSeekbarStyle();
@@ -685,6 +1366,12 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
                     int ind = AppearanceConfig.mediaSeekbarIndicator();
                     String indName = ind == 1 ? getString(R.string.OEPlayerSeekbarIndicatorDot) : ind == 2 ? getString(R.string.OEPlayerSeekbarIndicatorNone) : getString(R.string.OEPlayerSeekbarIndicatorBar);
                     cell.setTextAndValue(getString(R.string.OEAppearancePlayerMediaSeekbarIndicator), indName, false);
+                } else if (position == videoSeekbarIndicatorRow) {
+                    int ind = VideoSeekBarConfig.getIndicator();
+                    String indName = ind == VideoSeekBarConfig.INDICATOR_BAR ? getString(R.string.OEPlayerSeekbarIndicatorBar)
+                            : ind == VideoSeekBarConfig.INDICATOR_HIDDEN ? getString(R.string.OEPlayerSeekbarIndicatorNone)
+                            : getString(R.string.OEPlayerSeekbarIndicatorDot);
+                    cell.setTextAndValue(getString(R.string.OEPlayerSeekbarIndicator), indName, false);
                 } else if (position == colorStyleRow) {
                     int colorStyle = AppearanceConfig.playerColorStyle();
                     String colorName = colorStyle == 1 ? getString(R.string.OEAppearancePlayerColorStyleTheme) : getString(R.string.OEAppearancePlayerColorStyleCover);
@@ -705,38 +1392,12 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
                         default: resId = R.string.MonetPaletteTonalSpot; break;
                     }
                     cell.setTextAndValue(getString(R.string.MonetPaletteHeader), getString(resId), true);
-                } else if (position == coverShapeRow) {
-                    int shapeMode = AppearanceConfig.playerCoverShape();
-                    String shapeStr;
-                    if (shapeMode == AppearanceConfig.COVER_SHAPE_DISABLED) {
-                        shapeStr = getString(R.string.OEAppearancePlayerCoverShapeDisabled);
-                    } else if (shapeMode == AppearanceConfig.COVER_SHAPE_CYCLE) {
-                        shapeStr = getString(R.string.OEAppearancePlayerCoverShapeCycle);
-                    } else if (shapeMode == AppearanceConfig.COVER_SHAPE_RANDOM) {
-                        shapeStr = getString(R.string.OEAppearancePlayerCoverShapeRandom);
-                    } else if (shapeMode >= 0 && shapeMode < Md3AvatarShapes.SHAPE_NAMES.length) {
-                        shapeStr = Md3AvatarShapes.SHAPE_NAMES[shapeMode];
-                    } else {
-                        shapeStr = getString(R.string.OEAppearancePlayerCoverShapeCycle);
-                    }
-                    cell.setTextAndValue(getString(R.string.OEAppearancePlayerCoverShape), shapeStr, true);
-                } else if (position == miniCoverShapeRow) {
-                    int shapeMode = AppearanceConfig.playerMiniCoverShape();
-                    String shapeStr;
-                    if (shapeMode == AppearanceConfig.COVER_SHAPE_FOLLOW) {
-                        shapeStr = getString(R.string.OEAppearancePlayerCoverShapeFollow);
-                    } else if (shapeMode == AppearanceConfig.COVER_SHAPE_DISABLED) {
-                        shapeStr = getString(R.string.OEAppearancePlayerCoverShapeDisabled);
-                    } else if (shapeMode == AppearanceConfig.COVER_SHAPE_CYCLE) {
-                        shapeStr = getString(R.string.OEAppearancePlayerCoverShapeCycle);
-                    } else if (shapeMode == AppearanceConfig.COVER_SHAPE_RANDOM) {
-                        shapeStr = getString(R.string.OEAppearancePlayerCoverShapeRandom);
-                    } else if (shapeMode >= 0 && shapeMode < Md3AvatarShapes.SHAPE_NAMES.length) {
-                        shapeStr = Md3AvatarShapes.SHAPE_NAMES[shapeMode];
-                    } else {
-                        shapeStr = getString(R.string.OEAppearancePlayerCoverShapeFollow);
-                    }
-                    cell.setTextAndValue(getString(R.string.OEAppearancePlayerMiniCoverShape), shapeStr, true);
+
+                } else if (position == lyricsStyleRow) {
+                    String styleName = PlayerStyle.isExpressiveLyrics()
+                            ? getString(R.string.OEAppearancePlayerLyricsStyleExpressive)
+                            : getString(R.string.OEAppearancePlayerLyricsStyleStandard);
+                    cell.setTextAndValue(getString(R.string.OEAppearancePlayerLyricsStyle), styleName, true);
                 } else if (position == lyricsSourcesRow) {
                     cell.setTextAndValue(getString(R.string.OEAppearancePlayerLyricsSources), getString(R.string.OEAppearancePlayerLyricsSourcesDesc), true);
                 } else if (position == lyricsPriorityRow) {
@@ -748,28 +1409,18 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
                 } else if (position == lyricsTextSizeRow) {
                     int textSizeMode = AppearanceConfig.playerLyricsTextSize();
                     String textSizeName = textSizeMode == 0 ? getString(R.string.OEAppearancePlayerLyricsTextSizeNormal) : textSizeMode == 2 ? getString(R.string.OEAppearancePlayerLyricsTextSizeHuge) : getString(R.string.OEAppearancePlayerLyricsTextSizeLarge);
-                    cell.setTextAndValue(getString(R.string.OEAppearancePlayerLyricsTextSize), textSizeName, false);
+                    cell.setTextAndValue(getString(R.string.OEAppearancePlayerLyricsTextSize), textSizeName, true);
                 } else if (position == crossfadeDurationRow) {
                     int fadeIn = AppearanceConfig.playerCrossfadeFadeInDuration();
                     int fadeOut = AppearanceConfig.playerCrossfadeFadeOutDuration();
-                    String summary = org.telegram.messenger.LocaleController.formatPluralString("Seconds", fadeIn) + " · " + org.telegram.messenger.LocaleController.formatPluralString("Seconds", fadeOut);
+                    String summary = LocaleController.formatPluralString("Seconds", fadeIn) + " · " + LocaleController.formatPluralString("Seconds", fadeOut);
                     cell.setTextAndValue(getString(R.string.OEAppearancePlayerCrossfadeDuration), summary, true);
                 } else if (position == playlistsRow) {
                     cell.setTextAndValue(getString(R.string.OEPlayerLocalPlaylists), getString(R.string.OEPlayerLocalPlaylistsDesc), true);
                 } else if (position == sleepTimerRow) {
                     SleepTimer timer = SleepTimer.getInstance();
                     String timerStatus = timer.isRunning() ? timer.getFormattedRemaining() : getString(R.string.OEAppearancePlayerSleepTimerOff);
-                    cell.setTextAndValue(getString(R.string.OEAppearancePlayerSleepTimer), timerStatus, true);
-                }
-            } else if (type == TYPE_DETAIL_SETTINGS) {
-                TextDetailSettingsCell cell = (TextDetailSettingsCell) holder.itemView;
-                if (position == lyricsStyleRow) {
-                    cell.setMultilineDetail(true);
-                    String styleName = PlayerStyle.isExpressiveLyrics()
-                            ? getString(R.string.OEAppearancePlayerLyricsStyleExpressive)
-                            : getString(R.string.OEAppearancePlayerLyricsStyleStandard);
-                    String detail = styleName + " · " + getString(R.string.OEAppearancePlayerLyricsStyleDesc);
-                    cell.setTextAndValue(getString(R.string.OEAppearancePlayerLyricsStyle), detail, true);
+                    cell.setTextAndValue(getString(R.string.OEAppearancePlayerSleepTimer), timerStatus, false);
                 }
             }
         }
@@ -1300,13 +1951,13 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
                 "like"
         };
         CharSequence[] items = new CharSequence[]{
-                "Скорость",
-                "Текст песни",
-                "Добавить в плейлист",
-                "Таймер сна",
-                "Очередь (Далее)",
-                "Поделиться",
-                "Сохранить в профиль"
+                getString(R.string.OEPlayerSpeed),
+                getString(R.string.OEPlayerLyrics),
+                getString(R.string.AudioAddToPlaylist),
+                getString(R.string.OEAppearancePlayerSleepTimer),
+                getString(R.string.OEPlayerQueue),
+                getString(R.string.Forward),
+                getString(R.string.AudioSaveToMyProfile)
         };
         String currentActions = AppearanceConfig.playerActionButtons();
         boolean[] checked = new boolean[keys.length];
@@ -1315,7 +1966,7 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
         }
 
         AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), getResourceProvider());
-        builder.setTitle("Кнопки панели действий");
+        builder.setTitle(getString(R.string.OEPlayerActionButtons));
 
         ScrollView scrollView = new ScrollView(getParentActivity());
         LinearLayout container = new LinearLayout(getParentActivity());
@@ -1381,6 +2032,6 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
 
     @Override
     public int getSearchIcon() {
-        return R.drawable.baseline_music_note_outline_24;
+        return R.drawable.msg_filled_data_music;
     }
 }

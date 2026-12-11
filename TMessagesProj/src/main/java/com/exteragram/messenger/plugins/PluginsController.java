@@ -136,6 +136,26 @@ public abstract class PluginsController {
 
     public abstract void setPluginSetting(String pluginId, String key, Object value);
 
+    public void setPluginSettingBoolean(String pluginId, String key, boolean value) {
+        setPluginSetting(pluginId, key, value);
+    }
+
+    public void setPluginSettingInt(String pluginId, String key, int value) {
+        setPluginSetting(pluginId, key, value);
+    }
+
+    public void setPluginSettingLong(String pluginId, String key, long value) {
+        setPluginSetting(pluginId, key, value);
+    }
+
+    public void setPluginSettingFloat(String pluginId, String key, float value) {
+        setPluginSetting(pluginId, key, value);
+    }
+
+    public void setPluginSettingString(String pluginId, String key, String value) {
+        setPluginSetting(pluginId, key, value);
+    }
+
     public abstract void setPluginSettingAndTriggerOnChange(String pluginId, String key, Object value,
                                                             com.chaquo.python.PyObject onChangeCallback);
 
@@ -149,6 +169,21 @@ public abstract class PluginsController {
     public abstract android.content.SharedPreferences getPreferences();
 
     public abstract void executeOnAppEvent(String eventType);
+
+    public org.telegram.messenger.SendMessagesHelper.SendMessageParams executeSendMessageHook(
+            int account, org.telegram.messenger.SendMessagesHelper.SendMessageParams params) {
+        app.exteraless.plugins.PluginsController impl = app.exteraless.plugins.PluginsController.getInstance();
+        if (!impl.hasSendMessageHooks()) {
+            return params;
+        }
+        app.exteraless.plugins.HookResult hookResult = impl.executeOnSendMessageHook(account, params);
+        if (hookResult.isCancel()) {
+            return null;
+        }
+        org.telegram.messenger.SendMessagesHelper.SendMessageParams replacement =
+                hookResult.replacement(org.telegram.messenger.SendMessagesHelper.SendMessageParams.class);
+        return replacement != null ? replacement : params;
+    }
 
     public abstract void addXposedHook(String pluginId, de.robv.android.xposed.XC_MethodHook.Unhook unhook);
 

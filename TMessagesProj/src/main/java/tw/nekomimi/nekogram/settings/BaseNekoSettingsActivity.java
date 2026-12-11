@@ -125,12 +125,6 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
 
         listView = new app.exteraless.appearance.SectionCardRecyclerView(context);
         listView.ignoreBlurTopPadding = needActionBarBlur();
-        listView.addOnScrollListener(new RecyclerView.OnScrollListener() {
-            @Override
-            public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
-                frameLayout.invalidateBlur();
-            }
-        });
         listView.additionalClipBottom = dp(200);
         listView.setLayoutManager(layoutManager = new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false));
         listView.setVerticalScrollBarEnabled(false);
@@ -396,20 +390,95 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
     }
 
     @Override
+    public ArrayList<org.telegram.ui.ActionBar.ThemeDescription> getThemeDescriptions() {
+        ArrayList<org.telegram.ui.ActionBar.ThemeDescription> themeDescriptions = new ArrayList<>();
+        org.telegram.ui.ActionBar.ThemeDescription.ThemeDescriptionDelegate delegate = () -> {
+            if (fragmentView != null) {
+                fragmentView.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
+            }
+            if (actionBar != null) {
+                if (hasWhiteActionBar()) {
+                    actionBar.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
+                    actionBar.setItemsColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText), false);
+                    actionBar.setTitleColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
+                } else {
+                    actionBar.setBackgroundColor(getThemedColor(Theme.key_actionBarDefault));
+                    actionBar.setItemsColor(getThemedColor(Theme.key_actionBarDefaultIcon), false);
+                    actionBar.setTitleColor(getThemedColor(Theme.key_actionBarDefaultTitle));
+                }
+                getBaseSimpleGlass().updateActionBarFadeDrawable(actionBar);
+            }
+            if (listView != null) {
+                listView.getRecycledViewPool().clear();
+                listView.invalidateItemDecorations();
+                listView.invalidate();
+            }
+            if (listAdapter != null) {
+                listAdapter.notifyDataSetChanged();
+            }
+        };
+
+        themeDescriptions.add(new org.telegram.ui.ActionBar.ThemeDescription(fragmentView, org.telegram.ui.ActionBar.ThemeDescription.FLAG_BACKGROUND, null, null, null, delegate, Theme.key_windowBackgroundGray));
+        if (hasWhiteActionBar()) {
+            themeDescriptions.add(new org.telegram.ui.ActionBar.ThemeDescription(actionBar, org.telegram.ui.ActionBar.ThemeDescription.FLAG_BACKGROUND, null, null, null, null, Theme.key_windowBackgroundWhite));
+            themeDescriptions.add(new org.telegram.ui.ActionBar.ThemeDescription(actionBar, org.telegram.ui.ActionBar.ThemeDescription.FLAG_AB_ITEMSCOLOR, null, null, null, null, Theme.key_windowBackgroundWhiteBlackText));
+            themeDescriptions.add(new org.telegram.ui.ActionBar.ThemeDescription(actionBar, org.telegram.ui.ActionBar.ThemeDescription.FLAG_AB_TITLECOLOR, null, null, null, null, Theme.key_windowBackgroundWhiteBlackText));
+        } else {
+            themeDescriptions.add(new org.telegram.ui.ActionBar.ThemeDescription(actionBar, org.telegram.ui.ActionBar.ThemeDescription.FLAG_BACKGROUND, null, null, null, null, Theme.key_actionBarDefault));
+            themeDescriptions.add(new org.telegram.ui.ActionBar.ThemeDescription(actionBar, org.telegram.ui.ActionBar.ThemeDescription.FLAG_AB_ITEMSCOLOR, null, null, null, null, Theme.key_actionBarDefaultIcon));
+            themeDescriptions.add(new org.telegram.ui.ActionBar.ThemeDescription(actionBar, org.telegram.ui.ActionBar.ThemeDescription.FLAG_AB_TITLECOLOR, null, null, null, null, Theme.key_actionBarDefaultTitle));
+        }
+        themeDescriptions.add(new org.telegram.ui.ActionBar.ThemeDescription(listView, org.telegram.ui.ActionBar.ThemeDescription.FLAG_LISTGLOWCOLOR, null, null, null, null, Theme.key_actionBarDefault));
+        themeDescriptions.add(new org.telegram.ui.ActionBar.ThemeDescription(listView, org.telegram.ui.ActionBar.ThemeDescription.FLAG_SELECTOR, null, null, null, null, Theme.key_listSelector));
+        themeDescriptions.add(new org.telegram.ui.ActionBar.ThemeDescription(listView, 0, new Class[]{View.class}, Theme.dividerPaint, null, null, Theme.key_divider));
+        themeDescriptions.add(new org.telegram.ui.ActionBar.ThemeDescription(listView, 0, new Class[]{HeaderCell.class}, new String[]{"textView"}, null, null, null, Theme.key_windowBackgroundWhiteBlueHeader));
+        themeDescriptions.add(new org.telegram.ui.ActionBar.ThemeDescription(listView, 0, new Class[]{TextSettingsCell.class}, new String[]{"textView"}, null, null, null, Theme.key_windowBackgroundWhiteBlackText));
+        themeDescriptions.add(new org.telegram.ui.ActionBar.ThemeDescription(listView, 0, new Class[]{TextSettingsCell.class}, new String[]{"valueTextView"}, null, null, null, Theme.key_windowBackgroundWhiteValueText));
+        themeDescriptions.add(new org.telegram.ui.ActionBar.ThemeDescription(listView, 0, new Class[]{TextCheckCell.class}, new String[]{"textView"}, null, null, null, Theme.key_windowBackgroundWhiteBlackText));
+        themeDescriptions.add(new org.telegram.ui.ActionBar.ThemeDescription(listView, 0, new Class[]{TextCheckCell.class}, new String[]{"valueTextView"}, null, null, null, Theme.key_windowBackgroundWhiteGrayText2));
+        themeDescriptions.add(new org.telegram.ui.ActionBar.ThemeDescription(listView, 0, new Class[]{TextCheckCell.class}, new String[]{"checkBox"}, null, null, null, Theme.key_switchTrack));
+        themeDescriptions.add(new org.telegram.ui.ActionBar.ThemeDescription(listView, 0, new Class[]{TextCheckCell.class}, new String[]{"checkBox"}, null, null, null, Theme.key_switchTrackChecked));
+        themeDescriptions.add(new org.telegram.ui.ActionBar.ThemeDescription(listView, 0, new Class[]{TextDetailSettingsCell.class}, new String[]{"textView"}, null, null, null, Theme.key_windowBackgroundWhiteBlackText));
+        themeDescriptions.add(new org.telegram.ui.ActionBar.ThemeDescription(listView, 0, new Class[]{TextDetailSettingsCell.class}, new String[]{"valueTextView"}, null, null, null, Theme.key_windowBackgroundWhiteGrayText2));
+        themeDescriptions.add(new org.telegram.ui.ActionBar.ThemeDescription(listView, 0, new Class[]{TextInfoPrivacyCell.class}, new String[]{"textView"}, null, null, null, Theme.key_windowBackgroundWhiteGrayText4));
+        return themeDescriptions;
+    }
+
+    @Override
     public boolean isSupportEdgeToEdge() {
         return true;
     }
 
-    @Override
-    public void onInsets(int left, int top, int right, int bottom) {
+    protected int getListTopExtraPadding() {
+        return 0;
+    }
+
+    private void applyListViewInsets(int top, int bottom) {
         if (listView != null) {
             if (needActionBarBlur()) {
-                org.telegram.utils.glass.BaseFragmentSimpleGlass.setListViewParams(listView, top, bottom, ActionBar.getCurrentActionBarHeight(), 0);
+                int safeTop = (actionBar != null && actionBar.getOccupyStatusBar())
+                        ? Math.max(top, AndroidUtilities.statusBarHeight)
+                        : top;
+                int headerHeight = ActionBar.getCurrentActionBarHeight()
+                        + (actionBar != null ? actionBar.getExtraHeight() : 0)
+                        + getListTopExtraPadding();
+                org.telegram.utils.glass.BaseFragmentSimpleGlass.setListViewParams(listView, safeTop, bottom, headerHeight, 0);
             } else {
                 listView.setPadding(0, 0, 0, bottom);
             }
             listView.setClipToPadding(false);
         }
+    }
+
+    @Override
+    protected void onViewCreated(View view) {
+        super.onViewCreated(view);
+        applyListViewInsets(mSystemInsets.top, mSystemInsets.bottom);
+    }
+
+    @Override
+    public void onInsets(int left, int top, int right, int bottom) {
+        applyListViewInsets(top, bottom);
     }
 
     private class BlurContentView extends SizeNotifierFrameLayout {
@@ -419,21 +488,6 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
 
         public BlurContentView(Context context) {
             super(context);
-            needBlur = false;
-            blurBehindViews.add(this);
-        }
-
-        @Override
-        protected void drawList(Canvas blurCanvas, boolean top, ArrayList<IViewWithInvalidateCallback> views) {
-            for (int j = 0; j < listView.getChildCount(); j++) {
-                View child = listView.getChildAt(j);
-                if (child.getY() < listView.blurTopPadding + dp(100)) {
-                    int restore = blurCanvas.save();
-                    blurCanvas.translate(getX() + child.getX(), getY() + listView.getY() + child.getY());
-                    child.draw(blurCanvas);
-                    blurCanvas.restoreToCount(restore);
-                }
-            }
         }
 
         @Override
@@ -442,7 +496,7 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
             if (hasWhiteActionBar() && listView.canScrollVertically(-1)) {
                 rectTmp.set(0, 0, getMeasuredWidth(), 1);
                 blurScrimPaint.setColor(getThemedColor(Theme.key_divider));
-                drawBlurRect(canvas, getY(), rectTmp, blurScrimPaint, true);
+                canvas.drawRect(rectTmp, blurScrimPaint);
             }
         }
     }
@@ -685,7 +739,7 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
 
             ImageView searchIcon = new ImageView(parent);
             searchIcon.setScaleType(ImageView.ScaleType.CENTER);
-            searchIcon.setImageResource(R.drawable.ic_ab_search_solar);
+            searchIcon.setImageResource(R.drawable.msg_search);
             searchIcon.setColorFilter(new PorterDuffColorFilter(getThemedColor(Theme.key_windowBackgroundWhiteGrayIcon), PorterDuff.Mode.MULTIPLY));
             searchFrame.addView(searchIcon, LayoutHelper.createFrame(48, 48, Gravity.LEFT | Gravity.CENTER_VERTICAL));
 
@@ -709,6 +763,69 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
             clearButton.setLayoutParams(new FrameLayout.LayoutParams(clearSize, clearSize, Gravity.END | Gravity.CENTER_VERTICAL));
             searchFrame.addView(clearButton);
             containerLayout.addView(searchFrame);
+
+            // MD3 segmented search algorithm selector (Hybrid / Exact / Fuzzy), synced with SettingsHelper
+            final LinearLayout algoRow = new LinearLayout(parent);
+            algoRow.setOrientation(LinearLayout.HORIZONTAL);
+            algoRow.setGravity(Gravity.CENTER_VERTICAL);
+            algoRow.setPadding(dp(4), dp(4), dp(4), dp(4));
+            algoRow.setBackground(Theme.createRoundRectDrawable(dp(20),
+                    Theme.multAlpha(getThemedColor(Theme.key_windowBackgroundWhiteBlackText), 0.06f)));
+            final int[] searchAlgos = {
+                    SettingsHelper.SEARCH_ALGO_HYBRID,
+                    SettingsHelper.SEARCH_ALGO_EXACT,
+                    SettingsHelper.SEARCH_ALGO_FUZZY
+            };
+            final int[] searchAlgoLabels = {
+                    R.string.OESearchAlgoHybrid,
+                    R.string.OESearchAlgoExact,
+                    R.string.OESearchAlgoFuzzy
+            };
+            final android.widget.TextView[] algoChips = new android.widget.TextView[searchAlgos.length];
+            final Runnable[] runSearchRef = new Runnable[1];
+            final Runnable updateAlgoChips = () -> {
+                int activeAlgo = SettingsHelper.getSearchAlgorithm();
+                int activeBg = getThemedColor(Theme.key_featuredStickers_addButton);
+                int activeText = getThemedColor(Theme.key_featuredStickers_buttonText);
+                int inactiveText = Theme.multAlpha(getThemedColor(Theme.key_windowBackgroundWhiteBlackText), 0.78f);
+                for (int i = 0; i < searchAlgos.length; i++) {
+                    boolean active = searchAlgos[i] == activeAlgo;
+                    algoChips[i].setTextColor(active ? activeText : inactiveText);
+                    algoChips[i].setBackground(Theme.createSimpleSelectorRoundRectDrawable(
+                            dp(16), active ? activeBg : android.graphics.Color.TRANSPARENT, Theme.multAlpha(activeBg, 0.16f)));
+                }
+            };
+            for (int i = 0; i < searchAlgos.length; i++) {
+                final int algo = searchAlgos[i];
+                android.widget.TextView chip = new android.widget.TextView(parent);
+                chip.setText(getString(searchAlgoLabels[i]));
+                chip.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 13);
+                chip.setTypeface(AndroidUtilities.bold());
+                chip.setPadding(dp(8), 0, dp(8), 0);
+                chip.setGravity(Gravity.CENTER);
+                chip.setSingleLine(true);
+                chip.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                chip.setOnClickListener(v -> {
+                    if (SettingsHelper.getSearchAlgorithm() != algo) {
+                        SettingsHelper.setSearchAlgorithm(algo);
+                        updateAlgoChips.run();
+                        if (runSearchRef[0] != null) {
+                            runSearchRef[0].run();
+                        }
+                    }
+                });
+                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, dp(32), 1f);
+                if (i > 0) {
+                    clp.leftMargin = dp(4);
+                }
+                algoRow.addView(chip, clp);
+                algoChips[i] = chip;
+            }
+            updateAlgoChips.run();
+            LinearLayout.LayoutParams algoRowLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            algoRowLp.setMargins(dp(12), dp(8), dp(12), dp(6));
+            containerLayout.addView(algoRow, algoRowLp);
 
             AlertDialog.Builder builder = new AlertDialog.Builder(parent, resourceProvider);
             builder.setView(containerLayout);
@@ -789,6 +906,35 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
 
             containerLayout.addView(searchListView, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT));
 
+            runSearchRef[0] = () -> {
+                String q = searchField.getText() == null ? "" : searchField.getText().toString().trim();
+                currentQuery[0] = q.toLowerCase();
+                filtered.clear();
+                if (q.isEmpty()) {
+                    filtered.addAll(results);
+                } else {
+                    int algo = SettingsHelper.getSearchAlgorithm();
+                    int highlightColor = getThemedColor(Theme.key_windowBackgroundWhiteBlueText4);
+                    ArrayList<android.util.Pair<Double, SettingsSearchResult>> scored = new ArrayList<>();
+                    for (SettingsSearchResult item : results) {
+                        String[] pathParts = item.path2 != null ? new String[]{item.path1, item.path2} : new String[]{item.path1};
+                        SettingsHelper.SearchMatchResult match = SettingsHelper.matchSearchItem(
+                                item.searchTitle == null ? "" : item.searchTitle,
+                                pathParts, q, algo, highlightColor);
+                        if (match != null && match.score > 0) {
+                            scored.add(new android.util.Pair<>(match.score, item));
+                        }
+                    }
+                    java.util.Collections.sort(scored, (a, b) -> Double.compare(b.first, a.first));
+                    for (android.util.Pair<Double, SettingsSearchResult> pair : scored) {
+                        filtered.add(pair.second);
+                    }
+                }
+                adapter.notifyDataSetChanged();
+                searchIcon.setVisibility(q.length() > 20 ? View.GONE : View.VISIBLE);
+                clearButton.setVisibility(q.isEmpty() ? View.GONE : View.VISIBLE);
+            };
+
             searchField.addTextChangedListener(new TextWatcher() {
                 @Override
                 public void beforeTextChanged(CharSequence s, int start, int count, int after) {
@@ -801,28 +947,7 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
                 @SuppressLint("NotifyDataSetChanged")
                 @Override
                 public void afterTextChanged(Editable s) {
-                    String q = s.toString().toLowerCase().trim();
-                    currentQuery[0] = q;
-                    filtered.clear();
-                    if (q.isEmpty()) {
-                        filtered.addAll(results);
-                    } else {
-                        String[] parts = q.split("\\s+");
-                        for (SettingsSearchResult item : results) {
-                            String title = item.searchTitle == null ? "" : item.searchTitle.toLowerCase();
-                            boolean ok = true;
-                            for (String p : parts) {
-                                if (!title.contains(p)) {
-                                    ok = false;
-                                    break;
-                                }
-                            }
-                            if (ok) filtered.add(item);
-                        }
-                    }
-                    adapter.notifyDataSetChanged();
-                    searchIcon.setVisibility(q.length() > 20 ? View.GONE : View.VISIBLE);
-                    clearButton.setVisibility(q.isEmpty() ? View.GONE : View.VISIBLE);
+                    runSearchRef[0].run();
                 }
             });
 

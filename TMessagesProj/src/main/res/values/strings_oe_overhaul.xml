@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Haptics -->
+    <string name="MoltenHapticsIntensity">Haptic Intensity</string>
+    <string name="MoltenHapticsOff">Off</string>
+    <string name="MoltenHapticsSubtle">Subtle</string>
+    <string name="MoltenHapticsBalanced">Balanced</string>
+    <string name="MoltenHapticsExpressive">Expressive</string>
+
+    <!-- Monet -->
+    <string name="MoltenMonetTrueAmoled">True AMOLED over Monet</string>
+    <string name="MoltenMonetCustomSeed">Custom Monet Seed Color</string>
+
+    <!-- Crash Reports -->
+    <string name="MoltenCrashSendToBot">Send to @moltengrambot</string>
+    <string name="MoltenCrashAutoSendBot">Auto-open @moltengrambot on crash</string>
+
+    <!-- Video Seekbar -->
+    <string name="VideoSeekbarStyle">Video Seekbar Style</string>
+    <string name="VideoSeekbarModeFollowAudio">Follow Audio Player</string>
+    <string name="VideoSeekbarModeDefault">Default</string>
+    <string name="VideoSeekbarModeMd3">Material 3</string>
+    <string name="VideoSeekbarModeWavy">Wavy</string>
+    <string name="VideoSeekbarWaveAmplitude">Wave Amplitude</string>
+    <string name="VideoSeekbarWaveSpeed">Wave Speed</string>
+    <string name="VideoSeekbarThickness">Seekbar Thickness</string>
+    <string name="VideoSeekbarIndicator">Seekbar Indicator</string>
+
+    <!-- Message Delete Animation -->
+    <string name="MessageDeleteAnimation">Message Delete Animation</string>
+    <string name="MessageDeleteAnimationOff">Off</string>
+    <string name="MessageDeleteAnimationMd3Spring">MD3 Spring Scale &amp; Fade</string>
+    <string name="MessageDeleteAnimationDissolve">Dissolve</string>
+
+    <!-- UI Style Preset -->
+    <string name="OEUiStyleSection">Interface Style</string>
+    <string name="OEUiStylePreset">UI Style Preset</string>
+    <string name="OEUiStylePresetInfo">Instantly switch between Classic Telegram, Material 3 Expressive, and Liquid Glass without restarting.</string>
+    <string name="OEUiStylePresetClassic">Classic Telegram</string>
+    <string name="OEUiStylePresetMd3">Material 3 Expressive</string>
+    <string name="OEUiStylePresetLiquidGlass">Liquid Glass</string>
+    <string name="OEUiStylePresetCustom">Custom</string>
+</resources>

@@ -74,6 +74,17 @@ object ChatsConfig {
         return if (anim in MESSAGE_ANIM_DEFAULT..MESSAGE_ANIM_POP) anim else MESSAGE_ANIM_DEFAULT
     }
 
+    /** Message delete animation style: 0=Off, 1=MD3 Spring Scale+Fade, 2=Dissolve. */
+    @JvmField
+    val deleteAnimationStyle = addConfig("OEChatsDeleteAnimationStyle", ConfigItem.configTypeInt, 1)
+
+    @JvmStatic
+    fun deleteAnimationStyle(): Int {
+        ensureLoaded()
+        val v = deleteAnimationStyle.Int()
+        return if (v in 0..2) v else 1
+    }
+
     // ---- Ответы ----
 
     /** Цветной фон блока ответа. */
@@ -225,6 +236,33 @@ object ChatsConfig {
 
     @JvmField
     val inlineMathCurrency = addConfig("OEChatsInlineMathCurrency", ConfigItem.configTypeBool, true)
+
+    @JvmField
+    val inlineMathCalculator = addConfig("OEChatsInlineMathCalculator", ConfigItem.configTypeBool, true)
+
+    /** Валюты, которых нет в кэше курсов, спрашивать у @calcmulabot. */
+    @JvmField
+    val inlineMathCalcmula = addConfig("OEChatsInlineMathCalcmula", ConfigItem.configTypeBool, true)
+
+    @JvmField
+    val inlineMathUnits = addConfig("OEChatsInlineMathUnits", ConfigItem.configTypeBool, true)
+
+    @JvmField
+    val inlineMathTimeZones = addConfig("OEChatsInlineMathTimeZones", ConfigItem.configTypeBool, true)
+
+    @JvmField
+    val inlineMathGrouping = addConfig("OEChatsInlineMathGrouping", ConfigItem.configTypeBool, false)
+
+    @JvmField
+    val inlineMathDegrees = addConfig("OEChatsInlineMathDegrees", ConfigItem.configTypeBool, true)
+
+    /** 0 авто, 1 метрическая, 2 имперская, см. InlineResults. */
+    @JvmField
+    val inlineMathMeasureSystem = addConfig("OEChatsInlineMathMeasureSystem", ConfigItem.configTypeInt, 0)
+
+    /** Код валюты, пусто значит по номеру телефона. */
+    @JvmField
+    val inlineMathTargetCurrency = addConfig("OEChatsInlineMathTargetCurrency", ConfigItem.configTypeString, "")
 
     /**
      * Отправлять фото в высоком качестве по умолчанию. Дефолт true, как в exteraGram.

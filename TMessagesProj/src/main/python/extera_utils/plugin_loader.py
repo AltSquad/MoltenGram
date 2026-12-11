@@ -24,6 +24,7 @@ import sys
 import threading
 import time
 import types
+import weakref
 from collections import namedtuple
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Dict, List, Optional
@@ -67,7 +68,7 @@ __all__ = [
     "call_app_event",
     "call_send_message_hook", "call_pre_request_hook", "call_post_request_hook",
     "call_update_hook", "call_updates_hook",
-    "get_settings_json", "notify_setting_changed", "invalidate_settings_mirror",
+    "get_settings_json", "release_settings", "notify_setting_changed", "invalidate_settings_mirror",
     "dispatch_setting_click",
     "is_loaded", "plugins", "PluginRecord", "start_dev_server",
     "plugin_context", "current_plugin_id",
@@ -205,6 +206,11 @@ def _ensure_plugins_dir_on_path() -> None:
     plugins_dir = _plugins_dir_path()
     if plugins_dir and plugins_dir not in sys.path:
         sys.path.append(plugins_dir)
+    try:
+        from . import audit_gate
+        audit_gate._runtime_paths()
+    except Exception:
+        pass
 
 
 _plugins_dir_cached: Optional[str] = None
@@ -432,13 +438,14 @@ def _deny_internal_import(name, fromlist=()) -> None:
 #: его 71 плагин из каталога зовёт ради имени пользователя по id, и отказ
 #: сломал бы их, ничего не защитив, — за чтение переписки отвечает
 #: MessagesStorage, он и закрыт.
-_JAVA_CLASS_RULES = {
+_JAVA_CLASS_RULES = types.MappingProxyType({
     "org.telegram.messenger.SendMessagesHelper": "messages.send",
     "org.telegram.messenger.MessagesStorage": "messages.read",
     "org.telegram.tgnet.ConnectionsManager": ("messages.read", "messages.send"),
     "android.content.ContentResolver": "files",
     "android.provider.MediaStore": "files",
     "de.robv.android.xposed.": "hooks",
+    "com.exteragram.hook.": "hooks",
     "java.security.KeyStore": "hooks",
     "android.security.keystore.": "hooks",
     # Загрузка dex — произвольный Java-код в нашем процессе, та же власть,
@@ -454,7 +461,7 @@ _JAVA_CLASS_RULES = {
     "java.nio.channels.SocketChannel": PERM_NETWORK,
     "java.nio.channels.DatagramChannel": PERM_NETWORK,
     "java.nio.channels.ServerSocketChannel": PERM_NETWORK,
-}
+})
 
 #: Java-классы, которые плагину не отдаются ни при каком разрешении.
 #:
@@ -478,23 +485,50 @@ _JAVA_CLASS_DENIED = frozenset({
     "app.exteraless.plugins.menus.MenusController",
     "java.lang.ProcessBuilder",
     "java.lang.Process",
+    "java.lang.ProcessImpl",
+    "java.lang.UNIXProcess",
+    "app.exteraless.shizuku.ShizukuController",
+    "app.exteraless.shizuku.ShizukuConfig",
+    "app.exteraless.shizuku.ShizukuSettingsActivity",
+    "rikka.shizuku.Shizuku",
+    "sun.misc.Unsafe",
+    "jdk.internal.misc.Unsafe",
 })
 
+_JAVA_CLASS_DENIED_PREFIXES = (
+    "app.exteraless.shizuku.",
+    "rikka.shizuku.",
+    "moe.shizuku.",
+)
+
 _DENIED_CLASS_PACKAGES = frozenset(
-    name.rpartition(".")[0] for name in _JAVA_CLASS_DENIED)
+    {name.rpartition(".")[0] for name in _JAVA_CLASS_DENIED}
+    | {p.rstrip(".") for p in _JAVA_CLASS_DENIED_PREFIXES}
+)
+
+
+def _is_denied_java_class(name) -> bool:
+    if type(name) is not str:
+        return False
+    if name in _JAVA_CLASS_DENIED:
+        return True
+    for prefix in _JAVA_CLASS_DENIED_PREFIXES:
+        if name.startswith(prefix):
+            return True
+    return False
 
 
 def _deny_denied_java_class(name, fromlist=()) -> None:
     if type(name) is not str:
         return
-    if name not in _JAVA_CLASS_DENIED and name not in _DENIED_CLASS_PACKAGES:
+    if not _is_denied_java_class(name) and name not in _DENIED_CLASS_PACKAGES:
         return
     candidates = [name]
     if fromlist:
         candidates.extend(f"{name}.{item}" for item in fromlist
                           if isinstance(item, str) and item != "*")
     for candidate in candidates:
-        if candidate not in _JAVA_CLASS_DENIED:
+        if not _is_denied_java_class(candidate):
             continue
         if unsafe_mode() or _engine_lookup():
             return
@@ -510,49 +544,51 @@ def _deny_denied_java_class(name, fromlist=()) -> None:
         raise ImportError(f"{candidate} is not available to plugins")
 
 
-_class_permission_cache = {}
-_NO_PERMISSION = object()
+def _make_java_class_lookups(_rules=_JAVA_CLASS_RULES, _denied=_JAVA_CLASS_DENIED):
+    _perm_cache = {}
+    _no_perm = object()
+    _plain_cache = set()
 
-
-def java_class_permission(name):
-    """Разрешение, нужное для класса, или None."""
-    if not name:
+    def _uncached(name):
+        exact = _rules.get(name)
+        if exact is not None:
+            return exact
+        for prefix, perm in _rules.items():
+            if prefix.endswith(".") and name.startswith(prefix):
+                return perm
         return None
-    cached = _class_permission_cache.get(name)
-    if cached is not None:
-        return None if cached is _NO_PERMISSION else cached
-    perm = _java_class_permission_uncached(name)
-    if len(_class_permission_cache) < 4096:
-        _class_permission_cache[name] = _NO_PERMISSION if perm is None else perm
-    return perm
 
+    def _perm(name):
+        """Разрешение, нужное для класса, или None."""
+        if not name:
+            return None
+        cached = _perm_cache.get(name)
+        if cached is not None:
+            return None if cached is _no_perm else cached
+        perm = _uncached(name)
+        if len(_perm_cache) < 4096:
+            _perm_cache[name] = _no_perm if perm is None else perm
+        return perm
 
-def _java_class_permission_uncached(name):
-    exact = _JAVA_CLASS_RULES.get(name)
-    if exact is not None:
-        return exact
-    for prefix, perm in _JAVA_CLASS_RULES.items():
-        if prefix.endswith(".") and name.startswith(prefix):
-            return perm
-    return None
-
-
-_plain_java_classes = set()
-
-
-def plain_java_class(name) -> bool:
-    if type(name) is not str:
-        return False
-    if name in _plain_java_classes:
+    def _plain(name) -> bool:
+        if type(name) is not str:
+            return False
+        if name in _plain_cache:
+            return True
+        if name in _denied or _perm(name) is not None:
+            return False
+        from .class_aliases import is_plain
+        if not is_plain(name):
+            return False
+        if len(_plain_cache) < 4096:
+            _plain_cache.add(name)
         return True
-    if name in _JAVA_CLASS_DENIED or java_class_permission(name) is not None:
-        return False
-    from .class_aliases import is_plain
-    if not is_plain(name):
-        return False
-    if len(_plain_java_classes) < 4096:
-        _plain_java_classes.add(name)
-    return True
+
+    return _perm, _uncached, _plain
+
+
+java_class_permission, _java_class_permission_uncached, plain_java_class = _make_java_class_lookups()
+del _make_java_class_lookups
 
 
 def engine_java_class(name):
@@ -604,7 +640,7 @@ def guard_java_class(name):
     """
     if unsafe_mode() or _engine_lookup():
         return True
-    if name in _JAVA_CLASS_DENIED:
+    if _is_denied_java_class(name):
         pid = plugin_frame_owner()
         if pid is not None:
             _log_once(f"{pid}|jclass|{name}",
@@ -671,7 +707,7 @@ def _reflection_verdict_uncached(name):
         name = resolve(name)
     except Exception:
         pass
-    if name in _JAVA_CLASS_DENIED:
+    if _is_denied_java_class(name):
         return "deny"
     if name in _UNSAFE_CLASSES:
         return "native"
@@ -851,19 +887,65 @@ def plugin_files(plugin_id: str):
     return out
 
 
+_adopted_code = {}
+_ADOPTED_CODE_MAX = 20000
+
+
+def adopt_code(code, plugin_id: str) -> None:
+    pending = [code]
+    while pending:
+        current = pending.pop()
+        if type(current) is not types.CodeType:
+            continue
+        key = id(current)
+        if key in _adopted_code or len(_adopted_code) >= _ADOPTED_CODE_MAX:
+            continue
+        try:
+            ref = weakref.ref(current, lambda _, key=key: _adopted_code.pop(key, None))
+        except TypeError:
+            continue
+        _adopted_code[key] = (ref, plugin_id)
+        pending.extend(current.co_consts)
+
+
+def _adopted_owner(code) -> Optional[str]:
+    entry = _adopted_code.get(id(code))
+    if entry is None or entry[0]() is not code:
+        return None
+    return entry[1]
+
+
 def _owner_of_frame(frame) -> Optional[str]:
     """id плагина, чей файл исполняется в кадре, или None (SDK / чужой код)."""
     path = frame.f_code.co_filename
     if not path or path.startswith("<"):  # <string>, <frozen importlib._bootstrap>
-        return None
+        return _adopted_owner(frame.f_code) if _adopted_code else None
     if path in _path_owner_cache:
-        return _path_owner_cache[path]
-    try:
-        owner = _resolve_owner(path)
-    except Exception:
-        owner = None
-    _path_owner_cache[path] = owner
+        owner = _path_owner_cache[path]
+    else:
+        try:
+            owner = _resolve_owner(path)
+        except Exception:
+            owner = None
+        _path_owner_cache[path] = owner
+    if owner is None and _adopted_code:
+        return _adopted_owner(frame.f_code)
     return owner
+
+
+def thread_owner() -> Optional[str]:
+    return getattr(_context_state, "thread_owner", None)
+
+
+@contextlib.contextmanager
+def _thread_mark(owner: str):
+    previous = getattr(_context_state, "thread_owner", None)
+    _context_state.thread_owner = owner
+    try:
+        with java_runtime_mark(owner):
+            yield
+    finally:
+        _context_state.thread_owner = previous
 
 
 def _frame_is_machinery(frame) -> bool:
@@ -926,24 +1008,36 @@ def plugin_frame_owner() -> Optional[str]:
     return _least_trusted([first] + others)
 
 
-_RANKED_PERMISSIONS = ("hooks", "native", "files", "network", "messages.send",
-                       "messages.read", "settings")
-
-
 def _least_trusted(owners):
+    owners = tuple(dict.fromkeys(owners))
+    if len(owners) == 1:
+        return owners[0]
     java = _permissions()
     if java is None:
-        return owners[0]
-    best = owners[0]
-    best_score = None
-    for owner in owners:
-        try:
-            score = sum(1 for perm in _RANKED_PERMISSIONS if java.hasPermission(owner, perm))
-        except Exception:
-            score = 0
-        if best_score is None or score < best_score:
-            best, best_score = owner, score
-    return best
+        raise PermissionError("cannot verify permissions of a shared plugin call")
+    try:
+        permissions = [
+            frozenset(perm for perm in KNOWN_PERMISSIONS if java.hasPermission(owner, perm))
+            for owner in owners
+        ]
+    except Exception as e:
+        raise PermissionError("cannot verify permissions of a shared plugin call") from e
+    # Java sinks need a single principal. Use one only if its rights are a
+    # subset of every caller's, never a score based on the number of grants.
+    for owner, granted in zip(owners, permissions):
+        if all(granted <= other for other in permissions):
+            return owner
+    raise PermissionError("plugin callers have incomparable permissions")
+
+
+def permission_frame_owner(context_owner: Optional[str] = None) -> Optional[str]:
+    """A conservative common principal for the live stack and its context."""
+    owner = plugin_frame_owner()
+    if owner is None:
+        return context_owner
+    if context_owner is None or context_owner == owner:
+        return owner
+    return _least_trusted((owner, context_owner))
 
 
 def _direct_plugin_caller() -> Optional[str]:
@@ -988,19 +1082,22 @@ def _permissions():
 
 
 def has_permission(perm: str, plugin_id: Optional[str] = None) -> bool:
-    """Тихая проверка. Вне кода плагина и без JVM — True (гейтить нечего)."""
+    """Quiet check; a known plugin never gains permissions on bridge failure."""
     if unsafe_mode():
         return True
-    pid = plugin_id or caller_plugin_id()
+    try:
+        pid = permission_frame_owner(plugin_id or current_plugin_id())
+    except Exception:
+        return False
     if pid is None:
         return True
     java = _permissions()
     if java is None:
-        return True
+        return False
     try:
         return bool(java.hasPermission(pid, perm))
     except Exception:
-        return True
+        return False
 
 
 _unsafe_mode: Optional[bool] = None
@@ -1043,16 +1140,16 @@ def require_permission(perm: str, what: str, detail: Optional[str] = None,
     """
     if unsafe_mode():
         return
-    pid = plugin_id or caller_plugin_id()
+    pid = permission_frame_owner(plugin_id or current_plugin_id())
     if pid is None:
         return
     java = _permissions()
     if java is None:
-        return
+        raise PermissionError(f"plugin {pid!r}: permission service unavailable")
     try:
         allowed = bool(java.checkPermission(pid, perm, what))
-    except Exception:
-        return  # мост сломан — не мешаем работать
+    except Exception as e:
+        raise PermissionError(f"plugin {pid!r}: permission check failed for {perm!r}") from e
     if allowed:
         return
     where = what if detail is None else f"{what} ({detail})"
@@ -1221,7 +1318,7 @@ def _plain_import(name) -> bool:
     if plain is None:
         root = name.partition(".")[0]
         plain = (name not in _INTERNAL_MODULES and name not in _INTERNAL_PARENTS
-                 and name not in _JAVA_CLASS_DENIED and name not in _DENIED_CLASS_PACKAGES
+                 and not _is_denied_java_class(name) and name not in _DENIED_CLASS_PACKAGES
                  and root not in _GATED_ROOTS and root not in _JAVA_ROOTS)
         if len(_plain_imports) < 4096:
             _plain_imports[name] = plain
@@ -1294,7 +1391,7 @@ def _cacheable_java_import(module, name, fromlist) -> bool:
         if not isinstance(item, str) or item == "*":
             return False
         full = f"{name}.{item}"
-        if full in _JAVA_CLASS_DENIED or java_class_permission(full) is not None:
+        if _is_denied_java_class(full) or java_class_permission(full) is not None:
             return False
     return True
 
@@ -1382,6 +1479,48 @@ def _install_fd_guards() -> None:
         print(f"[exteraless:plugin_loader] fd guards failed: {e}", file=sys.stderr)
 
 
+_NEVER_FOR_PLUGINS = (
+    ("_posixsubprocess", "fork_exec", "start a subprocess"),
+    ("_xxsubinterpreters", "create", "start another interpreter"),
+)
+
+
+def _never_for_plugins(module_name, name, original, what):
+    def guarded(*args, **kwargs):
+        pid = plugin_frame_owner() or thread_owner()
+        if pid is not None and not unsafe_mode():
+            log_denial(pid, f"{module_name}.{name}", what)
+            raise PermissionError(
+                f"plugin {pid!r} cannot {what}: this is never available to "
+                f"plugins ({module_name}.{name})")
+        return original(*args, **kwargs)
+
+    guarded._exteraless_sandbox = True
+    guarded.__name__ = name
+    return guarded
+
+
+def _install_process_guards() -> None:
+    for module_name, name, what in _NEVER_FOR_PLUGINS:
+        try:
+            module = (_original_import_module or importlib.import_module)(module_name)
+        except Exception:
+            continue
+        try:
+            original = getattr(module, name, None)
+            if original is None or getattr(original, "_exteraless_sandbox", False):
+                continue
+            guarded = _never_for_plugins(module_name, name, original, what)
+            setattr(module, name, guarded)
+            if module_name == "_posixsubprocess":
+                subprocess = sys.modules.get("subprocess")
+                if subprocess is not None and getattr(subprocess, "_fork_exec", None) is original:
+                    subprocess._fork_exec = guarded
+        except Exception as e:
+            print(f"[exteraless:plugin_loader] {module_name}.{name} guard failed: {e}",
+                  file=sys.stderr)
+
+
 def owner_of_object(obj) -> Optional[str]:
     """Владелец функции, метода или класса — по файлу его кода."""
     for candidate in (obj, getattr(obj, "__func__", None), getattr(obj, "run", None)):
@@ -1393,42 +1532,107 @@ def owner_of_object(obj) -> Optional[str]:
     return None
 
 
+_wallet_freeze_cls = None
+_wallet_freeze_probed = False
+
+
+def _init_wallet_freeze() -> None:
+    global _wallet_freeze_cls, _wallet_freeze_probed
+    if _wallet_freeze_probed:
+        return
+    _wallet_freeze_probed = True
+    try:
+        from java import jclass
+        _wallet_freeze_cls = jclass("org.telegram.ui.Wallet.WalletPluginFreeze")
+    except Exception:
+        _wallet_freeze_cls = None
+
+
+def is_wallet_frozen() -> bool:
+    """Return True when the native Wallet screen is active and plugins must be frozen."""
+    cls = _wallet_freeze_cls
+    if cls is None:
+        return False
+    try:
+        return bool(cls.isFrozen())
+    except Exception:
+        return False
+
+
+def _thread_owner(thread_obj):
+    owner = None
+    try:
+        owner = getattr(thread_obj, "_exteraless_owner", None)
+        if owner is None:
+            owner = owner_of_object(getattr(thread_obj, "_target", None))
+        if owner is None:
+            owner = owner_of_object(getattr(thread_obj, "function", None))
+        if owner is None:
+            owner = owner_of_object(type(thread_obj))
+    except Exception:
+        owner = None
+    return owner
+
+
 def _install_thread_marking() -> None:
     """Перенести метку владельца в потоки, которые плагин создаёт сам.
 
     Проверено на устройстве: без этого плагин, которому запрещена сеть,
     получал java.net.URL из собственного threading.Thread — метка потока там
-    не стоит, и Java-гейт пропускал. Патчим Thread.run (он исполняется уже на
-    новом потоке), а не start.
-
-    Потоки приложения не задеты: если владельца нет, обёртка сразу зовёт
-    оригинал.
+    не стоит, и Java-гейт пропускал. Патчим Thread.run, Timer.run и
+    Thread._bootstrap_inner, чтобы закрыть обычные потоки, Timer и подклассы
+    Thread, а также блокировать их запуск во время WalletPluginFreeze.
     """
+    _init_wallet_freeze()
     try:
         import threading
         original_run = threading.Thread.run
-        if getattr(original_run, "_exteraless_marked", False):
-            return
+        if not getattr(original_run, "_exteraless_marked", False):
+            def run(self):
+                owner = _thread_owner(self)
+                if owner is None:
+                    return original_run(self)
+                if is_wallet_frozen():
+                    return None
+                with _thread_mark(owner):
+                    return original_run(self)
 
-        def run(self):
-            owner = None
-            try:
-                owner = getattr(self, "_exteraless_owner", None)
-                if owner is None:
-                    owner = owner_of_object(getattr(self, "_target", None))
-                if owner is None:
-                    owner = owner_of_object(getattr(self, "function", None))
-                if owner is None:
-                    owner = owner_of_object(type(self))
-            except Exception:
-                owner = None
-            if owner is None:
-                return original_run(self)
-            with java_runtime_mark(owner):
-                return original_run(self)
+            run._exteraless_marked = True
+            threading.Thread.run = run
 
-        run._exteraless_marked = True
-        threading.Thread.run = run
+        # threading.Timer overrides Thread.run, so wrap Timer.run explicitly
+        # to enforce both _thread_mark(owner) and WalletPluginFreeze when the
+        # timer fires after its interval.
+        original_timer_run = threading.Timer.run
+        if not getattr(original_timer_run, "_exteraless_marked", False):
+            def timer_run(self):
+                owner = _thread_owner(self)
+                if owner is None:
+                    return original_timer_run(self)
+                self.finished.wait(self.interval)
+                if not self.finished.is_set() and not is_wallet_frozen():
+                    with _thread_mark(owner):
+                        self.function(*self.args, **self.kwargs)
+                self.finished.set()
+
+            timer_run._exteraless_marked = True
+            threading.Timer.run = timer_run
+
+        # Wrap Thread._bootstrap_inner so custom Thread subclasses that override
+        # run() still inherit _thread_mark(owner) and respect WalletPluginFreeze.
+        original_bootstrap = getattr(threading.Thread, "_bootstrap_inner", None)
+        if original_bootstrap is not None and not getattr(original_bootstrap, "_exteraless_marked", False):
+            def bootstrap_inner(self, *a, **k):
+                owner = _thread_owner(self)
+                if owner is None:
+                    return original_bootstrap(self, *a, **k)
+                if is_wallet_frozen():
+                    return None
+                with _thread_mark(owner):
+                    return original_bootstrap(self, *a, **k)
+
+            bootstrap_inner._exteraless_marked = True
+            threading.Thread._bootstrap_inner = bootstrap_inner
 
         original_start = threading.Thread.start
         if not getattr(original_start, "_exteraless_marked", False):
@@ -1452,6 +1656,7 @@ def _install_thread_marking() -> None:
 
 
 def _install_raw_thread_marking() -> None:
+    _init_wallet_freeze()
     try:
         import _thread
         import threading
@@ -1468,7 +1673,9 @@ def _install_raw_thread_marking() -> None:
             target = function
             if owner is not None:
                 def target(*a, **k):
-                    with java_runtime_mark(owner):
+                    if is_wallet_frozen():
+                        return None
+                    with _thread_mark(owner):
                         return function(*a, **k)
             if kwargs is None:
                 return original(target, args, *rest)
@@ -1620,7 +1827,10 @@ def _install_color_int_shims() -> None:
     if _color_shims_installed:
         return
     _color_shims_installed = True
-    from java import jclass
+    try:
+        from java import jclass
+    except ImportError:
+        return
     for class_name in _COLOR_SHIM_CLASSES:
         try:
             cls = jclass(class_name)
@@ -1641,6 +1851,139 @@ def _install_color_int_shims() -> None:
             except Exception as e:
                 print(f"[exteraless:plugin_loader] int shim for {class_name}.{name} "
                       f"failed: {e}", file=sys.stderr)
+
+
+_reflect_invoke_shim_installed = False
+
+
+def _install_reflect_invoke_shim() -> None:
+    """Приводит Python int/float к целевым типам параметров в Method.invoke / Constructor.newInstance
+    и закрывает обход Class.forName(String) на Android 17 (где 1-arg forName идёт напрямую в native
+    в обход 3-arg хука PluginSinkGate).
+    """
+    global _reflect_invoke_shim_installed
+    if _reflect_invoke_shim_installed:
+        return
+    _reflect_invoke_shim_installed = True
+    try:
+        from java import jclass, jint, jshort, jbyte, jfloat, jdouble
+        Method = jclass("java.lang.reflect.Method")
+        Constructor = jclass("java.lang.reflect.Constructor")
+        JClass = jclass("java.lang.Class")
+    except Exception as e:
+        print(f"[exteraless:plugin_loader] reflect invoke shim unavailable: {e}", file=sys.stderr)
+        return
+
+    _gate = _reflection_gate
+
+    # 1. Гейт на java.lang.Class.forName (1-arg и 3-arg) — закрывает обход _JAVA_CLASS_DENIED / прав
+    try:
+        orig_forname = getattr(JClass, "forName", None)
+        if orig_forname is not None and not getattr(orig_forname, "_exteraless_forname_guard", False):
+            def forname_guard(*args, _gate=_gate):
+                if args and isinstance(args[0], str):
+                    if not _gate("forName", args[0], None):
+                        raise PermissionError(f"Class.forName({args[0]!r}) is not allowed for this plugin")
+                return orig_forname(*args)
+
+            forname_guard._exteraless_forname_guard = True
+            _set_class_attr(JClass, "forName", staticmethod(forname_guard))
+    except Exception as e:
+        print(f"[exteraless:plugin_loader] Class.forName guard failed: {e}", file=sys.stderr)
+
+    # 1b. Гейт на java.lang.ClassLoader.loadClass — закрывает обход _JAVA_CLASS_DENIED / прав
+    try:
+        JClassLoader = jclass("java.lang.ClassLoader")
+        orig_loadclass = getattr(JClassLoader, "loadClass", None)
+        if orig_loadclass is not None and not getattr(orig_loadclass, "_exteraless_loadclass_guard", False):
+            def loadclass_guard(self, *args, _gate=_gate):
+                if args and isinstance(args[0], str):
+                    if not _gate("loadClass", args[0], None):
+                        raise PermissionError(f"ClassLoader.loadClass({args[0]!r}) is not allowed for this plugin")
+                try:
+                    bound = orig_loadclass.__get__(self, type(self))
+                except Exception:
+                    return orig_loadclass(self, *args)
+                return bound(*args)
+
+            loadclass_guard._exteraless_loadclass_guard = True
+            _set_class_attr(JClassLoader, "loadClass", loadclass_guard)
+    except Exception as e:
+        print(f"[exteraless:plugin_loader] ClassLoader.loadClass guard failed: {e}", file=sys.stderr)
+
+    # 2. Коэрция Python int/float -> jint/jshort/jbyte/jfloat/jdouble (без .valueOf, который Chaquopy
+    # сразу анбоксит обратно в Python int -> Long!)
+    def _coerce_reflect_args(executable, args):
+        if not args or not any(type(a) is int or type(a) is float for a in args):
+            return args
+        try:
+            params = executable.getParameterTypes()
+            if params is None or len(params) != len(args):
+                return args
+            out = None
+            for i in range(len(args)):
+                arg = args[i]
+                t = type(arg)
+                if t is int:
+                    tname = str(params[i].getName())
+                    if tname == "int" or tname == "java.lang.Integer":
+                        coerced = jint(arg, truncate=True)
+                    elif (tname == "short" or tname == "java.lang.Short") and -32768 <= arg <= 32767:
+                        coerced = jshort(arg)
+                    elif (tname == "byte" or tname == "java.lang.Byte") and -128 <= arg <= 127:
+                        coerced = jbyte(arg)
+                    elif tname == "float" or tname == "java.lang.Float":
+                        coerced = jfloat(arg)
+                    elif tname == "double" or tname == "java.lang.Double":
+                        coerced = jdouble(arg)
+                    else:
+                        continue
+                elif t is float:
+                    tname = str(params[i].getName())
+                    if tname == "float" or tname == "java.lang.Float":
+                        coerced = jfloat(arg)
+                    else:
+                        continue
+                else:
+                    continue
+                if out is None:
+                    out = list(args)
+                out[i] = coerced
+            return tuple(out) if out is not None else args
+        except Exception:
+            return args
+
+    try:
+        orig_invoke = getattr(Method, "invoke", None)
+        if orig_invoke is not None and not getattr(orig_invoke, "_exteraless_reflect_shim", False):
+            def invoke_shim(self, obj, *args):
+                coerced = _coerce_reflect_args(self, args)
+                try:
+                    bound = orig_invoke.__get__(self, type(self))
+                except Exception:
+                    return orig_invoke(self, obj, *coerced)
+                return bound(obj, *coerced)
+
+            invoke_shim._exteraless_reflect_shim = True
+            _set_class_attr(Method, "invoke", invoke_shim)
+    except Exception as e:
+        print(f"[exteraless:plugin_loader] Method.invoke shim failed: {e}", file=sys.stderr)
+
+    try:
+        orig_new = getattr(Constructor, "newInstance", None)
+        if orig_new is not None and not getattr(orig_new, "_exteraless_reflect_shim", False):
+            def new_instance_shim(self, *args):
+                coerced = _coerce_reflect_args(self, args)
+                try:
+                    bound = orig_new.__get__(self, type(self))
+                except Exception:
+                    return orig_new(self, *coerced)
+                return bound(*coerced)
+
+            new_instance_shim._exteraless_reflect_shim = True
+            _set_class_attr(Constructor, "newInstance", new_instance_shim)
+    except Exception as e:
+        print(f"[exteraless:plugin_loader] Constructor.newInstance shim failed: {e}", file=sys.stderr)
 
 
 _DUAL_MEMBER_CLASSES = (
@@ -1688,7 +2031,10 @@ def _install_dual_member_setters() -> None:
     if _dual_members_installed:
         return
     _dual_members_installed = True
-    from java import jclass
+    try:
+        from java import jclass
+    except ImportError:
+        return
     for class_name in _DUAL_MEMBER_CLASSES:
         try:
             cls = jclass(class_name)
@@ -1784,7 +2130,10 @@ def _install_dual_member_reads() -> None:
     if _dual_reads_installed:
         return
     _dual_reads_installed = True
-    from java import jclass
+    try:
+        from java import jclass
+    except ImportError:
+        return
     for class_name in _DUAL_READ_CLASSES:
         try:
             cls = jclass(class_name)
@@ -2138,6 +2487,64 @@ def _install_proxy_class_guard() -> None:
         print(f"[exteraless:plugin_loader] proxy class guard failed: {e}", file=sys.stderr)
 
 
+
+_module_aliases: Dict[str, set] = {}
+
+
+def _register_module_alias(canonical_name: str, alias: Optional[str], module) -> None:
+    if not alias or not isinstance(alias, str) or alias == canonical_name:
+        return
+    if alias in _JAVA_ROOT_PACKAGES or alias in sys.stdlib_module_names:
+        return
+    existing = sys.modules.get(alias)
+    if existing is not None and existing is not module:
+        return
+    sys.modules[alias] = module
+    _module_aliases.setdefault(canonical_name, set()).add(alias)
+
+
+def _ensure_class_module_registered(cls) -> None:
+    mod_name = getattr(cls, "__module__", None)
+    if not mod_name or mod_name in sys.modules:
+        return
+    pid = None
+    try:
+        pid = caller_plugin_id()
+    except Exception:
+        pid = None
+    if pid:
+        canonical = _module_name_for(pid)
+        mod = sys.modules.get(canonical)
+        if mod is not None:
+            _register_module_alias(canonical, mod_name, mod)
+            return
+    for canonical, mod in list(sys.modules.items()):
+        if mod is not None and getattr(mod, "__name__", None) == mod_name:
+            _register_module_alias(canonical, mod_name, mod)
+            return
+
+
+def _install_dataclass_shim() -> None:
+    try:
+        import dataclasses as _dc
+        original = getattr(_dc, "dataclass", None)
+        if original is None or getattr(original, "_exteraless_shim", False):
+            return
+
+        def dataclass(cls=None, /, *args, **kwargs):
+            def wrap(target):
+                _ensure_class_module_registered(target)
+                return original(target, *args, **kwargs)
+            if cls is None:
+                return wrap
+            return wrap(cls)
+
+        dataclass._exteraless_shim = True
+        _dc.dataclass = dataclass
+    except Exception as e:
+        print(f"[exteraless:plugin_loader] dataclass shim failed: {e}", file=sys.stderr)
+
+
 def _install_dynamic_proxy_guard() -> None:
     try:
         import java
@@ -2146,11 +2553,22 @@ def _install_dynamic_proxy_guard() -> None:
             return
 
         def dynamic_proxy(*interfaces, **kwargs):
-            base = original(*interfaces, **kwargs)
             try:
-                defaults = _proxy_return_defaults(interfaces)
+                from . import class_aliases as _ca
+                unwrapped = tuple(_ca.unwrap(i) for i in interfaces)
+            except Exception:
+                unwrapped = interfaces
+            base = original(*unwrapped, **kwargs)
+            try:
+                defaults = _proxy_return_defaults(unwrapped)
+                orig_init_subclass = vars(base).get("__init_subclass__")
 
                 def __init_subclass__(cls, **subclass_kwargs):
+                    if orig_init_subclass is not None:
+                        fn = orig_init_subclass.__func__ if isinstance(orig_init_subclass, classmethod) else orig_init_subclass
+                        fn(cls, **subclass_kwargs)
+                    else:
+                        super(base, cls).__init_subclass__(**subclass_kwargs)
                     _guard_proxy_subclass(cls, defaults)
 
                 base.__init_subclass__ = classmethod(__init_subclass__)
@@ -2310,15 +2728,20 @@ _LOG_LEVELS = {10: "D", 20: "I", 30: "W", 40: "E", 50: "F"}
 
 
 def _forward_log(level: str, text: str) -> None:
+    if not text or not text.strip():
+        return
     java = _permissions()
-    if java is None or not text:
+    if java is None:
+        return
+    log_stream = getattr(java, "logStream", None)
+    if log_stream is None:
         return
     try:
         owner = caller_plugin_id()
     except Exception:
         owner = None
     try:
-        java.logStream(owner, level, text)
+        log_stream(owner, level, text)
     except Exception:
         pass
 
@@ -2385,7 +2808,7 @@ def _install_log_capture() -> None:
 
 
 def _install_sandbox() -> None:
-    """Поставить финдер и врапперы импорта/open. Идемпотентно, не бросает."""
+    """Install guards; failure must prevent plugin execution."""
     global _original_import, _original_import_module, _original_open
     try:
         import builtins
@@ -2403,21 +2826,25 @@ def _install_sandbox() -> None:
             _original_open = builtins.open
             builtins.open = _sandboxed_open
         _install_fd_guards()
+        _install_process_guards()
         # Audit hook (PEP 578) — принуждение уровня действия. Врапперы выше
         # остаются: они дают внятный текст ошибки в точке импорта, а гейт
         # ловит то, что мимо них проходит (sys.modules, importlib изнутри C).
         from . import audit_gate
-        audit_gate.install(sys.modules[__name__])
+        if not audit_gate.install(sys.modules[__name__]):
+            raise RuntimeError("Python audit gate is unavailable")
         _install_thread_marking()
         _install_raw_thread_marking()
         _install_jclass_guard()
         _install_reflection_gate()
         _install_color_int_shims()
+        _install_reflect_invoke_shim()
         _install_dual_member_setters()
         _install_dual_member_reads()
         _install_java_getters()
         _install_log_capture()
         _install_dynamic_proxy_guard()
+        _install_dataclass_shim()
         _install_proxy_class_guard()
         _install_interface_call_shim()
         _install_java_class_loader_api()
@@ -2431,6 +2858,7 @@ def _install_sandbox() -> None:
     except Exception as e:
         print(f"[exteraless:plugin_loader] sandbox install failed: {e}",
               file=sys.stderr)
+        raise RuntimeError("plugin security initialization failed") from e
 
 
 # Loading / unloading
@@ -2709,10 +3137,14 @@ def _import_module(path: str, plugin_id: str):
         with plugin_context(plugin_id):
             spec.loader.exec_module(module)
     except Exception:
+        for _alias in _module_aliases.pop(module_name, ()):
+            if sys.modules.get(_alias) is module:
+                sys.modules.pop(_alias, None)
         sys.modules.pop(module_name, None)
         _drop_orphaned_modules(before)
         _forget_owner(path)
         raise
+    _register_module_alias(module_name, getattr(module, "__name__", None), module)
     return module, module_name
 
 
@@ -2825,7 +3257,10 @@ class _PhaseClock:
 def load_plugin(path: str, plugin_id: str) -> str:
     """Validate metadata, install requirements, import and start the plugin."""
     clock = _PhaseClock()
-    _install_sandbox()  # идемпотентно; на случай, если импорт модуля не прошёл
+    try:
+        _install_sandbox()
+    except Exception as e:
+        return clock.attach(_error_json(e))
     clock.lap("sandbox")
     if str(path).endswith((".elyx", ".eaf")):
         return clock.attach(_load_elyx_plugin(path, plugin_id, clock))
@@ -2858,6 +3293,10 @@ def load_plugin(path: str, plugin_id: str) -> str:
                 setattr(instance, key, meta.get(key))
             except Exception:
                 continue
+        try:
+            instance.min_version = _min_version_of(meta)
+        except Exception:
+            pass
         plugins[plugin_id] = PluginRecord(module=module, instance=instance, path=path,
                                           module_name=module_name)
         clock.lap("instantiate")
@@ -2980,6 +3419,9 @@ def _unload_record(plugin_id: str, quiet: bool, clock=None):
             # выгрузку — следующая загрузка досталась бы старому модулю.
             name = getattr(record, "module_name", None)
             if name:
+                for _alias in _module_aliases.pop(name, ()):
+                    if sys.modules.get(_alias) is record.module:
+                        sys.modules.pop(_alias, None)
                 sys.modules.pop(name, None)
         if getattr(record, "path", None):
             _forget_owner(record.path)
@@ -2993,6 +3435,7 @@ def _unload_record(plugin_id: str, quiet: bool, clock=None):
         if clock is not None:
             clock.lap("forget classes")
         record.click_callbacks.clear()
+        record.change_callbacks.clear()
         record.custom_views.clear()
 
 
@@ -3084,7 +3527,22 @@ def _strategy_of(result) -> str:
     return strategy if strategy in _VALID_STRATEGIES else HookStrategy.DEFAULT
 
 
-def _dispatch_hook(plugin_id: str, account: int, fn, *args, result_field=None):
+def _min_version_of(meta) -> str:
+    min_version = meta.get("min_version")
+    if min_version:
+        return str(min_version)
+    app_version = meta.get("app_version")
+    if isinstance(app_version, str):
+        app_version = app_version.strip()
+        if app_version.startswith(">=") and "," not in app_version and "<" not in app_version[2:]:
+            return app_version[2:].strip()
+    return ""
+
+
+_PostRequestDispatchResult = namedtuple("_PostRequestDispatchResult", ("strategy", "value", "error"))
+
+
+def _dispatch_hook(plugin_id: str, account: int, fn, *args, result_field=None, error_field=None):
     """Вызвать хук в scope аккаунта и вернуть стратегию.
 
     PermissionError гасится здесь: движок трактует исключение из хука как
@@ -3107,6 +3565,11 @@ def _dispatch_hook(plugin_id: str, account: int, fn, *args, result_field=None):
             value = getattr(result, result_field, None)
             if value is None:
                 value = getattr(result, "result", None)
+        if error_field is not None:
+            error = None
+            if strategy in (HookStrategy.MODIFY, HookStrategy.MODIFY_FINAL):
+                error = getattr(result, error_field, None)
+            return _PostRequestDispatchResult(strategy, value, error)
         return _HookDispatchResult(strategy, value)
     except PermissionError as e:
         _log_permission_error(plugin_id, e)
@@ -3147,7 +3610,8 @@ def call_post_request_hook(plugin_id: str, account: int, request_name: str,
     if not _overrides(type(instance), "post_request_hook"):
         return None
     return _dispatch_hook(plugin_id, account,
-                          instance.post_request_hook, request_name, account, response, error, result_field="response")
+                          instance.post_request_hook, request_name, account, response, error,
+                          result_field="response", error_field="error")
 
 
 def call_update_hook(plugin_id: str, account: int, update_name: str, update) -> Any:
@@ -3277,6 +3741,32 @@ def _register_long_click(item, record: PluginRecord, ident: str) -> Optional[str
 def _attach_callbacks(data: dict, item, record: PluginRecord, ident: str) -> None:
     _put(data, "callback_id", _register_callbacks(item, record, ident))
     _put(data, "long_callback_id", _register_long_click(item, record, ident))
+
+
+def _factory_callback(factory, name: str, plugin, setting):
+    def callback(view=None):
+        handler = getattr(factory, name, None)
+        if handler is None:
+            return None
+        args = getattr(setting, "factory_args", None)
+        return ui_settings._call_with_prefix(
+            handler, (plugin, factory.make_item(plugin, setting, args), view))
+    return callback
+
+
+def _attach_factory_callbacks(data: dict, item, record: PluginRecord, ident: str) -> None:
+    factory = getattr(item, "factory", None)
+    if not isinstance(factory, ui_settings.SimpleSettingFactory):
+        return
+    plugin = record.instance
+    if getattr(item, "on_click", None) is None and factory.on_click is not None:
+        callback_id = _ident_hash("cb_", ident)
+        record.click_callbacks[callback_id] = _factory_callback(factory, "on_click", plugin, item)
+        data["callback_id"] = callback_id
+    if getattr(item, "on_long_click", None) is None and factory.on_long_click is not None:
+        callback_id = _ident_hash("lc_", ident)
+        record.click_callbacks[callback_id] = _factory_callback(factory, "on_long_click", plugin, item)
+        data["long_callback_id"] = callback_id
 
 
 def _java_setting_kind(item) -> Optional[str]:
@@ -3498,6 +3988,7 @@ def _serialize_setting_data(item, record: PluginRecord, ident: str) -> Optional[
         record.custom_views[view_id] = item
         data = {"type": "custom", "view_id": view_id}
         _attach_callbacks(data, item, record, ident)
+        _attach_factory_callbacks(data, item, record, ident)
         if item.create_sub_fragment is not None:
             try:
                 sub_items = item.create_sub_fragment()
@@ -3582,6 +4073,16 @@ def get_settings_json(plugin_id: str) -> str:
     return result
 
 
+def release_settings(plugin_id: str) -> None:
+    record = plugins.get(plugin_id)
+    if record is None:
+        return None
+    record.click_callbacks.clear()
+    record.change_callbacks.clear()
+    record.custom_views.clear()
+    return None
+
+
 # Settings callbacks
 
 def _takes_positional_arg(fn) -> bool:
@@ -3652,7 +4153,7 @@ def dispatch_setting_click(plugin_id: str, callback_id: str, view=None) -> None:
     return None
 
 
-def _build_custom_view(item, context):
+def _build_custom_view(item, context, plugin=None):
     """Готовая Android-вьюха элемента Custom или None.
 
     Три источника, в порядке того, как это пишут плагины: явная вьюха
@@ -3676,6 +4177,9 @@ def _build_custom_view(item, context):
                                   getattr(item, "create_sub_fragment", None),
                                   getattr(item, "on_long_click", None),
                                   getattr(item, "link_alias", None))
+    if isinstance(factory, ui_settings.SimpleSettingFactory):
+        return factory.build_view(context, False, plugin=plugin, setting=item,
+                                  args=getattr(item, "factory_args", None))
     build = getattr(factory, "build_view", None)
     if callable(build):
         return build(context, False)
@@ -3710,7 +4214,7 @@ def get_custom_setting_view(plugin_id: str, view_id: str, context=None):
         return None
     try:
         with plugin_context(plugin_id):
-            return _build_custom_view(item, context)
+            return _build_custom_view(item, context, record.instance)
     except PermissionError as e:
         _log_permission_error(plugin_id, e)
     except Exception as e:
@@ -3728,6 +4232,14 @@ def scan_capabilities_json(path: str) -> str:
     except Exception as e:
         return json.dumps({"error": str(e)}, ensure_ascii=False)
 
+
+
+def analyze_plugin_json(path: str) -> str:
+    try:
+        from extera_utils import static_analyzer
+        return static_analyzer.analyze_json(path)
+    except Exception:
+        return "{}"
 
 def get_audit_journal_json(plugin_id: Optional[str] = None, limit: int = 100) -> str:
     """Последние наблюдения audit-гейта (для экрана «Что делал плагин»)."""
@@ -3773,35 +4285,8 @@ def start_dev_server() -> None:
     return None
 
 
-def _extract_native_assets() -> None:
-    try:
-        from java.android import importer
-        from pkgutil import get_importer
-        prefix = importer.ASSET_PREFIX
-    except Exception:
-        return
-    for entry in list(sys.path):
-        if not isinstance(entry, str) or not entry.startswith(prefix + os.sep):
-            continue
-        try:
-            finder = get_importer(entry)
-        except Exception:
-            continue
-        if not isinstance(finder, importer.AssetFinder) or finder.prefix:
-            continue
-        for zip_file in finder.zip_files:
-            for info in zip_file.infolist():
-                name = info.filename
-                if info.is_dir() or not name.endswith(".so") or name.startswith("debugpy/"):
-                    continue
-                try:
-                    zip_file.extract_if_changed(info, finder.extract_root)
-                except Exception as e:
-                    print(f"[exteraless:plugin_loader] extract {name} failed: {e}",
-                          file=sys.stderr)
-
-
-_extract_native_assets()
+# Native wheel `.so` files (pillow, lxml, PyYAML) are extracted lazily by
+# Chaquopy's AssetFinder on first import rather than eagerly on engine start.
 
 # Песочницу ставим на импорте модуля: враппер builtins.__import__ должен
 # оказаться в цепочке ДО того, как elyx_runtime.namespace захватит себе

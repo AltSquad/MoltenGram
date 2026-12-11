@@ -1018,7 +1018,8 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
 
         for (int a = 0; a < speedItems.length; a++) {
             if (isFinal && Math.abs(currentPlaybackSpeed - speeds[a]) < 0.05f) {
-                speedItems[a].setColors(getThemedColor(Theme.key_featuredStickers_addButtonPressed), getThemedColor(Theme.key_featuredStickers_addButtonPressed));
+                int activeSpeedColor = getSpeedAccentColor(Theme.key_actionBarDefaultSubmenuBackground);
+                speedItems[a].setColors(activeSpeedColor, activeSpeedColor);
             } else {
                 speedItems[a].setColors(getThemedColor(Theme.key_actionBarDefaultSubmenuItem), getThemedColor(Theme.key_actionBarDefaultSubmenuItem));
             }
@@ -1031,10 +1032,23 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
     private PorterDuffColorFilter playButtonFilter, closeButtonFilter;
     private int playButtonFilterColor, closeButtonFilterColor, lastSpeedButtonColor;
 
+    private int getSpeedAccentColor(int bgKey) {
+        int bg = ColorUtils.setAlphaComponent(getThemedColor(bgKey), 255);
+        int color = getThemedColor(Theme.key_featuredStickers_addButtonPressed);
+        if (ColorUtils.calculateContrast(ColorUtils.setAlphaComponent(color, 255), bg) >= 2.2) {
+            return color;
+        }
+        color = getThemedColor(Theme.key_featuredStickers_addButton);
+        if (ColorUtils.calculateContrast(ColorUtils.setAlphaComponent(color, 255), bg) >= 2.2) {
+            return color;
+        }
+        return getThemedColor(Theme.key_inappPlayerClose);
+    }
+
     public void updateColors() {
         capsuleBlobDrawable.updateColors();  // final field, initialized before the constructor body
         float currentPlaybackSpeed = MediaController.getInstance().getPlaybackSpeed(isMusic);
-        final int color = getThemedColor(!equals(currentPlaybackSpeed, 1.0f) ? Theme.key_featuredStickers_addButtonPressed : Theme.key_inappPlayerClose);
+        final int color = !equals(currentPlaybackSpeed, 1.0f) ? getSpeedAccentColor(Theme.key_inappPlayerBackground) : getThemedColor(Theme.key_inappPlayerClose);
         if (speedIcon != null) {
             speedIcon.setColor(color);
         }

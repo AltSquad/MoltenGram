@@ -24,6 +24,10 @@ public final class PluginsConstants {
     /** Режим совместимости: отключить ART Profile Saver ради надёжности хуков. */
     public static final String KEY_COMPATIBILITY_MODE = "plugins_compatibility_mode";
     public static final String KEY_UNSAFE_MODE = "pluginsUnsafeMode";
+    public static final String KEY_SDK_AUTO_UPDATE = "plugins_sdk_auto_update";
+    public static final String KEY_SDK_LAST_AUTO_CHECK = "plugins_sdk_last_auto_check";
+    public static final String KEY_STATIC_ANALYSIS = "plugins_static_analysis";
+    public static final String KEY_CONFIRM_SENSITIVE = "plugins_confirm_sensitive";
 
     /** Префикс ключа включённости конкретного плагина: plugin_enabled_<id>. */
     public static final String KEY_PLUGIN_ENABLED_PREFIX = "plugin_enabled_";
@@ -37,6 +41,7 @@ public final class PluginsConstants {
     public static final String KEY_PLUGIN_PERMS_PREFIX = "plugin_perms_";
     /** Уровень доступа плагина: {@code plugin_level_<id>}, значение — int. */
     public static final String KEY_PLUGIN_LEVEL_PREFIX = "plugin_level_";
+    public static final String KEY_PLUGIN_NEW_PREFIX = "plugin_new_";
 
     /** Watchdog: id плагина, которого грузили/выполняли в момент падения. */
     /** Устарел: маркер исполняемого плагина уехал в файл plugins/.watchdog. */

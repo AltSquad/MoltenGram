@@ -28,9 +28,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -181,49 +183,127 @@ public final class OnlineLyrics {
         return cleaned.isEmpty() ? original : cleaned;
     }
 
-    public static boolean isMatch(String queryTitle, String queryArtist, int queryDuration,
-                                  String candTitle, String candArtist, int candDuration) {
-        if (TextUtils.isEmpty(candTitle)) {
+    private static final Pattern DERIVATIVE_VARIANT = Pattern.compile(
+            "\\b(karaoke|tribute|8[- ]?bit|lullaby|piano\\s+cover|guitar\\s+cover|acoustic\\s+cover|instrumental\\s+version|originally\\s+performed\\s+by|in\\s+the\\s+style\\s+of|slowed|reverb|sped\\s*up|nightcore|ringtone)\\b",
+            Pattern.CASE_INSENSITIVE);
+
+    private static boolean hasDerivativeTag(String raw) {
+        return raw != null && DERIVATIVE_VARIANT.matcher(raw).find();
+    }
+
+    private static boolean isWordBoundedContains(String longer, String shorter, float minCoverage) {
+        if (shorter.length() < 4 || longer.length() < shorter.length()) {
             return false;
+        }
+        if ((float) shorter.length() / (float) longer.length() < minCoverage) {
+            return false;
+        }
+        int idx = longer.indexOf(shorter);
+        while (idx >= 0) {
+            boolean leftOk = idx == 0 || longer.charAt(idx - 1) == ' ';
+            int end = idx + shorter.length();
+            boolean rightOk = end == longer.length() || longer.charAt(end) == ' ';
+            if (leftOk && rightOk) {
+                return true;
+            }
+            idx = longer.indexOf(shorter, idx + 1);
+        }
+        return false;
+    }
+
+    private static float scoreTitleMatch(String qNorm, String cNorm) {
+        if (qNorm.equals(cNorm)) {
+            return 1.0f;
+        }
+        if (isWordBoundedContains(qNorm, cNorm, 0.65f) || isWordBoundedContains(cNorm, qNorm, 0.65f)) {
+            return 0.88f;
+        }
+        float sim = tokenSimilarity(qNorm, cNorm);
+        return sim >= 0.78f ? sim : 0f;
+    }
+
+    private static float scoreArtistMatch(String queryArtist, String candArtist) {
+        String aNorm = simplifyForMatch(queryArtist);
+        String caNorm = simplifyForMatch(candArtist);
+        if (TextUtils.isEmpty(aNorm) || TextUtils.isEmpty(caNorm)) {
+            return 0f;
+        }
+        if (aNorm.equals(caNorm)) {
+            return 1.0f;
+        }
+        if (isWordBoundedContains(aNorm, caNorm, 0.60f) || isWordBoundedContains(caNorm, aNorm, 0.60f)) {
+            return 0.88f;
+        }
+        String[] qParts = queryArtist.split("[,&;/\\|]|\\b(?:feat\\.?|ft\\.?|x|and)\\b");
+        String[] cParts = candArtist.split("[,&;/\\|]|\\b(?:feat\\.?|ft\\.?|x|and)\\b");
+        for (String qp : qParts) {
+            String qpn = simplifyForMatch(qp);
+            if (qpn.length() < 2) continue;
+            for (String cp : cParts) {
+                String cpn = simplifyForMatch(cp);
+                if (cpn.length() < 2) continue;
+                if (qpn.equals(cpn)) {
+                    return 0.90f;
+                }
+            }
+        }
+        float aSim = tokenSimilarity(aNorm, caNorm);
+        return aSim >= 0.60f ? aSim : 0f;
+    }
+
+    /**
+     * Computes a strict match quality score in [0..100], or -1 if the candidate is rejected.
+     */
+    public static int matchScore(String queryTitle, String queryArtist, int queryDuration,
+                                 String candTitle, String candArtist, int candDuration) {
+        if (TextUtils.isEmpty(candTitle)) {
+            return -1;
+        }
+        if (hasDerivativeTag(candTitle) && !hasDerivativeTag(queryTitle)) {
+            return -1;
+        }
+        if (hasDerivativeTag(candArtist) && !hasDerivativeTag(queryArtist)) {
+            return -1;
         }
         String qNorm = simplifyForMatch(queryTitle);
         String cNorm = simplifyForMatch(candTitle);
         if (TextUtils.isEmpty(qNorm) || TextUtils.isEmpty(cNorm)) {
-            return false;
+            return -1;
         }
 
-        boolean titleMatches = qNorm.equals(cNorm) || qNorm.contains(cNorm) || cNorm.contains(qNorm);
-        if (!titleMatches) {
-            float sim = tokenSimilarity(qNorm, cNorm);
-            if (sim >= 0.65f) {
-                titleMatches = true;
+        float titleScore = scoreTitleMatch(qNorm, cNorm);
+        if (titleScore <= 0f) {
+            return -1;
+        }
+
+        float artistScore = 0.7f;
+        boolean hasQueryArtist = !TextUtils.isEmpty(queryArtist) && !isBogusArtist(queryArtist);
+        if (hasQueryArtist) {
+            if (TextUtils.isEmpty(candArtist) || isBogusArtist(candArtist)) {
+                return -1;
             }
-        }
-        if (!titleMatches) {
-            return false;
-        }
-
-        if (!TextUtils.isEmpty(queryArtist) && !TextUtils.isEmpty(candArtist)) {
-            String aNorm = simplifyForMatch(queryArtist);
-            String caNorm = simplifyForMatch(candArtist);
-            if (!TextUtils.isEmpty(aNorm) && !TextUtils.isEmpty(caNorm)) {
-                boolean artistMatches = aNorm.equals(caNorm) || aNorm.contains(caNorm) || caNorm.contains(aNorm);
-                if (!artistMatches) {
-                    float aSim = tokenSimilarity(aNorm, caNorm);
-                    if (aSim < 0.40f) {
-                        return false;
-                    }
-                }
+            artistScore = scoreArtistMatch(queryArtist, candArtist);
+            if (artistScore <= 0f) {
+                return -1;
             }
         }
 
+        int durationPenalty = 0;
         if (queryDuration > 0 && candDuration > 0) {
             int diff = Math.abs(queryDuration - candDuration);
-            if (diff > (app.exteraless.appearance.AppearanceConfig.playerLyricsExperimental() ? 30 : 12)) {
-                return false;
+            int maxAllowed = app.exteraless.appearance.AppearanceConfig.playerLyricsExperimental() ? 15 : 8;
+            if (diff > maxAllowed) {
+                return -1;
             }
+            durationPenalty = diff * 2;
         }
-        return true;
+        int score = Math.round(titleScore * 55f + artistScore * 45f) - durationPenalty;
+        return Math.max(0, score);
+    }
+
+    public static boolean isMatch(String queryTitle, String queryArtist, int queryDuration,
+                                  String candTitle, String candArtist, int candDuration) {
+        return matchScore(queryTitle, queryArtist, queryDuration, candTitle, candArtist, candDuration) >= 0;
     }
 
     private static String simplifyForMatch(String s) {
@@ -281,9 +361,21 @@ public final class OnlineLyrics {
         });
     }
 
-    private static final ExecutorService fetchExecutor = Executors.newFixedThreadPool(4);
-    private static final ExecutorService executor = Executors.newFixedThreadPool(6);
+    private static final ExecutorService fetchExecutor = createWorkers(4, "lyrics-fetch-");
+    private static final ExecutorService executor = createWorkers(6, "lyrics-");
     private static final Map<String, List<Callback>> inFlightFetches = new HashMap<>();
+
+    private static ExecutorService createWorkers(int maxThreads, String namePrefix) {
+        AtomicInteger counter = new AtomicInteger();
+        ThreadPoolExecutor pool = new ThreadPoolExecutor(maxThreads, maxThreads, 30, TimeUnit.SECONDS,
+                new LinkedBlockingQueue<>(), runnable -> {
+                    Thread thread = new Thread(runnable, namePrefix + counter.incrementAndGet());
+                    thread.setDaemon(true);
+                    return thread;
+                });
+        pool.allowCoreThreadTimeOut(true);
+        return pool;
+    }
 
     private static String stripExtras(String s) {
         if (s == null) {
@@ -362,42 +454,50 @@ public final class OnlineLyrics {
 
                     if (!enabledProviders.isEmpty()) {
                         final Query qForTasks = currentQ;
-                        List<Future<Found>> futures = new ArrayList<>();
-                        for (String name : enabledProviders) {
-                            futures.add(executor.submit(() -> {
-                                try {
-                                    if ("BetterLyrics".equalsIgnoreCase(name)) return requestBetterLyrics(qForTasks);
-                                    if ("LrcLib".equalsIgnoreCase(name)) return requestLrclib(qForTasks);
-                                    if ("Paxsenix".equalsIgnoreCase(name)) return requestPaxsenix(qForTasks);
-                                    if ("LyricsPlus".equalsIgnoreCase(name)) return requestLyricsPlus(qForTasks);
-                                    if ("KuGou".equalsIgnoreCase(name)) return requestKuGou(qForTasks);
-                                    if ("Zemer".equalsIgnoreCase(name)) return requestZemer(qForTasks);
-                                } catch (Throwable t) {
-                                    FileLog.e(t);
-                                }
-                                return null;
-                            }));
-                        }
-
-                        // Pick highest-priority matching result respecting user order
-                        Found firstPlain = null;
-                        for (int i = 0; i < enabledProviders.size(); i++) {
-                            try {
-                                Found f = futures.get(i).get(3500, TimeUnit.MILLISECONDS);
-                                if (f != null && f.lyrics != null) {
-                                    if (f.lyrics.synced || f.lyrics.instrumental) {
-                                        bestOnline = f;
-                                        break;
-                                    } else if (firstPlain == null) {
-                                        firstPlain = f;
+                        List<Future<Found>> futures = new ArrayList<>(enabledProviders.size());
+                        try {
+                            for (String name : enabledProviders) {
+                                futures.add(executor.submit(() -> {
+                                    try {
+                                        if ("BetterLyrics".equalsIgnoreCase(name)) return requestBetterLyrics(qForTasks);
+                                        if ("LrcLib".equalsIgnoreCase(name)) return requestLrclib(qForTasks);
+                                        if ("Paxsenix".equalsIgnoreCase(name)) return requestPaxsenix(qForTasks);
+                                        if ("LyricsPlus".equalsIgnoreCase(name)) return requestLyricsPlus(qForTasks);
+                                        if ("KuGou".equalsIgnoreCase(name)) return requestKuGou(qForTasks);
+                                        if ("Zemer".equalsIgnoreCase(name)) return requestZemer(qForTasks);
+                                    } catch (Throwable t) {
+                                        FileLog.e(t);
                                     }
-                                }
-                            } catch (Throwable e) {
-                                failed = true;
+                                    return null;
+                                }));
                             }
-                        }
-                        if (bestOnline == null && firstPlain != null) {
-                            bestOnline = firstPlain;
+
+                            // Pick highest-priority matching result respecting user order
+                            Found firstPlain = null;
+                            for (int i = 0; i < enabledProviders.size(); i++) {
+                                try {
+                                    Found f = futures.get(i).get(3500, TimeUnit.MILLISECONDS);
+                                    if (f != null && f.lyrics != null) {
+                                        if (f.lyrics.synced || f.lyrics.instrumental) {
+                                            bestOnline = f;
+                                            break;
+                                        } else if (firstPlain == null) {
+                                            firstPlain = f;
+                                        }
+                                    }
+                                } catch (Throwable e) {
+                                    failed = true;
+                                }
+                            }
+                            if (bestOnline == null && firstPlain != null) {
+                                bestOnline = firstPlain;
+                            }
+                        } finally {
+                            for (Future<Found> future : futures) {
+                                if (!future.isDone()) {
+                                    future.cancel(true);
+                                }
+                            }
                         }
                     }
                 }
@@ -566,16 +666,12 @@ public final class OnlineLyrics {
                         coverUrl = images.optString("background");
                     }
                 }
+                // Validate candidate BEFORE caching cover or fetching lyrics to avoid false positives
+                if (!isMatch(q.title, q.artist, q.duration, recognizedTitle, recognizedArtist, 0)) {
+                    continue;
+                }
                 if (app.exteraless.appearance.AppearanceConfig.songrecFetchCover() && !TextUtils.isEmpty(coverUrl)) {
                     SongRecognizer.downloadAndCacheCover(coverUrl);
-                }
-
-                // Only require strict match when both title and artist are given in query.
-                // If query is missing artist or looks like a file name, trust the top SongRec recognition hit!
-                if (!TextUtils.isEmpty(q.artist)) {
-                    if (!isMatch(q.title, q.artist, q.duration, recognizedTitle, recognizedArtist, 0)) {
-                        continue;
-                    }
                 }
 
                 JSONArray sections = track.optJSONArray("sections");
@@ -839,7 +935,7 @@ public final class OnlineLyrics {
     private static Found requestPaxsenix(Query q) {
         try {
             String queryStr = (q.artist != null ? q.artist + " " : "") + q.title;
-            String itunesUrl = "https://itunes.apple.com/search?term=" + enc(queryStr) + "&entity=song&limit=1";
+            String itunesUrl = "https://itunes.apple.com/search?term=" + enc(queryStr) + "&media=music&entity=song&limit=10";
             String itunesBody = get(itunesUrl);
             if (itunesBody == null) {
                 return null;
@@ -849,20 +945,26 @@ public final class OnlineLyrics {
             if (itunesResults == null || itunesResults.length() == 0) {
                 return null;
             }
-            JSONObject first = itunesResults.optJSONObject(0);
-            if (first == null) {
+            JSONObject bestItem = null;
+            int bestScore = -1;
+            for (int i = 0; i < itunesResults.length(); i++) {
+                JSONObject cand = itunesResults.optJSONObject(i);
+                if (cand == null) continue;
+                String candTrack = cand.optString("trackName", null);
+                String candArtist = cand.optString("artistName", null);
+                int candDur = (int) (cand.optLong("trackTimeMillis", 0) / 1000);
+                int sc = matchScore(q.title, q.artist, q.duration, candTrack, candArtist, candDur);
+                if (sc > bestScore) {
+                    bestScore = sc;
+                    bestItem = cand;
+                }
+            }
+            if (bestItem == null) {
                 return null;
             }
-            String trackName = first.optString("trackName", null);
-            String artistName = first.optString("artistName", null);
-            long millis = first.optLong("trackTimeMillis", 0);
-            int duration = (int) (millis / 1000);
-            if (!isMatch(q.title, q.artist, q.duration, trackName, artistName, duration)) {
-                return null;
-            }
-            long trackId = first.optLong("trackId", 0);
+            long trackId = bestItem.optLong("trackId", 0);
             if (trackId == 0) {
-                String strId = first.optString("trackId", null);
+                String strId = bestItem.optString("trackId", null);
                 if (strId != null) {
                     try {
                         trackId = Long.parseLong(strId);

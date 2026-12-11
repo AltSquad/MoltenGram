@@ -9,6 +9,9 @@ import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.Theme;
+import com.exteragram.messenger.api.dto.BadgeDTO;
+import com.exteragram.messenger.badges.BadgesController;
+
 import org.telegram.ui.Components.Premium.PremiumGradient;
 
 public class StatusBadgeComponent {
@@ -36,22 +39,35 @@ public class StatusBadgeComponent {
     public Drawable updateDrawable(TLRPC.User user, TLRPC.Chat chat, int colorFilter, boolean animated) {
         if (chat != null && chat.verified) {
             statusDrawable.set(verifiedDrawable = (verifiedDrawable == null ? new CombinedDrawable(Theme.dialogs_verifiedDrawable, Theme.dialogs_verifiedCheckDrawable) : verifiedDrawable), animated);
+            statusDrawable.setParticles(false, animated);
             statusDrawable.setColor(null);
         } else if (chat != null && DialogObject.getEmojiStatusDocumentId(chat.emoji_status) != 0) {
             statusDrawable.set(DialogObject.getEmojiStatusDocumentId(chat.emoji_status), animated);
+            statusDrawable.setParticles(DialogObject.isEmojiStatusCollectible(chat.emoji_status), animated);
             statusDrawable.setColor(colorFilter);
         } else if (user != null && user.verified) {
             statusDrawable.set(verifiedDrawable = (verifiedDrawable == null ? new CombinedDrawable(Theme.dialogs_verifiedDrawable, Theme.dialogs_verifiedCheckDrawable) : verifiedDrawable), animated);
+            statusDrawable.setParticles(false, animated);
             statusDrawable.setColor(null);
         } else if (user != null && UserObject.getEmojiStatusDocumentId(user) != null) {
             statusDrawable.set(UserObject.getEmojiStatusDocumentId(user), animated);
-            statusDrawable.setColor(colorFilter);
-        } else if (user != null && user.premium) {
-            statusDrawable.set(PremiumGradient.getInstance().premiumStarDrawableMini, animated);
+            statusDrawable.setParticles(UserObject.isEmojiStatusCollectible(user), animated);
             statusDrawable.setColor(colorFilter);
         } else {
-            statusDrawable.set((Drawable) null, animated);
-            statusDrawable.setColor(null);
+            BadgeDTO badge = BadgesController.INSTANCE.getBadge(user != null ? user : chat);
+            if (badge != null && badge.getDocumentId() != 0) {
+                statusDrawable.set(badge.getDocumentId(), animated);
+                statusDrawable.setParticles(true, animated);
+                statusDrawable.setColor(colorFilter);
+            } else if (user != null && user.premium) {
+                statusDrawable.set(PremiumGradient.getInstance().premiumStarDrawableMini, animated);
+                statusDrawable.setParticles(false, animated);
+                statusDrawable.setColor(colorFilter);
+            } else {
+                statusDrawable.set((Drawable) null, animated);
+                statusDrawable.setParticles(false, animated);
+                statusDrawable.setColor(null);
+            }
         }
         return statusDrawable;
     }

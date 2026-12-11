@@ -135,7 +135,11 @@ public final class PluginsBackup {
                 String id = item.optString("id");
                 String file = item.optString("file");
                 String ext = extensionOf(file);
-                if (id.isEmpty() || ext == null || !file.equals("plugins/" + id + ext) || zip.getEntry(file) == null) {
+                if (!isSafePluginId(id) || ext == null || !file.equals("plugins/" + id + ext)) {
+                    continue;
+                }
+                ZipEntry zipEntry = zip.getEntry(file);
+                if (zipEntry == null || zipEntry.isDirectory()) {
                     continue;
                 }
                 JSONObject settings = item.optJSONObject("settings");
@@ -155,14 +159,30 @@ public final class PluginsBackup {
             List<File> files = new ArrayList<>();
             File dir = new File(AndroidUtilities.getCacheDir(), "plugins_import");
             dir.mkdirs();
+            String canonicalDir;
+            try {
+                canonicalDir = dir.getCanonicalPath() + File.separator;
+            } catch (Exception e) {
+                FileLog.e("PluginsBackup: cannot resolve import dir", e);
+                AndroidUtilities.runOnUIThread(() -> callback.onDone(0, entries.size()));
+                return;
+            }
             try (ZipFile zip = new ZipFile(archive)) {
                 for (int i = 0; i < entries.size(); i++) {
                     Entry entry = entries.get(i);
-                    ZipEntry zipEntry = zip.getEntry(entry.file);
-                    if (zipEntry == null) {
+                    String ext = extensionOf(entry.file);
+                    if (!isSafePluginId(entry.id) || ext == null
+                            || !entry.file.equals("plugins/" + entry.id + ext)) {
                         continue;
                     }
-                    File target = new File(dir, "import_" + i + extensionOf(entry.file));
+                    ZipEntry zipEntry = zip.getEntry(entry.file);
+                    if (zipEntry == null || zipEntry.isDirectory()) {
+                        continue;
+                    }
+                    File target = new File(dir, "import_" + i + ext);
+                    if (!target.getCanonicalPath().startsWith(canonicalDir)) {
+                        continue;
+                    }
                     try (InputStream in = zip.getInputStream(zipEntry); OutputStream out = new FileOutputStream(target)) {
                         copy(in, out, MAX_ENTRY_SIZE);
                     } catch (Exception e) {
@@ -200,6 +220,24 @@ public final class PluginsBackup {
                 });
             }
         });
+    }
+
+    private static boolean isSafePluginId(String id) {
+        if (id == null || id.isEmpty() || id.length() > 128) {
+            return false;
+        }
+        if (id.contains("..") || id.contains("/") || id.contains("\\") || id.indexOf('\0') >= 0) {
+            return false;
+        }
+        for (int i = 0; i < id.length(); i++) {
+            char c = id.charAt(i);
+            boolean ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+                    || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.';
+            if (!ok) {
+                return false;
+            }
+        }
+        return !id.equals(".") && !id.equals("..");
     }
 
     private static String extensionOf(String name) {

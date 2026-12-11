@@ -67,7 +67,7 @@ final class SignedGrantPreferences implements SharedPreferences {
                 }
             } catch (Throwable t) {
                 unavailable = true;
-                FileLog.e("SignedGrantPreferences: keystore unavailable, grants stay unsigned", t);
+                FileLog.e("SignedGrantPreferences: keystore unavailable, grants are denied", t);
             }
             return key;
         }
@@ -105,8 +105,12 @@ final class SignedGrantPreferences implements SharedPreferences {
         }
     }
 
+    private static boolean isInternalKey(String name) {
+        return name != null && (name.startsWith(SIG_PREFIX) || KEY_SEALED.equals(name));
+    }
+
     private boolean isGrant(String name) {
-        return grantKeyFilter.test(name);
+        return name != null && !isInternalKey(name) && grantKeyFilter.test(name);
     }
 
     private static String payload(String name, Object value) {
@@ -132,8 +136,12 @@ final class SignedGrantPreferences implements SharedPreferences {
     }
 
     private boolean valid(String name, Object value) {
-        if (value == null || !isGrant(name) || key() == null) {
+        if (value == null || !isGrant(name)) {
             return true;
+        }
+        if (key() == null) {
+            report(name);
+            return false;
         }
         String signature = delegate.getString(SIG_PREFIX + name, null);
         if (signature == null) {
@@ -148,6 +156,9 @@ final class SignedGrantPreferences implements SharedPreferences {
         String expected = sign(name, value);
         boolean ok = expected != null && MessageDigest.isEqual(
                 expected.getBytes(StandardCharsets.UTF_8), signature.getBytes(StandardCharsets.UTF_8));
+        if (verified.size() >= 512) {
+            verified.clear();
+        }
         verified.put(cacheKey, ok);
         if (!ok) {
             report(name);
@@ -225,7 +236,7 @@ final class SignedGrantPreferences implements SharedPreferences {
 
     @Override
     public boolean contains(String name) {
-        if (!delegate.contains(name)) {
+        if (isInternalKey(name) || !delegate.contains(name)) {
             return false;
         }
         if (!isGrant(name)) {
@@ -264,7 +275,7 @@ final class SignedGrantPreferences implements SharedPreferences {
                     editor.putString(SIG_PREFIX + name, signature);
                     verified.put(payload(name, value) + '\u0000' + signature, true);
                 } else {
-                    editor.remove(SIG_PREFIX + name);
+                    editor.remove(name).remove(SIG_PREFIX + name);
                 }
             }
             return this;
@@ -272,13 +283,16 @@ final class SignedGrantPreferences implements SharedPreferences {
 
         @Override
         public Editor putString(String name, String value) {
+            if (isInternalKey(name)) {
+                return this;
+            }
             editor.putString(name, value);
             return value == null ? remove(name) : signed(name, value);
         }
 
         @Override
         public Editor putStringSet(String name, Set<String> values) {
-            if (!isGrant(name)) {
+            if (!isInternalKey(name) && !isGrant(name)) {
                 editor.putStringSet(name, values);
             }
             return this;
@@ -286,30 +300,45 @@ final class SignedGrantPreferences implements SharedPreferences {
 
         @Override
         public Editor putInt(String name, int value) {
+            if (isInternalKey(name)) {
+                return this;
+            }
             editor.putInt(name, value);
             return signed(name, value);
         }
 
         @Override
         public Editor putLong(String name, long value) {
+            if (isInternalKey(name)) {
+                return this;
+            }
             editor.putLong(name, value);
             return signed(name, value);
         }
 
         @Override
         public Editor putFloat(String name, float value) {
+            if (isInternalKey(name)) {
+                return this;
+            }
             editor.putFloat(name, value);
             return signed(name, value);
         }
 
         @Override
         public Editor putBoolean(String name, boolean value) {
+            if (isInternalKey(name)) {
+                return this;
+            }
             editor.putBoolean(name, value);
             return signed(name, value);
         }
 
         @Override
         public Editor remove(String name) {
+            if (isInternalKey(name)) {
+                return this;
+            }
             editor.remove(name);
             if (isGrant(name)) {
                 editor.remove(SIG_PREFIX + name);

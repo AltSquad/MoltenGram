@@ -98,12 +98,12 @@ import org.telegram.utils.glass.BaseFragmentSimpleGlass;
 import org.telegram.ui.Cells.TextCell;
 import org.telegram.ui.Wallet.GramWallet;
 import org.telegram.ui.Wallet.WalletActivity;
-import org.telegram.utils.settings.SharedSettings;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tgnet.tl.TL_stars;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.SimpleActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -125,12 +125,11 @@ import org.telegram.ui.Components.FloatingDebug.FloatingDebugController;
 import org.telegram.ui.Components.HintsController;
 import org.telegram.ui.Components.IconBackgroundColors;
 import org.telegram.ui.Components.ImageUpdater;
-import org.telegram.ui.Components.InstantCameraView;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.LinkSpanDrawable;
 import org.telegram.ui.Components.Paint.PersistColorPalette;
-import org.telegram.ui.Components.Premium.boosts.UserSelectorBottomSheet;
+import org.telegram.ui.Gifts.GiftRecipientSheet;
 import org.telegram.ui.Components.ProfileGooeyView;
 import org.telegram.ui.Components.RadialProgressView;
 import org.telegram.ui.Components.RecyclerListView;
@@ -243,7 +242,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             observersGroup = null;
         }
 
-        observersGroup = NotificationCenter.getGlobalInstance()
+        observersGroup = getNotificationCenter()
             .createObserversGroup(this)
             .add(NotificationCenter.updateInterfaces)
             .add(NotificationCenter.starBalanceUpdated)
@@ -385,15 +384,16 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         search = createUpgradedSearchAdapter(context);
         search.loadFaqWebPage();
+        search.ensureInitializedAsync();
 
         listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onLongClick);
         listView.setCaptureSectionsDecoratorAllowed(true);
         listView.adapter.setApplyBackground(false);
-        if (app.exteraless.appearance.AppearanceConfig.m3ListItems()) {
-            listView.setSections(AndroidUtilities.dp(12), AndroidUtilities.dp(16), true);
-        } else {
-            listView.setSections();
-        }
+        listView.setSections(
+            AndroidUtilities.dp(12),
+            AndroidUtilities.dp(app.exteraless.appearance.AppearanceConfig.sectionRadius()),
+            app.exteraless.appearance.AppearanceConfig.m3ListItems()
+        );
         listView.setSectionsDrawBackground(true);
         BaseFragmentSimpleGlass.setListViewParams(listView, 0, 0, dp(12), additionNavigationBarHeight + miniPlayerPadding);
         listView.setClipToPadding(false);
@@ -658,6 +658,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         updateActionBarVisible(false, true);
     }
     private void updateActionBarVisible(boolean force, boolean animated) {
+        if (simpleActionBar == null) return;
         final boolean visible;
         if (searchItem.isSearchFieldVisible2()) {
             visible = true;
@@ -701,7 +702,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     }
 
     private void setActionBarVisibilityFactor(float factor) {
-        simpleActionBar.setTitlesAlpha(factor);
+        if (simpleActionBar != null) {
+            simpleActionBar.setTitlesAlpha(factor);
+        }
         if (actionBarFadeView != null) {
             actionBarFadeView.setAlpha(factor);
         }
@@ -834,7 +837,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 getString(R.string.GraceSuggestionMessage),
                 null, null,
                 getString(R.string.GraceSuggestionButton), v -> {
-                    Browser.openUrl(getContext(), getMessagesController().premiumManageSubscriptionUrl);
+                    Browser.openUrl(getContext(), getMessagesController().config.premiumManageSubscriptionUrl.get());
                     getMessagesController().removeSuggestion(0, "PREMIUM_GRACE");
                 }
             ));
@@ -928,11 +931,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 long balance = c.getBalance().amount;
                 items.add(SettingCell.Factory.of(12, 0xFFEFA612, 0xFFE77512, R.drawable.settings_stars, getString(R.string.TelegramStars), null, c.balanceAvailable() && balance > 0 ? StarsIntroActivity.formatStarsAmount(c.getBalance(), 0.85f, ' ') : ""));
             }
-            StarsController.getInstance(currentAccount, true).getBalance();
-            if (ApplicationLoader.isBetaBuild() || ApplicationLoader.isStandaloneBuild() || ApplicationLoader.isHuaweiStoreBuild() || (StarsController.getInstance(currentAccount, true).balanceAvailable() && (StarsController.getInstance(currentAccount, true).hasTransactions() || StarsController.getInstance(currentAccount, true).getBalance().positive()))) {
-                final StarsController c = StarsController.getTonInstance(currentAccount);
-                final long balance = c.getBalance().amount;
-                items.add(SettingCell.Factory.of(13, 0xFF1BA4ED, 0xFF1488E1, R.drawable.filled_gram_earnings, getString(R.string.GramEarnings), null, c.balanceAvailable() && balance > 0 ? StarsIntroActivity.formatStarsAmount(c.getBalance(), 0.85f, ' ') : ""));
+            final StarsController tonEarnings = StarsController.getTonInstance(currentAccount);
+            final TL_stars.StarsAmount tonBalance = tonEarnings.getBalance();
+            if (tonEarnings.balanceAvailable() && tonBalance.positive()) {
+                items.add(SettingCell.Factory.of(13, 0xFF1BA4ED, 0xFF1488E1, R.drawable.filled_gram_earnings, getString(R.string.GramEarnings), null, StarsIntroActivity.formatStarsAmount(tonBalance, 0.85f, ' ')));
             }
 
 
@@ -1069,7 +1071,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 presentSettingFragment(new PremiumPreviewFragment(PremiumPreviewFragment.FEATURES_BUSINESS, "settings"));
                 break;
             case 16:
-                UserSelectorBottomSheet.open(0, BirthdayController.getInstance(UserConfig.selectedAccount).getState());
+                GiftRecipientSheet.open(BirthdayController.getInstance(UserConfig.selectedAccount).getState());
                 break;
 
             case 17:
@@ -1400,7 +1402,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     @Override
     public boolean onBackPressed(boolean invoked) {
-        if (simpleActionBar.isSearchFieldVisible()) {
+        if (simpleActionBar != null && simpleActionBar.isSearchFieldVisible()) {
             if (invoked) simpleActionBar.closeSearchField();
             return false;
         }
@@ -1800,7 +1802,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         BottomBuilder builder = new BottomBuilder(getParentActivity(), false);
         builder.addTitle(message);
 
-        builder.addItem(getString(R.string.Copy), R.drawable.msg_copy_solar, (it) -> {
+        builder.addItem(getString(R.string.Copy), R.drawable.msg_copy, (it) -> {
             if (AndroidUtilities.addToClipboard(message)) {
                 BulletinFactory.of(SettingsActivity.this).createCopyLinkBulletin().show();
             }
@@ -1869,7 +1871,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
 
         {
-        builder.addItem(getString(R.string.CheckUpdate), R.drawable.msg_search_solar, (it) -> {
+        builder.addItem(getString(R.string.CheckUpdate), R.drawable.msg_search, (it) -> {
             Browser.openUrl(getContext(), "tg://update");
             return Unit.INSTANCE;
         });
@@ -2108,7 +2110,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private boolean leftButtonIsBack = true;
 
     private void checkUi_menuItems() {
-        if (!hasMainTabs) {
+        if (!hasMainTabs || simpleActionBar == null) {
             return;
         }
         // the main tab has no back: the left button is the QR code, turning into back while the search is open
@@ -2181,13 +2183,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
         searchAlgoBar = new HorizontalScrollView(context);
         searchAlgoBar.setHorizontalScrollBarEnabled(false);
+        searchAlgoBar.setFillViewport(true);
         searchAlgoBar.setClipToPadding(false);
-        searchAlgoBar.setPadding(dp(16), dp(6), dp(16), dp(6));
+        searchAlgoBar.setPadding(dp(6), dp(6), dp(6), dp(6));
 
         LinearLayout row = new LinearLayout(context);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        searchAlgoBar.addView(row, new HorizontalScrollView.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        searchAlgoBar.addView(row, new HorizontalScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         final int[] algos = {
                 SettingsHelper.SEARCH_ALGO_HYBRID,
@@ -2206,9 +2209,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             chip.setText(getString(labels[i]));
             chip.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
             chip.setTypeface(AndroidUtilities.bold());
-            chip.setPadding(dp(14), dp(7), dp(14), dp(7));
+            chip.setPadding(dp(8), 0, dp(8), 0);
             chip.setGravity(Gravity.CENTER);
             chip.setSingleLine(true);
+            chip.setEllipsize(TextUtils.TruncateAt.END);
             chip.setOnClickListener(v -> {
                 if (SettingsHelper.getSearchAlgorithm() != algo) {
                     SettingsHelper.setSearchAlgorithm(algo);
@@ -2218,9 +2222,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                     }
                 }
             });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(34), 1f);
             if (i > 0) {
-                lp.leftMargin = dp(8);
+                lp.leftMargin = dp(4);
             }
             row.addView(chip, lp);
             searchAlgoChips[i] = chip;
@@ -2241,20 +2245,18 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         };
         int activeBg = getThemedColor(Theme.key_featuredStickers_addButton);
         int activeText = getThemedColor(Theme.key_featuredStickers_buttonText);
-        int inactiveBg = Theme.multAlpha(getThemedColor(Theme.key_windowBackgroundWhiteBlackText), 0.08f);
-        int inactiveText = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
+        int inactiveText = Theme.multAlpha(getThemedColor(Theme.key_windowBackgroundWhiteBlackText), 0.78f);
         for (int i = 0; i < searchAlgoChips.length; i++) {
             TextView chip = searchAlgoChips[i];
             if (chip == null) continue;
             boolean selected = (algos[i] == activeAlgo);
-            chip.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(16), selected ? activeBg : inactiveBg, Theme.multAlpha(selected ? activeBg : activeBg, 0.2f)));
+            chip.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(17), selected ? activeBg : android.graphics.Color.TRANSPARENT, Theme.multAlpha(activeBg, 0.16f)));
             chip.setTextColor(selected ? activeText : inactiveText);
         }
     }
 
     private ProfileActivity.SearchAdapter createUpgradedSearchAdapter(Context context) {
         return new ProfileActivity.SearchAdapter(this, context) {
-            private SearchResult[] reflectedSearchArray;
             private ArrayList<SearchResult> customResults = new ArrayList<>();
             private ArrayList<MessagesController.FaqSearchResult> customFaqResults = new ArrayList<>();
             private ArrayList<CharSequence> customResultNames = new ArrayList<>();
@@ -2263,27 +2265,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             private String customLastQuery;
 
             {
-                try {
-                    for (java.lang.reflect.Field f : ProfileActivity.SearchAdapter.class.getDeclaredFields()) {
-                        if (f.getType() == SearchResult[].class) {
-                            f.setAccessible(true);
-                            reflectedSearchArray = (SearchResult[]) f.get(this);
-                            break;
-                        }
-                    }
-                } catch (Exception e) {
-                    FileLog.e(e);
-                }
-                if (reflectedSearchArray == null) {
-                    ArrayList<tw.nekomimi.nekogram.helpers.SettingsSearchResult> fallbackList = SettingsHelper.onCreateSearchArray(
-                            fragment -> AndroidUtilities.runOnUIThread(() -> presentFragment(fragment, false, false))
-                    );
-                    reflectedSearchArray = new SearchResult[fallbackList.size()];
-                    for (int i = 0; i < fallbackList.size(); i++) {
-                        tw.nekomimi.nekogram.helpers.SettingsSearchResult r = fallbackList.get(i);
-                        reflectedSearchArray[i] = new SearchResult(r.guid, r.searchTitle, null, r.path1, r.path2, r.iconResId, r.openRunnable);
-                    }
-                }
                 reRunSearchRunnable = () -> runSearch(customLastQuery != null ? customLastQuery : "", 0);
             }
 
@@ -2315,11 +2296,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 }
                 final int algo = SettingsHelper.getSearchAlgorithm();
                 final int highlightColor = getThemedColor(Theme.key_windowBackgroundWhiteBlueText4);
-                final SearchResult[] arrSnapshot = reflectedSearchArray;
                 final ArrayList<MessagesController.FaqSearchResult> mcFaq = MessagesController.getInstance(currentAccount).faqSearchArray;
                 final ArrayList<MessagesController.FaqSearchResult> faqSnapshot = (faqWebPage != null && mcFaq != null) ? new ArrayList<>(mcFaq) : null;
 
                 org.telegram.messenger.Utilities.searchQueue.postRunnable(customSearchRunnable = () -> {
+                    final SearchResult[] arrSnapshot = getSearchArray();
                     final class ScoredItem {
                         final Object item;
                         final double score;

@@ -68,7 +68,7 @@ public class Service implements Serializable {
         if (!TextUtils.isEmpty(name)) {
             return name;
         }
-        Provider provider = Provider.matching(url);
+        Provider provider = Provider.matching(getUrl());
         if (provider != null) {
             return provider.getTitle();
         }
@@ -76,13 +76,20 @@ public class Service implements Serializable {
     }
 
     public Service copy() {
-        Service copy = new Service(url, model, key, false);
+        Service copy = new Service(getUrl(), model, key, false);
         copy.setName(name);
         copy.setReasoningEffort(getReasoningEffort());
         return copy;
     }
 
+    public boolean isOnDevice() {
+        return app.exteraless.ai.network.OnDeviceNanoClient.isOnDevice(this);
+    }
+
     public String getUrl() {
+        if ("https://gemini-nano".equalsIgnoreCase(url)) {
+            return app.exteraless.ai.network.OnDeviceNanoClient.SCHEME;
+        }
         return url;
     }
 
@@ -97,6 +104,13 @@ public class Service implements Serializable {
         String trimmed = value.trim();
         if (trimmed.isEmpty()) {
             return trimmed;
+        }
+        if (trimmed.toLowerCase(java.util.Locale.ROOT).startsWith("ondevice://")) {
+            String normalized = trimmed.toLowerCase(java.util.Locale.ROOT);
+            while (normalized.endsWith("/")) {
+                normalized = normalized.substring(0, normalized.length() - 1);
+            }
+            return normalized;
         }
         int separator = trimmed.lastIndexOf("://");
         if (separator <= 0) {
@@ -155,7 +169,7 @@ public class Service implements Serializable {
     }
 
     public int getLegacyHash() {
-        return (url + model + key).hashCode();
+        return (getUrl() + model + key).hashCode();
     }
 
     public boolean isSelected() {
@@ -176,13 +190,13 @@ public class Service implements Serializable {
             return false;
         }
         Service service = (Service) other;
-        return Objects.equals(url, service.url)
+        return Objects.equals(getUrl(), service.getUrl())
                 && Objects.equals(model, service.model)
                 && Objects.equals(key, service.key);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(url, model, key);
+        return Objects.hash(getUrl(), model, key);
     }
 }

@@ -44,6 +44,7 @@ import org.telegram.messenger.Utilities;
 import app.exteraless.plugins.PluginsBackupHelper;
 import app.exteraless.plugins.PluginsConstants;
 import app.exteraless.plugins.PluginsController;
+import app.exteraless.plugins.PythonSdkUpdater;
 
 /**
  * Экран «Plugins Engine» — то, что у exteraGram открывается кнопкой (i) в шапке
@@ -69,9 +70,11 @@ public class PluginsInfoActivity extends BaseFragment {
     private static final int ID_COMPATIBILITY = 3;
     private static final int ID_SAFE_MODE = 4;
     private static final int ID_SDK_VERSION = 5;
+    private static final int ID_SDK_AUTO_UPDATE = 16;
+    private static final int ID_STATIC_ANALYSIS = 17;
+    private static final int ID_CONFIRM_SENSITIVE = 18;
     private static final int ID_INSTALL_FROM_FILE = 6;
     private static final int ID_DOCUMENTATION = 7;
-    private static final int ID_TRUSTED = 8;
     private static final int ID_UNSAFE_MODE = 9;
     private static final int ID_BETA_IMPORT_PY = 10;
     private static final int ID_EXPORT_FORMAT = 11;
@@ -85,7 +88,6 @@ public class PluginsInfoActivity extends BaseFragment {
     private static final int REQUEST_CODE_PICK_SDK = 9783;
 
     private static final String DOCS_URL = "https://plugins.exteragram.app";
-    private static final String TRUSTED_URL = "https://t.me/addlist/pPhOtEq00KhjYTc6";
 
     private UniversalRecyclerView listView;
 
@@ -122,9 +124,14 @@ public class PluginsInfoActivity extends BaseFragment {
         boolean engineOn = controller.isEngineEnabled();
         boolean safeMode = controller.isSafeMode();
 
-        if (app.exteraless.plugins.xposed.XposedHooks.isNativeHooksBroken()) {
+        String hookInitError = app.exteraless.plugins.xposed.XposedHooks.getLastInitError();
+        if (app.exteraless.plugins.xposed.XposedHooks.isNativeHooksBroken() || hookInitError != null) {
             items.add(UItem.asButton(ID_RETRY_HOOKS, R.drawable.msg_retry, getString(R.string.PluginsRetryHooks)).red());
-            items.add(UItem.asShadow(getString(R.string.PluginsHooksBrokenInfo)));
+            String info = getString(R.string.PluginsHooksBrokenInfo);
+            if (hookInitError != null && !hookInitError.isEmpty()) {
+                info = info + "\n" + hookInitError;
+            }
+            items.add(UItem.asShadow(info));
         }
         items.add(UItem.asHeader(getString(R.string.Settings)));
         items.add(PluginUiItem.check(ID_DEVELOPER_MODE,
@@ -142,6 +149,20 @@ public class PluginsInfoActivity extends BaseFragment {
                         R.drawable.msg_link2)
                 .setChecked(controller.isCompatibilityMode())
                 .setValue(getString(R.string.PluginsCompatibilityModeInfo))
+                .setMultiline(true)
+                .setEnabled(engineOn));
+        items.add(PluginUiItem.check(ID_STATIC_ANALYSIS,
+                        getString(R.string.PluginsStaticAnalysisTitle),
+                        R.drawable.msg_secret)
+                .setChecked(controller.isStaticAnalysisEnabled())
+                .setValue(getString(R.string.PluginsStaticAnalysisToggleInfo))
+                .setMultiline(true)
+                .setEnabled(engineOn));
+        items.add(PluginUiItem.check(ID_CONFIRM_SENSITIVE,
+                        getString(R.string.PluginsConfirmSensitiveToggle),
+                        R.drawable.msg_permissions)
+                .setChecked(controller.isConfirmSensitiveActionsEnabled())
+                .setValue(getString(R.string.PluginsConfirmSensitiveToggleInfo))
                 .setMultiline(true)
                 .setEnabled(engineOn));
         items.add(PluginUiItem.check(ID_SAFE_MODE, getString(R.string.PluginsSafeMode),
@@ -186,6 +207,12 @@ public class PluginsInfoActivity extends BaseFragment {
         items.add(UItem.asHeader("Python SDK"));
         items.add(UItem.asButton(ID_SDK_VERSION, getString(R.string.PluginsPythonSdk))
                 .setValue("v" + getActiveSdkVersion() + (hasCustomSdk() ? " (обновлен)" : "")));
+        items.add(PluginUiItem.check(ID_SDK_AUTO_UPDATE,
+                        getString(R.string.PluginsSdkAutoUpdate),
+                        R.drawable.msg_download)
+                .setChecked(controller.isSdkAutoUpdateEnabled())
+                .setValue(getString(R.string.PluginsSdkAutoUpdateInfo))
+                .setMultiline(true));
         items.add(UItem.asButton(ID_INSTALL_FROM_FILE, getString(R.string.PluginsInstallFromFile))
                 .accent()
                 .setIcon(R.drawable.msg_add));
@@ -199,8 +226,6 @@ public class PluginsInfoActivity extends BaseFragment {
                 .setIcon(R.drawable.menu_shop));
         items.add(UItem.asButton(ID_DOCUMENTATION, getString(R.string.PluginsDocumentation))
                 .setIcon(R.drawable.menu_intro));
-        items.add(UItem.asButton(ID_TRUSTED, getString(R.string.PluginsTrusted))
-                .setIcon(R.drawable.msg2_policy));
         items.add(UItem.asShadow(getString(R.string.PluginsPoweredBy)));
     }
 
@@ -256,15 +281,22 @@ public class PluginsInfoActivity extends BaseFragment {
         } else if (item.id == ID_DOCUMENTATION) {
             openUrl(DOCS_URL);
             return;
-        } else if (item.id == ID_TRUSTED) {
-            openUrl(TRUSTED_URL);
-            return;
         } else if (item.id == ID_PLUGIN_STORE) {
             presentFragment(new PluginStoreActivity());
             return;
         } else if (item.id == ID_SDK_VERSION) {
             showSdkUpdateDialog();
             return;
+        } else if (item.id == ID_STATIC_ANALYSIS) {
+            controller.setStaticAnalysisEnabled(!controller.isStaticAnalysisEnabled());
+        } else if (item.id == ID_CONFIRM_SENSITIVE) {
+            controller.setConfirmSensitiveActionsEnabled(!controller.isConfirmSensitiveActionsEnabled());
+        } else if (item.id == ID_SDK_AUTO_UPDATE) {
+            boolean next = !controller.isSdkAutoUpdateEnabled();
+            controller.setSdkAutoUpdateEnabled(next);
+            if (next && getParentActivity() != null) {
+                PythonSdkUpdater.checkInBackgroundIfNeeded(getParentActivity());
+            }
         } else {
             return;
         }
@@ -386,19 +418,7 @@ public class PluginsInfoActivity extends BaseFragment {
         if (context == null) {
             context = getParentActivity();
         }
-        if (context != null) {
-            File vFile = new File(context.getFilesDir(), "pysdk/version.txt");
-            if (vFile.exists()) {
-                try (BufferedReader reader = new BufferedReader(new FileReader(vFile))) {
-                    String line = reader.readLine();
-                    if (line != null && !line.trim().isEmpty()) {
-                        return line.trim();
-                    }
-                } catch (Throwable ignored) {
-                }
-            }
-        }
-        return PluginsConstants.SDK_VERSION;
+        return PythonSdkUpdater.getActiveSdkVersion(context);
     }
 
     private boolean hasCustomSdk() {
@@ -406,11 +426,7 @@ public class PluginsInfoActivity extends BaseFragment {
         if (context == null) {
             context = getParentActivity();
         }
-        if (context != null) {
-            File dir = new File(context.getFilesDir(), "pysdk");
-            return dir.exists() && dir.isDirectory();
-        }
-        return false;
+        return PythonSdkUpdater.hasCustomSdk(context);
     }
 
     private void showSdkUpdateDialog() {
@@ -466,58 +482,32 @@ public class PluginsInfoActivity extends BaseFragment {
         progress.setCanCancel(false);
         progress.show();
 
-        Utilities.globalQueue.postRunnable(() -> {
-            String latestVersion = null;
-            String downloadUrl = null;
+        PythonSdkUpdater.checkOnline((remoteVer, zipUrl) -> {
             try {
-                URL url = new URL("https://raw.githubusercontent.com/MoltenSt4r/MoltenGram/main/TMessagesProj/src/main/python/version.txt");
-                HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-                conn.setConnectTimeout(8000);
-                conn.setReadTimeout(8000);
-                conn.connect();
-                if (conn.getResponseCode() == 200) {
-                    try (BufferedReader reader = new BufferedReader(new java.io.InputStreamReader(conn.getInputStream()))) {
-                        String line = reader.readLine();
-                        if (line != null && !line.trim().isEmpty()) {
-                            latestVersion = line.trim();
-                            downloadUrl = "https://github.com/MoltenSt4r/MoltenGram/archive/refs/heads/main.zip";
-                        }
-                    }
-                }
-                conn.disconnect();
-            } catch (Throwable t) {
-                FileLog.e("PluginsInfoActivity: check SDK failed", t);
+                progress.dismiss();
+            } catch (Throwable ignored) {}
+
+            if (remoteVer == null || zipUrl == null) {
+                BulletinFactory.of(PluginsInfoActivity.this)
+                        .createSimpleBulletin(R.drawable.msg_retry, "Сервер обновлений недоступен. Вы можете установить SDK из файла.")
+                        .show();
+                return;
             }
 
-            final String remoteVer = latestVersion;
-            final String zipUrl = downloadUrl;
-            AndroidUtilities.runOnUIThread(() -> {
-                try {
-                    progress.dismiss();
-                } catch (Throwable ignored) {}
+            String current = getActiveSdkVersion();
+            if (current.equals(remoteVer)) {
+                BulletinFactory.of(PluginsInfoActivity.this)
+                        .createSimpleBulletin(R.raw.contact_check, "У вас актуальная версия SDK (v" + current + ")")
+                        .show();
+                return;
+            }
 
-                if (remoteVer == null) {
-                    BulletinFactory.of(PluginsInfoActivity.this)
-                            .createSimpleBulletin(R.drawable.msg_retry, "Сервер обновлений недоступен. Вы можете установить SDK из файла.")
-                            .show();
-                    return;
-                }
-
-                String current = getActiveSdkVersion();
-                if (current.equals(remoteVer)) {
-                    BulletinFactory.of(PluginsInfoActivity.this)
-                            .createSimpleBulletin(R.raw.contact_check, "У вас актуальная версия SDK (v" + current + ")")
-                            .show();
-                    return;
-                }
-
-                AlertDialog.Builder b = new AlertDialog.Builder(act);
-                b.setTitle("Обновление Python SDK");
-                b.setMessage("Найдена новая версия SDK: v" + remoteVer + " (текущая: v" + current + "). Загрузить и установить?");
-                b.setPositiveButton("Обновить", (d, w) -> downloadAndInstallSdk(zipUrl, remoteVer));
-                b.setNegativeButton(getString(R.string.Cancel), null);
-                showDialog(b.create());
-            });
+            AlertDialog.Builder b = new AlertDialog.Builder(act);
+            b.setTitle("Обновление Python SDK");
+            b.setMessage("Найдена новая версия SDK: v" + remoteVer + " (текущая: v" + current + "). Загрузить и установить?");
+            b.setPositiveButton("Обновить", (d, w) -> downloadAndInstallSdk(zipUrl, remoteVer));
+            b.setNegativeButton(getString(R.string.Cancel), null);
+            showDialog(b.create());
         });
     }
 
@@ -529,63 +519,22 @@ public class PluginsInfoActivity extends BaseFragment {
         progress.setCanCancel(false);
         progress.show();
 
-        Utilities.globalQueue.postRunnable(() -> {
-            boolean success = false;
-            String error = null;
+        PythonSdkUpdater.downloadAndInstall(act, zipUrl, version, (ok, err) -> {
             try {
-                File tmpZip = new File(act.getCacheDir(), "sdk_download.zip");
-                URL url = new URL(zipUrl);
-                HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-                conn.setConnectTimeout(15000);
-                conn.setReadTimeout(20000);
-                conn.setInstanceFollowRedirects(true);
-                conn.connect();
-                try (InputStream in = conn.getInputStream();
-                     FileOutputStream out = new FileOutputStream(tmpZip)) {
-                    byte[] buf = new byte[8192];
-                    int r;
-                    while ((r = in.read(buf)) != -1) {
-                        out.write(buf, 0, r);
-                    }
+                progress.dismiss();
+            } catch (Throwable ignored) {}
+            if (ok) {
+                BulletinFactory.of(PluginsInfoActivity.this)
+                        .createSimpleBulletin(R.raw.contact_check, "SDK успешно обновлен! Перезапустите приложение")
+                        .show();
+                if (listView != null) {
+                    listView.adapter.update(true);
                 }
-                conn.disconnect();
-
-                File targetDir = new File(act.getFilesDir(), "pysdk");
-                targetDir.mkdirs();
-                unzip(tmpZip, targetDir);
-                tmpZip.delete();
-
-                if (version != null) {
-                    File vFile = new File(targetDir, "version.txt");
-                    try (FileOutputStream vOut = new FileOutputStream(vFile)) {
-                        vOut.write(version.getBytes("UTF-8"));
-                    }
-                }
-                success = true;
-            } catch (Throwable t) {
-                FileLog.e(t);
-                error = t.getMessage();
+            } else {
+                BulletinFactory.of(PluginsInfoActivity.this)
+                        .createSimpleBulletin(R.drawable.msg_delete, "Ошибка: " + (err != null ? err : "сбой загрузки"))
+                        .show();
             }
-
-            final boolean ok = success;
-            final String err = error;
-            AndroidUtilities.runOnUIThread(() -> {
-                try {
-                    progress.dismiss();
-                } catch (Throwable ignored) {}
-                if (ok) {
-                    BulletinFactory.of(PluginsInfoActivity.this)
-                            .createSimpleBulletin(R.raw.contact_check, "SDK успешно обновлен! Перезапустите приложение")
-                            .show();
-                    if (listView != null) {
-                        listView.adapter.update(true);
-                    }
-                } else {
-                    BulletinFactory.of(PluginsInfoActivity.this)
-                            .createSimpleBulletin(R.drawable.msg_delete, "Ошибка: " + (err != null ? err : "сбой загрузки"))
-                            .show();
-                }
-            });
         });
     }
 
@@ -597,149 +546,34 @@ public class PluginsInfoActivity extends BaseFragment {
         progress.setCanCancel(false);
         progress.show();
 
-        Utilities.globalQueue.postRunnable(() -> {
-            boolean ok = false;
-            String errorMsg = null;
+        PythonSdkUpdater.installFromUri(act, uri, (success, err) -> {
             try {
-                File tmp = new File(act.getCacheDir(), "sdk_upload");
-                try (InputStream in = act.getContentResolver().openInputStream(uri);
-                     FileOutputStream out = new FileOutputStream(tmp)) {
-                    byte[] buf = new byte[8192];
-                    int read;
-                    while (in != null && (read = in.read(buf)) > 0) {
-                        out.write(buf, 0, read);
-                    }
+                progress.dismiss();
+            } catch (Throwable ignored) {}
+            if (success) {
+                BulletinFactory.of(PluginsInfoActivity.this)
+                        .createSimpleBulletin(R.raw.contact_check, "SDK успешно установлен! Перезапустите приложение")
+                        .show();
+                if (listView != null) {
+                    listView.adapter.update(true);
                 }
-
-                File targetDir = new File(act.getFilesDir(), "pysdk");
-                targetDir.mkdirs();
-
-                boolean isZip = false;
-                try (ZipInputStream zis = new ZipInputStream(new FileInputStream(tmp))) {
-                    ZipEntry entry = zis.getNextEntry();
-                    if (entry != null) {
-                        isZip = true;
-                    }
-                } catch (Throwable ignored) {
-                }
-
-                if (isZip) {
-                    unzip(tmp, targetDir);
-                } else {
-                    String name = "custom_module.py";
-                    try (Cursor cursor = act.getContentResolver().query(uri, null, null, null, null)) {
-                        if (cursor != null && cursor.moveToFirst()) {
-                            int idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
-                            if (idx >= 0) name = cursor.getString(idx);
-                        }
-                    } catch (Throwable ignored) {}
-                    File dest = new File(targetDir, name);
-                    copyFile(tmp, dest);
-                }
-                tmp.delete();
-                ok = true;
-            } catch (Throwable t) {
-                FileLog.e(t);
-                errorMsg = t.getMessage();
+            } else {
+                BulletinFactory.of(PluginsInfoActivity.this)
+                        .createSimpleBulletin(R.drawable.msg_delete, "Ошибка установки: " + (err != null ? err : "файл поврежден"))
+                        .show();
             }
-
-            final boolean success = ok;
-            final String err = errorMsg;
-            AndroidUtilities.runOnUIThread(() -> {
-                try {
-                    progress.dismiss();
-                } catch (Throwable ignored) {}
-                if (success) {
-                    BulletinFactory.of(PluginsInfoActivity.this)
-                            .createSimpleBulletin(R.raw.contact_check, "SDK успешно установлен! Перезапустите приложение")
-                            .show();
-                    if (listView != null) {
-                        listView.adapter.update(true);
-                    }
-                } else {
-                    BulletinFactory.of(PluginsInfoActivity.this)
-                            .createSimpleBulletin(R.drawable.msg_delete, "Ошибка установки: " + (err != null ? err : "файл поврежден"))
-                            .show();
-                }
-            });
         });
     }
 
     private void resetCustomSdk() {
         Context context = getContext();
         if (context == null) context = getParentActivity();
-        if (context != null) {
-            File dir = new File(context.getFilesDir(), "pysdk");
-            deleteRecursive(dir);
-        }
+        PythonSdkUpdater.resetCustomSdk(context);
         BulletinFactory.of(this)
                 .createSimpleBulletin(R.raw.contact_check, "SDK сброшен до встроенного! Перезапустите приложение")
                 .show();
         if (listView != null) {
             listView.adapter.update(true);
-        }
-    }
-
-    private static void copyFile(File src, File dst) throws java.io.IOException {
-        try (InputStream in = new FileInputStream(src);
-             FileOutputStream out = new FileOutputStream(dst)) {
-            byte[] buf = new byte[8192];
-            int len;
-            while ((len = in.read(buf)) > 0) {
-                out.write(buf, 0, len);
-            }
-        }
-    }
-
-    private static void unzip(File zipFile, File targetDir) throws java.io.IOException {
-        targetDir.mkdirs();
-        byte[] buffer = new byte[8192];
-        try (ZipInputStream zis = new ZipInputStream(new FileInputStream(zipFile))) {
-            ZipEntry entry;
-            while ((entry = zis.getNextEntry()) != null) {
-                String name = entry.getName();
-                if (name.contains("..")) {
-                    continue;
-                }
-                if (name.contains("/")) {
-                    int slashIdx = name.indexOf('/');
-                    name = name.substring(slashIdx + 1);
-                }
-                if (name.isEmpty()) {
-                    zis.closeEntry();
-                    continue;
-                }
-                File file = new File(targetDir, name);
-                if (entry.isDirectory()) {
-                    file.mkdirs();
-                } else {
-                    File parent = file.getParentFile();
-                    if (parent != null) {
-                        parent.mkdirs();
-                    }
-                    try (FileOutputStream fos = new FileOutputStream(file)) {
-                        int len;
-                        while ((len = zis.read(buffer)) > 0) {
-                            fos.write(buffer, 0, len);
-                        }
-                    }
-                }
-                zis.closeEntry();
-            }
-        }
-    }
-
-    private static void deleteRecursive(File fileOrDir) {
-        if (fileOrDir != null && fileOrDir.exists()) {
-            if (fileOrDir.isDirectory()) {
-                File[] children = fileOrDir.listFiles();
-                if (children != null) {
-                    for (File c : children) {
-                        deleteRecursive(c);
-                    }
-                }
-            }
-            fileOrDir.delete();
         }
     }
 }

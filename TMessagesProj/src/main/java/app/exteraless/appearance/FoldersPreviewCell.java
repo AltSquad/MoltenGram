@@ -6,6 +6,7 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.widget.FrameLayout;
 
 import org.telegram.messenger.LocaleController;
@@ -22,9 +23,8 @@ import tw.nekomimi.nekogram.NekoConfig;
 import xyz.nextalone.nagram.NaConfig;
 
 /**
- * Live preview of chat folders. It deliberately reuses the same {@link FilterTabsView}
- * as the chat list, so changes to the real component's shape, spacing and drawing are
- * reflected here without maintaining a second approximation.
+ * Live interactive preview of chat folders. Reuses the real {@link FilterTabsView}
+ * so tapping chips plays the actual MD3 press-squish and tab-switching animations.
  */
 @SuppressLint("ViewConstructor")
 public class FoldersPreviewCell extends FrameLayout {
@@ -37,6 +37,7 @@ public class FoldersPreviewCell extends FrameLayout {
     private final Theme.ResourcesProvider resourcesProvider;
     private final FilterTabsView tabsView;
     private final GlassSourceColor backgroundSource;
+    private final BlurredBackgroundDrawable glassBackground;
 
     private int renderedTitleType = Integer.MIN_VALUE;
 
@@ -49,12 +50,39 @@ public class FoldersPreviewCell extends FrameLayout {
         this.resourcesProvider = resourcesProvider;
         setWillNotDraw(false);
         setClipChildren(false);
+        setClipToPadding(false);
 
-        tabsView = new FilterTabsView(context, resourcesProvider);
+        tabsView = new FilterTabsView(context, resourcesProvider) {
+            private float downX;
+            private float downY;
+
+            @Override
+            public boolean dispatchTouchEvent(MotionEvent ev) {
+                int action = ev.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN) {
+                    downX = ev.getX();
+                    downY = ev.getY();
+                    if (getParent() != null) {
+                        getParent().requestDisallowInterceptTouchEvent(true);
+                    }
+                } else if (action == MotionEvent.ACTION_MOVE) {
+                    float dx = Math.abs(ev.getX() - downX);
+                    float dy = Math.abs(ev.getY() - downY);
+                    if (dy > dx * 1.4f && dy > dp(10) && getParent() != null) {
+                        getParent().requestDisallowInterceptTouchEvent(false);
+                    }
+                } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    if (getParent() != null) {
+                        getParent().requestDisallowInterceptTouchEvent(false);
+                    }
+                }
+                return super.dispatchTouchEvent(ev);
+            }
+        };
         tabsView.setDelegate(new FilterTabsView.FilterTabsViewDelegate() {
             @Override
             public void onPageSelected(FilterTabsView.Tab tab, boolean forward) {
-                // The preview has no pages, but the real selector animation is useful here.
+                // Interactive preview: tabsView runs its real indicator & MD3 chip animations.
             }
 
             @Override
@@ -93,24 +121,22 @@ public class FoldersPreviewCell extends FrameLayout {
 
             @Override
             public boolean canPerformActions() {
-                return false;
+                return true;
             }
         });
-        tabsView.setHorizontalScrollingEnabled(false);
+        tabsView.setHorizontalScrollingEnabled(true);
 
-        // Match the component setup in DialogsActivity. Only the obsolete preview
-        // frame is omitted: the cell itself remains transparent and blends into its row.
         backgroundSource = new GlassSourceColor();
         backgroundSource.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
-        BlurredBackgroundDrawable background = new BlurredBackgroundDrawableViewFactory(backgroundSource)
+        glassBackground = new BlurredBackgroundDrawableViewFactory(backgroundSource)
                 .create(tabsView, BlurredBackgroundProviderImpl.topPanel(resourcesProvider));
-        background.setRadius(dp(18));
-        background.setPadding(dp(6.666f));
+        glassBackground.setRadius(dp(18));
+        glassBackground.setPadding(dp(6.666f));
         tabsView.setPadding(0, dp(7), 0, dp(7));
-        tabsView.setBlurredBackground(background);
+        tabsView.setBlurredBackground(glassBackground);
 
         addView(tabsView, LayoutHelper.createFrame(
-                LayoutHelper.MATCH_PARENT, 50, Gravity.CENTER, 21, 0, 21, 0));
+                LayoutHelper.MATCH_PARENT, 50, Gravity.CENTER, 16, 0, 16, 0));
         rebuildTabs(false);
     }
 
@@ -161,6 +187,7 @@ public class FoldersPreviewCell extends FrameLayout {
             backgroundSource.setColor(Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
         }
         if (tabsView != null) {
+            tabsView.setBlurredBackground(glassBackground);
             tabsView.updateColors();
         }
     }

@@ -26,7 +26,9 @@
         <item name="android:colorPrimaryDark">#426482</item>
         <item name="android:colorPrimary">@android:color/system_accent1_600</item>
         <item name="android:colorAccent">@android:color/system_accent1_500</item>
+        <item name="colorAccent">@android:color/system_accent1_500</item>
         <item name="android:colorControlActivated">@android:color/system_accent1_500</item>
+        <item name="android:textColorLink">#2678b6</item>
         <item name="android:navigationBarColor">#000000</item>
         <item name="android:textViewStyle">@style/MyTextViewStyle</item>
         <item name="android:forceDarkAllowed">false</item>
@@ -48,9 +50,11 @@
         <item name="android:colorPrimaryDark">#33000000</item>
         <item name="android:colorPrimary">@android:color/system_accent1_600</item>
         <item name="android:colorAccent">@android:color/system_accent1_500</item>
+        <item name="colorAccent">@android:color/system_accent1_500</item>
         <item name="android:alertDialogTheme">@style/Theme.TMessages.Dialog.Alert</item>
         <item name="android:colorControlActivated">@android:color/system_accent1_500</item>
         <item name="android:textColorHighlight">#60808080</item>
+        <item name="android:textColorLink">#2678b6</item>
         <item name="android:datePickerStyle">@style/Theme.TMessages.DatePicker</item>
         <item name="android:datePickerDialogTheme">@style/Theme.TMessages.Dialog.Alert</item>
         <item name="android:timePickerStyle">@style/Theme.TMessages.TimePicker</item>
@@ -58,6 +62,7 @@
         <item name="android:calendarViewStyle">@style/Theme.TMessages.CalendarView</item>
         <item name="android:navigationBarColor">#000000</item>
         <item name="android:textViewStyle">@style/MyTextViewStyle</item>
+        <item name="android:textEditSuggestionItemLayout">@layout/m3_text_edit_suggestion_item</item>
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
         <item name="android:forceDarkAllowed">false</item>
     </style>
@@ -75,9 +80,11 @@
         <item name="android:colorPrimaryDark">#33000000</item>
         <item name="android:colorPrimary">@android:color/system_accent1_200</item>
         <item name="android:colorAccent">@android:color/system_accent1_200</item>
+        <item name="colorAccent">@android:color/system_accent1_200</item>
         <item name="android:alertDialogTheme">@style/Theme.TMessages.Dark.Dialog.Alert</item>
         <item name="android:colorControlActivated">@android:color/system_accent1_200</item>
         <item name="android:textColorHighlight">#60808080</item>
+        <item name="android:textColorLink">#64b5f6</item>
         <item name="android:datePickerStyle">@style/Theme.TMessages.DatePicker</item>
         <item name="android:datePickerDialogTheme">@style/Theme.TMessages.Dark.Dialog.Alert</item>
         <item name="android:timePickerStyle">@style/Theme.TMessages.TimePicker</item>
@@ -85,6 +92,7 @@
         <item name="android:calendarViewStyle">@style/Theme.TMessages.CalendarView</item>
         <item name="android:navigationBarColor">#000000</item>
         <item name="android:textViewStyle">@style/MyTextViewStyle</item>
+        <item name="android:textEditSuggestionItemLayout">@layout/m3_text_edit_suggestion_item</item>
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
         <item name="android:forceDarkAllowed">false</item>
     </style>

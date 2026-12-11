@@ -4,8 +4,12 @@ import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
 import android.text.TextUtils;
 import android.util.TypedValue;
+import android.view.Gravity;
+import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -13,6 +17,7 @@ import android.widget.TextView;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
+import org.telegram.messenger.browser.Browser;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.BulletinFactory;
@@ -22,6 +27,9 @@ import org.telegram.ui.LaunchActivity;
 import app.exteraless.plugins.PluginsWatchdog;
 
 public final class CrashReportDialog {
+
+    public static final String CRASH_BOT_USERNAME = "moltengrambot";
+    private static final int MAX_DEEPLINK_TEXT_CHARS = 3200;
 
     private static boolean shown;
 
@@ -37,7 +45,19 @@ public final class CrashReportDialog {
             return;
         }
         shown = true;
-        AndroidUtilities.runOnUIThread(() -> show(activity, report), 400);
+        final String sanitized = CrashSanitizer.sanitize(report);
+        if (TextUtils.isEmpty(sanitized)) {
+            return;
+        }
+        AndroidUtilities.runOnUIThread(() -> {
+            if (activity.isFinishing()) {
+                return;
+            }
+            if (CrashPrefs.isAutoSendEnabled() && sendToBot(activity, sanitized)) {
+                return;
+            }
+            show(activity, sanitized);
+        }, 400);
     }
 
     private static void show(Activity activity, String report) {
@@ -71,18 +91,70 @@ public final class CrashReportDialog {
         container.addView(scrollView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT,
                 (int) (AndroidUtilities.displaySize.y * 0.4f / AndroidUtilities.density)));
 
+        final CheckBox autoSendCheck = new CheckBox(context);
+        autoSendCheck.setChecked(CrashPrefs.isAutoSendEnabled());
+        autoSendCheck.setText("Auto-open @" + CRASH_BOT_USERNAME + " on crash");
+        autoSendCheck.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        autoSendCheck.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
+        autoSendCheck.setGravity(Gravity.CENTER_VERTICAL);
+        autoSendCheck.setPadding(AndroidUtilities.dp(8), AndroidUtilities.dp(6), AndroidUtilities.dp(8), AndroidUtilities.dp(6));
+        autoSendCheck.setOnCheckedChangeListener((buttonView, isChecked) -> CrashPrefs.setAutoSendEnabled(isChecked));
+        container.addView(autoSendCheck, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 18, 8, 18, 0));
+
         final AlertDialog.Builder builder = new AlertDialog.Builder(context);
         builder.setTitle(LocaleController.getString(R.string.OECrashTitle));
         builder.setView(container);
-        builder.setPositiveButton(LocaleController.getString(R.string.Copy), (dialog, which) -> {
-            copy(context, report);
+        builder.setPositiveButton("Send to @" + CRASH_BOT_USERNAME, (dialog, which) -> {
+            sendToBot(context, report);
+            dialog.dismiss();
+        });
+        builder.setNeutralButton(LocaleController.getString(R.string.Copy), (dialog, which) -> {
+            copy(context, report, true);
             dialog.dismiss();
         });
         builder.setNegativeButton(LocaleController.getString(R.string.Close), (dialog, which) -> dialog.dismiss());
         builder.show();
     }
 
-    private static void copy(Context context, String report) {
+    /**
+     * Copies the full sanitized crash report to clipboard and opens @moltengrambot in Telegram
+     * via a user-initiated deep link (no embedded bot token).
+     */
+    public static boolean sendToBot(Context context, String report) {
+        if (context == null || TextUtils.isEmpty(report)) {
+            return false;
+        }
+        final String sanitized = CrashSanitizer.sanitize(report);
+        if (TextUtils.isEmpty(sanitized)) {
+            return false;
+        }
+        copy(context, sanitized, false);
+
+        String prefill = sanitized;
+        if (prefill.length() > MAX_DEEPLINK_TEXT_CHARS) {
+            prefill = prefill.substring(0, MAX_DEEPLINK_TEXT_CHARS)
+                    + "\n... [truncated; full sanitized log copied to clipboard]";
+        }
+        final String deepLink = "tg://resolve?domain=" + CRASH_BOT_USERNAME
+                + "&text=" + Uri.encode(prefill);
+        try {
+            Browser.openUrl(context, deepLink);
+            return true;
+        } catch (Throwable ignore) {
+        }
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("tg://resolve?domain=" + CRASH_BOT_USERNAME));
+            if (!(context instanceof Activity)) {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            }
+            context.startActivity(intent);
+            return true;
+        } catch (Throwable ignore) {
+            return false;
+        }
+    }
+
+    private static void copy(Context context, String report, boolean showBulletin) {
         try {
             final ClipboardManager clipboard = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
             if (clipboard != null) {
@@ -91,7 +163,7 @@ public final class CrashReportDialog {
         } catch (Throwable ignore) {
             return;
         }
-        if (LaunchActivity.getLastFragment() != null) {
+        if (showBulletin && LaunchActivity.getLastFragment() != null) {
             BulletinFactory.of(LaunchActivity.getLastFragment())
                     .createCopyBulletin(LocaleController.getString(R.string.TextCopied)).show();
         }
