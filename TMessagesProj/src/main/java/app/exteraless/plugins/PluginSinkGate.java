@@ -85,6 +85,9 @@ public final class PluginSinkGate {
             "app.exteraless.plugins.intents.IntentsDispatcher",
             "app.exteraless.plugins.menus.MenusController",
             "org.telegram.ui.Wallet.WalletPluginFreeze",
+            "app.exteraless.shizuku.",
+            "rikka.shizuku.",
+            "moe.shizuku.",
     };
 
     /**
@@ -355,7 +358,7 @@ public final class PluginSinkGate {
             private void checkClass(String pluginId, String name, MethodHookParam param) {
                 String event = param.method == null ? "loadClass" : param.method.getName();
                 for (String denied : DENIED_CLASSES) {
-                    if (name.equals(denied)) {
+                    if (matchesClassName(name, denied)) {
                         StringBuilder trace = new StringBuilder();
                         trace.append("DENY ").append(pluginId).append(' ').append(name).append('\n');
                         for (StackTraceElement element : Thread.currentThread().getStackTrace()) {
@@ -1644,7 +1647,7 @@ public final class PluginSinkGate {
 
     private static boolean isGatedClassName(String name) {
         for (String denied : DENIED_CLASSES) {
-            if (name.equals(denied)) {
+            if (matchesClassName(name, denied)) {
                 return true;
             }
         }

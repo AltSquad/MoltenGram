@@ -66,6 +66,11 @@ _SHELL_EXEC_RE = re.compile(
     r"Runtime\.getRuntime|ProcessBuilder|Os\.execve?|subprocess\.(Popen|run|call|check_output|check_call)|"
     r"os\.(system|popen|execv|execve|execl|execle|spawnv|spawnl)",
 )
+_ROOT_SHIZUKU_RE = re.compile(
+    r"ShizukuController|ShizukuConfig|rikka\.shizuku|moe\.shizuku|"
+    r"/dev/block|/dev/mtd|by-name/(xbl|abl|boot)|/system/x?bin/su|/data/adb/|\bsu\s+-c\b|\bdd\s+if=",
+    re.IGNORECASE,
+)
 _JAVA_NET_RE = re.compile(
     r"java\.net\.(URL|Socket|HttpURLConnection|DatagramSocket|ServerSocket)|"
     r"okhttp3\.|OkHttpClient|HttpURLConnection|javax\.net\.ssl|SocketChannel",
@@ -170,6 +175,14 @@ _RULE_META: Dict[str, Tuple[int, str, str, str, str, str]] = {
         "Запускает внешние процессы или shell-команды",
         "Shell command execution",
         "Spawns external processes or shell commands",
+    ),
+    "root_shizuku": (
+        SEVERITY_CRITICAL,
+        "security",
+        "Доступ к Root / Shizuku",
+        "Обращается к Shizuku, su или системным блочным разделам",
+        "Root / Shizuku access",
+        "Attempts to access Shizuku, su, or raw system block partitions",
     ),
     "native_ffi": (
         SEVERITY_DANGER,
@@ -396,6 +409,8 @@ def _scan_text_signals(text: str, fname: str, ln: int, excerpt: str,
         flags.setdefault("session_ev", []).append((fname, ln, excerpt))
     if _SHELL_EXEC_RE.search(text):
         _add_ev(ev, "shell_exec", fname, ln, excerpt)
+    if _ROOT_SHIZUKU_RE.search(text):
+        _add_ev(ev, "root_shizuku", fname, ln, excerpt)
     if _APP_TAMPER_RE.search(text):
         _add_ev(ev, "app_tampering", fname, ln, excerpt)
     if _JAVA_NET_RE.search(text):
@@ -486,6 +501,8 @@ def _scan_python_text(fname: str, source: str, ev: Dict[str, List[Dict[str, Any]
             _add_ev(ev, "app_tampering", fname, idx, _excerpt(lines, idx))
         if _SHELL_EXEC_RE.search(raw_line):
             _add_ev(ev, "shell_exec", fname, idx, _excerpt(lines, idx))
+        if _ROOT_SHIZUKU_RE.search(raw_line):
+            _add_ev(ev, "root_shizuku", fname, idx, _excerpt(lines, idx))
         if _JAVA_NET_RE.search(raw_line):
             flags["has_network"] = True
             _add_ev(ev, "network_access", fname, idx, _excerpt(lines, idx))

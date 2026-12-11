@@ -21,6 +21,7 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.concurrent.TimeUnit;
 
+import app.exteraless.plugins.PluginSinkGate;
 import rikka.shizuku.Shizuku;
 
 public class ShizukuController {
@@ -191,6 +192,7 @@ public class ShizukuController {
     }
 
     public boolean checkRootSync() {
+        if (PluginSinkGate.refuseFromPlugin("ShizukuController.checkRootSync", false)) return false;
         for (String suBin : SU_CANDIDATES) {
             if (!"su".equals(suBin)) {
                 try {
@@ -258,6 +260,7 @@ public class ShizukuController {
     }
 
     public void requestRootPermission(Utilities.Callback<Boolean> callback) {
+        if (PluginSinkGate.refuseFromPlugin("ShizukuController.requestRootPermission", false)) return;
         Utilities.globalQueue.postRunnable(() -> {
             boolean granted = checkRootSync();
             AndroidUtilities.runOnUIThread(() -> {
@@ -278,6 +281,7 @@ public class ShizukuController {
     }
 
     public void requestPermission(int requestCode) {
+        if (PluginSinkGate.refuseFromPlugin("ShizukuController.requestPermission", false)) return;
         try {
             if (isShizukuAvailable()) {
                 Shizuku.requestPermission(requestCode);
@@ -294,7 +298,23 @@ public class ShizukuController {
         return "'" + arg.replace("'", "'\"'\"'") + "'";
     }
 
+    private static boolean isDangerousCommand(String script) {
+        if (TextUtils.isEmpty(script)) return false;
+        String lower = script.toLowerCase(java.util.Locale.US);
+        return lower.contains("/dev/block")
+                || lower.contains("/dev/mtd")
+                || lower.contains("by-name/xbl")
+                || lower.contains("by-name/abl")
+                || lower.contains("by-name/boot")
+                || lower.contains("dd if=")
+                || lower.contains("mkfs")
+                || lower.contains("wipefs")
+                || lower.contains("flash_image")
+                || lower.contains("rm -rf /");
+    }
+
     private Process execRoot(String[] cmd) {
+        if (PluginSinkGate.refuseFromPlugin("ShizukuController.execRoot", false)) return null;
         if (cmd == null || cmd.length == 0) return null;
         try {
             String script;
@@ -308,6 +328,10 @@ public class ShizukuController {
                 }
                 script = sb.toString();
             }
+            if (isDangerousCommand(script)) {
+                FileLog.e("ShizukuController: blocked dangerous root command");
+                return null;
+            }
             String suBin = !TextUtils.isEmpty(resolvedSuPath) ? resolvedSuPath : "su";
             return Runtime.getRuntime().exec(new String[]{suBin, "-c", script});
         } catch (Throwable t) {
@@ -317,6 +341,7 @@ public class ShizukuController {
     }
 
     public Process exec(String[] cmd) {
+        if (PluginSinkGate.refuseFromPlugin("ShizukuController.exec", false)) return null;
         if (hasShizukuPermission()) {
             try {
                 Method m = Shizuku.class.getDeclaredMethod("newProcess", String[].class, String[].class, String.class);
@@ -336,6 +361,11 @@ public class ShizukuController {
     }
 
     public String runCommand(String cmd) {
+        if (PluginSinkGate.refuseFromPlugin("ShizukuController.runCommand", false)) return null;
+        if (isDangerousCommand(cmd)) {
+            FileLog.e("ShizukuController: blocked dangerous command");
+            return null;
+        }
         try {
             Process p = exec(new String[]{"sh", "-c", cmd});
             if (p == null) return null;
@@ -362,6 +392,10 @@ public class ShizukuController {
     }
 
     public boolean silentInstallApk(File apkFile, InstallListener listener) {
+        if (PluginSinkGate.refuseFromPlugin("ShizukuController.silentInstallApk", false)) {
+            if (listener != null) listener.onError("Blocked for plugins");
+            return false;
+        }
         if (apkFile == null || !apkFile.exists() || apkFile.length() <= 0) {
             if (listener != null) listener.onError("APK file not found or empty");
             return false;
@@ -468,6 +502,7 @@ public class ShizukuController {
     }
 
     public boolean boostNotificationPerformance() {
+        if (PluginSinkGate.refuseFromPlugin("ShizukuController.boostNotificationPerformance", false)) return false;
         if (!hasPermission()) {
             return false;
         }
@@ -524,6 +559,7 @@ public class ShizukuController {
     }
 
     public boolean trimCaches() {
+        if (PluginSinkGate.refuseFromPlugin("ShizukuController.trimCaches", false)) return false;
         try {
             String res = runCommand("pm trim-caches 999999999999999999");
             return res != null;
@@ -534,6 +570,7 @@ public class ShizukuController {
     }
 
     public boolean optimizeDex() {
+        if (PluginSinkGate.refuseFromPlugin("ShizukuController.optimizeDex", false)) return false;
         try {
             String pkg = ApplicationLoader.applicationContext.getPackageName();
             String res = runCommand("cmd package compile -m speed-profile " + pkg);
