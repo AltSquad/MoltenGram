@@ -20397,6 +20397,8 @@ public class ChatActivity extends BaseFragment implements
 
         Paint backgroundPaint;
         int backgroundColor;
+        Paint scrimTopFadePaint;
+        float scrimTopFadeLastTop = -1f;
 
         private void drawListImpl(Canvas blurCanvas, RectF position) {
             final long drawingTime = SystemClock.uptimeMillis();
@@ -20994,6 +20996,24 @@ public class ChatActivity extends BaseFragment implements
                     }
                     boolean groupedBackgroundWasDraw = false;
                     int count = chatListView.getChildCount();
+                    float effectiveScrimListTop = listTop + (mentionContainer != null ? mentionContainer.clipTop() : 0);
+                    boolean scrimNeedsTopFade = false;
+                    if (scrimViewReaction == null) {
+                        for (int num = 0; num < count; num++) {
+                            View child = chatListView.getChildAt(num);
+                            MessageObject.GroupedMessages group = child instanceof ChatMessageCell ? ((ChatMessageCell) child).getCurrentMessagesGroup() : null;
+                            if (child != scrimView && (scrimGroup == null || scrimGroup != group) || child.getAlpha() == 0f) {
+                                continue;
+                            }
+                            if (chatListView.getY() + child.getY() < effectiveScrimListTop) {
+                                scrimNeedsTopFade = true;
+                                break;
+                            }
+                        }
+                    }
+                    int scrimTopFadeLayer = scrimNeedsTopFade
+                            ? canvas.saveLayer(0, effectiveScrimListTop, getMeasuredWidth(), getMeasuredHeight(), null)
+                            : -1;
                     for (int num = 0; num < count; num++) {
                         View child = chatListView.getChildAt(num);
                         MessageObject.GroupedMessages group;
@@ -21301,6 +21321,19 @@ public class ChatActivity extends BaseFragment implements
                             drawChildElement(canvas, listTop, cell, 4);
                         }
                         drawReactionsAfter.clear();
+                    }
+                    if (scrimTopFadeLayer != -1) {
+                        float fadeHeight = AndroidUtilities.dp(28);
+                        if (scrimTopFadePaint == null || scrimTopFadeLastTop != effectiveScrimListTop) {
+                            if (scrimTopFadePaint == null) {
+                                scrimTopFadePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                                scrimTopFadePaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
+                            }
+                            scrimTopFadeLastTop = effectiveScrimListTop;
+                            scrimTopFadePaint.setShader(new LinearGradient(0, effectiveScrimListTop, 0, effectiveScrimListTop + fadeHeight, 0x00000000, 0xFF000000, Shader.TileMode.CLAMP));
+                        }
+                        canvas.drawRect(0, effectiveScrimListTop, getMeasuredWidth(), effectiveScrimListTop + fadeHeight, scrimTopFadePaint);
+                        canvas.restoreToCount(scrimTopFadeLayer);
                     }
                 }
 
@@ -31863,7 +31896,8 @@ public class ChatActivity extends BaseFragment implements
             addActions.get("spoiler").run();
             addActions.get("link").run();
             addActions.get("color").run();
-            addActions.get("ext_fmt").run();
+            Runnable extFmtAction = addActions.get("ext_fmt");
+            if (extFmtAction != null) extFmtAction.run();
             addActions.get("mention").run();
             addActions.get("date").run();
             addActions.get("regular").run();
