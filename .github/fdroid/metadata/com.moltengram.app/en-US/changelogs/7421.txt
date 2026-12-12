@@ -1,0 +1,4 @@
+MoltenGram 13.4.6:
+- Updated to Telegram 13.4.6 base.
+- Improved Material Design 3 Expressive UI, toolbar FAB behavior, and badge display.
+- Updated plugin runtime and stability fixes.

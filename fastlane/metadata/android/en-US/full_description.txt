@@ -1,0 +1,10 @@
+MoltenGram is an open-source, privacy-focused Telegram client fork (based on Telegram for Android and Exteraless) redesigned around Material Design 3.
+
+Key features:
+- Material Design 3 & Material You: dynamic Monet colors, expressive surfaces, custom avatar shapes, chip folders, and smooth animations.
+- Media Carousel: browse grouped photo and video albums in a horizontal card carousel.
+- Built-in Plugin Store: install and update Python plugins directly inside the app.
+- Audio Playlists & Lyrics: local playlists with M3U8/.mplaylist export and synchronized lyrics.
+- Nothing Glyph integration and over 20 custom launcher icons with monochrome themed support.
+- Built-in proxy tools with automatic latency testing and fastest proxy selection.
+- No ads, no third-party ad networks, and open-source GPLv3 code.

@@ -1,1 +1,1 @@
-Минималистичный клиент Telegram с поддержкой Material Design 3, Nothing Glyph и каруселью медиа.
+Клиент Telegram с Material Design 3, плагинами, каруселью медиа и Glyph.

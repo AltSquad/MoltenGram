@@ -1,1 +1,1 @@
-Minimalist Telegram client with Material Design 3, Nothing Glyph support, and media carousel.
+Material Design 3 Telegram client with plugins, media carousel & Nothing Glyph.

@@ -1,6 +1,5 @@
 name: Update F-Droid Repository
 
-# Auto-sync trigger for release v13.2.1
 on:
   workflow_run:
     workflows: ["Release Build"]
@@ -11,15 +10,17 @@ on:
   push:
     branches:
       - main
+      - beta
     paths:
       - '.github/workflows/fdroid.yml'
       - '.github/fdroid/**'
+      - 'fastlane/**'
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to build F-Droid repo for (e.g. v13.2.1)'
+        description: 'Release tag to build F-Droid repo for (leave empty for latest release with APK)'
         required: false
-        default: 'v13.2.1'
+        default: ''
 
 permissions:
   contents: write
@@ -39,76 +40,53 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Clean intermediate GitHub Release assets
+      - name: Resolve target release tag
+        id: resolve_tag
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.event.inputs.tag || github.event.release.tag_name || 'v13.2.1' }}
+          INPUT_TAG: ${{ github.event.inputs.tag || github.event.release.tag_name || '' }}
         run: |
           python3 << 'EOF'
           import json, os, urllib.request
 
           repo = "${{ github.repository }}"
           token = os.environ.get("GITHUB_TOKEN", "")
-          tag = os.environ.get("TAG", "v13.2.1")
-
+          tag = os.environ.get("INPUT_TAG", "").strip()
           headers = {
-              "Authorization": f"token {token}",
-              "Accept": "application/vnd.github.v3+json",
-              "User-Agent": "release-cleaner",
+              "Accept": "application/vnd.github+json",
+              "User-Agent": "moltengram-fdroid-builder",
           }
+          if token:
+              headers["Authorization"] = f"Bearer {token}"
 
-          url = f"https://api.github.com/repos/{repo}/releases/tags/{tag}"
-          print(f"Fetching release: {url}")
-          req = urllib.request.Request(url, headers=headers)
-          try:
-              with urllib.request.urlopen(req) as resp:
-                  data = json.loads(resp.read().decode())
-          except Exception as e:
-              print(f"Could not fetch release: {e}")
-              exit(0)
+          def api(path):
+              req = urllib.request.Request(f"https://api.github.com/repos/{repo}/{path}", headers=headers)
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  return json.loads(resp.read().decode())
 
-          # Update release metadata if needed
-          release_id = data.get("id")
-          if release_id:
-              patch_data = json.dumps({
-                  "tag_name": tag,
-                  "name": f"MoltenGram {tag}",
-                  "make_latest": "true",
-              }).encode("utf-8")
-              patch_req = urllib.request.Request(
-                  f"https://api.github.com/repos/{repo}/releases/{release_id}",
-                  data=patch_data,
-                  headers={**headers, "Content-Type": "application/json"},
-                  method="PATCH",
-              )
+          if not tag:
               try:
-                  with urllib.request.urlopen(patch_req) as presp:
-                      print("Updated release metadata to latest.")
-              except Exception as e:
-                  print(f"Patch metadata note: {e}")
+                  latest = api("releases/latest")
+                  if any(a.get("name", "").endswith(".apk") for a in latest.get("assets", [])):
+                      tag = latest["tag_name"]
+              except Exception:
+                  pass
 
-          assets = data.get("assets", [])
-          print(f"Total assets found: {len(assets)}")
-          apk_assets = [a for a in assets if a.get("name", "").endswith(".apk")]
-          apk_assets.sort(key=lambda a: a.get("updated_at", a.get("created_at", "")), reverse=True)
+          if not tag:
+              releases = api("releases?per_page=20")
+              for rel in releases:
+                  if rel.get("draft"):
+                      continue
+                  if any(a.get("name", "").endswith(".apk") for a in rel.get("assets", [])):
+                      tag = rel["tag_name"]
+                      break
 
-          if apk_assets:
-              latest_apk = apk_assets[0]
-              print(f"Latest official release asset to preserve: {latest_apk.get('name')}")
-              for a in apk_assets[1:]:
-                  name = a.get("name", "")
-                  asset_id = a.get("id")
-                  print(f"Deleting older/superseded asset: {name} (ID {asset_id})...")
-                  del_req = urllib.request.Request(
-                      f"https://api.github.com/repos/{repo}/releases/assets/{asset_id}",
-                      headers=headers,
-                      method="DELETE",
-                  )
-                  try:
-                      with urllib.request.urlopen(del_req) as del_resp:
-                          print(f"Successfully deleted {name}")
-                  except Exception as err:
-                      print(f"Failed to delete {name}: {err}")
+          if not tag:
+              raise RuntimeError("No GitHub release with an APK asset found")
+
+          print(f"Resolved release tag: {tag}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"tag={tag}\n")
           EOF
 
       - name: Set up Java
@@ -123,84 +101,92 @@ jobs:
       - name: Build F-Droid repository
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.event.inputs.tag || github.event.release.tag_name || 'v13.2.1' }}
+          RELEASE_KEYSTORE: ${{ secrets.RELEASE_KEYSTORE }}
+          TAG: ${{ steps.resolve_tag.outputs.tag }}
         run: |
           set -ex
 
-          # Ensure Android SDK build-tools are in PATH for aapt
           export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           if [ -d "$ANDROID_HOME/build-tools" ]; then
             LATEST_BUILD_TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -n 1)
             export PATH="$LATEST_BUILD_TOOLS:$PATH"
           fi
 
-          # Create fdroid workspace
-          mkdir -p fdroid_ws/repo fdroid_ws/metadata
+          mkdir -p fdroid_ws/repo fdroid_ws/metadata/com.moltengram.app
 
-          # Copy MoltenGram release keystore (PKCS12)
-          cp TMessagesProj/release.keystore fdroid_ws/keystore.p12
+          if [ -n "$RELEASE_KEYSTORE" ]; then
+            echo "$RELEASE_KEYSTORE" | base64 -d > fdroid_ws/keystore.p12
+            echo "Using signing key from RELEASE_KEYSTORE secret"
+          else
+            cp TMessagesProj/release.keystore fdroid_ws/keystore.p12
+            echo "Using repository release.keystore"
+          fi
 
-          # Copy complete metadata tree (including localized icons)
           if [ -d .github/fdroid/metadata ]; then
             cp -r .github/fdroid/metadata/* fdroid_ws/metadata/
           fi
+          if [ -d fastlane/metadata/android ]; then
+            cp -r fastlane/metadata/android/* fdroid_ws/metadata/com.moltengram.app/
+          fi
 
-          # Write config.yml manually (no fdroid init)
+          REPO_OWNER_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          REPO_NAME="${{ github.event.repository.name }}"
+
           cat > fdroid_ws/config.yml << CFGEOF
-          repo_url: "https://moltenst4r.github.io/MoltenGram/fdroid/repo"
+          repo_url: "https://${REPO_OWNER_LOWER}.github.io/${REPO_NAME}/fdroid/repo"
           repo_name: "MoltenGram F-Droid Repository"
           repo_description: "Official F-Droid repository for MoltenGram"
           archive_older: 0
           nonstandardwebroot: true
           mirrors:
-            - "https://github.com/MoltenSt4r/MoltenGram/releases/download/$TAG"
+            - "https://github.com/${{ github.repository }}/releases/download/${TAG}"
           keystore: keystore.p12
           keystorepass: android
           repo_keyalias: moltengram
           keypass: android
-          keydname: "CN=MoltenGram, OU=MoltenStar, O=MoltenStar, L=Unknown, ST=Unknown, C=RU"
+          keydname: "CN=MoltenGram, OU=AltSquad, O=AltSquad, L=Unknown, ST=Unknown, C=RU"
           sdk_path: "$ANDROID_HOME"
           CFGEOF
           chmod 0600 fdroid_ws/config.yml
 
-          # Download APK from GitHub Release
           echo "Downloading APK for release $TAG..."
           cd fdroid_ws
 
           python3 << 'PYEOF'
-          import json, urllib.request, os
+          import json, os, urllib.request
+
           repo = "${{ github.repository }}"
-          tag = os.environ.get("TAG", "v13.2.1")
+          tag = os.environ["TAG"]
           url = f"https://api.github.com/repos/{repo}/releases/tags/{tag}"
-          print(f"Fetching release info: {url}")
-          headers = {"User-Agent": "fdroid-builder"}
+          headers = {
+              "Accept": "application/vnd.github+json",
+              "User-Agent": "moltengram-fdroid-builder",
+          }
           token = os.environ.get("GITHUB_TOKEN", "")
           if token:
-              headers["Authorization"] = f"token {token}"
+              headers["Authorization"] = f"Bearer {token}"
+
           req = urllib.request.Request(url, headers=headers)
-          with urllib.request.urlopen(req) as resp:
+          with urllib.request.urlopen(req, timeout=30) as resp:
               data = json.loads(resp.read().decode())
-          assets = data.get("assets", [])
-          apk_assets = [a for a in assets if a.get("name", "").endswith(".apk")]
+
+          apk_assets = [a for a in data.get("assets", []) if a.get("name", "").endswith(".apk")]
           apk_assets.sort(key=lambda a: a.get("updated_at", a.get("created_at", "")), reverse=True)
           if not apk_assets:
               raise RuntimeError(f"No APK assets in release {tag}")
+
           latest_asset = apk_assets[0]
           name = latest_asset["name"]
           dl = latest_asset["browser_download_url"]
-          print(f"Downloading latest release APK: {name}...")
+          print(f"Downloading release APK: {name}")
           urllib.request.urlretrieve(dl, f"repo/{name}")
-          sz = os.path.getsize(f"repo/{name}")
-          print(f"  -> {sz} bytes")
+          print(f"Downloaded {os.path.getsize(f'repo/{name}')} bytes")
           PYEOF
 
           ls -lh repo/
 
-          # Build repo index
           fdroid update --create-metadata --verbose 2>&1 || {
-            echo "=== fdroid update failed, dumping config ==="
-            cat config.yml
-            ls -la
+            echo "=== fdroid update failed ==="
             ls -la repo/
             exit 1
           }
@@ -210,28 +196,29 @@ jobs:
 
       - name: Deploy to GitHub Pages
         run: |
+          REPO_OWNER_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          REPO_NAME="${{ github.event.repository.name }}"
+
           mkdir -p deploy/fdroid
           cp -r fdroid_ws/repo deploy/fdroid/
           touch deploy/.nojekyll deploy/fdroid/.nojekyll
 
           # GitHub enforces a 100 MB hard file size limit on git pushes.
-          # The release APK is ~107 MB, which caused 'Push to gh-pages' to fail with pre-receive hook declined.
-          # Remove files >= 95 MB from the git deploy directory so git push to gh-pages succeeds.
-          # F-Droid clients will download the APK directly from the GitHub Release mirror configured in config.yml.
+          # F-Droid clients download the APK from the GitHub Release mirror configured in config.yml.
           find deploy/ -type f -size +95M -exec rm -v {} +
 
-          cat > deploy/robots.txt << 'EOF'
+          cat > deploy/robots.txt << EOF
           User-agent: *
           Allow: /
 
-          Sitemap: https://moltenst4r.github.io/MoltenGram/sitemap.xml
+          Sitemap: https://${REPO_OWNER_LOWER}.github.io/${REPO_NAME}/sitemap.xml
           EOF
 
-          cat > deploy/sitemap.xml << 'EOF'
+          cat > deploy/sitemap.xml << EOF
           <?xml version="1.0" encoding="UTF-8"?>
           <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
             <url>
-              <loc>https://moltenst4r.github.io/MoltenGram/</loc>
+              <loc>https://${REPO_OWNER_LOWER}.github.io/${REPO_NAME}/</loc>
               <changefreq>weekly</changefreq>
               <priority>0.8</priority>
             </url>
@@ -244,8 +231,8 @@ jobs:
           <head>
             <meta charset="utf-8">
             <meta name="viewport" content="width=device-width, initial-scale=1">
-            <title>MoltenGram • Telegram с Material Design 3</title>
-            <meta name="description" content="MoltenGram — свободный Android-клиент Telegram на базе Exteraless с Material Design 3. Официальный репозиторий F-Droid и загрузка.">
+            <title>MoltenGram — Telegram с Material Design 3</title>
+            <meta name="description" content="MoltenGram — открытый Android-клиент Telegram с Material Design 3. Официальный репозиторий F-Droid и загрузка.">
             <meta name="robots" content="index, follow">
             <link rel="canonical" href="https://www.moltenstar.space/">
             <meta http-equiv="refresh" content="0;url=https://www.moltenstar.space/#moltengram">
