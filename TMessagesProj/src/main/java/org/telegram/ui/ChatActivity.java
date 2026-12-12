@@ -20402,27 +20402,30 @@ public class ChatActivity extends BaseFragment implements
         Paint scrimTopFadePaint;
         float scrimTopFadeLastTop = -1f;
 
+        private float getScrimHeaderBottom() {
+            if (actionBar != null && actionBar.getVisibility() == View.VISIBLE && scrimView != actionBar.getBackButton()) {
+                return Math.max(0f, actionBar.getY() + actionBar.getMeasuredHeight());
+            }
+            return 0f;
+        }
+
         private void drawScrimBlurRect(Canvas canvas) {
             scrimBlurMatrix.reset();
             final float s = (float) getMeasuredWidth() / scrimBlurBitmap.getWidth();
             scrimBlurMatrix.postScale(s, s);
             scrimBlurBitmapShader.setLocalMatrix(scrimBlurMatrix);
             scrimBlurBitmapPaint.setAlpha((int) (0xFF * scrimViewProgress));
-            final int blurAlpha = scrimBlurBitmapPaint.getAlpha();
-            if (blurAlpha <= 0) {
+            if (scrimBlurBitmapPaint.getAlpha() <= 0) {
                 return;
             }
-            float headerBottom = 0f;
-            if (actionBar != null && actionBar.getVisibility() == View.VISIBLE && scrimView != actionBar.getBackButton()) {
-                headerBottom = Math.max(0f, actionBar.getY() + actionBar.getMeasuredHeight());
+            canvas.drawRect(0, getScrimHeaderBottom(), getMeasuredWidth(), getMeasuredHeight(), scrimBlurBitmapPaint);
+        }
+
+        private void drawScrimDimRect(Canvas canvas, int alpha) {
+            scrimPaint.setAlpha(alpha);
+            if (scrimPaint.getAlpha() > 0) {
+                canvas.drawRect(0, getScrimHeaderBottom(), getMeasuredWidth(), getMeasuredHeight(), scrimPaint);
             }
-            if (headerBottom > 0f) {
-                scrimPaint.setAlpha((int) (0xFF * scrimPaintAlpha * scrimViewProgress));
-                if (scrimPaint.getAlpha() > 0) {
-                    canvas.drawRect(0, 0, getMeasuredWidth(), headerBottom, scrimPaint);
-                }
-            }
-            canvas.drawRect(0, headerBottom, getMeasuredWidth(), getMeasuredHeight(), scrimBlurBitmapPaint);
         }
 
         private void drawListImpl(Canvas blurCanvas, RectF position) {
@@ -20971,10 +20974,7 @@ public class ChatActivity extends BaseFragment implements
                 if (scrimBlurBitmapPaint != null) {
                     drawScrimBlurRect(canvas);
                 } else {
-                    scrimPaint.setAlpha((int) (0xFF * scrimPaintAlpha * (scrimView != null ? scrimViewAlpha : 1f)));
-                    if (scrimPaint.getAlpha() > 0) {
-                        canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), scrimPaint);
-                    }
+                    drawScrimDimRect(canvas, (int) (0xFF * scrimPaintAlpha * (scrimView != null ? scrimViewAlpha : 1f)));
                 }
             }
 
@@ -20985,8 +20985,7 @@ public class ChatActivity extends BaseFragment implements
             if (scrimView != null) {
                 if (scrimView == sideControlsButtonsLayout) {
                     if (scrimViewAlpha < 1f) {
-                        scrimPaint.setAlpha((int) (255 * scrimPaintAlpha * (1f - scrimViewAlpha)));
-                        canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), scrimPaint);
+                        drawScrimDimRect(canvas, (int) (255 * scrimPaintAlpha * (1f - scrimViewAlpha)));
                     }
                 } else if (scrimView instanceof ImageView) {
                     int c = canvas.save();
@@ -21006,8 +21005,7 @@ public class ChatActivity extends BaseFragment implements
                     canvas.restoreToCount(c);
 
                     if (scrimViewAlpha < 1f) {
-                        scrimPaint.setAlpha((int) (255 * scrimPaintAlpha * (1f - scrimViewAlpha)));
-                        canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), scrimPaint);
+                        drawScrimDimRect(canvas, (int) (255 * scrimPaintAlpha * (1f - scrimViewAlpha)));
                     }
                 } else {
                     float listTop = chatListView.getY() + chatListViewPaddingTop - chatListViewPaddingVisibleOffset - AndroidUtilities.dp(4);
@@ -21223,8 +21221,7 @@ public class ChatActivity extends BaseFragment implements
                             if (scrimBlurBitmapPaint != null) {
                                 drawScrimBlurRect(canvas);
                             } else {
-                                scrimPaint.setAlpha((int) (255 * scrimPaintAlpha * scrimViewAlpha));
-                                canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), scrimPaint);
+                                drawScrimDimRect(canvas, (int) (255 * scrimPaintAlpha * scrimViewAlpha));
                             }
 
                             if (viewClipTop < viewClipBottom) {
@@ -21250,8 +21247,7 @@ public class ChatActivity extends BaseFragment implements
                             if (scrimBlurBitmapPaint != null) {
                                 drawScrimBlurRect(canvas);
                             } else {
-                                scrimPaint.setAlpha((int) (255 * scrimPaintAlpha * scrimViewAlpha));
-                                canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), scrimPaint);
+                                drawScrimDimRect(canvas, (int) (255 * scrimPaintAlpha * scrimViewAlpha));
                             }
 
                             if (viewClipTop < viewClipBottom) {
@@ -21315,8 +21311,7 @@ public class ChatActivity extends BaseFragment implements
                         if (scrimBlurBitmapPaint != null) {
                             drawScrimBlurRect(canvas);
                         } else {
-                            scrimPaint.setAlpha((int) (255 * scrimPaintAlpha * scrimViewAlpha));
-                            canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), scrimPaint);
+                            drawScrimDimRect(canvas, (int) (255 * scrimPaintAlpha * scrimViewAlpha));
                         }
                     }
                     size = drawReactionsAfter.size();
@@ -21349,8 +21344,7 @@ public class ChatActivity extends BaseFragment implements
                     if (scrimBlurBitmapPaint != null) {
                         drawScrimBlurRect(canvas);
                     } else {
-                        scrimPaint.setAlpha((int) (255 * scrimPaintAlpha * (1f - scrimViewAlpha)));
-                        canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), scrimPaint);
+                        drawScrimDimRect(canvas, (int) (255 * scrimPaintAlpha * (1f - scrimViewAlpha)));
                     }
                 }
             }
