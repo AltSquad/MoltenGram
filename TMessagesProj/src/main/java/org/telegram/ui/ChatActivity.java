@@ -20401,6 +20401,29 @@ public class ChatActivity extends BaseFragment implements
         Paint scrimTopFadePaint;
         float scrimTopFadeLastTop = -1f;
 
+        private void drawScrimBlurRect(Canvas canvas) {
+            scrimBlurMatrix.reset();
+            final float s = (float) getMeasuredWidth() / scrimBlurBitmap.getWidth();
+            scrimBlurMatrix.postScale(s, s);
+            scrimBlurBitmapShader.setLocalMatrix(scrimBlurMatrix);
+            scrimBlurBitmapPaint.setAlpha((int) (0xFF * scrimViewProgress));
+            final int blurAlpha = scrimBlurBitmapPaint.getAlpha();
+            if (blurAlpha <= 0) {
+                return;
+            }
+            float headerBottom = 0f;
+            if (actionBar != null && actionBar.getVisibility() == View.VISIBLE && scrimView != actionBar.getBackButton()) {
+                headerBottom = Math.max(0f, actionBar.getY() + actionBar.getMeasuredHeight());
+            }
+            if (headerBottom > 0f) {
+                scrimPaint.setAlpha((int) (0xFF * scrimPaintAlpha * scrimViewProgress));
+                if (scrimPaint.getAlpha() > 0) {
+                    canvas.drawRect(0, 0, getMeasuredWidth(), headerBottom, scrimPaint);
+                }
+            }
+            canvas.drawRect(0, headerBottom, getMeasuredWidth(), getMeasuredHeight(), scrimBlurBitmapPaint);
+        }
+
         private void drawListImpl(Canvas blurCanvas, RectF position) {
             final long drawingTime = SystemClock.uptimeMillis();
 
@@ -20940,14 +20963,7 @@ public class ChatActivity extends BaseFragment implements
             }
             if (scrimViewReaction == null || scrimView == null) {
                 if (scrimBlurBitmapPaint != null) {
-                    scrimBlurMatrix.reset();
-                    final float s = (float) getMeasuredWidth() / scrimBlurBitmap.getWidth();
-                    scrimBlurMatrix.postScale(s, s);
-                    scrimBlurBitmapShader.setLocalMatrix(scrimBlurMatrix);
-                    scrimBlurBitmapPaint.setAlpha((int) (0xFF * scrimViewProgress));
-                    if (scrimBlurBitmapPaint.getAlpha() > 0) {
-                        canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), scrimBlurBitmapPaint);
-                    }
+                    drawScrimBlurRect(canvas);
                 } else {
                     scrimPaint.setAlpha((int) (0xFF * scrimPaintAlpha * (scrimView != null ? scrimViewAlpha : 1f)));
                     if (scrimPaint.getAlpha() > 0) {
@@ -21199,12 +21215,7 @@ public class ChatActivity extends BaseFragment implements
                         }
                         if (scrimViewReaction != null && cell != null && scrimGroup == null) {
                             if (scrimBlurBitmapPaint != null) {
-                                scrimBlurMatrix.reset();
-                                final float s = (float) getMeasuredWidth() / scrimBlurBitmap.getWidth();
-                                scrimBlurMatrix.postScale(s, s);
-                                scrimBlurBitmapShader.setLocalMatrix(scrimBlurMatrix);
-                                scrimBlurBitmapPaint.setAlpha((int) (0xFF * scrimViewProgress));
-                                canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), scrimBlurBitmapPaint);
+                                drawScrimBlurRect(canvas);
                             } else {
                                 scrimPaint.setAlpha((int) (255 * scrimPaintAlpha * scrimViewAlpha));
                                 canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), scrimPaint);
@@ -21231,12 +21242,7 @@ public class ChatActivity extends BaseFragment implements
                             }
                         } else if (scrimViewReaction != null && actionCell != null) {
                             if (scrimBlurBitmapPaint != null) {
-                                scrimBlurMatrix.reset();
-                                final float s = (float) getMeasuredWidth() / scrimBlurBitmap.getWidth();
-                                scrimBlurMatrix.postScale(s, s);
-                                scrimBlurBitmapShader.setLocalMatrix(scrimBlurMatrix);
-                                scrimBlurBitmapPaint.setAlpha((int) (0xFF * scrimViewProgress));
-                                canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), scrimBlurBitmapPaint);
+                                drawScrimBlurRect(canvas);
                             } else {
                                 scrimPaint.setAlpha((int) (255 * scrimPaintAlpha * scrimViewAlpha));
                                 canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), scrimPaint);
@@ -21301,12 +21307,7 @@ public class ChatActivity extends BaseFragment implements
                     }
                     if (scrimViewReaction != null && scrimGroup != null) {
                         if (scrimBlurBitmapPaint != null) {
-                            scrimBlurMatrix.reset();
-                            final float s = (float) getMeasuredWidth() / scrimBlurBitmap.getWidth();
-                            scrimBlurMatrix.postScale(s, s);
-                            scrimBlurBitmapShader.setLocalMatrix(scrimBlurMatrix);
-                            scrimBlurBitmapPaint.setAlpha((int) (0xFF * scrimViewProgress));
-                            canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), scrimBlurBitmapPaint);
+                            drawScrimBlurRect(canvas);
                         } else {
                             scrimPaint.setAlpha((int) (255 * scrimPaintAlpha * scrimViewAlpha));
                             canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), scrimPaint);
@@ -21340,12 +21341,7 @@ public class ChatActivity extends BaseFragment implements
 
                 if (scrimViewReaction == null && scrimViewAlpha < 1f) {
                     if (scrimBlurBitmapPaint != null) {
-                        scrimBlurMatrix.reset();
-                        final float s = (float) getMeasuredWidth() / scrimBlurBitmap.getWidth();
-                        scrimBlurMatrix.postScale(s, s);
-                        scrimBlurBitmapShader.setLocalMatrix(scrimBlurMatrix);
-                        scrimBlurBitmapPaint.setAlpha((int) (0xFF * scrimViewProgress));
-                        canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), scrimBlurBitmapPaint);
+                        drawScrimBlurRect(canvas);
                     } else {
                         scrimPaint.setAlpha((int) (255 * scrimPaintAlpha * (1f - scrimViewAlpha)));
                         canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), scrimPaint);

@@ -53,12 +53,15 @@ public class MediaCodecVideoConvertor {
     private String outputMimeType;
     // Set after a failed conversion to retry without the codec speedups, which some devices reject.
     private boolean legacyCodecSetup;
+    private volatile boolean videoTrackAdded;
+    private volatile boolean notifiedFirstWrite;
 
     public boolean convertVideo(ConvertVideoParams convertVideoParams) {
         if (convertVideoParams.isSticker) {
             return WebmEncoder.convert(convertVideoParams, 0);
         }
         this.callback = convertVideoParams.callback;
+        this.notifiedFirstWrite = false;
         return convertVideoInternal(convertVideoParams, false, 0);
     }
 
@@ -117,6 +120,8 @@ public class MediaCodecVideoConvertor {
         boolean canBeBrokenEncoder = false;
         MediaCodec encoder = null;
         MediaCodec decoder = null;
+        DecoderFeeder feeder = null;
+        videoTrackAdded = false;
         InputSurface inputSurface = null;
         OutputSurface outputSurface = null;
         MediaCodec.BufferInfo info = null;
@@ -382,7 +387,7 @@ public class MediaCodecVideoConvertor {
                     long lastFramePts = -1;
 
                     if (videoIndex >= 0) {
-                        DecoderFeeder feeder = null;
+                        feeder = null;
                         try {
                             long videoTime = -1;
                             boolean outputDone = false;
@@ -667,22 +672,25 @@ public class MediaCodecVideoConvertor {
                                             }
                                         }
                                         info.size = extractor.readSampleData(audioBuffer, 0);
+                                        int sampleFlags = 0;
                                         if (info.size >= 0) {
                                             info.presentationTimeUs = extractor.getSampleTime();
+                                            sampleFlags = extractor.getSampleFlags();
                                             extractor.advance();
                                         } else {
                                             info.size = 0;
-                                            inputDone = true;
+                                            eof = true;
                                         }
                                         if (info.size > 0 && (endTime < 0 || info.presentationTimeUs < endTime)) {
                                             info.offset = 0;
-                                            info.flags = extractor.getSampleFlags();
+                                            info.flags = sampleFlags;
                                             long availableSize = muxer.writeSampleData(audioTrackIndex, audioBuffer, info, false);
-                                            if (availableSize != 0) {
+                                            if (availableSize != 0 && videoTrackAdded) {
                                                 if (callback != null) {
                                                     if (info.presentationTimeUs - startTime > currentPts) {
                                                         currentPts = info.presentationTimeUs - startTime;
                                                     }
+                                                    notifiedFirstWrite = true;
                                                     callback.didWriteData(availableSize, (currentPts / 1000f) / durationS);
                                                 }
                                             }
@@ -703,7 +711,7 @@ public class MediaCodecVideoConvertor {
                                 }
 
                                 boolean decoderOutputAvailable = !decoderDone;
-                                boolean encoderOutputAvailable = true;
+                                boolean encoderOutputAvailable = !outputDone;
                                 while (decoderOutputAvailable || encoderOutputAvailable) {
                                     checkConversionCanceled();
                                     // While the decoder still produces frames, the encoder is only polled: waiting here
@@ -716,6 +724,7 @@ public class MediaCodecVideoConvertor {
                                         MediaFormat newFormat = encoder.getOutputFormat();
                                         if (videoTrackIndex == -5 && newFormat != null) {
                                             videoTrackIndex = muxer.addTrack(newFormat, false);
+                                            videoTrackAdded = true;
                                             if (newFormat.containsKey(MediaFormat.KEY_PREPEND_HEADER_TO_SYNC_FRAMES) && newFormat.getInteger(MediaFormat.KEY_PREPEND_HEADER_TO_SYNC_FRAMES) == 1) {
                                                 ByteBuffer spsBuff = newFormat.getByteBuffer("csd-0");
                                                 ByteBuffer ppsBuff = newFormat.getByteBuffer("csd-1");
@@ -747,6 +756,7 @@ public class MediaCodecVideoConvertor {
                                                             if (info.presentationTimeUs - startTime > currentPts) {
                                                                 currentPts = info.presentationTimeUs - startTime;
                                                             }
+                                                            notifiedFirstWrite = true;
                                                             callback.didWriteData(availableSize, (currentPts / 1000f) / durationS);
                                                         }
                                                     }
@@ -778,6 +788,7 @@ public class MediaCodecVideoConvertor {
                                                     newFormat.setByteBuffer("csd-1", pps);
                                                 }
                                                 videoTrackIndex = muxer.addTrack(newFormat, false);
+                                                videoTrackAdded = true;
                                             }
                                         }
                                         outputDone = (info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0;
@@ -874,6 +885,7 @@ public class MediaCodecVideoConvertor {
                                                 }
                                             }
                                             if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                                                decoderDone = true;
                                                 decoderOutputAvailable = false;
                                                 if (BuildVars.LOGS_ENABLED) {
                                                     FileLog.d("decoder stream end");
@@ -898,6 +910,7 @@ public class MediaCodecVideoConvertor {
 
                         if (feeder != null) {
                             feeder.finish();
+                            feeder = null;
                         }
                         extractor.unselectTrack(videoIndex);
                         if (decoder != null) {
@@ -936,6 +949,10 @@ public class MediaCodecVideoConvertor {
             FileLog.e("bitrate: " + bitrate + " framerate: " + framerate + " size: " + resultHeight + "x" + resultWidth);
             FileLog.e(e);
         } finally {
+            if (feeder != null) {
+                feeder.finish();
+                feeder = null;
+            }
             if (extractor != null) {
                 extractor.release();
             }
@@ -977,17 +994,20 @@ public class MediaCodecVideoConvertor {
             }
         }
 
-        if (error && !legacyCodecSetup && (callback == null || !callback.checkConversionCanceled())) {
+        if (error && !legacyCodecSetup && !notifiedFirstWrite && (callback == null || !callback.checkConversionCanceled())) {
             FileLog.e("conversion failed, retrying without codec speedups");
             legacyCodecSetup = true;
+            cacheFile.delete();
             return convertVideoInternal(convertVideoParams, increaseTimeout, triesCount + 1);
         }
 
-        if (repeatWithIncreasedTimeout) {
+        if (repeatWithIncreasedTimeout && !notifiedFirstWrite) {
+            cacheFile.delete();
             return convertVideoInternal(convertVideoParams, true, triesCount + 1);
         }
 
-        if (error && canBeBrokenEncoder && triesCount < 3) {
+        if (error && canBeBrokenEncoder && !notifiedFirstWrite && triesCount < 3) {
+            cacheFile.delete();
             return convertVideoInternal(convertVideoParams, increaseTimeout, triesCount + 1);
         }
 
@@ -1156,38 +1176,46 @@ public class MediaCodecVideoConvertor {
                         }
                         info.size = extractor.readSampleData(audioBuffer, 0);
                         if (info.size < 0) {
+                            queueDecoderEos();
                             break;
                         }
                         info.presentationTimeUs = extractor.getSampleTime();
+                        int sampleFlags = extractor.getSampleFlags();
                         extractor.advance();
                         if (info.size > 0 && (endTime < 0 || info.presentationTimeUs < endTime)) {
                             info.offset = 0;
-                            info.flags = extractor.getSampleFlags();
+                            info.flags = sampleFlags;
                             synchronized (muxer) {
                                 long availableSize = muxer.writeSampleData(audioTrackIndex, audioBuffer, info, false);
-                                if (availableSize != 0 && callback != null) {
+                                if (availableSize != 0 && videoTrackAdded && callback != null) {
                                     if (info.presentationTimeUs - startTime > currentPts) {
                                         currentPts = info.presentationTimeUs - startTime;
                                     }
+                                    notifiedFirstWrite = true;
                                     callback.didWriteData(availableSize, (currentPts / 1000f) / durationS);
                                 }
                             }
                         }
                     } else if (index == -1) {
-                        while (!stopFeeding) {
-                            int inputBufIndex = decoder.dequeueInputBuffer(MEDIACODEC_TIMEOUT_DEFAULT);
-                            if (inputBufIndex >= 0) {
-                                decoder.queueInputBuffer(inputBufIndex, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
-                                break;
-                            }
-                        }
+                        queueDecoderEos();
                         break;
                     } else {
+                        queueDecoderEos();
                         break;
                     }
                 }
             } catch (Throwable e) {
                 error = e;
+            }
+        }
+
+        private void queueDecoderEos() {
+            while (!stopFeeding && (callback == null || !callback.checkConversionCanceled())) {
+                int inputBufIndex = decoder.dequeueInputBuffer(MEDIACODEC_TIMEOUT_DEFAULT);
+                if (inputBufIndex >= 0) {
+                    decoder.queueInputBuffer(inputBufIndex, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                    return;
+                }
             }
         }
 
@@ -1217,7 +1245,7 @@ public class MediaCodecVideoConvertor {
             this.mediaMuxer = mediaMuxer;
         }
 
-        public int addTrack(MediaFormat format, boolean isAudio) {
+        public synchronized int addTrack(MediaFormat format, boolean isAudio) {
             if (mediaMuxer != null) {
                 return mediaMuxer.addTrack(format);
             } else if (mp4Builder != null) {
@@ -1673,7 +1701,7 @@ public class MediaCodecVideoConvertor {
         format.setInteger(MediaFormat.KEY_PRIORITY, 1);
         if (Build.VERSION.SDK_INT == 26) {
             format.setInteger(MediaFormat.KEY_OPERATING_RATE, 30);
-        } else if (Build.VERSION.SDK_INT >= 31 && Build.VERSION.SDK_INT <= 34 && isSocModel("SM8550", "SM7450", "SM6450", "SC9863A", "T612", "T606", "T603")) {
+        } else if (Build.VERSION.SDK_INT >= 31 && isSocModel("SM8550", "SM7450", "SM6450", "SC9863A", "T612", "T606", "T603")) {
             // These encoders fail to configure with an operating rate close to Integer.MAX_VALUE.
             format.setInteger(MediaFormat.KEY_OPERATING_RATE, 1000);
         } else {
