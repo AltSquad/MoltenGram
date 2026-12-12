@@ -1355,12 +1355,6 @@ object AppearanceConfig {
     }
 
 
-    @JvmStatic
-    fun md3QrShape(): Int {
-        ensureLoaded()
-        val s = md3QrShape.Int()
-        return if (s in 0 until Md3AvatarShapes.SHAPES_COUNT) s else Md3AvatarShapes.SHAPE_SQUARE
-    }
 
     @JvmField
     val md3QrPixelShape =
@@ -1373,6 +1367,10 @@ object AppearanceConfig {
         return if (s in 0..4) s else QR_SHAPE_ROUNDED
     }
 
+
+    @JvmField
+    val md3QrColorSource =
+        addConfig("OEAppearanceMd3QrColorSource", ConfigItem.configTypeInt, QR_COLOR_MONET_PRIMARY)
 
     @JvmStatic
     fun md3QrColorSource(): Int {
@@ -1512,11 +1510,6 @@ object AppearanceConfig {
     }
 
 
-    @JvmStatic
-    fun playerVideoCover(): Boolean {
-        ensureLoaded()
-        return playerVideoCover.Bool()
-    }
 
     /** Останавливать воспроизведение при отключении звука (громкость 0). */
     @JvmField

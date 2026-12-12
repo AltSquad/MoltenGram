@@ -92,6 +92,17 @@ object PillStackConfig {
 
     // ---- Погода ----
 
+    /** true — брать текущую геопозицию, false — использовать точку, выбранную на карте. */
+    @JvmField
+    val weatherUseCurrentLocation = addConfig("OEPillWeatherCurrentLocation", ConfigItem.configTypeBool, true)
+
+    /** Широта выбранной точки (строкой, чтобы не терять точность на float). */
+    @JvmField
+    val weatherLatitude = addConfig("OEPillWeatherLat", ConfigItem.configTypeString, "")
+
+    @JvmField
+    val weatherLongitude = addConfig("OEPillWeatherLon", ConfigItem.configTypeString, "")
+
 
 
 
