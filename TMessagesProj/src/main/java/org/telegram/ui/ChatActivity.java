@@ -1249,6 +1249,7 @@ public class ChatActivity extends BaseFragment implements
     private float scrimPaintAlpha = 0f;
     private boolean scrimProgressDirection;
     private View scrimView;
+    private boolean isCapturingForBlur3;
     private float scrimViewAlpha = 1f;
     private float scrimViewProgress = 0f;
     private Integer scrimViewReaction;
@@ -7002,7 +7003,7 @@ public class ChatActivity extends BaseFragment implements
                                 }
                             }
                         }
-                        if ((scrimView != cell || scrimViewTask != null) && group == null && cell.drawBackgroundInParent()) {
+                        if ((isCapturingForBlur3 || scrimView != cell || scrimViewTask != null) && group == null && cell.drawBackgroundInParent()) {
                             canvas.save();
                             canvas.translate(cell.getX(), cell.getY() + cell.getPaddingTop());
                             if (cell.getScaleX() != 1f || cell.getScaleY() != 1f) {
@@ -7028,7 +7029,7 @@ public class ChatActivity extends BaseFragment implements
                     }
                 }
                 MessageObject.GroupedMessages scrimGroup = null;
-                if (scrimView instanceof ChatMessageCell) {
+                if (!isCapturingForBlur3 && scrimView instanceof ChatMessageCell) {
                     scrimGroup = ((ChatMessageCell) scrimView).getCurrentMessagesGroup();
                 }
                 for (int k = 0; k < 3; k++) {
@@ -7191,7 +7192,7 @@ public class ChatActivity extends BaseFragment implements
 
                 int clipLeft = 0;
                 int clipBottom = 0;
-                boolean skipDraw = child == scrimView && scrimViewTask == null;
+                boolean skipDraw = !isCapturingForBlur3 && child == scrimView && scrimViewTask == null;
                 IMessageCell mcell = null;
                 ChatMessageCell cell;
                 ChatActionCell actionCell = null;
@@ -7225,7 +7226,7 @@ public class ChatActivity extends BaseFragment implements
                     if (cell.needDelayRoundProgressDraw()) {
                         drawLaterRoundProgressCell = cell;
                     }
-                    if (!skipDraw && scrimView instanceof ChatMessageCell && scrimViewTask == null) {
+                    if (!skipDraw && !isCapturingForBlur3 && scrimView instanceof ChatMessageCell && scrimViewTask == null) {
                         ChatMessageCell cell2 = (ChatMessageCell) scrimView;
                         if (cell2.getCurrentMessagesGroup() != null && cell2.getCurrentMessagesGroup() == group) {
                             skipDraw = true;
@@ -20425,6 +20426,8 @@ public class ChatActivity extends BaseFragment implements
         }
 
         private void drawListImpl(Canvas blurCanvas, RectF position) {
+            isCapturingForBlur3 = true;
+            try {
             final long drawingTime = SystemClock.uptimeMillis();
 
             if (chatListView.hasActiveEdgeEffects()) {
@@ -20467,6 +20470,9 @@ public class ChatActivity extends BaseFragment implements
                     }
                 }
                 chatListView.drawChatForegroundElements(blurCanvas, position);
+            }
+            } finally {
+                isCapturingForBlur3 = false;
             }
         }
 
