@@ -28,7 +28,11 @@ public class MoltenGramPackageReplacedReceiver extends BroadcastReceiver {
 
         try {
             SharedPreferences prefs = context.getSharedPreferences("moltengram_ota", Context.MODE_PRIVATE);
-            prefs.edit().putBoolean("show_update_changelog_on_launch", true).apply();
+            long currentUpdateTime = MoltenGramOtaManager.getCurrentApkUpdateTime(context);
+            long lastShownUpdateTime = prefs.getLong("last_shown_changelog_update_time", 0L);
+            if (lastShownUpdateTime != currentUpdateTime) {
+                prefs.edit().putBoolean("show_update_changelog_on_launch", true).apply();
+            }
             MoltenGramOtaManager.getInstance().clearPendingUpdate();
         } catch (Throwable t) {
             FileLog.e(t);

@@ -20427,11 +20427,38 @@ public class ChatActivity extends BaseFragment implements
         Paint scrimTopFadePaint;
         float scrimTopFadeLastTop = -1f;
 
+        private boolean shouldKeepChromeAboveScrim() {
+            return (scrimPaintAlpha > 0f || scrimBlurBitmapPaint != null || scrimView != null)
+                    && (actionBar == null || scrimView != actionBar.getBackButton());
+        }
+
         private float getScrimHeaderBottom() {
             if (actionBar != null && actionBar.getVisibility() == View.VISIBLE && scrimView != actionBar.getBackButton()) {
-                return Math.max(0f, actionBar.getY() + actionBar.getMeasuredHeight());
+                float bottom = Math.max(0f, actionBar.getY() + actionBar.getMeasuredHeight());
+                bottom += finalTopPanelHeight(getTopPanelHeightWithPadding(dp(7)));
+                if (topicsTabs != null) {
+                    bottom += getTopicTabsSideSize(TopicsTabsView.Position.TOP);
+                }
+                if (actionBarSearchTags != null) {
+                    bottom += dp(28 + 7) * actionBarSearchTags.shownT;
+                }
+                bottom += dp(36 + 7) * getHashtagTabsShownT();
+                return Math.min(getMeasuredHeight(), bottom);
             }
             return 0f;
+        }
+
+        private float getScrimInputTop() {
+            if (actionBar != null && scrimView == actionBar.getBackButton()) {
+                return getMeasuredHeight();
+            }
+            if (chatInputViewsContainer == null || shouldHideBottomForGesture()) {
+                return getMeasuredHeight();
+            }
+            float inputHeight = windowInsetsStateHolder.getAnimatedMaxBottomInset()
+                    + dp(9) + chatInputViewsContainer.getInputBubbleHeight() + dp(7)
+                    + getTopicTabsSideSize(TopicsTabsView.Position.BOTTOM);
+            return Math.max(getScrimHeaderBottom(), getMeasuredHeight() - inputHeight);
         }
 
         private void drawScrimBlurRect(Canvas canvas) {
@@ -20443,35 +20470,64 @@ public class ChatActivity extends BaseFragment implements
             if (scrimBlurBitmapPaint.getAlpha() <= 0) {
                 return;
             }
-            canvas.drawRect(0, getScrimHeaderBottom(), getMeasuredWidth(), getMeasuredHeight(), scrimBlurBitmapPaint);
+            float top = getScrimHeaderBottom();
+            float bottom = getScrimInputTop();
+            if (bottom > top) {
+                canvas.drawRect(0, top, getMeasuredWidth(), bottom, scrimBlurBitmapPaint);
+            }
         }
 
         Paint scrimDimFadePaint;
         float scrimDimFadeLastTop = -1f;
         int scrimDimFadeLastAlpha = -1;
+        Paint scrimDimBottomFadePaint;
+        float scrimDimFadeLastBottom = -1f;
+        int scrimDimBottomFadeLastAlpha = -1;
 
         private void drawScrimDimRect(Canvas canvas, int alpha) {
             if (alpha <= 0) {
                 return;
             }
-            float headerBottom = getScrimHeaderBottom();
-            if (headerBottom > 0f) {
-                float fadeH = AndroidUtilities.dp(24);
+            float top = getScrimHeaderBottom();
+            float bottom = getScrimInputTop();
+            if (bottom <= top) {
+                return;
+            }
+            int clampedAlpha = Math.min(255, alpha);
+            int dimColor = (scrimPaint.getColor() & 0x00FFFFFF) | (clampedAlpha << 24);
+            float maxFade = Math.min(AndroidUtilities.dp(24), (bottom - top) * 0.5f);
+            float topFade = top > 0f ? maxFade : 0f;
+            float bottomFade = bottom < getMeasuredHeight() ? maxFade : 0f;
+
+            if (topFade > 0f) {
                 if (scrimDimFadePaint == null) {
                     scrimDimFadePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
                 }
-                if (scrimDimFadeLastTop != headerBottom || scrimDimFadeLastAlpha != alpha) {
-                    scrimDimFadeLastTop = headerBottom;
-                    scrimDimFadeLastAlpha = alpha;
-                    int dimColor = (scrimPaint.getColor() & 0x00FFFFFF) | (Math.min(255, alpha) << 24);
-                    scrimDimFadePaint.setShader(new LinearGradient(0, headerBottom, 0, headerBottom + fadeH, 0x00000000, dimColor, Shader.TileMode.CLAMP));
+                if (scrimDimFadeLastTop != top || scrimDimFadeLastAlpha != clampedAlpha) {
+                    scrimDimFadeLastTop = top;
+                    scrimDimFadeLastAlpha = clampedAlpha;
+                    scrimDimFadePaint.setShader(new LinearGradient(0, top, 0, top + topFade, 0x00000000, dimColor, Shader.TileMode.CLAMP));
                 }
-                canvas.drawRect(0, headerBottom, getMeasuredWidth(), headerBottom + fadeH, scrimDimFadePaint);
-                scrimPaint.setAlpha(alpha);
-                canvas.drawRect(0, headerBottom + fadeH, getMeasuredWidth(), getMeasuredHeight(), scrimPaint);
-            } else {
-                scrimPaint.setAlpha(alpha);
-                canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), scrimPaint);
+                canvas.drawRect(0, top, getMeasuredWidth(), top + topFade, scrimDimFadePaint);
+            }
+
+            float solidTop = top + topFade;
+            float solidBottom = bottom - bottomFade;
+            if (solidBottom > solidTop) {
+                scrimPaint.setAlpha(clampedAlpha);
+                canvas.drawRect(0, solidTop, getMeasuredWidth(), solidBottom, scrimPaint);
+            }
+
+            if (bottomFade > 0f) {
+                if (scrimDimBottomFadePaint == null) {
+                    scrimDimBottomFadePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                }
+                if (scrimDimFadeLastBottom != bottom || scrimDimBottomFadeLastAlpha != clampedAlpha) {
+                    scrimDimFadeLastBottom = bottom;
+                    scrimDimBottomFadeLastAlpha = clampedAlpha;
+                    scrimDimBottomFadePaint.setShader(new LinearGradient(0, bottom - bottomFade, 0, bottom, dimColor, 0x00000000, Shader.TileMode.CLAMP));
+                }
+                canvas.drawRect(0, bottom - bottomFade, getMeasuredWidth(), bottom, scrimDimBottomFadePaint);
             }
         }
 
@@ -20781,6 +20837,16 @@ public class ChatActivity extends BaseFragment implements
         private boolean drawChildUnpushed(Canvas canvas, View child, long drawingTime) {
             if ((scrimView != null || messageEnterTransitionContainer.isRunning()) && (child == sideControlsButtonsLayout || child == floatingDateView || child == floatingTopicSeparator || child == fireworksOverlay || child == quickShareSelectorOverlay || child == gifHintTextView || child == emojiHintTextView || child == undoView || child == topUndoView)) {
                 return false;
+            }
+            if (getTag(BlurBehindDrawable.TAG_DRAWING_AS_BACKGROUND) == null && shouldKeepChromeAboveScrim()) {
+                boolean deferChrome = (!switchingFromTopics && child == actionBar)
+                        || child == topPanelLayout
+                        || child == actionBarSearchTags
+                        || child == hashtagSearchTabs
+                        || (child == chatInputViewsContainer && (instantCameraView == null || instantCameraView.getVisibility() != VISIBLE));
+                if (deferChrome) {
+                    return false;
+                }
             }
             if (child == undoView && PhotoViewer.getInstance().isVisible()) {
                 return true;
@@ -21438,6 +21504,26 @@ public class ChatActivity extends BaseFragment implements
                     canvas.translate(chatActivityEnterView.getX() + chatActivityEnterView.birthdayHint.getX(), chatActivityEnterView.getY() + chatActivityEnterView.birthdayHint.getY());
                     chatActivityEnterView.birthdayHint.draw(canvas);
                     canvas.restore();
+                }
+            }
+
+            if (shouldKeepChromeAboveScrim()) {
+                long chromeDrawingTime = SystemClock.uptimeMillis();
+                if (hashtagSearchTabs != null && hashtagSearchTabs.getVisibility() == View.VISIBLE) {
+                    super.drawChild(canvas, hashtagSearchTabs, chromeDrawingTime);
+                }
+                if (topPanelLayout != null && topPanelLayout.getVisibility() == View.VISIBLE) {
+                    super.drawChild(canvas, topPanelLayout, chromeDrawingTime);
+                }
+                if (actionBarSearchTags != null && actionBarSearchTags.getVisibility() == View.VISIBLE) {
+                    super.drawChild(canvas, actionBarSearchTags, chromeDrawingTime);
+                }
+                if (!switchingFromTopics && actionBar != null && actionBar.getVisibility() == View.VISIBLE) {
+                    super.drawChild(canvas, actionBar, chromeDrawingTime);
+                }
+                if (chatInputViewsContainer != null && chatInputViewsContainer.getVisibility() == View.VISIBLE
+                        && (instantCameraView == null || instantCameraView.getVisibility() != VISIBLE)) {
+                    super.drawChild(canvas, chatInputViewsContainer, chromeDrawingTime);
                 }
             }
 

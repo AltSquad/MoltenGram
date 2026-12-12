@@ -1735,21 +1735,50 @@ public class MoltenGramOtaManager {
         return null;
     }
 
+    private volatile boolean changelogCheckedThisSession = false;
+
+    public static long getCurrentApkUpdateTime(Context context) {
+        if (context != null) {
+            try {
+                android.content.pm.PackageInfo info = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
+                if (info != null && info.lastUpdateTime > 0L) {
+                    return info.lastUpdateTime;
+                }
+            } catch (Throwable ignored) {}
+        }
+        return BuildConfig.VERSION_CODE;
+    }
+
     public void checkShowChangelog(Activity activity) {
-        if (activity == null || activity.isFinishing()) {
+        if (activity == null || activity.isFinishing() || changelogCheckedThisSession) {
             return;
         }
+        long currentUpdateTime = getCurrentApkUpdateTime(activity);
+        long lastShownUpdateTime = prefs.getLong("last_shown_changelog_update_time", 0L);
         int lastRunVersion = prefs.getInt("last_run_version_code", 0);
         int currentVersion = BuildConfig.VERSION_CODE;
-        boolean shouldShow = prefs.getBoolean("show_update_changelog_on_launch", false);
+        boolean flagSet = prefs.getBoolean("show_update_changelog_on_launch", false);
 
-        if (lastRunVersion != 0 && currentVersion > lastRunVersion) {
-            shouldShow = true;
+        if (lastShownUpdateTime == currentUpdateTime && currentUpdateTime > 0L) {
+            if (flagSet) {
+                prefs.edit().putBoolean("show_update_changelog_on_launch", false).apply();
+            }
+            changelogCheckedThisSession = true;
+            return;
         }
-        prefs.edit().putInt("last_run_version_code", currentVersion).apply();
+
+        boolean shouldShow = flagSet
+                || (lastRunVersion != 0 && currentVersion > lastRunVersion)
+                || (lastShownUpdateTime != 0L && currentUpdateTime > lastShownUpdateTime);
+
+        prefs.edit()
+                .putInt("last_run_version_code", currentVersion)
+                .putLong("last_shown_changelog_update_time", currentUpdateTime)
+                .putBoolean("show_update_changelog_on_launch", false)
+                .apply();
+        changelogCheckedThisSession = true;
 
         if (shouldShow) {
-            prefs.edit().putBoolean("show_update_changelog_on_launch", false).apply();
             AndroidUtilities.runOnUIThread(() -> {
                 if (!activity.isFinishing()) {
                     app.exteraless.updater.WhatsNewSheet.show(activity);

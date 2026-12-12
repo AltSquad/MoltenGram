@@ -11,6 +11,7 @@ import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
@@ -18,20 +19,22 @@ import android.text.TextPaint;
 import android.text.TextUtils;
 import android.text.method.LinkMovementMethod;
 import android.text.style.ClickableSpan;
+import android.text.style.ForegroundColorSpan;
 import android.text.style.StyleSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
+import androidx.core.widget.NestedScrollView;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.BuildConfig;
@@ -44,12 +47,16 @@ import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.BulletinFactory;
+import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.ScaleStateListAnimator;
 import org.telegram.ui.Components.TypefaceSpan;
 import org.telegram.ui.LaunchActivity;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -59,8 +66,9 @@ import app.exteraless.settings.AboutHeaderCell;
 import tw.nekomimi.nekogram.helpers.SettingsHelper;
 
 /**
- * Material Design 3 bottom sheet displaying release notes ("What's New")
- * with clickable pill buttons for tg://moltengram/<screen>?row=<rowId> deep links.
+ * Material 3 Expressive bottom sheet displaying release notes ("What's New")
+ * with segmented tonal section cards, nested scrolling that never hijacks scroll gestures,
+ * and clickable pill buttons for tg://moltengram/<screen>?row=<rowId> deep links.
  */
 public class WhatsNewSheet extends BottomSheet {
 
@@ -69,17 +77,29 @@ public class WhatsNewSheet extends BottomSheet {
     private static final Pattern BULLET_PATTERN = Pattern.compile("^\\s*[-*+•]\\s+(.*)$");
     private static final Pattern LINK_PATTERN = Pattern.compile("\\[([^\\]]+)]\\(((?:https?|tg)://[^)\\s]+)\\)");
 
+    private static WeakReference<WhatsNewSheet> activeSheetRef;
+
     private final Activity activity;
     private final BaseFragment parentFragment;
     private final int accent;
+    private final int surfaceBg;
+    private final int textPrimary;
+    private final int textSecondary;
+    private final List<View> animatedCards = new ArrayList<>();
 
     public static void show(Activity activity) {
         if (activity == null || activity.isFinishing()) {
             return;
         }
+        WhatsNewSheet existing = activeSheetRef != null ? activeSheetRef.get() : null;
+        if (existing != null && existing.isShowing()) {
+            return;
+        }
         BaseFragment fragment = LaunchActivity.getSafeLastFragment();
         Theme.ResourcesProvider provider = fragment != null ? fragment.getResourceProvider() : null;
-        new WhatsNewSheet(activity, fragment, provider, null, null).show();
+        WhatsNewSheet sheet = new WhatsNewSheet(activity, fragment, provider, null, null);
+        activeSheetRef = new WeakReference<>(sheet);
+        sheet.show();
     }
 
     public WhatsNewSheet(BaseFragment fragment) {
@@ -92,70 +112,65 @@ public class WhatsNewSheet extends BottomSheet {
         this.activity = activity;
         this.parentFragment = parentFragment;
         fixNavigationBar();
+        setAllowNestedScroll(true);
 
         Context context = getContext();
         accent = getThemedColor(Theme.key_featuredStickers_addButton);
+        surfaceBg = getThemedColor(Theme.key_dialogBackground);
+        textPrimary = getThemedColor(Theme.key_dialogTextBlack);
+        textSecondary = ColorUtils.blendARGB(textPrimary, surfaceBg, 0.24f);
 
         String resolvedVersion = resolveVersion(customVersion);
         String resolvedNotes = resolveNotes(customNotes);
 
         LinearLayout root = new LinearLayout(context);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(20), dp(8), dp(20), dp(16));
+        root.setPadding(dp(16), dp(10), dp(16), dp(16));
 
         View handle = new View(context);
-        handle.setBackground(Theme.createRoundRectDrawable(dp(2),
+        handle.setBackground(Theme.createRoundRectDrawable(dp(2.5f),
                 ColorUtils.setAlphaComponent(getThemedColor(Theme.key_dialogTextGray2), 0x66)));
-        root.addView(handle, LayoutHelper.createLinear(32, 4, Gravity.CENTER_HORIZONTAL, 0, 0, 0, 14));
+        root.addView(handle, LayoutHelper.createLinear(36, 4, Gravity.CENTER_HORIZONTAL, 0, 0, 0, 12));
 
-        LinearLayout header = new LinearLayout(context);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.addView(createLogo(context), LayoutHelper.createLinear(52, 52, Gravity.CENTER_VERTICAL, 0, 0, 14, 0));
+        LinearLayout scrollContent = new LinearLayout(context);
+        scrollContent.setOrientation(LinearLayout.VERTICAL);
+        scrollContent.setPadding(0, 0, 0, dp(8));
 
-        LinearLayout titleColumn = new LinearLayout(context);
-        titleColumn.setOrientation(LinearLayout.VERTICAL);
-
-        TextView titleView = new TextView(context);
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
-        titleView.setTypeface(AndroidUtilities.bold());
-        titleView.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
-        titleView.setText(getString(R.string.OpenExteraWhatsNew));
-        titleColumn.addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-
-        TextView versionBadge = new TextView(context);
-        versionBadge.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-        versionBadge.setTypeface(AndroidUtilities.bold());
-        versionBadge.setTextColor(accent);
-        versionBadge.setPadding(dp(10), dp(3), dp(10), dp(3));
-        versionBadge.setBackground(Theme.createRoundRectDrawable(dp(12), ColorUtils.setAlphaComponent(accent, 0x1F)));
-        versionBadge.setText(resolvedVersion);
-        titleColumn.addView(versionBadge, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 4, 0, 0));
-
-        header.addView(titleColumn, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
-        root.addView(header, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 16));
-
-        LinearLayout sectionsContainer = new LinearLayout(context);
-        sectionsContainer.setOrientation(LinearLayout.VERTICAL);
+        View heroCard = buildHeroCard(context, resolvedVersion);
+        scrollContent.addView(heroCard, LayoutHelper.createLinear(
+                LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 10));
+        animatedCards.add(heroCard);
 
         List<Section> sections = parseSections(resolvedNotes);
-        for (int i = 0; i < sections.size(); i++) {
-            sectionsContainer.addView(buildSectionCard(context, sections.get(i)),
-                    LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
-                            0, 0, 0, i == sections.size() - 1 ? 0 : 10));
+        int sectionCount = sections.size();
+        for (int i = 0; i < sectionCount; i++) {
+            boolean isFirst = i == 0;
+            boolean isLast = i == sectionCount - 1;
+            View card = buildSectionCard(context, sections.get(i), isFirst, isLast);
+            scrollContent.addView(card, LayoutHelper.createLinear(
+                    LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
+                    0, 0, 0, isLast ? 0 : 4));
+            animatedCards.add(card);
         }
 
-        ScrollView scrollView = new ScrollView(context) {
+        NestedScrollView scrollView = new NestedScrollView(context) {
             @Override
             protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-                super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(
-                        (int) (AndroidUtilities.displaySize.y * 0.56f), MeasureSpec.AT_MOST));
+                int maxH = (int) (AndroidUtilities.displaySize.y * 0.64f);
+                super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(maxH, MeasureSpec.AT_MOST));
             }
         };
         scrollView.setVerticalScrollBarEnabled(false);
-        scrollView.addView(sectionsContainer, new FrameLayout.LayoutParams(
+        scrollView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        scrollView.setVerticalFadingEdgeEnabled(true);
+        scrollView.setFadingEdgeLength(dp(18));
+        scrollView.setNestedScrollingEnabled(true);
+        scrollView.addView(scrollContent, new FrameLayout.LayoutParams(
                 LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-        root.addView(scrollView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 16));
+
+        this.nestedScrollChild = scrollView;
+        root.addView(scrollView, LayoutHelper.createLinear(
+                LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 12));
 
         TextView gotItButton = new TextView(context);
         gotItButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
@@ -163,24 +178,119 @@ public class WhatsNewSheet extends BottomSheet {
         gotItButton.setTextColor(getThemedColor(Theme.key_featuredStickers_buttonText));
         gotItButton.setGravity(Gravity.CENTER);
         gotItButton.setText(getString(R.string.OpenExteraWhatsNewGotIt));
-        gotItButton.setBackground(Theme.AdaptiveRipple.filledRect(accent, 24));
-        gotItButton.setOnClickListener(v -> dismiss());
-        root.addView(gotItButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
+        gotItButton.setBackground(Theme.AdaptiveRipple.filledRect(accent, 26));
+        ScaleStateListAnimator.apply(gotItButton, 0.025f, 1.5f);
+        gotItButton.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            dismiss();
+        });
+        root.addView(gotItButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 50));
 
-        TextView releasesButton = new TextView(context);
-        releasesButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-        releasesButton.setTypeface(AndroidUtilities.bold());
-        releasesButton.setTextColor(accent);
+        LinearLayout releasesButton = new LinearLayout(context);
+        releasesButton.setOrientation(LinearLayout.HORIZONTAL);
         releasesButton.setGravity(Gravity.CENTER);
-        releasesButton.setText(getString(R.string.OEUpdaterAllReleases));
-        releasesButton.setBackground(Theme.AdaptiveRipple.filledRect(ColorUtils.setAlphaComponent(accent, 0x14), 20));
+        int tonalBg = ColorUtils.blendARGB(surfaceBg, accent, 0.11f);
+        releasesButton.setBackground(Theme.AdaptiveRipple.filledRect(tonalBg, 22));
+        ScaleStateListAnimator.apply(releasesButton, 0.025f, 1.5f);
+
+        ImageView ghIcon = new ImageView(context);
+        Drawable ghDrawable = ContextCompat.getDrawable(context, R.drawable.ic_open_source_outline);
+        if (ghDrawable != null) {
+            ghDrawable = ghDrawable.mutate();
+            ghDrawable.setColorFilter(new PorterDuffColorFilter(accent, PorterDuff.Mode.SRC_IN));
+            ghIcon.setImageDrawable(ghDrawable);
+            releasesButton.addView(ghIcon, LayoutHelper.createLinear(18, 18, Gravity.CENTER_VERTICAL, 0, 0, 7, 0));
+        }
+
+        TextView releasesLabel = new TextView(context);
+        releasesLabel.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+        releasesLabel.setTypeface(AndroidUtilities.bold());
+        releasesLabel.setTextColor(accent);
+        releasesLabel.setText(getString(R.string.OEUpdaterAllReleases));
+        releasesButton.addView(releasesLabel, LayoutHelper.createLinear(
+                LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL));
+
         releasesButton.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
             dismiss();
             Browser.openUrl(context, MOLTENGRAM_RELEASES_URL);
         });
-        root.addView(releasesButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 40, 0, 8, 0, 0));
+        root.addView(releasesButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 42, 0, 8, 0, 0));
 
         setCustomView(root);
+        animateCardsEntrance();
+    }
+
+    @Override
+    protected boolean canDismissWithSwipe() {
+        // Delegate vertical drag dismissal to NestedScrollView so scrolling changelog
+        // content never hijacks the touch and accidentally dismisses the sheet.
+        return false;
+    }
+
+    @Override
+    public void dismiss() {
+        if (activeSheetRef != null && activeSheetRef.get() == this) {
+            activeSheetRef = null;
+        }
+        super.dismiss();
+    }
+
+    private void animateCardsEntrance() {
+        for (int i = 0; i < animatedCards.size(); i++) {
+            View card = animatedCards.get(i);
+            card.setAlpha(0f);
+            card.setTranslationY(dp(12));
+            card.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .setStartDelay(35L + Math.min(i, 5) * 32L)
+                    .setDuration(260)
+                    .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
+                    .start();
+        }
+    }
+
+    private View buildHeroCard(Context context, String resolvedVersion) {
+        LinearLayout hero = new LinearLayout(context);
+        hero.setOrientation(LinearLayout.HORIZONTAL);
+        hero.setGravity(Gravity.CENTER_VERTICAL);
+        hero.setPadding(dp(16), dp(16), dp(16), dp(16));
+        int heroSurface = ColorUtils.blendARGB(surfaceBg, accent, 0.11f);
+        hero.setBackground(Theme.createRoundRectDrawable(dp(26), heroSurface));
+
+        FrameLayout logoHolder = new FrameLayout(context);
+        int haloColor = ColorUtils.setAlphaComponent(accent, 0x22);
+        logoHolder.setBackground(Theme.createRoundRectDrawable(dp(20), haloColor));
+        logoHolder.setPadding(dp(4), dp(4), dp(4), dp(4));
+        logoHolder.addView(createLogo(context), LayoutHelper.createFrame(54, 54, Gravity.CENTER));
+        hero.addView(logoHolder, LayoutHelper.createLinear(62, 62, Gravity.CENTER_VERTICAL, 0, 0, 14, 0));
+
+        LinearLayout titleColumn = new LinearLayout(context);
+        titleColumn.setOrientation(LinearLayout.VERTICAL);
+
+        TextView titleView = new TextView(context);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 22);
+        titleView.setTypeface(AndroidUtilities.bold());
+        titleView.setLetterSpacing(-0.015f);
+        titleView.setTextColor(textPrimary);
+        titleView.setText(getString(R.string.OpenExteraWhatsNew));
+        titleColumn.addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+        TextView versionBadge = new TextView(context);
+        versionBadge.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+        versionBadge.setTypeface(AndroidUtilities.bold());
+        versionBadge.setTextColor(accent);
+        versionBadge.setSingleLine(true);
+        versionBadge.setEllipsize(TextUtils.TruncateAt.END);
+        versionBadge.setPadding(dp(10), dp(4), dp(10), dp(4));
+        versionBadge.setBackground(Theme.createRoundRectDrawable(dp(14), ColorUtils.setAlphaComponent(accent, 0x1E)));
+        versionBadge.setText(resolvedVersion);
+        titleColumn.addView(versionBadge, LayoutHelper.createLinear(
+                LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 6, 0, 0));
+
+        hero.addView(titleColumn, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
+        return hero;
     }
 
     private View createLogo(Context context) {
@@ -189,7 +299,7 @@ public class WhatsNewSheet extends BottomSheet {
             @Override
             public void draw(Canvas canvas) {
                 if (shape[0] == null) {
-                    shape[0] = IconShapeHelper.getFinalIconShapePath(52, 52, 14);
+                    shape[0] = IconShapeHelper.getFinalIconShapePath(54, 54, 15);
                 }
                 canvas.save();
                 canvas.clipPath(shape[0]);
@@ -203,43 +313,123 @@ public class WhatsNewSheet extends BottomSheet {
         return logo;
     }
 
-    private View buildSectionCard(Context context, Section section) {
+    private Drawable createSegmentedCardBackground(boolean isFirst, boolean isLast) {
+        float outer = dp(24);
+        float inner = dp(6);
+        float topR = isFirst ? outer : inner;
+        float bottomR = isLast ? outer : inner;
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.RECTANGLE);
+        bg.setColor(ColorUtils.blendARGB(surfaceBg, accent, 0.055f));
+        bg.setCornerRadii(new float[] {
+                topR, topR,
+                topR, topR,
+                bottomR, bottomR,
+                bottomR, bottomR
+        });
+        return bg;
+    }
+
+    private static int resolveSectionIcon(String title) {
+        if (TextUtils.isEmpty(title)) {
+            return R.drawable.msg_info;
+        }
+        String lower = title.toLowerCase(Locale.ROOT);
+        if (lower.contains("значк") || lower.contains("бейдж") || lower.contains("badge") || lower.contains("3d")) {
+            return R.drawable.msg_fave;
+        }
+        if (lower.contains("плеер") || lower.contains("видео") || lower.contains("медиа")
+                || lower.contains("player") || lower.contains("video") || lower.contains("media")) {
+            return R.drawable.msg_media;
+        }
+        if (lower.contains("оформлен") || lower.contains("лента") || lower.contains("glyph")
+                || lower.contains("appearance") || lower.contains("feed") || lower.contains("дизайн")) {
+            return R.drawable.msg_theme;
+        }
+        if (lower.contains("плагин") || lower.contains("plugin") || lower.contains("безопас") || lower.contains("security")) {
+            return R.drawable.msg_plugins;
+        }
+        if (lower.contains("moltengram") || lower.contains("база") || lower.contains("core") || lower.contains("base")) {
+            return R.drawable.msg_settings_old;
+        }
+        return R.drawable.msg_info;
+    }
+
+    private View buildSectionCard(Context context, Section section, boolean isFirst, boolean isLast) {
         LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(Theme.createRoundRectDrawable(dp(18), getThemedColor(Theme.key_graySection)));
-        card.setPadding(dp(16), dp(14), dp(16), dp(14));
+        card.setBackground(createSegmentedCardBackground(isFirst, isLast));
+        card.setPadding(dp(16), dp(15), dp(16), dp(15));
 
         if (!TextUtils.isEmpty(section.title)) {
+            LinearLayout titleRow = new LinearLayout(context);
+            titleRow.setOrientation(LinearLayout.HORIZONTAL);
+            titleRow.setGravity(Gravity.CENTER_VERTICAL);
+
+            FrameLayout iconBox = new FrameLayout(context);
+            iconBox.setBackground(Theme.createRoundRectDrawable(dp(10), ColorUtils.setAlphaComponent(accent, 0x1E)));
+            ImageView iconView = new ImageView(context);
+            Drawable icon = ContextCompat.getDrawable(context, resolveSectionIcon(section.title));
+            if (icon != null) {
+                icon = icon.mutate();
+                icon.setColorFilter(new PorterDuffColorFilter(accent, PorterDuff.Mode.SRC_IN));
+                iconView.setImageDrawable(icon);
+            }
+            iconBox.addView(iconView, LayoutHelper.createFrame(16, 16, Gravity.CENTER));
+            titleRow.addView(iconBox, LayoutHelper.createLinear(28, 28, Gravity.CENTER_VERTICAL, 0, 0, 10, 0));
+
             TextView heading = new TextView(context);
-            heading.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+            heading.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15.5f);
             heading.setTypeface(AndroidUtilities.bold());
-            heading.setTextColor(accent);
+            heading.setTextColor(textPrimary);
             heading.setText(Emoji.replaceEmoji(section.title, heading.getPaint().getFontMetricsInt(), false));
-            card.addView(heading, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
-                    0, 0, 0, section.lines.isEmpty() ? 0 : 8));
+            titleRow.addView(heading, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
+
+            card.addView(titleRow, LayoutHelper.createLinear(
+                    LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT,
+                    0, 0, 0, section.lines.isEmpty() ? 0 : 10));
         }
 
         if (!section.lines.isEmpty()) {
-            SpannableStringBuilder bodyBuilder = new SpannableStringBuilder();
             for (int i = 0; i < section.lines.size(); i++) {
-                if (i > 0) {
-                    bodyBuilder.append("\n");
+                String rawLine = section.lines.get(i);
+                Matcher bulletMatcher = BULLET_PATTERN.matcher(rawLine);
+                boolean isBullet = bulletMatcher.matches();
+                String contentLine = isBullet ? bulletMatcher.group(1) : rawLine;
+
+                SpannableStringBuilder lineBuilder = new SpannableStringBuilder();
+                appendFormattedLine(lineBuilder, contentLine, section.deepLinks);
+
+                TextView itemView = new TextView(context);
+                itemView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.8f);
+                itemView.setLineSpacing(dp(3), 1f);
+                itemView.setTextColor(textSecondary);
+                itemView.setLinkTextColor(getThemedColor(Theme.key_dialogTextLink));
+                itemView.setMovementMethod(LinkMovementMethod.getInstance());
+                itemView.setHighlightColor(ColorUtils.setAlphaComponent(accent, 0x22));
+                itemView.setText(Emoji.replaceEmoji(lineBuilder, itemView.getPaint().getFontMetricsInt(), false));
+
+                int bottomMargin = i == section.lines.size() - 1 ? 0 : 8;
+                if (isBullet) {
+                    LinearLayout row = new LinearLayout(context);
+                    row.setOrientation(LinearLayout.HORIZONTAL);
+                    row.setGravity(Gravity.TOP);
+
+                    View dot = new View(context);
+                    dot.setBackground(Theme.createRoundRectDrawable(dp(3), ColorUtils.setAlphaComponent(accent, 0xCC)));
+                    row.addView(dot, LayoutHelper.createLinear(6, 6, Gravity.TOP, 2, 7, 10, 0));
+                    row.addView(itemView, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
+                    card.addView(row, LayoutHelper.createLinear(
+                            LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, bottomMargin));
+                } else {
+                    card.addView(itemView, LayoutHelper.createLinear(
+                            LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, bottomMargin));
                 }
-                appendFormattedLine(bodyBuilder, section.lines.get(i), section.deepLinks);
             }
-            TextView bodyView = new TextView(context);
-            bodyView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-            bodyView.setLineSpacing(dp(3), 1f);
-            bodyView.setTextColor(getThemedColor(Theme.key_dialogTextBlack));
-            bodyView.setLinkTextColor(getThemedColor(Theme.key_dialogTextLink));
-            bodyView.setMovementMethod(LinkMovementMethod.getInstance());
-            bodyView.setHighlightColor(ColorUtils.setAlphaComponent(accent, 0x22));
-            bodyView.setText(Emoji.replaceEmoji(bodyBuilder, bodyView.getPaint().getFontMetricsInt(), false));
-            card.addView(bodyView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         }
 
         if (!section.deepLinks.isEmpty()) {
-            PillFlowLayout pillsLayout = new PillFlowLayout(context, dp(8), dp(8));
+            PillFlowLayout pillsLayout = new PillFlowLayout(context, dp(6), dp(6));
             for (DeepLinkAction action : section.deepLinks) {
                 pillsLayout.addView(createDeepLinkPill(context, action));
             }
@@ -252,7 +442,7 @@ public class WhatsNewSheet extends BottomSheet {
 
     private TextView createDeepLinkPill(Context context, DeepLinkAction action) {
         TextView pill = new TextView(context);
-        pill.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+        pill.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
         pill.setTypeface(AndroidUtilities.bold());
         pill.setTextColor(accent);
         pill.setGravity(Gravity.CENTER_VERTICAL);
@@ -260,18 +450,20 @@ public class WhatsNewSheet extends BottomSheet {
         pill.setEllipsize(TextUtils.TruncateAt.END);
         pill.setPadding(dp(12), dp(7), dp(10), dp(7));
         pill.setText(action.label);
-        pill.setBackground(Theme.AdaptiveRipple.filledRect(ColorUtils.setAlphaComponent(accent, 0x1A), 18));
+        pill.setBackground(Theme.AdaptiveRipple.filledRect(ColorUtils.setAlphaComponent(accent, 0x1A), 20));
+        ScaleStateListAnimator.apply(pill, 0.04f, 1.5f);
 
         Drawable arrow = ContextCompat.getDrawable(context, R.drawable.msg_arrow_forward);
         if (arrow != null) {
             arrow = arrow.mutate();
             arrow.setColorFilter(new PorterDuffColorFilter(accent, PorterDuff.Mode.SRC_IN));
-            arrow.setBounds(0, 0, dp(16), dp(16));
+            arrow.setBounds(0, 0, dp(15), dp(15));
             pill.setCompoundDrawables(null, null, arrow, null);
             pill.setCompoundDrawablePadding(dp(4));
         }
 
         pill.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
             dismiss();
             openDeepLink(activity, parentFragment, action.url);
         });
@@ -282,11 +474,7 @@ public class WhatsNewSheet extends BottomSheet {
             "\\s*[—–-]\\s*(?:\\[[^\\]]+]\\((?:tg://|tg:)[^)\\s]+\\)(?:\\s*(?:,|и|and)\\s*)?)+\\s*$");
 
     private void appendFormattedLine(SpannableStringBuilder out, String line, List<DeepLinkAction> collectedDeepLinks) {
-        String text = line;
-        Matcher bullet = BULLET_PATTERN.matcher(text);
-        if (bullet.matches()) {
-            text = "•  " + bullet.group(1);
-        }
+        String text = line == null ? "" : line;
 
         Matcher trailing = TRAILING_DEEPLINKS_PATTERN.matcher(text);
         if (trailing.find()) {
@@ -310,7 +498,6 @@ public class WhatsNewSheet extends BottomSheet {
             String url = linkMatcher.group(2);
             if (isDeepLinkUrl(url)) {
                 addUniqueDeepLink(collectedDeepLinks, label, url);
-                // Strip trailing separator before a deep link pill if it sits at the end of a bullet
                 String trimmedBefore = before.replaceAll("\\s*[—–-]\\s*$", "");
                 if (linkMatcher.end() == text.length() && !trimmedBefore.isEmpty()) {
                     out.append(trimmedBefore);
@@ -343,11 +530,11 @@ public class WhatsNewSheet extends BottomSheet {
         }
         out.append(text.substring(last));
 
-        applyInlineMarker(out, lineStart, "`", true);
-        applyInlineMarker(out, lineStart, "**", false);
+        applyInlineMarker(out, lineStart, "`", true, textPrimary);
+        applyInlineMarker(out, lineStart, "**", false, textPrimary);
     }
 
-    private static void applyInlineMarker(SpannableStringBuilder builder, int fromIndex, String marker, boolean monospace) {
+    private static void applyInlineMarker(SpannableStringBuilder builder, int fromIndex, String marker, boolean monospace, int boldColor) {
         int from = fromIndex;
         while (true) {
             String current = builder.toString();
@@ -363,8 +550,12 @@ public class WhatsNewSheet extends BottomSheet {
             builder.delete(start, start + marker.length());
             int spanEnd = end - marker.length();
             if (spanEnd > start) {
-                Object span = monospace ? new TypefaceSpan(Typeface.MONOSPACE) : new StyleSpan(Typeface.BOLD);
-                builder.setSpan(span, start, spanEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                if (monospace) {
+                    builder.setSpan(new TypefaceSpan(Typeface.MONOSPACE), start, spanEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                } else {
+                    builder.setSpan(new StyleSpan(Typeface.BOLD), start, spanEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    builder.setSpan(new ForegroundColorSpan(boldColor), start, spanEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                }
             }
             from = spanEnd;
         }
