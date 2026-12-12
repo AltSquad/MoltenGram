@@ -7003,17 +7003,30 @@ public class ChatActivity extends BaseFragment implements
                                 }
                             }
                         }
-                        if ((isCapturingForBlur3 || scrimView != cell || scrimViewTask != null) && group == null && cell.drawBackgroundInParent()) {
-                            canvas.save();
-                            canvas.translate(cell.getX(), cell.getY() + cell.getPaddingTop());
-                            if (cell.getScaleX() != 1f || cell.getScaleY() != 1f) {
-                                canvas.scale(
-                                    cell.getScaleX(), cell.getScaleY(),
-                                    cell.getPivotX(), cell.getPivotY()
-                                );
+                        boolean isScrimCellBg = !isCapturingForBlur3 && scrimView == cell && scrimViewTask == null;
+                        if (group == null && cell.drawBackgroundInParent()) {
+                            float bgScrimTop = chatListViewPaddingTop - chatListViewPaddingVisibleOffset - AndroidUtilities.dp(4) + (mentionContainer != null ? mentionContainer.clipTop() : 0) + AndroidUtilities.dp(28);
+                            float bgScrimBottom = contentView.getMeasuredHeight() - windowInsetsStateHolder.getCurrentMaxBottomInset() - inputIslandHeightCurrent - getTopicTabsSideSize(TopicsTabsView.Position.BOTTOM) - AndroidUtilities.dp(9) - (mentionContainer != null ? mentionContainer.clipBottom() : 0) - (chatActivityEnterView != null && chatActivityEnterView.botCommandsMenuContainer != null ? chatActivityEnterView.botCommandsMenuContainer.clipBottom() : 0) - getY();
+                            boolean drawScrimOverlapBg = isScrimCellBg && (cell.getY() < bgScrimTop || cell.getY() + cell.getMeasuredHeight() > bgScrimBottom);
+                            if (!isScrimCellBg || drawScrimOverlapBg) {
+                                canvas.save();
+                                if (drawScrimOverlapBg && bgScrimTop < bgScrimBottom) {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                        canvas.clipOutRect(0, bgScrimTop, getMeasuredWidth(), bgScrimBottom);
+                                    } else {
+                                        canvas.clipRect(0, bgScrimTop, getMeasuredWidth(), bgScrimBottom, android.graphics.Region.Op.DIFFERENCE);
+                                    }
+                                }
+                                canvas.translate(cell.getX(), cell.getY() + cell.getPaddingTop());
+                                if (cell.getScaleX() != 1f || cell.getScaleY() != 1f) {
+                                    canvas.scale(
+                                        cell.getScaleX(), cell.getScaleY(),
+                                        cell.getPivotX(), cell.getPivotY()
+                                    );
+                                }
+                                cell.drawBackgroundInternal(canvas, true);
+                                canvas.restore();
                             }
-                            cell.drawBackgroundInternal(canvas, true);
-                            canvas.restore();
                         }
                     } else if (child instanceof ChatActionCell) {
                         ChatActionCell cell = (ChatActionCell) child;
@@ -7192,7 +7205,8 @@ public class ChatActivity extends BaseFragment implements
 
                 int clipLeft = 0;
                 int clipBottom = 0;
-                boolean skipDraw = !isCapturingForBlur3 && child == scrimView && scrimViewTask == null;
+                boolean isScrimChild = !isCapturingForBlur3 && child == scrimView && scrimViewTask == null;
+                boolean skipDraw = isScrimChild;
                 IMessageCell mcell = null;
                 ChatMessageCell cell;
                 ChatActionCell actionCell = null;
@@ -7229,11 +7243,9 @@ public class ChatActivity extends BaseFragment implements
                     if (!skipDraw && !isCapturingForBlur3 && scrimView instanceof ChatMessageCell && scrimViewTask == null) {
                         ChatMessageCell cell2 = (ChatMessageCell) scrimView;
                         if (cell2.getCurrentMessagesGroup() != null && cell2.getCurrentMessagesGroup() == group) {
+                            isScrimChild = true;
                             skipDraw = true;
                         }
-                    }
-                    if (skipDraw) {
-                        cell.getPhotoImage().skipDraw();
                     }
                 } else if (child instanceof ChatActionCell) {
                     actionCell = (ChatActionCell) child;
@@ -7247,16 +7259,26 @@ public class ChatActivity extends BaseFragment implements
                     canvas.save();
                 }
 
-                if (skipDraw) {
-                    /*if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        if (DownscaleScrollableNoiseSuppressor.isRecordingCanvas(canvas)) {
-                            skipDraw = false;
+                boolean scrimOverlapClip = false;
+                if (isScrimChild && skipDraw && child.getVisibility() == View.VISIBLE && !(child.getY() > getMeasuredHeight() || child.getY() + child.getMeasuredHeight() < cilpTop)) {
+                    float scrimTop = chatListViewPaddingTop - chatListViewPaddingVisibleOffset - AndroidUtilities.dp(4) + (mentionContainer != null ? mentionContainer.clipTop() : 0) + AndroidUtilities.dp(28);
+                    float scrimBottom = contentView.getMeasuredHeight() - windowInsetsStateHolder.getCurrentMaxBottomInset() - inputIslandHeightCurrent - getTopicTabsSideSize(TopicsTabsView.Position.BOTTOM) - AndroidUtilities.dp(9) - (mentionContainer != null ? mentionContainer.clipBottom() : 0) - (chatActivityEnterView != null && chatActivityEnterView.botCommandsMenuContainer != null ? chatActivityEnterView.botCommandsMenuContainer.clipBottom() : 0) - getY();
+                    if ((child.getY() < scrimTop || child.getY() + child.getMeasuredHeight() > scrimBottom) && scrimTop < scrimBottom) {
+                        scrimOverlapClip = true;
+                        canvas.save();
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            canvas.clipOutRect(0, scrimTop, getMeasuredWidth(), scrimBottom);
+                        } else {
+                            canvas.clipRect(0, scrimTop, getMeasuredWidth(), scrimBottom, android.graphics.Region.Op.DIFFERENCE);
                         }
-                    }*/
+                    }
+                }
+                if (skipDraw && !scrimOverlapClip && cell != null) {
+                    cell.getPhotoImage().skipDraw();
                 }
 
                 boolean result;
-                if (!skipDraw) {
+                if (!skipDraw || scrimOverlapClip) {
                     boolean clipToGroupBounds = (cell != null && !cell.transitionParams.needsStopClipping) && (group != null && group.transitionParams.backgroundChangeBounds);
                     if (clipToGroupBounds) {
                         canvas.save();
@@ -7302,6 +7324,9 @@ public class ChatActivity extends BaseFragment implements
                     }
                 } else {
                     result = false;
+                }
+                if (scrimOverlapClip) {
+                    canvas.restore();
                 }
                 if (clipLeft != 0 || clipBottom != 0) {
                     canvas.restore();
@@ -20421,10 +20446,32 @@ public class ChatActivity extends BaseFragment implements
             canvas.drawRect(0, getScrimHeaderBottom(), getMeasuredWidth(), getMeasuredHeight(), scrimBlurBitmapPaint);
         }
 
+        Paint scrimDimFadePaint;
+        float scrimDimFadeLastTop = -1f;
+        int scrimDimFadeLastAlpha = -1;
+
         private void drawScrimDimRect(Canvas canvas, int alpha) {
-            scrimPaint.setAlpha(alpha);
-            if (scrimPaint.getAlpha() > 0) {
-                canvas.drawRect(0, getScrimHeaderBottom(), getMeasuredWidth(), getMeasuredHeight(), scrimPaint);
+            if (alpha <= 0) {
+                return;
+            }
+            float headerBottom = getScrimHeaderBottom();
+            if (headerBottom > 0f) {
+                float fadeH = AndroidUtilities.dp(24);
+                if (scrimDimFadePaint == null) {
+                    scrimDimFadePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                }
+                if (scrimDimFadeLastTop != headerBottom || scrimDimFadeLastAlpha != alpha) {
+                    scrimDimFadeLastTop = headerBottom;
+                    scrimDimFadeLastAlpha = alpha;
+                    int dimColor = (scrimPaint.getColor() & 0x00FFFFFF) | (Math.min(255, alpha) << 24);
+                    scrimDimFadePaint.setShader(new LinearGradient(0, headerBottom, 0, headerBottom + fadeH, 0x00000000, dimColor, Shader.TileMode.CLAMP));
+                }
+                canvas.drawRect(0, headerBottom, getMeasuredWidth(), headerBottom + fadeH, scrimDimFadePaint);
+                scrimPaint.setAlpha(alpha);
+                canvas.drawRect(0, headerBottom + fadeH, getMeasuredWidth(), getMeasuredHeight(), scrimPaint);
+            } else {
+                scrimPaint.setAlpha(alpha);
+                canvas.drawRect(0, 0, getMeasuredWidth(), getMeasuredHeight(), scrimPaint);
             }
         }
 
