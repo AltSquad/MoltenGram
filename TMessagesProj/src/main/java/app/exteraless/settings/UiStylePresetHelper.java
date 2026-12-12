@@ -144,7 +144,6 @@ public final class UiStylePresetHelper {
                 || AppearanceConfig.newProfileActionsStyle.Bool()
                 || AppearanceConfig.md3Player.Bool()
                 || AppearanceConfig.md3MiniPlayer.Bool()
-                || AppearanceConfig.md3ChatInput.Bool()
                 || AppearanceConfig.chipFoldersEnabled.Bool()
                 || MainTabsLayout.isBottomNavigationFloating()
                 || MainTabsLayout.isBottomNavigationExpressive()
@@ -272,7 +271,6 @@ public final class UiStylePresetHelper {
         AppearanceConfig.md3Dictation.setConfigBool(false);
         AppearanceConfig.md3QrShare.setConfigBool(false);
         AppearanceConfig.md3QrCode.setConfigBool(false);
-        AppearanceConfig.md3ChatInput.setConfigBool(false);
         AppearanceConfig.mediaGroupCarousel.setConfigBool(false);
         AppearanceConfig.chipFoldersEnabled.setConfigBool(false);
         AppearanceConfig.gooeyAvatarAnimation.setConfigBool(false);
@@ -311,7 +309,6 @@ public final class UiStylePresetHelper {
         AppearanceConfig.md3Dictation.setConfigBool(true);
         AppearanceConfig.md3QrShare.setConfigBool(true);
         AppearanceConfig.md3QrCode.setConfigBool(true);
-        AppearanceConfig.md3ChatInput.setConfigBool(true);
         AppearanceConfig.mediaGroupCarousel.setConfigBool(false);
         AppearanceConfig.gooeyAvatarAnimation.setConfigBool(false);
         AppearanceConfig.chipFoldersEnabled.setConfigBool(true);
@@ -354,7 +351,6 @@ public final class UiStylePresetHelper {
         AppearanceConfig.md3Dictation.setConfigBool(true);
         AppearanceConfig.md3QrShare.setConfigBool(true);
         AppearanceConfig.md3QrCode.setConfigBool(true);
-        AppearanceConfig.md3ChatInput.setConfigBool(true);
         AppearanceConfig.mediaGroupCarousel.setConfigBool(true);
         AppearanceConfig.gooeyAvatarAnimation.setConfigBool(true);
         AppearanceConfig.chipFoldersEnabled.setConfigBool(true);
@@ -389,7 +385,6 @@ public final class UiStylePresetHelper {
         AppearanceConfig.newChatHeaderStyle.setConfigBool(false);
         AppearanceConfig.iosNavigationBarStyle.setConfigBool(false);
         AppearanceConfig.iosChatHeader.setConfigBool(false);
-        AppearanceConfig.md3ChatInput.setConfigBool(false);
         AppearanceConfig.md3MiniPlayer.setConfigBool(false);
         AppearanceConfig.chipFoldersEnabled.setConfigBool(false);
         AppearanceConfig.switchExpressiveColors.setConfigBool(false);

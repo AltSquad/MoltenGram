@@ -215,8 +215,6 @@
 <string name="OEPluginCommandSuggestionsInfo">Показывать подсказки команд над полем ввода при написании префикса (например, .ping).</string>
 <string name="OEPluginCommandPrefixes">Префиксы команд</string>
 <string name="OEPluginCommandPrefixesInfo">Символы префиксов для подсказок команд плагинов через запятую (по умолчанию .,!,$,?).</string>
-<string name="OEChatsMd3ChatInput">Поле ввода MD3</string>
-<string name="OEChatsMd3ChatInputInfo">Плавающее поле ввода в форме пилюли и кнопка отправки в стиле Material 3</string>
 <string name="OEChatsMessageAnimationsHeader">Анимации сообщений</string>
 <string name="OEChatsIncomingMessageAnimation">Входящие сообщения</string>
 <string name="OEChatsOutgoingMessageAnimation">Исходящие сообщения</string>

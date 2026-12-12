@@ -4177,16 +4177,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         };
         frameLayout.setWillNotDraw(false);
         frameLayout.setClipChildren(false);
-        boolean md3Input = app.exteraless.chats.ChatsConfig.md3ChatInput();
-        if (md3Input) {
-            int panelBg = getThemedColor(Theme.key_chat_messagePanelBackground);
-            boolean isDark = AndroidUtilities.computePerceivedBrightness(panelBg) < 0.721f;
-            int pillBg = isDark ? Theme.blendOver(panelBg, 0x1effffff) : Theme.blendOver(panelBg, 0x12000000);
-            frameLayout.setBackground(Theme.createRoundRectDrawable(dp(24), pillBg));
-            textFieldContainer.addView(frameLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM, 8, 4, DEFAULT_HEIGHT + 12, 6));
-        } else {
-            textFieldContainer.addView(frameLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM, 0, 0, DEFAULT_HEIGHT, 0));
-        }
+        textFieldContainer.addView(frameLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM, 0, 0, DEFAULT_HEIGHT, 0));
 
         if (ChatActivityEnterViewStaticIconView.isStaticIconsEnabled()) {
             emojiButton = new ChatActivityEnterViewStaticIconView(context, this) {
@@ -7613,27 +7604,6 @@ public class ChatActivityEnterView extends FrameLayout implements
         if (!shouldDrawBackground) {
             return;
         }
-        boolean md3Input = app.exteraless.chats.ChatsConfig.md3ChatInput();
-        if (md3Input) {
-            if (topView != null && topView.getVisibility() == View.VISIBLE) {
-                int top = animatedTop;
-                top += Theme.chat_composeShadowDrawable.getIntrinsicHeight() * (1f - composeShadowAlpha);
-                top += (1f - getTopViewEnterProgress()) * topView.getLayoutParams().height;
-                int bottom = top + Theme.chat_composeShadowDrawable.getIntrinsicHeight();
-
-                if (withComposeShadowDrawable) {
-                    Theme.chat_composeShadowDrawable.setAlpha((int) (composeShadowAlpha * 0xFF));
-                    Theme.chat_composeShadowDrawable.setBounds(0, top, getMeasuredWidth(), bottom);
-                    Theme.chat_composeShadowDrawable.draw(canvas);
-                }
-
-                int topViewBottom = topView.getBottom();
-                backgroundPaint.setColor(getThemedColor(Theme.key_chat_messagePanelBackground));
-                canvas.drawRect(0, bottom, getWidth(), topViewBottom, backgroundPaint);
-            }
-            return;
-        }
-
         int top = animatedTop;
         top += Theme.chat_composeShadowDrawable.getIntrinsicHeight() * (1f - composeShadowAlpha);
         if (topView != null && topView.getVisibility() == View.VISIBLE) {
@@ -9491,11 +9461,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         ThemeBind.hintTextColor(messageEditText, Theme.key_chat_messagePanelHint, resourcesProvider);
         ThemeBind.cursorColor(messageEditText, Theme.key_chat_messagePanelCursor, resourcesProvider);
         ThemeBind.editHandlesColor(messageEditText, Theme.key_chat_TextSelectionCursor, resourcesProvider);
-        if (app.exteraless.chats.ChatsConfig.md3ChatInput()) {
-            messageEditTextContainer.addView(messageEditText, 1, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM, 48, 0, 48, 1.5f));
-        } else {
-            messageEditTextContainer.addView(messageEditText, 1, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM, 52, 0, isChat ? 50 : 2, 1.5f));
-        }
+        messageEditTextContainer.addView(messageEditText, 1, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM, 52, 0, isChat ? 50 : 2, 1.5f));
 
         richDraftPreview = new RichMessageLayout.PreviewView(getContext(), currentAccount, resourcesProvider);
         richDraftPreview.setAllowActions(false);
@@ -12419,9 +12385,6 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     private float getLiveStreamBaseOffsetX() {
-        if (app.exteraless.chats.ChatsConfig.md3ChatInput()) {
-            return 0f;
-        }
         return isAttachSlotOccupied() ? -dp(DEFAULT_HEIGHT) : 0f;
     }
 
@@ -12431,10 +12394,6 @@ public class ChatActivityEnterView extends FrameLayout implements
         }
         final float baseAlpha = liveStreamEnabled ? 1.0f : 0.72f;
         liveStreamButton.setAlpha(baseAlpha * attachLayoutPaddingAlpha);
-        if (app.exteraless.chats.ChatsConfig.md3ChatInput()) {
-            liveStreamButton.setTranslationX(0f);
-            return;
-        }
         final float attachTx = attachLayoutPaddingTranslationX + attachLayoutTranslationX + (sendButton != null ? (
             -Math.max(0, sendButton.width() - dp(DEFAULT_HEIGHT + 12)) * sendButton.getAlpha()
         ) : 0);
@@ -12894,20 +12853,6 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     private void checkAttachButton(boolean use, int duration) {
-        if (app.exteraless.chats.ChatsConfig.md3ChatInput()) {
-            if (attachButton != null) {
-                attachButton.setImageResource(R.drawable.baseline_add_24);
-                attachButton.setVisibility(VISIBLE);
-                attachButton.setAlpha(1.0f);
-                attachButton.setOnClickListener(v -> {
-                    if (adjustPanLayoutHelper != null && adjustPanLayoutHelper.animationInProgress()) {
-                        return;
-                    }
-                    delegate.didPressAttachButton();
-                });
-            }
-            return;
-        }
         if (suggestButton != null) {
             if (use) {
                 suggestButton.setVisibility(GONE);
@@ -14417,11 +14362,6 @@ public class ChatActivityEnterView extends FrameLayout implements
                         animators.add(ObjectAnimator.ofFloat(audioVideoSendButton, View.SCALE_X, 0.1f));
                         animators.add(ObjectAnimator.ofFloat(audioVideoSendButton, View.SCALE_Y, 0.1f));
                         animators.add(ObjectAnimator.ofFloat(audioVideoSendButton, View.ALPHA, 0.0f));
-                        if (app.exteraless.chats.ChatsConfig.md3ChatInput()) {
-                            animators.add(ObjectAnimator.ofFloat(audioVideoButtonContainer, View.SCALE_X, 0.1f));
-                            animators.add(ObjectAnimator.ofFloat(audioVideoButtonContainer, View.SCALE_Y, 0.1f));
-                            animators.add(ObjectAnimator.ofFloat(audioVideoButtonContainer, View.ALPHA, 0.0f));
-                        }
                     }
                     if (expandStickersButton != null && expandStickersButton.getVisibility() == VISIBLE) {
                         animators.add(ObjectAnimator.ofFloat(expandStickersButton, View.SCALE_X, 0.1f));
@@ -14492,11 +14432,6 @@ public class ChatActivityEnterView extends FrameLayout implements
                     audioVideoSendButton.setScaleX(0.1f);
                     audioVideoSendButton.setScaleY(0.1f);
                     audioVideoSendButton.setAlpha(0.0f);
-                    if (app.exteraless.chats.ChatsConfig.md3ChatInput()) {
-                        audioVideoButtonContainer.setScaleX(0.1f);
-                        audioVideoButtonContainer.setScaleY(0.1f);
-                        audioVideoButtonContainer.setAlpha(0.0f);
-                    }
                     audioVideoButtonContainer.setVisibility(GONE);
                     if (slowModeButton.getVisibility() == VISIBLE) {
                         slowModeButton.setScaleX(0.1f);
@@ -14884,14 +14819,6 @@ public class ChatActivityEnterView extends FrameLayout implements
                 animators.add(ObjectAnimator.ofFloat(audioVideoSendButton, View.SCALE_X, 1f));
                 animators.add(ObjectAnimator.ofFloat(audioVideoSendButton, View.SCALE_Y, 1f));
                 animators.add(ObjectAnimator.ofFloat(audioVideoSendButton, View.ALPHA, alpha));
-                if (app.exteraless.chats.ChatsConfig.md3ChatInput()) {
-                    audioVideoButtonContainer.setScaleX(0.1f);
-                    audioVideoButtonContainer.setScaleY(0.1f);
-                    audioVideoButtonContainer.setAlpha(0.0f);
-                    animators.add(ObjectAnimator.ofFloat(audioVideoButtonContainer, View.SCALE_X, 1.0f));
-                    animators.add(ObjectAnimator.ofFloat(audioVideoButtonContainer, View.SCALE_Y, 1.0f));
-                    animators.add(ObjectAnimator.ofFloat(audioVideoButtonContainer, View.ALPHA, 1.0f));
-                }
                 if (cancelBotButton.getVisibility() == VISIBLE) {
                     animators.add(ObjectAnimator.ofFloat(cancelBotButton, View.SCALE_X, 0.1f));
                     animators.add(ObjectAnimator.ofFloat(cancelBotButton, View.SCALE_Y, 0.1f));
@@ -14922,11 +14849,6 @@ public class ChatActivityEnterView extends FrameLayout implements
 
                             if (audioVideoButtonContainer != null) {
                                 audioVideoButtonContainer.setVisibility(VISIBLE);
-                                if (app.exteraless.chats.ChatsConfig.md3ChatInput()) {
-                                    audioVideoButtonContainer.setScaleX(1.0f);
-                                    audioVideoButtonContainer.setScaleY(1.0f);
-                                    audioVideoButtonContainer.setAlpha(1.0f);
-                                }
                             }
                         }
                     }
@@ -14961,11 +14883,6 @@ public class ChatActivityEnterView extends FrameLayout implements
                 audioVideoSendButton.setScaleX(1.0f);
                 audioVideoSendButton.setScaleY(1.0f);
                 audioVideoSendButton.setAlpha(1.0f);
-                if (app.exteraless.chats.ChatsConfig.md3ChatInput()) {
-                    audioVideoButtonContainer.setScaleX(1.0f);
-                    audioVideoButtonContainer.setScaleY(1.0f);
-                    audioVideoButtonContainer.setAlpha(1.0f);
-                }
                 audioVideoButtonContainer.setVisibility(VISIBLE);
                 if (attachLayout != null) {
                     if (getVisibility() == VISIBLE) {
@@ -15038,15 +14955,6 @@ public class ChatActivityEnterView extends FrameLayout implements
         int oldRightMargin = layoutParams.rightMargin;
         int oldLeftMargin = layoutParams.leftMargin;
         boolean liveVisible = isLiveStreamButtonVisible();
-        if (app.exteraless.chats.ChatsConfig.md3ChatInput()) {
-            layoutParams.rightMargin = dp(liveVisible ? 96 : 48);
-            layoutParams.leftMargin = dp(48);
-            if (oldRightMargin != layoutParams.rightMargin || oldLeftMargin != layoutParams.leftMargin) {
-                messageEditText.setLayoutParams(layoutParams);
-            }
-            updateLiveStreamButtonPosition();
-            return;
-        }
         layoutParams.leftMargin = dp(52);
         if (isStories && isLiveComment) {
             layoutParams.rightMargin = dp(suggestButtonVisible ? 50 : 2) + Math.max(0, sendButton.width() - dp(DEFAULT_HEIGHT));
@@ -16912,14 +16820,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         deleteRichDraftButton.setColorFilter(new PorterDuffColorFilter(getThemedColor(Theme.key_glass_defaultIcon), PorterDuff.Mode.SRC_IN));
         sendOutlineView.setColorFilter(getThemedColor(Theme.key_telegram_color), PorterDuff.Mode.SRC_IN);
         if (messageEditTextContainer != null) {
-            if (app.exteraless.chats.ChatsConfig.md3ChatInput()) {
-                int panelBg = getThemedColor(Theme.key_chat_messagePanelBackground);
-                boolean isDark = AndroidUtilities.computePerceivedBrightness(panelBg) < 0.721f;
-                int pillBg = isDark ? Theme.blendOver(panelBg, 0x1effffff) : Theme.blendOver(panelBg, 0x12000000);
-                messageEditTextContainer.setBackground(Theme.createRoundRectDrawable(dp(24), pillBg));
-            } else {
-                messageEditTextContainer.setBackground(null);
-            }
+            messageEditTextContainer.setBackground(null);
         }
     }
 
@@ -16979,22 +16880,14 @@ public class ChatActivityEnterView extends FrameLayout implements
             return;
         }
         boolean isMenuState = isAudioVideoSendButtonInMenuState();
-        boolean md3Input = app.exteraless.chats.ChatsConfig.md3ChatInput();
         boolean monet = Theme.isCurrentThemeMonet();
-        if (md3Input && !isMenuState) {
-            int sendColor = getThemedColor(getSendButtonBackgroundKey());
-            int iconColor = monet ? getThemedColor(Theme.key_chat_messagePanelVoicePressed) : Color.WHITE;
-            audioVideoButtonContainer.setBackground(Theme.createInsetRoundRectDrawable(sendColor, dp(19), dp(5), dp(5)));
-            setIconColorFilter(audioVideoSendButton, new PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN));
-        } else {
-            int color = audioVideoButtonContainerForbidden || isMenuState
-                    ? getThemedColor(Theme.key_glass_defaultIcon)
-                    : (monet ? getThemedColor(Theme.key_chat_messagePanelVoicePressed) : Color.WHITE);
-            setIconColorFilter(audioVideoSendButton, new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
-            audioVideoButtonContainer.setBackground(isMenuState
-                    ? Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector))
-                    : null);
-        }
+        int color = audioVideoButtonContainerForbidden || isMenuState
+                ? getThemedColor(Theme.key_glass_defaultIcon)
+                : (monet ? getThemedColor(Theme.key_chat_messagePanelVoicePressed) : Color.WHITE);
+        setIconColorFilter(audioVideoSendButton, new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
+        audioVideoButtonContainer.setBackground(isMenuState
+                ? Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector))
+                : null);
     }
 
     private void updateRecordedDeleteIconColors() {
@@ -22062,7 +21955,7 @@ public class ChatActivityEnterView extends FrameLayout implements
     private void updateAttachLayoutParams() {
         updateAttachButtonTranslationX();
         if (attachLayout != null) {
-            final float liveOffset = (!app.exteraless.chats.ChatsConfig.md3ChatInput() && isLiveStreamButtonVisible())
+            final float liveOffset = isLiveStreamButtonVisible()
                     ? -dp(DEFAULT_HEIGHT) : 0f;
             attachLayout.setTranslationX(attachLayoutPaddingTranslationX + attachLayoutTranslationX + liveOffset + clipReturnDx);
             attachLayout.setAlpha(SystemClock.uptimeMillis() < clipHoldUntil ? 0f : attachLayoutAlpha * attachLayoutPaddingAlpha); // [CLIP-WITH-MIC] hold

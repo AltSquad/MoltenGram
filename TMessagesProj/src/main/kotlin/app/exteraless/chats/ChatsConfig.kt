@@ -39,11 +39,6 @@ object ChatsConfig {
 
     // ---- Material 3 Поле ввода ----
 
-    @JvmField
-    val md3ChatInput = addConfig("OEChatsMd3ChatInput", ConfigItem.configTypeBool, false)
-
-    @JvmStatic
-    fun md3ChatInput(): Boolean = false
 
     // ---- Анимация сообщений ----
 

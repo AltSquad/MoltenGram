@@ -217,7 +217,6 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
     // Messages
     private int messagesHeaderRow;
     private int removeMessageTailRow;
-    private int md3ChatInputRow;
     private int incomingMessageAnimationRow;
     private int outgoingMessageAnimationRow;
     private int deleteMessageAnimationRow;
@@ -396,7 +395,6 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         super.updateRows();
 
         // Rows moved to dedicated sub-screens (Menus & Buttons, Media & Camera, Hide Elements, Chat & Feed)
-        md3ChatInputRow = -1;
         bottomButtonRow = adminShortcutsRow = chatSettingsRow = -1;
         chatMenuGroupRow = chatMenuAdminsRow = chatMenuRecentActionsRow = chatMenuStatisticsRow
                 = chatMenuPermissionsRow = chatMenuMembersRow = chatMenuBoostRow = chatMenuLinkedChatRow
@@ -2008,7 +2006,6 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         if (position == autoRunWidgetsRow) return ChatsConfig.autoRunWidgets;
         if (position == removeMessageTailRow) return ChatsConfig.removeMessageTail;
         if (position == unreadCapsuleRow) return ChatsConfig.unreadCapsule;
-        if (position == md3ChatInputRow && md3ChatInputRow != -1) return ChatsConfig.md3ChatInput;
         if (position == replaceEditedRow) return NaConfig.INSTANCE.getUseEditedIcon();
         if (position == showOnlineStatusRow) return NaConfig.INSTANCE.getShowOnlineStatus();
         if (position == hideShareButtonRow) return NaConfig.INSTANCE.getHideShareButtonInChannel();
@@ -2705,9 +2702,6 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
                 cell.setTextAndCheck(getString(R.string.OEChatsRemoveMessageTail), ChatsConfig.removeMessageTail.Bool(), true);
             } else if (position == unreadCapsuleRow) {
                 cell.setTextAndCheck(getString(R.string.OEChatsUnreadCapsule), ChatsConfig.unreadCapsule.Bool(), true);
-            } else if (position == md3ChatInputRow && md3ChatInputRow != -1) {
-                cell.setTextAndCheck(getString(R.string.OEChatsMd3ChatInput),
-                        ChatsConfig.md3ChatInput.Bool(), true);
             } else if (position == replaceEditedRow) {
                 // В подпись подставляется локализованное «edited».
                 cell.setTextAndCheck(LocaleController.formatString(R.string.OEChatsReplaceEditedWithIcon,

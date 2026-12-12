@@ -104,12 +104,6 @@ object AppearanceConfig {
     val mediaGroupCarousel =
         addConfig("OEAppearanceMediaGroupCarousel", ConfigItem.configTypeBool, false)
 
-    @JvmField
-    val md3ChatInput = app.exteraless.chats.ChatsConfig.md3ChatInput
-
-    @JvmStatic
-    fun md3ChatInput(): Boolean = app.exteraless.chats.ChatsConfig.md3ChatInput()
-
     @JvmStatic
     fun halloweenTheme(): Boolean = false
 
@@ -1360,9 +1354,6 @@ object AppearanceConfig {
         return false
     }
 
-    @JvmField
-    val md3QrShape =
-        addConfig("OEAppearanceMd3QrShape", ConfigItem.configTypeInt, Md3AvatarShapes.SHAPE_SQUARE)
 
     @JvmStatic
     fun md3QrShape(): Int {
@@ -1382,9 +1373,6 @@ object AppearanceConfig {
         return if (s in 0..4) s else QR_SHAPE_ROUNDED
     }
 
-    @JvmField
-    val md3QrColorSource =
-        addConfig("OEAppearanceMd3QrColorSource", ConfigItem.configTypeInt, QR_COLOR_MONET_PRIMARY)
 
     @JvmStatic
     fun md3QrColorSource(): Int {
@@ -1523,10 +1511,6 @@ object AppearanceConfig {
         return playerMiniCoverShape.Int()
     }
 
-    /** Заменять обложку на видео при обнаружении (Canvas). */
-    @JvmField
-    val playerVideoCover =
-        addConfig("OEAppearancePlayerVideoCover", ConfigItem.configTypeBool, false)
 
     @JvmStatic
     fun playerVideoCover(): Boolean {
