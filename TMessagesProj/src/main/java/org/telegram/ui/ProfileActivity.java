@@ -17395,7 +17395,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (userId != 0) {
             final TLRPC.User user = getMessagesController().getUser(userId);
             final String name = user != null ? UserObject.getFirstName(user) : String.valueOf(userId);
-            showIdDateHint(anchor, LocaleController.formatString(R.string.OEProfileAccountCreated, name, ProfileDateHelper.getUserTime(userId)));
+            showIdDateHint(anchor, LocaleController.formatString(R.string.OEProfileAccountCreated, name, ProfileDateHelper.getUserTime(userId, userInfo)));
             return;
         }
         final TLRPC.Chat chat = getMessagesController().getChat(chatId);
@@ -19208,7 +19208,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         int dc = getDc();
         BottomBuilder builder = new BottomBuilder(getParentActivity());
         if (userId != 0) {
-            builder.addTitle(id + "", ProfileDateHelper.getUserTime(id));
+            builder.addTitle(id + "", ProfileDateHelper.getUserTime(id, userInfo));
         } else {
             builder.addTitle(id + "");
         }

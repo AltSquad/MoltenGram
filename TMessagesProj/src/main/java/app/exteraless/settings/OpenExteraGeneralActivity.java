@@ -379,21 +379,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
             showMaxAccountCountDialog();
             return;
         }
-        if (position == hapticsIntensityRow) {
-            boolean enabled = app.exteraless.haptics.MoltenHaptics.getIntensity() != app.exteraless.haptics.MoltenHaptics.INTENSITY_OFF;
-            boolean next = !enabled;
-            app.exteraless.haptics.MoltenHaptics.setIntensity(
-                    next ? app.exteraless.haptics.MoltenHaptics.INTENSITY_BALANCED
-                         : app.exteraless.haptics.MoltenHaptics.INTENSITY_OFF
-            );
-            if (next) {
-                app.exteraless.haptics.MoltenHaptics.perform(view, app.exteraless.haptics.MoltenHaptics.CONFIRM);
-            }
-            if (view instanceof TextCheckCell) {
-                ((TextCheckCell) view).setChecked(next);
-            }
-            return;
-        }
+
 
         if (position == botPrivacyAlwaysAskRow) {
             GeneralConfig.botPrivacyAlwaysAsk.toggleConfigBool();
@@ -1439,11 +1425,26 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
                 }
                 case TYPE_SLIDE: {
                     SlideChooseView slide = (SlideChooseView) holder.itemView;
-                    slide.setCallback(index -> GeneralConfig.downloadSpeedBoost.setConfigInt(index));
-                    slide.setOptions(GeneralConfig.downloadSpeedBoost.Int(),
-                            getString(R.string.OEGeneralSpeedOff),
-                            getString(R.string.OEGeneralSpeedFast),
-                            getString(R.string.OEGeneralSpeedUltra));
+                    if (position == hapticsIntensityRow) {
+                        slide.setCallback(index -> {
+                            app.exteraless.haptics.MoltenHaptics.setIntensity(index);
+                            if (index > app.exteraless.haptics.MoltenHaptics.INTENSITY_OFF) {
+                                app.exteraless.haptics.MoltenHaptics.confirm(slide);
+                            }
+                        });
+                        slide.setOptions(app.exteraless.haptics.MoltenHaptics.getIntensity(),
+                                getString(R.string.OEGeneralSpeedOff),
+                                "25%",
+                                "50%",
+                                "75%",
+                                "100%");
+                    } else {
+                        slide.setCallback(index -> GeneralConfig.downloadSpeedBoost.setConfigInt(index));
+                        slide.setOptions(GeneralConfig.downloadSpeedBoost.Int(),
+                                getString(R.string.OEGeneralSpeedOff),
+                                getString(R.string.OEGeneralSpeedFast),
+                                getString(R.string.OEGeneralSpeedUltra));
+                    }
                     break;
                 }
                 case TYPE_CHECK: {
@@ -1522,9 +1523,6 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
                     } else if (position == notificationBubblesRow) {
                         cell.setTextAndCheck(getString(R.string.disableNotificationBubbles),
                                 NekoConfig.disableNotificationBubbles.Bool(), true);
-                    } else if (position == hapticsIntensityRow) {
-                        boolean enabled = app.exteraless.haptics.MoltenHaptics.getIntensity() != app.exteraless.haptics.MoltenHaptics.INTENSITY_OFF;
-                        cell.setTextAndCheck(getString(R.string.MoltenHapticsIntensity), enabled, true);
                     }
                     break;
                 }
@@ -1660,7 +1658,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
                 return TYPE_INFO_PRIVACY;
             } else if (position == networkDividerRow) {
                 return TYPE_SHADOW;
-            } else if (position == downloadSpeedRow) {
+            } else if (position == downloadSpeedRow || position == hapticsIntensityRow) {
                 return TYPE_SLIDE;
             } else if (position == translatorRow || position == botPrivacyAccountRow || position == glyphRow
                     || position == dnsTypeRow || position == customDoHRow

@@ -45,10 +45,22 @@ public enum BotWebViewVibrationEffect {
 
     public void vibrate() {
         if (NekoConfig.disableVibration.Bool()) return;
+        if (!app.exteraless.haptics.MoltenHaptics.isEnabled()) return;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            AndroidUtilities.getVibrator().vibrate(getVibrationEffectForOreo());
+            android.os.Vibrator vibrator = AndroidUtilities.getVibrator();
+            VibrationEffect effect;
+            if (!vibrator.hasAmplitudeControl()) {
+                effect = VibrationEffect.createWaveform(app.exteraless.haptics.MoltenHaptics.scaleTimings(fallbackTimings), -1);
+            } else {
+                effect = VibrationEffect.createWaveform(
+                        app.exteraless.haptics.MoltenHaptics.scaleTimings(timings),
+                        app.exteraless.haptics.MoltenHaptics.scaleAmplitudes(amplitudes),
+                        -1
+                );
+            }
+            vibrator.vibrate(effect);
         } else {
-            AndroidUtilities.getVibrator().vibrate(fallbackTimings, -1);
+            AndroidUtilities.getVibrator().vibrate(app.exteraless.haptics.MoltenHaptics.scaleTimings(fallbackTimings), -1);
         }
     }
 }
