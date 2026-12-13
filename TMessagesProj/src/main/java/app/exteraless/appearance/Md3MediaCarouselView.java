@@ -179,8 +179,15 @@ public class Md3MediaCarouselView extends FrameLayout implements NotificationCen
         if (recyclerView != null && index >= 0 && index < messages.size()) {
             try {
                 recyclerView.stopScroll();
-                recyclerView.scrollToPosition(index);
-                recyclerView.post(this::refreshVisibleMasks);
+                layoutManager.scrollToPosition(index);
+                if (getWidth() > 0 && getHeight() > 0) {
+                    recyclerView.measure(
+                            MeasureSpec.makeMeasureSpec(getWidth(), MeasureSpec.EXACTLY),
+                            MeasureSpec.makeMeasureSpec(getHeight(), MeasureSpec.EXACTLY)
+                    );
+                    recyclerView.layout(0, 0, getWidth(), getHeight());
+                }
+                refreshVisibleMasks();
             } catch (Throwable ignore) {}
         }
     }

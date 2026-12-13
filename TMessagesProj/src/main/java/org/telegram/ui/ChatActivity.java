@@ -1968,6 +1968,9 @@ public class ChatActivity extends BaseFragment implements
 
         @Override
         public PhotoViewer.PlaceProviderObject getPlaceForPhoto(MessageObject messageObject, TLRPC.FileLocation fileLocation, int index, boolean needPreview, boolean closing) {
+            if (closing) {
+                scrollCarouselOnNextPlace = true;
+            }
             return ChatActivity.this.getPlaceForPhoto(messageObject, fileLocation, index, needPreview, false);
         }
 
@@ -1998,6 +2001,9 @@ public class ChatActivity extends BaseFragment implements
 
         @Override
         public PhotoViewer.PlaceProviderObject getPlaceForPhoto(MessageObject messageObject, TLRPC.FileLocation fileLocation, int index, boolean needPreview, boolean closing) {
+            if (closing) {
+                scrollCarouselOnNextPlace = true;
+            }
             return ChatActivity.this.getPlaceForPhoto(messageObject, fileLocation, index, needPreview, false);
         }
 
@@ -35340,7 +35346,8 @@ public class ChatActivity extends BaseFragment implements
 
     @SuppressLint("ClickableViewAccessibility")
     private boolean createMenu(View v, boolean single, boolean listView, float x, float y, boolean searchGroup, boolean longpress, boolean suggestEdit, boolean onDoubleTapped) {
-        if (actionBar.isActionModeShowed() || isReport()) {
+        if (actionBar.isActionModeShowed() || isReport()
+                || (PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisibleOrAnimating())) {
             return false;
         }
         if (chatActivityEnterView != null) {
@@ -42855,6 +42862,10 @@ public class ChatActivity extends BaseFragment implements
 
     /** Whether the viewer opened (it refuses while it is open or animating). */
     boolean openPhotoViewerForMessage(ChatMessageCell cell, MessageObject message) {
+        if ((scrimPopupWindow != null && scrimPopupWindow.isShowing()) || scrimView != null) {
+            closeMenu(true);
+            return false;
+        }
         if (cell == null) {
             int count = chatListView.getChildCount();
             for (int a = 0; a < count; a++) {
