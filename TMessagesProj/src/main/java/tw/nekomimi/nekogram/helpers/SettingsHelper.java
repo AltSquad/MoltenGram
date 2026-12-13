@@ -203,8 +203,41 @@ public class SettingsHelper {
         SEARCH_TITLE_ALIASES.put("OECloud:cloudAutoSync", "OECloudAutoSync");
         SEARCH_TITLE_ALIASES.put("OECloud:cloudApiKeys", "CloudConfigIncludeApiKeys");
         SEARCH_TITLE_ALIASES.put("PluginsStoreSettings:hideOldVersions", "PluginsStoreSettingsHideOld");
-        MOVED_ROWS.put("chats:translateInSheet", "general");
-        MOVED_ROWS.put("other:unlimitedPinnedDialogs", "general");
+        SEARCH_TITLE_ALIASES.put("OEAyu:botPrivacyAlwaysAsk", "OEBotPrivacyAlwaysAsk");
+        SEARCH_TITLE_ALIASES.put("OEAyu:botPrivacyEnabled", "OEBotPrivacyEnabled");
+        SEARCH_TITLE_ALIASES.put("OEAyu:botPrivacyAccount", "OEBotPrivacyAccount");
+        SEARCH_TITLE_ALIASES.put("OEAyu:hidePhone", "OEGeneralHidePhone");
+        SEARCH_TITLE_ALIASES.put("OEAyu:allowScreenshots", "OEGeneralAllowScreenshots");
+        SEARCH_TITLE_ALIASES.put("OEAyu:noBlurMedia", "OEGeneralNoBlurMedia");
+        SEARCH_TITLE_ALIASES.put("OEAyu:tor", "TorSettingsTitle");
+        SEARCH_TITLE_ALIASES.put("OEAyu:deviceSpoof", "DeviceSpoofing");
+        SEARCH_TITLE_ALIASES.put("OEAiHub:aiAssistant", "AiAssistant");
+        SEARCH_TITLE_ALIASES.put("OEAiHub:translator", "TranslatorSettings");
+        SEARCH_TITLE_ALIASES.put("OEAiHub:translateInSheet", "OEChatsTranslateInSheet");
+        SEARCH_TITLE_ALIASES.put("OEOther:shizuku", "ShizukuSettings");
+        SEARCH_TITLE_ALIASES.put("OEOther:cloud", "OECloudTitle");
+        SEARCH_TITLE_ALIASES.put("OEMedia:voiceChanger", "OEVoiceChanger");
+        SEARCH_TITLE_ALIASES.put("OEAppearance:hideArchive", "OEGeneralHideArchive");
+        SEARCH_TITLE_ALIASES.put("OEAppearance:archiveOnPull", "OEGeneralArchiveOnPull");
+        SEARCH_TITLE_ALIASES.put("OEAppearance:disableUnarchiveSwipe", "OEGeneralDisableUnarchiveSwipe");
+        SEARCH_TITLE_ALIASES.put("OEGeneral:otaAutoCheck", "OpenExteraUpdatesAutoCheck");
+        SEARCH_TITLE_ALIASES.put("OEGeneral:otaChannel", "OpenExteraUpdatesChannel");
+        SEARCH_TITLE_ALIASES.put("OEGeneral:otaAutoDownload", "OpenExteraUpdatesAutoDownload");
+        SEARCH_TITLE_ALIASES.put("OEGeneral:otaShizukuSilent", "OpenExteraUpdatesShizukuSilent");
+        MOVED_ROWS.put("chats:translateInSheet", "ai_hub");
+        MOVED_ROWS.put("general:translateInSheet", "ai_hub");
+        MOVED_ROWS.put("general:translator", "ai_hub");
+        MOVED_ROWS.put("chats:aiChat", "ai_hub");
+        MOVED_ROWS.put("other:unlimitedPinnedDialogs", "appearance");
+        moveRows("general", "appearance", "sortByUnread", "SortByUnread", "unlimitedPinnedDialogs",
+                "UnlimitedPinnedDialogs", "hideArchive", "archiveOnPull", "disableUnarchiveSwipe");
+        moveRows("general", "ayumoments", "hidePhone", "allowScreenshots",
+                "botPrivacyEnabled", "botPrivacyAlwaysAsk", "botPrivacyAccount");
+        moveRows("other", "ayumoments", "sensitiveDisableFiltering", "SensitiveDisableFiltering", "noBlurMedia");
+        moveRows("other", "chats", "sendLockedCustomEmojiAsSticker");
+        moveRows("tools", "ayumoments", "tor", "deviceSpoof", "ayuMoments");
+        moveRows("tools", "media", "voiceChanger");
+        moveRows("tools", "other", "shizuku");
         MOVED_ROWS.put("other:glyph", "general");
         moveRows("chats", "menus", "bottomButton", "adminShortcuts", "chatMenu", "messageMenu",
                 "groupedMessageMenu", "textStyle", "TextStyle", "mediaViewerMenu", "actionBarButtons",
@@ -354,7 +387,9 @@ public class SettingsHelper {
             "exteraless", "exteraless_general", "exteraless_appearance", "exteraless_chats",
             "exteraless_other", "exteraless_ayumoments", "exteraless_navigation",
             "exterams", "exterams_general", "exterams_appearance", "exterams_chats",
-            "exterams_other", "exterams_ayumoments", "exterams_navigation"));
+            "exterams_other", "exterams_ayumoments", "exterams_navigation",
+            "ai_hub", "ai_translate", "exteraless_ai_hub", "moltengram_ai_hub",
+            "exteraless_privacy", "moltengram_privacy"));
 
     public static boolean isDeepLink(String path) {
         if (path == null) {
@@ -421,7 +456,14 @@ public class SettingsHelper {
             case "moltengram_ayumoments":
             case "exteraless_ayumoments":
             case "exterams_ayumoments":
+            case "exteraless_privacy":
+            case "moltengram_privacy":
                 return HOST_MOLTENGRAM + "/ayumoments";
+            case "ai_hub":
+            case "ai_translate":
+            case "exteraless_ai_hub":
+            case "moltengram_ai_hub":
+                return HOST_MOLTENGRAM + "/ai_hub";
             case "pillstack":
                 return HOST_MOLTENGRAM + "/pillstack";
             case "moltengram_navigation":
@@ -563,12 +605,14 @@ public class SettingsHelper {
                     fragment = neko_fragment = new OpenExteraSettingsActivity();
                     break;
                 case "ayumoments":
-                case "privacy":
+                case "exteraless_privacy":
+                case "moltengram_privacy":
                     fragment = neko_fragment = new OpenExteraAyuMomentsActivity();
                     break;
                 case "ai_hub":
                 case "ai_translate":
-                case "exteraless_ai":
+                case "exteraless_ai_hub":
+                case "moltengram_ai_hub":
                     fragment = neko_fragment = new OpenExteraAiHubActivity();
                     break;
                 case "pillstack":
@@ -762,9 +806,13 @@ public class SettingsHelper {
                     break;
                 case "exteraless_ayumoments":
                 case "exteraless_privacy":
+                case "moltengram_privacy":
                     fragment = neko_fragment = new OpenExteraAyuMomentsActivity();
                     break;
-                case "exteraless_ai":
+                case "exteraless_ai_hub":
+                case "moltengram_ai_hub":
+                case "ai_hub":
+                case "ai_translate":
                     fragment = neko_fragment = new OpenExteraAiHubActivity();
                     break;
                 case "pillstack":
@@ -955,7 +1003,15 @@ public class SettingsHelper {
             case "exteraless_ayumoments":
             case "moltengram_ayumoments":
             case "exterams_ayumoments":
+            case "exteraless_privacy":
+            case "moltengram_privacy":
                 fallback = "ayumoments";
+                break;
+            case "ai_hub":
+            case "ai_translate":
+            case "exteraless_ai_hub":
+            case "moltengram_ai_hub":
+                fallback = "ai_hub";
                 break;
             case "pillstack":
                 fallback = "pillstack";
