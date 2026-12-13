@@ -3776,7 +3776,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 } else if (open_settings == 100) {
                     fragment = new OpenExteraSettingsActivity();
                 } else if (open_settings == 101) {
-                    fragment = new app.exteraless.settings.OpenExteraUpdatesActivity();
+                    fragment = new app.exteraless.settings.OpenExteraSettingsActivity();
                 } else if (ApplicationLoader.applicationLoaderInstance != null) {
                     fragment = ApplicationLoader.applicationLoaderInstance.openSettings(open_settings);
                 } else {
@@ -6732,7 +6732,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 }
                 if (res != null) {
                     BaseFragment fragment = getLastFragment();
-                    if (fragment != null && !(fragment instanceof app.exteraless.settings.OpenExteraUpdatesActivity)) {
+                    if (fragment != null && !(fragment instanceof app.exteraless.settings.OpenExteraSettingsActivity)) {
                         String actionText = res.isDownloaded() ?
                                 LocaleController.getString(R.string.OpenExteraUpdatesInstallNow) :
                                 (ota.isDownloading() ?
@@ -6741,7 +6741,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                         BulletinFactory.of(fragment).createSimpleBulletin(R.raw.ic_download,
                                 LocaleController.getString(R.string.OpenExteraUpdatesAvailable) + ": " + res.version,
                                 actionText,
-                                () -> presentFragment(new app.exteraless.settings.OpenExteraUpdatesActivity())).show();
+                                () -> presentFragment(new app.exteraless.settings.OpenExteraSettingsActivity())).show();
                     }
                 } else if (force) {
                     BaseFragment fragment = getLastFragment();

@@ -63,7 +63,10 @@ import app.exteraless.general.GeneralHelper;
 import app.exteraless.nowplaying.LastFmNowPlaying;
 import app.exteraless.nowplaying.LastFmWebFetcher;
 import app.exteraless.nowplaying.ProfileMusicStamp;
+import app.exteraless.ota.MoltenGramOtaManager;
 import app.exteraless.privacy.BotAccountRouter;
+import app.exteraless.shizuku.ShizukuConfig;
+import app.exteraless.shizuku.ShizukuController;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.config.ConfigItem;
 import tw.nekomimi.nekogram.helpers.AppRestartHelper;
@@ -115,6 +118,13 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
     private int filterZalgoRow;
     private int allowScreenshotsRow;
     private int generalDividerRow;
+
+    private int updatesHeaderRow;
+    private int updatesAutoCheckRow;
+    private int updatesChannelRow;
+    private int updatesAutoDownloadRow;
+    private int updatesShizukuSilentRow;
+    private int updatesDividerRow;
 
     private int speedHeaderRow;
     private int downloadSpeedRow;
@@ -194,13 +204,14 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
 
         networkHeaderRow = networkDividerRow = -1;
 
-        // 1. Message Translation
-        translateHeaderRow = addRow("translateHeader");
-        translatorRow = addRow("translator");
-        translateInSheetRow = addRow("translateInSheet");
-        translateDividerRow = addRow();
+        // Moved to OpenExteraAiHubActivity / OpenExteraAyuMomentsActivity / OpenExteraAppearanceActivity
+        translateHeaderRow = translatorRow = translateInSheetRow = translateDividerRow = -1;
+        allowScreenshotsRow = hidePhoneRow = -1;
+        botsHeaderRow = botPrivacyEnabledRow = botPrivacyAlwaysAskRow = botPrivacyAccountRow = botsDividerRow = -1;
+        archiveHeaderRow = sortByUnreadRow = unlimitedPinnedDialogsRow = hideArchiveRow
+                = archiveOnPullRow = disableUnarchiveSwipeRow = archiveDividerRow = -1;
 
-        // 2. General
+        // 1. General
         generalHeaderRow = addRow("generalHeader");
         maxAccountCountRow = addRow("maxAccountCount", "OEGeneralMaxAccountCount");
         disableNumberRoundingRow = addRow("disableNumberRounding");
@@ -208,8 +219,17 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
         inAppVibrationRow = addRow("inAppVibration");
         hapticsIntensityRow = !NekoConfig.disableVibration.Bool() ? addRow("hapticsIntensity", "MoltenHapticsIntensity") : -1;
         filterZalgoRow = addRow("filterZalgo");
-        allowScreenshotsRow = addRow("allowScreenshots");
         generalDividerRow = addRow();
+
+        // 2. Updates
+        updatesHeaderRow = addRow("updatesHeader");
+        updatesAutoCheckRow = addRow("otaAutoCheck", "OpenExteraUpdatesAutoCheck");
+        updatesChannelRow = addRow("otaChannel", "OpenExteraUpdatesChannel");
+        updatesAutoDownloadRow = addRow("otaAutoDownload", "OpenExteraUpdatesAutoDownload");
+        ShizukuController shizuku = ShizukuController.getInstance();
+        updatesShizukuSilentRow = (shizuku.isAvailable() || shizuku.hasPermission())
+                ? addRow("otaShizukuSilent", "OpenExteraUpdatesShizukuSilent") : -1;
+        updatesDividerRow = addRow();
 
         // 3. Network & Download
         speedHeaderRow = addRow("speedHeader");
@@ -227,22 +247,9 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
         savePathRow = addRow("savePath");
         storageDividerRow = addRow();
 
-        // 5. Bots
-        botsHeaderRow = addRow("botsHeader");
-        botPrivacyEnabledRow = addRow("botPrivacyEnabled");
-        if (GeneralConfig.botPrivacyEnabled.Bool()) {
-            botPrivacyAlwaysAskRow = addRow("botPrivacyAlwaysAsk");
-            botPrivacyAccountRow = GeneralConfig.botPrivacyAlwaysAsk.Bool() ? -1 : addRow("botPrivacyAccount");
-        } else {
-            botPrivacyAlwaysAskRow = -1;
-            botPrivacyAccountRow = -1;
-        }
-        botsDividerRow = addRow();
-
-        // 6. Profile
+        // 5. Profile
         profileHeaderRow = addRow("profileHeader");
         relativeLastSeenRow = addRow("relativeLastSeen");
-        hidePhoneRow = addRow("hidePhone");
         defaultProfileTabRow = addRow("defaultProfileTab");
         showIdAndDcRow = addRow("showIdAndDc");
         lastfmRow = addRow("lastfm");
@@ -255,14 +262,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
         moltenBadgesSyncRow = -1;
         profileDividerRow = addRow();
 
-        // 7. Chat List & Archive
-        archiveHeaderRow = addRow("archiveHeader");
-        sortByUnreadRow = addRow("sortByUnread", "SortByUnread");
-        unlimitedPinnedDialogsRow = addRow("unlimitedPinnedDialogs", "UnlimitedPinnedDialogs");
-        hideArchiveRow = addRow("hideArchive");
-        archiveOnPullRow = NaConfig.INSTANCE.getHideArchive().Bool() ? -1 : addRow("archiveOnPull");
-        disableUnarchiveSwipeRow = addRow("disableUnarchiveSwipe");
-        archiveDividerRow = addRow();
+
 
         // 8. Maps
         mapsHeaderRow = addRow("mapsHeader");
@@ -377,6 +377,36 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
 
         if (position == maxAccountCountRow) {
             showMaxAccountCountDialog();
+            return;
+        }
+
+        if (position == updatesAutoCheckRow) {
+            MoltenGramOtaManager ota = MoltenGramOtaManager.getInstance();
+            boolean enabled = !ota.isOtaEnabled();
+            ota.setOtaEnabled(enabled);
+            if (view instanceof TextCheckCell) {
+                ((TextCheckCell) view).setChecked(enabled);
+            }
+            return;
+        }
+
+        if (position == updatesChannelRow) {
+            showUpdatesChannelSelector();
+            return;
+        }
+
+        if (position == updatesAutoDownloadRow) {
+            showUpdatesAutoDownloadSelector();
+            return;
+        }
+
+        if (position == updatesShizukuSilentRow) {
+            ShizukuConfig cfg = ShizukuConfig.getInstance();
+            boolean enabled = !cfg.isSilentUpdatesEnabled();
+            cfg.setSilentUpdatesEnabled(enabled);
+            if (view instanceof TextCheckCell) {
+                ((TextCheckCell) view).setChecked(enabled);
+            }
             return;
         }
 
@@ -1384,6 +1414,77 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
         showDialog(builder.create());
     }
 
+    private int getUpdatesChannelIndex() {
+        MoltenGramOtaManager ota = MoltenGramOtaManager.getInstance();
+        if (ota.isIncludeCanary()) return 2;
+        if (ota.isIncludeBeta()) return 1;
+        return 0;
+    }
+
+    private String getUpdatesChannelName() {
+        switch (getUpdatesChannelIndex()) {
+            case 2:
+                return getString(R.string.OpenExteraUpdatesChannelCanary);
+            case 1:
+                return getString(R.string.OpenExteraUpdatesChannelBeta);
+            default:
+                return getString(R.string.OpenExteraUpdatesChannelStable);
+        }
+    }
+
+    private void showUpdatesChannelSelector() {
+        Activity activity = getParentActivity();
+        if (activity == null) return;
+        String[] options = new String[]{
+                getString(R.string.OpenExteraUpdatesChannelStable),
+                getString(R.string.OpenExteraUpdatesChannelBeta),
+                getString(R.string.OpenExteraUpdatesChannelCanary)
+        };
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity, getResourceProvider());
+        builder.setTitle(getString(R.string.OpenExteraUpdatesChannel));
+        builder.setItems(options, (dialog, which) -> {
+            MoltenGramOtaManager ota = MoltenGramOtaManager.getInstance();
+            ota.setIncludeBeta(which >= 1);
+            ota.setIncludeCanary(which == 2);
+            if (listAdapter != null && updatesChannelRow != -1) {
+                listAdapter.notifyItemChanged(updatesChannelRow);
+            }
+        });
+        builder.setNegativeButton(getString(R.string.Cancel), null);
+        showDialog(builder.create());
+    }
+
+    private String getUpdatesAutoDownloadName() {
+        switch (MoltenGramOtaManager.getInstance().getAutoDownloadMode()) {
+            case MoltenGramOtaManager.AUTO_DOWNLOAD_WIFI:
+                return getString(R.string.OpenExteraUpdatesAutoDownloadWifi);
+            case MoltenGramOtaManager.AUTO_DOWNLOAD_ALWAYS:
+                return getString(R.string.OpenExteraUpdatesAutoDownloadAlways);
+            default:
+                return getString(R.string.OpenExteraUpdatesAutoDownloadAsk);
+        }
+    }
+
+    private void showUpdatesAutoDownloadSelector() {
+        Activity activity = getParentActivity();
+        if (activity == null) return;
+        String[] options = new String[]{
+                getString(R.string.OpenExteraUpdatesAutoDownloadAsk),
+                getString(R.string.OpenExteraUpdatesAutoDownloadWifi),
+                getString(R.string.OpenExteraUpdatesAutoDownloadAlways)
+        };
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity, getResourceProvider());
+        builder.setTitle(getString(R.string.OpenExteraUpdatesAutoDownload));
+        builder.setItems(options, (dialog, which) -> {
+            MoltenGramOtaManager.getInstance().setAutoDownloadMode(which);
+            if (listAdapter != null && updatesAutoDownloadRow != -1) {
+                listAdapter.notifyItemChanged(updatesAutoDownloadRow);
+            }
+        });
+        builder.setNegativeButton(getString(R.string.Cancel), null);
+        showDialog(builder.create());
+    }
+
     private class ListAdapter extends BaseListAdapter {
 
         public ListAdapter(Context context) {
@@ -1434,6 +1535,8 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
                         cell.setText(getString(R.string.OEGeneralArchiveHeader));
                     } else if (position == networkHeaderRow) {
                         cell.setText(getString(R.string.OEGeneralNetworkHeader));
+                    } else if (position == updatesHeaderRow) {
+                        cell.setText(getString(R.string.OpenExteraUpdates));
                     }
                     break;
                 }
@@ -1485,7 +1588,13 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
                                 !NekoConfig.disableVibration.Bool(), true);
                     } else if (position == filterZalgoRow) {
                         cell.setTextAndCheck(getString(R.string.OEGeneralFilterZalgo),
-                                NaConfig.INSTANCE.getZalgoFilter().Bool(), true);
+                                NaConfig.INSTANCE.getZalgoFilter().Bool(), false);
+                    } else if (position == updatesAutoCheckRow) {
+                        cell.setTextAndCheck(getString(R.string.OpenExteraUpdatesAutoCheck),
+                                MoltenGramOtaManager.getInstance().isOtaEnabled(), true);
+                    } else if (position == updatesShizukuSilentRow) {
+                        cell.setTextAndCheck(getString(R.string.OpenExteraUpdatesShizukuSilent),
+                                ShizukuConfig.getInstance().isSilentUpdatesEnabled(), false);
                     } else if (position == allowScreenshotsRow) {
                         cell.setTextAndCheck("Разрешить скриншоты везде",
                                 GeneralConfig.allowScreenshots.Bool(), false);
@@ -1552,6 +1661,12 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
                     if (position == maxAccountCountRow) {
                         cell.setTextAndValue(getString(R.string.OEGeneralMaxAccountCount),
                                 String.valueOf(UserConfig.getMaxAccountCount()), true);
+                    } else if (position == updatesChannelRow) {
+                        cell.setTextAndValue(getString(R.string.OpenExteraUpdatesChannel),
+                                getUpdatesChannelName(), true);
+                    } else if (position == updatesAutoDownloadRow) {
+                        cell.setTextAndValue(getString(R.string.OpenExteraUpdatesAutoDownload),
+                                getUpdatesAutoDownloadName(), updatesShizukuSilentRow != -1);
                     } else if (position == translatorRow) {
                         cell.setTextAndValue(
                                 getString(R.string.TranslatorSettings),
@@ -1666,7 +1781,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
                     || position == generalHeaderRow || position == networkHeaderRow
                     || position == speedHeaderRow
                     || position == storageHeaderRow || position == profileHeaderRow
-                    || position == archiveHeaderRow) {
+                    || position == archiveHeaderRow || position == updatesHeaderRow) {
                 return TYPE_HEADER;
             } else if (position == translateDividerRow || position == botsDividerRow
                     || position == mapsDividerRow
@@ -1676,7 +1791,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
                     || position == storageDividerRow || position == profileDividerRow
                     || position == archiveDividerRow) {
                 return TYPE_INFO_PRIVACY;
-            } else if (position == networkDividerRow) {
+            } else if (position == networkDividerRow || position == updatesDividerRow) {
                 return TYPE_SHADOW;
             } else if (position == downloadSpeedRow || position == hapticsIntensityRow) {
                 return TYPE_SLIDE;
@@ -1688,7 +1803,8 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
                     || position == pushStatusRow || position == batteryOptimizationRow
                     || position == maxAccountCountRow
                     || position == savePathRow || position == defaultProfileTabRow
-                    || position == showIdAndDcRow || position == lastfmRow || position == moltenBadgesModeRow) {
+                    || position == showIdAndDcRow || position == lastfmRow || position == moltenBadgesModeRow
+                    || position == updatesChannelRow || position == updatesAutoDownloadRow) {
                 return TYPE_SETTINGS;
             }
             return TYPE_CHECK;

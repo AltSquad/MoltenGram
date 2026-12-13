@@ -844,7 +844,7 @@ public class Md3SpeedDialView extends FrameLayout {
             } else if ("chats".equalsIgnoreCase(target)) {
                 activity.presentFragment(new app.exteraless.settings.OpenExteraChatsActivity());
             } else if ("updates".equalsIgnoreCase(target)) {
-                activity.presentFragment(new app.exteraless.settings.OpenExteraUpdatesActivity());
+                activity.presentFragment(new app.exteraless.settings.OpenExteraSettingsActivity());
             } else if ("plugins".equalsIgnoreCase(target)) {
                 activity.presentFragment(new app.exteraless.plugins.ui.PluginsActivity());
             } else if ("navigation".equalsIgnoreCase(target) || "fab".equalsIgnoreCase(target)) {

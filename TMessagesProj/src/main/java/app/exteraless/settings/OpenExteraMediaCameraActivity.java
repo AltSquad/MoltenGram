@@ -112,6 +112,14 @@ public class OpenExteraMediaCameraActivity extends BaseNekoSettingsActivity {
     private List<ResolveInfo> cachedSttServices;
 
     @Override
+    public void onResume() {
+        super.onResume();
+        if (listAdapter != null && (listView == null || !listView.isComputingLayout())) {
+            if (voiceChangerRow != -1) listAdapter.notifyItemChanged(voiceChangerRow);
+        }
+    }
+
+    @Override
     public boolean onFragmentCreate() {
         ChatsConfig.init();
         return super.onFragmentCreate();
@@ -187,7 +195,7 @@ public class OpenExteraMediaCameraActivity extends BaseNekoSettingsActivity {
 
         // 4. Voice Messages & Speech-to-Text
         transcribeHeaderRow = addRow("transcribeHeader");
-        voiceChangerRow = -1; // Canonical home is OpenExteraToolsActivity
+        voiceChangerRow = addRow("voiceChanger");
         voiceEnhancementsRow = addRow("noiseSuppressAndVoiceEnhance", "NoiseSuppressAndVoiceEnhance");
         dontAutoPlayNextVoiceRow = addRow("dontAutoPlayNextVoice", "DontAutoPlayNextVoice");
         disableProximityEventsRow = addRow("disableProximityEvents", "DisableProximityEvents");

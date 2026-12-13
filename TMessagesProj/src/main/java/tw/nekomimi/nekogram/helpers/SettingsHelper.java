@@ -48,8 +48,7 @@ import app.exteraless.settings.OpenExteraMediaCameraActivity;
 import app.exteraless.settings.OpenExteraMenusButtonsActivity;
 import app.exteraless.settings.OpenExteraOtherActivity;
 import app.exteraless.settings.OpenExteraSettingsActivity;
-import app.exteraless.settings.OpenExteraToolsActivity;
-import app.exteraless.settings.OpenExteraUpdatesActivity;
+import app.exteraless.settings.OpenExteraAiHubActivity;
 import app.exteraless.shizuku.ShizukuSettingsActivity;
 import app.exteraless.tor.TorSettingsActivity;
 import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
@@ -561,10 +560,16 @@ public class SettingsHelper {
                 case "exteraless_tools":
                 case "moltengram_tools":
                 case "exterams_tools":
-                    fragment = neko_fragment = new OpenExteraToolsActivity();
+                    fragment = neko_fragment = new OpenExteraSettingsActivity();
                     break;
                 case "ayumoments":
+                case "privacy":
                     fragment = neko_fragment = new OpenExteraAyuMomentsActivity();
+                    break;
+                case "ai_hub":
+                case "ai_translate":
+                case "exteraless_ai":
+                    fragment = neko_fragment = new OpenExteraAiHubActivity();
                     break;
                 case "pillstack":
                     fragment = neko_fragment = new PillStackSettingsActivity();
@@ -584,7 +589,7 @@ public class SettingsHelper {
                 case "ota_updates":
                 case "updates":
                 case "update":
-                    fragment = neko_fragment = new OpenExteraUpdatesActivity();
+                    fragment = neko_fragment = new OpenExteraSettingsActivity();
                     break;
                 case "plugin_store_settings":
                 case "plugin_store":
@@ -753,10 +758,14 @@ public class SettingsHelper {
                 case "exteraless_tools":
                 case "moltengram_tools":
                 case "exterams_tools":
-                    fragment = neko_fragment = new OpenExteraToolsActivity();
+                    fragment = neko_fragment = new OpenExteraSettingsActivity();
                     break;
                 case "exteraless_ayumoments":
+                case "exteraless_privacy":
                     fragment = neko_fragment = new OpenExteraAyuMomentsActivity();
+                    break;
+                case "exteraless_ai":
+                    fragment = neko_fragment = new OpenExteraAiHubActivity();
                     break;
                 case "pillstack":
                     fragment = neko_fragment = new PillStackSettingsActivity();
@@ -779,7 +788,7 @@ public class SettingsHelper {
                     break;
                 case "ota_updates":
                 case "updates":
-                    fragment = neko_fragment = new OpenExteraUpdatesActivity();
+                    fragment = neko_fragment = new OpenExteraSettingsActivity();
                     break;
                 case "plugin_store_settings":
                 case "plugin_store":
@@ -1190,13 +1199,12 @@ public class SettingsHelper {
         exteralessFragments.add(new OpenExteraMenusButtonsActivity());
         exteralessFragments.add(new OpenExteraMediaCameraActivity());
         exteralessFragments.add(new OpenExteraChatFeedSettingsActivity());
-        exteralessFragments.add(new OpenExteraToolsActivity());
+        exteralessFragments.add(new OpenExteraAiHubActivity());
         exteralessFragments.add(new app.exteraless.settings.OpenExteraVoiceChangerActivity());
         exteralessFragments.add(new OpenExteraOtherActivity());
         exteralessFragments.add(new OpenExteraAyuMomentsActivity());
         exteralessFragments.add(new PillStackSettingsActivity());
         exteralessFragments.add(new AiSettingsActivity());
-        exteralessFragments.add(new OpenExteraUpdatesActivity());
         exteralessFragments.add(new PluginStoreSettingsActivity());
         exteralessFragments.add(new ShizukuSettingsActivity());
         exteralessFragments.add(new TorSettingsActivity());

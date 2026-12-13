@@ -15,32 +15,21 @@ import app.exteraless.icons.IconPacksConfig;
 import app.exteraless.icons.IconShapeHelper;
 
 import org.telegram.messenger.AndroidUtilities;
-import org.telegram.messenger.BuildConfig;
 import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.LayoutHelper;
 
-/**
- * About-шапка корневого экрана exteraless.
- * Порт HeaderSettingsCell из exteraGram 12.9.0: логотип 72dp,
- * название 20sp bold, версия 15sp bold с кодом сборки в скобках.
- *
- * Форма логотипа — маска лаунчера, а не жёсткий круг: на прошивке со сквирклом
- * или каплей иконка в настройках выглядит так же, как на рабочем столе.
- * Переключается долгим нажатием по самому логотипу, отдельной строки нет и у exteraGram.
- */
 public class AboutHeaderCell extends LinearLayout {
 
-    /** Цвет подложки иконки приложения, как R.color.ic_background в exteraGram. */
     public static final int LOGO_BACKGROUND = 0xFFE83030;
 
-    /** Путь формы логотипа. Считается один раз, сбрасывается при смене режима. */
     private Path shapePath;
     private final ImageView logo;
     private final TextView title;
     private final TextView version;
+    private boolean checkingUpdates;
 
     private Path shapePath() {
         if (shapePath == null) {
@@ -90,9 +79,11 @@ public class AboutHeaderCell extends LinearLayout {
         version.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         version.setGravity(Gravity.CENTER);
         version.setLineSpacing(AndroidUtilities.dp(2), 1f);
+        version.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(4),
+                AndroidUtilities.dp(12), AndroidUtilities.dp(4));
         version.setText(buildVersionString());
         addView(version, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT,
-                Gravity.TOP | Gravity.CENTER_HORIZONTAL, 60, 2, 60, 28));
+                Gravity.TOP | Gravity.CENTER_HORIZONTAL, 48, 0, 48, 20));
 
         updateThemeColors();
     }
@@ -109,13 +100,30 @@ public class AboutHeaderCell extends LinearLayout {
                 : R.drawable.moltengram_icon_background);
         title.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
         version.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
+        version.setBackground(Theme.createRadSelectorDrawable(
+                Theme.getColor(Theme.key_listSelector), AndroidUtilities.dp(14), AndroidUtilities.dp(14)));
     }
 
     public void setOnLogoClickListener(OnClickListener listener) {
         logo.setOnClickListener(listener);
     }
 
-    /** "Caramel · 13.4.4" (или с " · Beta" / " · Canary" для staging-сборок). */
+    public void setOnVersionClickListener(OnClickListener listener) {
+        version.setOnClickListener(listener);
+    }
+
+    public void setCheckingUpdates(boolean checking) {
+        if (checkingUpdates == checking) {
+            return;
+        }
+        checkingUpdates = checking;
+        if (checking) {
+            version.setText(buildVersionString() + "\n" + LocaleController.getString(R.string.OpenExteraUpdatesChecking));
+        } else {
+            version.setText(buildVersionString());
+        }
+    }
+
     public static String buildVersionString() {
         StringBuilder sb = new StringBuilder();
         if (!TextUtils.isEmpty(BuildVars.BUILD_CODENAME)) {

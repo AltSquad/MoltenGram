@@ -5352,7 +5352,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 });
 
                 builder.addItem(getString(R.string.OpenExteraUpdates), R.drawable.sync_outline_28, (it) -> {
-                    presentFragment(new app.exteraless.settings.OpenExteraUpdatesActivity());
+                    presentFragment(new app.exteraless.settings.OpenExteraSettingsActivity());
                     return Unit.INSTANCE;
                 });
                 builder.show();

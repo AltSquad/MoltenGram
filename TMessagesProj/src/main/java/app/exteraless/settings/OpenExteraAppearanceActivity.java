@@ -187,6 +187,11 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
     private int hideSearchBarRow = -1;
     private int senderMiniAvatarsRow;
     private int titleTextRow;
+    private int sortByUnreadRow;
+    private int unlimitedPinnedDialogsRow;
+    private int hideArchiveRow;
+    private int archiveOnPullRow;
+    private int disableUnarchiveSwipeRow;
     private int chatListDividerRow;
 
     // Folders
@@ -257,6 +262,11 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         centerTitleRow = addRow("centerTitle");
         senderMiniAvatarsRow = addRow("senderMiniAvatars");
         titleTextRow = addRow("titleText");
+        sortByUnreadRow = addRow("sortByUnread", "SortByUnread");
+        unlimitedPinnedDialogsRow = addRow("unlimitedPinnedDialogs", "UnlimitedPinnedDialogs");
+        hideArchiveRow = addRow("hideArchive");
+        archiveOnPullRow = NaConfig.INSTANCE.getHideArchive().Bool() ? -1 : addRow("archiveOnPull");
+        disableUnarchiveSwipeRow = addRow("disableUnarchiveSwipe");
         chatListDividerRow = addRow();
 
         // 3. Folders
@@ -1389,6 +1399,16 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
             rebuild = true;
         } else if (position == senderMiniAvatarsRow) {
             item = AppearanceConfig.senderMiniAvatars;
+        } else if (position == sortByUnreadRow) {
+            item = NaConfig.INSTANCE.getSortByUnread();
+        } else if (position == unlimitedPinnedDialogsRow) {
+            item = NekoConfig.unlimitedPinnedDialogs;
+        } else if (position == hideArchiveRow) {
+            item = NaConfig.INSTANCE.getHideArchive();
+        } else if (position == archiveOnPullRow) {
+            item = NekoConfig.openArchiveOnPull;
+        } else if (position == disableUnarchiveSwipeRow) {
+            item = NaConfig.INSTANCE.getDoNotUnarchiveBySwipe();
         } else if (position == hideAllChatsRow) {
             item = NekoConfig.hideAllTab;
             rebuild = true;
@@ -1416,6 +1436,22 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         }
         if (view instanceof TextCheckCell) {
             ((TextCheckCell) view).setChecked(value);
+        }
+        if (position == sortByUnreadRow) {
+            getMessagesController().sortDialogs(null);
+            getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload, true);
+        }
+        if (position == hideArchiveRow) {
+            getMessagesController().checkArchiveFolder();
+            final int wasPullRow = archiveOnPullRow;
+            updateRows();
+            if (listAdapter != null) {
+                if (wasPullRow != -1 && archiveOnPullRow == -1) {
+                    listAdapter.notifyItemRemoved(wasPullRow);
+                } else if (wasPullRow == -1 && archiveOnPullRow != -1) {
+                    listAdapter.notifyItemInserted(archiveOnPullRow);
+                }
+            }
         }
         if (position == hideAllChatsRow) {
             if (foldersPreviewCell != null) {
@@ -1718,6 +1754,16 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                         cell.setTextAndCheck(getString(R.string.OEAppearanceHideSearchBar), NaConfig.INSTANCE.getHideDialogsSearchField().Bool(), true);
                     } else if (position == senderMiniAvatarsRow) {
                         cell.setTextAndCheck(getString(R.string.OEAppearanceSenderMiniAvatars), AppearanceConfig.senderMiniAvatars.Bool(), true);
+                    } else if (position == sortByUnreadRow) {
+                        cell.setTextAndCheck(getString(R.string.SortByUnread), NaConfig.INSTANCE.getSortByUnread().Bool(), true);
+                    } else if (position == unlimitedPinnedDialogsRow) {
+                        cell.setTextAndCheck(getString(R.string.UnlimitedPinnedDialogs), NekoConfig.unlimitedPinnedDialogs.Bool(), true);
+                    } else if (position == hideArchiveRow) {
+                        cell.setTextAndCheck(getString(R.string.OEGeneralHideArchive), NaConfig.INSTANCE.getHideArchive().Bool(), true);
+                    } else if (position == archiveOnPullRow) {
+                        cell.setTextAndCheck(getString(R.string.OEGeneralArchiveOnPull), NekoConfig.openArchiveOnPull.Bool(), true);
+                    } else if (position == disableUnarchiveSwipeRow) {
+                        cell.setTextAndCheck(getString(R.string.OEGeneralDisableUnarchiveSwipe), NaConfig.INSTANCE.getDoNotUnarchiveBySwipe().Bool(), false);
                     } else if (position == hideAllChatsRow) {
                         cell.setTextAndCheck(LocaleController.formatString(R.string.OEAppearanceHideAllChats, getString(R.string.FilterAllChats)), NekoConfig.hideAllTab.Bool(), true);
                     } else if (position == localPremiumFolderIconsRow) {
@@ -1887,7 +1933,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                         CharSequence[] v = titleTextOptions();
                         int titleText = clamp(AppearanceConfig.titleText.Int(), v.length);
                         cell.setTextAndValue(getString(R.string.OEAppearanceTitleText),
-                                titleText == AppearanceConfig.TITLE_TEXT_CUSTOM ? NaConfig.INSTANCE.getCustomTitle().String() : v[titleText], false);
+                                titleText == AppearanceConfig.TITLE_TEXT_CUSTOM ? NaConfig.INSTANCE.getCustomTitle().String() : v[titleText], true);
                     }
                     break;
                 }

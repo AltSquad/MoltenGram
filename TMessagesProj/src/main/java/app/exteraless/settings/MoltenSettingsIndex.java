@@ -150,7 +150,8 @@ public final class MoltenSettingsIndex {
         final String catGeneral = safeStr(R.string.OpenExteraGeneral, "General");
         final String catAppearance = safeStr(R.string.OpenExteraAppearance, "Appearance");
         final String catChats = safeStr(R.string.OpenExteraChats, "Chats");
-        final String catTools = safeStr(R.string.OpenExteraTools, "Tools");
+        final String catPrivacy = safeStr(R.string.OpenExteraPrivacy, "Privacy");
+        final String catAi = safeStr(R.string.OpenExteraAiAndTranslate, "AI & Translate");
         final String catOther = safeStr(R.string.OpenExteraOther, "Other");
         final String catGlass = safeStr(R.string.SG_GlassSettings, "Liquid Glass");
         final String catNav = safeStr(R.string.OEAppNavigation, "App Navigation");
@@ -289,22 +290,18 @@ public final class MoltenSettingsIndex {
                 "message menu chat menu actionbar buttons admin shortcuts delete меню кнопки действия",
                 R.drawable.msg_list,
                 () -> openAndHighlightRow(host, OpenExteraMenusButtonsActivity::new, null));
-        add(entries, seen, safeStr(R.string.OEVoiceChanger, "Voice Changer"), root, catTools,
+        add(entries, seen, safeStr(R.string.OEVoiceChanger, "Voice Changer"), root, catMedia,
                 "voice changer pitch robot echo голос модулятор",
                 R.drawable.msg_voicechat,
                 () -> host.presentFragment(new OpenExteraVoiceChangerActivity()));
-        add(entries, seen, safeStr(R.string.OEGeneralAyuMoments, "AyuGram Features"), root, catTools,
-                "ayu ghost deleted messages history read status призрак удаленные сообщения",
-                R.drawable.ayu_ghost,
-                () -> host.presentFragment(new OpenExteraAyuMomentsActivity()));
-        add(entries, seen, safeStr(R.string.OECloudTitle, "Cloud Sync"), root, catGeneral,
+        add(entries, seen, safeStr(R.string.OECloudTitle, "Cloud Sync"), root, catOther,
                 "cloud sync backup restore export import облако резервная копия",
                 R.drawable.cloud_sync,
                 () -> host.presentFragment(new OpenExteraCloudActivity()));
-        add(entries, seen, safeStr(R.string.OpenExteraUpdates, "Updates"), root, catOther,
-                "updates ota canary beta release check обновления",
+        add(entries, seen, safeStr(R.string.OpenExteraUpdates, "Updates"), root, catGeneral,
+                "updates ota canary beta stable channel auto download shizuku silent check обновления канал автозагрузка",
                 R.drawable.baseline_system_update_24,
-                () -> host.presentFragment(new OpenExteraUpdatesActivity()));
+                () -> openAndHighlightRow(host, OpenExteraGeneralActivity::new, "updatesHeader"));
         add(entries, seen, safeStr(R.string.CustomFontsTitle, "Custom Fonts"), root, catAppearance,
                 "fonts typeface custom шрифты",
                 R.drawable.msg_photo_text_regular,
@@ -316,19 +313,23 @@ public final class MoltenSettingsIndex {
 
         // --- Top-level Categories ---
         add(entries, seen, catGeneral, root, null,
-                "general speed boost badges screenshots downloads общие ускорение бейджи скриншоты",
+                "general speed boost badges downloads updates network storage profile maps notifications glyph общие ускорение бейджи обновления сеть профиль уведомления",
                 R.drawable.msg_media,
                 () -> openAndHighlightRow(host, OpenExteraGeneralActivity::new, null));
         add(entries, seen, catChats, root, null,
-                "chats stickers reactions messages feed чаты стикеры реакции сообщения",
+                "chats stickers reactions messages feed double tap links чаты стикеры реакции сообщения лента ссылки",
                 R.drawable.msg_discussion,
                 () -> openAndHighlightRow(host, OpenExteraChatsActivity::new, null));
-        add(entries, seen, catTools, root, null,
-                "tools voice changer ayu tor spoof shizuku ai glyph инструменты",
-                R.drawable.baseline_build_outline_24,
-                () -> openAndHighlightRow(host, OpenExteraToolsActivity::new, null));
+        add(entries, seen, catPrivacy, root, null,
+                "privacy ayu ghost deleted messages history read status hide phone screenshots bot privacy sensitive blur tor spoof regex database приватность призрак удаленные скриншоты скрыть номер тор спуфинг",
+                R.drawable.ayu_ghost,
+                () -> openAndHighlightRow(host, OpenExteraAyuMomentsActivity::new, null));
+        add(entries, seen, catAi, root, null,
+                "ai assistant translate translator llm sheet ии ассистент переводчик перевод",
+                R.drawable.ai_chat,
+                () -> openAndHighlightRow(host, OpenExteraAiHubActivity::new, null));
         add(entries, seen, catOther, root, null,
-                "other experimental logs misc прочее экспериментальные",
+                "other experimental shizuku root backup cloud export import reset delete account прочее экспериментальные шизуку рут облако бэкап сброс",
                 R.drawable.msg_fave,
                 () -> openAndHighlightRow(host, OpenExteraOtherActivity::new, null));
 

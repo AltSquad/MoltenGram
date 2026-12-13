@@ -442,9 +442,9 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         hideTimeOnStickersRow = addRow("hideTimeOnStickers");
         repliesGroupRow = addRow("replies");
         if (repliesExpanded) {
-            replyColorsRow = addRow();
-            replyEmojiRow = addRow();
-            replyBackgroundRow = addRow();
+            replyColorsRow = addRow("replyColors");
+            replyEmojiRow = addRow("replyEmoji");
+            replyBackgroundRow = addRow("replyBackground");
         } else {
             replyColorsRow = replyEmojiRow = replyBackgroundRow = -1;
         }
@@ -461,8 +461,8 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         lockedEmojiAsStickerRow = addRow(NaConfig.INSTANCE.getSendLockedCustomEmojiAsSticker().getKey());
         unlimitedGroupRow = addRow("unlimited", "unlimitedRecentStickers");
         if (unlimitedExpanded) {
-            unlimitedStickersRow = addRow();
-            unlimitedGifsRow = addRow();
+            unlimitedStickersRow = addRow("unlimitedStickers");
+            unlimitedGifsRow = addRow("unlimitedGifs");
         } else {
             unlimitedStickersRow = unlimitedGifsRow = -1;
         }
@@ -472,7 +472,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         linksHeaderRow = addRow("linksHeader");
         menusButtonsRow = addRow("menusButtons");
         mediaCameraRow = addRow("mediaCamera");
-        aiChatRow = addRow("aiChat");
+        aiChatRow = -1; // Moved to OpenExteraAiHubActivity
         chatFeedSettingsRow = addRow("chatFeedSettings");
         linksDividerRow = addRow();
 
@@ -494,8 +494,8 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         chatsHeaderRow = addRow("chatsHeader");
         quickTransitionGroupRow = addRow("quickTransition");
         if (quickTransitionExpanded) {
-            quickTransitionChannelsRow = addRow();
-            quickTransitionTopicsRow = addRow();
+            quickTransitionChannelsRow = addRow("quickTransitionChannels");
+            quickTransitionTopicsRow = addRow("quickTransitionTopics");
         } else {
             quickTransitionChannelsRow = quickTransitionTopicsRow = -1;
         }
@@ -538,17 +538,18 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         askWhenGroupRow = addRow("askWhen", "confirmAVMessage", "ConfirmAVMessage", "askBeforeCalling",
                 "AskBeforeCalling", "repeatConfirm", "DisableClickCommandToSend");
         if (askWhenExpanded) {
-            confirmAVMessageRow = NekoConfig.useChatAttachMediaMenu.Bool() ? -1 : addRow();
-            askBeforeCallRow = addRow();
-            repeatConfirmRow = addRow();
-            disableClickCommandToSendRow = addRow();
+            confirmAVMessageRow = NekoConfig.useChatAttachMediaMenu.Bool()
+                    ? -1 : addRow("askWhenVoiceVideo", "confirmAVMessage", "ConfirmAVMessage");
+            askBeforeCallRow = addRow("askWhenCalling", "askBeforeCalling", "AskBeforeCalling");
+            repeatConfirmRow = addRow("askWhenRepeating", "repeatConfirm");
+            disableClickCommandToSendRow = addRow("askWhenBotCommands", "DisableClickCommandToSend");
         } else {
             confirmAVMessageRow = askBeforeCallRow = repeatConfirmRow = disableClickCommandToSendRow = -1;
         }
         stripTrackingGroupRow = addRow("stripTracking");
         if (stripTrackingExpanded) {
-            stripTrackingOpenRow = addRow();
-            stripTrackingPasteRow = addRow();
+            stripTrackingOpenRow = addRow("stripTrackingOnOpen");
+            stripTrackingPasteRow = addRow("stripTrackingOnPaste");
         } else {
             stripTrackingOpenRow = stripTrackingPasteRow = -1;
         }

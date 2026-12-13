@@ -247,5 +247,26 @@
     <string name="AppIconMoltenGramWinter">Winter</string>
     <string name="AppIconThemeDark">Тёмная</string>
     <string name="AppIconThemeLight">Светлая</string>
+    <string name="OpenExteraPrivacy">Приватность</string>
+    <string name="OpenExteraAiAndTranslate">ИИ и перевод</string>
+    <string name="OpenExteraUpdatesChannelStable">Стабильный</string>
+    <string name="OpenExteraUpdatesChannelBeta">Бета</string>
+    <string name="OpenExteraUpdatesChannelCanary">Canary</string>
+    <string name="OpenExteraUpdatesInstalling">Установка обновления…</string>
+    <string name="OpenExteraUpdatesPaused">Загрузка на паузе (%d%%)</string>
+    <string name="OpenExteraUpdatesResume">Продолжить</string>
+    <string name="OpenExteraUpdatesPause">Пауза</string>
+    <string name="OpenExteraUpdatesShizukuSilent">Тихая установка через Shizuku</string>
+    <string name="OpenExteraUpdatesTapChangelog">Нажмите, чтобы открыть список изменений</string>
+    <string name="OpenExteraUpdatesActionUpdate">Обновить</string>
+    <string name="OpenExteraUpdatesActionInstall">Установить</string>
+    <string name="OpenExteraPrivacyActivity">Активность</string>
+    <string name="OpenExteraPrivacyFilters">Фильтры и пересылка</string>
+    <string name="OpenExteraPrivacyProtection">Защита</string>
+    <string name="OpenExteraPrivacyAnonymity">Анонимность и подмена</string>
+    <string name="OpenExteraPrivacyDatabase">База данных</string>
+    <string name="OpenExteraOtherSystem">Система</string>
+    <string name="OpenExteraOtherBackup">Бэкап и облако</string>
+    <string name="OEGeneralAllowScreenshots">Разрешить скриншоты везде</string>
 </resources>
 

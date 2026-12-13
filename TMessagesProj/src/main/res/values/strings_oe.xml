@@ -274,5 +274,26 @@
     <string name="AppIconMoltenGramWinter">Winter</string>
     <string name="AppIconThemeDark">Dark</string>
     <string name="AppIconThemeLight">Light</string>
+    <string name="OpenExteraPrivacy">Privacy</string>
+    <string name="OpenExteraAiAndTranslate">AI &amp; Translate</string>
+    <string name="OpenExteraUpdatesChannelStable">Stable</string>
+    <string name="OpenExteraUpdatesChannelBeta">Beta</string>
+    <string name="OpenExteraUpdatesChannelCanary">Canary</string>
+    <string name="OpenExteraUpdatesInstalling">Installing update…</string>
+    <string name="OpenExteraUpdatesPaused">Download paused (%d%%)</string>
+    <string name="OpenExteraUpdatesResume">Resume</string>
+    <string name="OpenExteraUpdatesPause">Pause</string>
+    <string name="OpenExteraUpdatesShizukuSilent">Silent install via Shizuku</string>
+    <string name="OpenExteraUpdatesTapChangelog">Tap to view changelog</string>
+    <string name="OpenExteraUpdatesActionUpdate">Update</string>
+    <string name="OpenExteraUpdatesActionInstall">Install</string>
+    <string name="OpenExteraPrivacyActivity">Activity</string>
+    <string name="OpenExteraPrivacyFilters">Filters &amp; Forwarding</string>
+    <string name="OpenExteraPrivacyProtection">Protection</string>
+    <string name="OpenExteraPrivacyAnonymity">Anonymity &amp; Spoofing</string>
+    <string name="OpenExteraPrivacyDatabase">Database</string>
+    <string name="OpenExteraOtherSystem">System</string>
+    <string name="OpenExteraOtherBackup">Backup &amp; Cloud</string>
+    <string name="OEGeneralAllowScreenshots">Allow screenshots everywhere</string>
 </resources>
 

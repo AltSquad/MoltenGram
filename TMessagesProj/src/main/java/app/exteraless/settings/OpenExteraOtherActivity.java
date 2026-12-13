@@ -67,25 +67,19 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
 
     private static final int ETG_IMPORT_REQUEST_CODE = 22;
 
-    private int updatesHeaderRow;
-    private int updatesRow;
-    private int updatesDividerRow;
+    private int systemHeaderRow;
+    private int shizukuRow;
+    private int systemDividerRow;
 
-    private int experimentalHeaderRow;
-    private int localPremiumRow;
-    private int lockedEmojiAsStickerRow;
-    private int unlimitedPinnedDialogsRow;
-    private int voiceEnhancementsRow;
-    private int enhancedVideoBitrateRow;
-    private int sensitiveContentRow;
-    private int noBlurMediaRow;
-    private int experimentalDividerRow;
-    private boolean sensitiveEnabled;
-    private boolean sensitiveCanChange;
-
+    private int backupHeaderRow;
+    private int cloudRow;
     private int exportEtgRow;
     private int importEtgRow;
     private int etgDividerRow;
+
+    private int experimentalHeaderRow;
+    private int localPremiumRow;
+    private int experimentalDividerRow;
     private int glyphRow;
     private int glyphDividerRow;
     private int resetSettingsRow;
@@ -108,13 +102,9 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
     @Override
     public void onResume() {
         super.onResume();
-        checkSensitiveContent();
         if (listAdapter != null && listView != null && !listView.isComputingLayout()) {
-            if (updatesRow != -1) {
-                listAdapter.notifyItemChanged(updatesRow);
-            }
-            if (glyphRow != -1) {
-                listAdapter.notifyItemChanged(glyphRow);
+            if (shizukuRow != -1) {
+                listAdapter.notifyItemChanged(shizukuRow);
             }
         }
     }
@@ -129,28 +119,28 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
     protected void updateRows() {
         super.updateRows();
 
-        updatesHeaderRow = addRow("updatesHeader");
-        updatesRow = addRow("updates");
-        updatesDividerRow = addRow();
+        // 1. System
+        systemHeaderRow = addRow("systemHeader");
+        shizukuRow = addRow("shizuku");
+        systemDividerRow = addRow();
 
-        experimentalHeaderRow = addRow("experimentalHeader");
-        localPremiumRow = addRow("localPremium");
-        lockedEmojiAsStickerRow = addRow(NaConfig.INSTANCE.getSendLockedCustomEmojiAsSticker().getKey());
-        unlimitedPinnedDialogsRow = -1;
-        voiceEnhancementsRow = -1;
-        enhancedVideoBitrateRow = -1;
-        sensitiveContentRow = addRow("sensitiveDisableFiltering", "SensitiveDisableFiltering");
-        noBlurMediaRow = addRow("noBlurMedia");
-        experimentalDividerRow = addRow();
-
+        // 2. Backup & Cloud
+        backupHeaderRow = addRow("backupHeader");
+        cloudRow = addRow("cloud");
         exportEtgRow = addRow("exportEtgSettings");
         importEtgRow = addRow("importEtgSettings");
         etgDividerRow = addRow();
+
+        // 3. Experimental
+        experimentalHeaderRow = addRow("experimentalHeader");
+        localPremiumRow = addRow("localPremium");
+        experimentalDividerRow = addRow();
 
         // Moved to OpenExteraGeneralActivity (Notifications)
         glyphRow = -1;
         glyphDividerRow = -1;
 
+        // 4. Reset & Delete Account
         resetSettingsRow = addRow("resetSettings");
         deleteAccountRow = addRow("deleteAccount");
         bottomDividerRow = addRow();
@@ -188,24 +178,14 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
 
     @Override
     protected void onItemClick(View view, int position, float x, float y) {
-        if (position == updatesRow) {
-            presentFragment(new OpenExteraUpdatesActivity());
+        if (position == shizukuRow) {
+            presentFragment(new app.exteraless.shizuku.ShizukuSettingsActivity());
+        } else if (position == cloudRow) {
+            presentFragment(new OpenExteraCloudActivity());
         } else if (position == localPremiumRow) {
             toggleCheck(view, NekoConfig.localPremium);
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.mainUserInfoChanged);
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
-        } else if (position == lockedEmojiAsStickerRow) {
-            toggleCheck(view, NaConfig.INSTANCE.getSendLockedCustomEmojiAsSticker());
-        } else if (position == unlimitedPinnedDialogsRow) {
-            toggleCheck(view, NekoConfig.unlimitedPinnedDialogs);
-        } else if (position == voiceEnhancementsRow) {
-            toggleCheck(view, NaConfig.INSTANCE.getNoiseSuppressAndVoiceEnhance());
-        } else if (position == enhancedVideoBitrateRow) {
-            toggleCheck(view, NaConfig.INSTANCE.getEnhancedVideoBitrate());
-        } else if (position == sensitiveContentRow) {
-            toggleSensitiveContent(view);
-        } else if (position == noBlurMediaRow) {
-            toggleCheck(view, GeneralConfig.noBlurMedia);
         } else if (position == exportEtgRow) {
             exportEtgSettings();
         } else if (position == importEtgRow) {
@@ -226,52 +206,7 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
         }
     }
 
-    private void checkSensitiveContent() {
-        TL_account.contentSettings cached = getMessagesController().getContentSettings();
-        if (cached != null) {
-            applySensitiveContent(cached);
-        } else {
-            sensitiveEnabled = getMessagesController().showSensitiveContent();
-            bindSensitiveCell();
-        }
-        getMessagesController().getContentSettings(settings -> {
-            if (settings != null) {
-                applySensitiveContent(settings);
-            }
-        });
-    }
 
-    private void applySensitiveContent(TL_account.contentSettings settings) {
-        if (sensitiveEnabled == settings.sensitive_enabled && sensitiveCanChange == settings.sensitive_can_change) {
-            return;
-        }
-        sensitiveEnabled = settings.sensitive_enabled;
-        sensitiveCanChange = settings.sensitive_can_change;
-        bindSensitiveCell();
-    }
-
-    private void bindSensitiveCell() {
-        if (listView == null || sensitiveContentRow < 0) {
-            return;
-        }
-        RecyclerView.ViewHolder holder = listView.findViewHolderForAdapterPosition(sensitiveContentRow);
-        if (holder != null && holder.itemView instanceof TextCheckCell) {
-            TextCheckCell cell = (TextCheckCell) holder.itemView;
-            cell.setChecked(sensitiveEnabled);
-            cell.setEnabled(sensitiveCanChange, null);
-        }
-    }
-
-    private void toggleSensitiveContent(View view) {
-        if (!sensitiveCanChange || getParentActivity() == null) {
-            return;
-        }
-        sensitiveEnabled = !sensitiveEnabled;
-        getMessagesController().setContentSettings(sensitiveEnabled);
-        if (view instanceof TextCheckCell) {
-            ((TextCheckCell) view).setChecked(sensitiveEnabled);
-        }
-    }
 
     private void exportEtgSettings() {
         app.exteraless.backup.MoltenBackupUi.showExportChooser(this);
@@ -479,8 +414,10 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
             switch (holder.getItemViewType()) {
                 case TYPE_HEADER: {
                     HeaderCell cell = (HeaderCell) holder.itemView;
-                    if (position == updatesHeaderRow) {
-                        cell.setText(getString(R.string.OpenExteraUpdates));
+                    if (position == systemHeaderRow) {
+                        cell.setText(getString(R.string.OpenExteraOtherSystem));
+                    } else if (position == backupHeaderRow) {
+                        cell.setText(getString(R.string.OpenExteraOtherBackup));
                     } else if (position == experimentalHeaderRow) {
                         cell.setText(getString(R.string.Experimental));
                     }
@@ -491,41 +428,38 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
                     cell.setEnabled(true, null);
                     cell.setIcon(0);
                     if (position == localPremiumRow) {
-                            cell.setTextAndValueAndCheck(getString(R.string.localPremium),
-                                    getString(R.string.OELocalPremiumInfo), NekoConfig.localPremium.Bool(), true, true);
-                        } else if (position == lockedEmojiAsStickerRow) {
-                            cell.setTextAndValueAndCheck(getString(R.string.SendLockedCustomEmojiAsSticker),
-                                    getString(R.string.SendLockedCustomEmojiAsStickerInfo),
-                                    NaConfig.INSTANCE.getSendLockedCustomEmojiAsSticker().Bool(), true, true);
-                        } else if (position == unlimitedPinnedDialogsRow) {
-                            cell.setTextAndValueAndCheck(getString(R.string.UnlimitedPinnedDialogs),
-                                    getString(R.string.UnlimitedPinnedDialogsAbout),
-                                    NekoConfig.unlimitedPinnedDialogs.Bool(), true, true);
-                        } else if (position == voiceEnhancementsRow) {
-                            cell.setTextAndCheck(getString(R.string.NoiseSuppressAndVoiceEnhance),
-                                    NaConfig.INSTANCE.getNoiseSuppressAndVoiceEnhance().Bool(), true);
-                        } else if (position == enhancedVideoBitrateRow) {
-                            cell.setTextAndCheck(getString(R.string.EnhancedVideoBitrate),
-                                    NaConfig.INSTANCE.getEnhancedVideoBitrate().Bool(), true);
-                        } else if (position == sensitiveContentRow) {
-                            cell.setTextAndValueAndCheck(getString(R.string.SensitiveDisableFiltering),
-                                    getString(R.string.SensitiveAbout), sensitiveEnabled, true, true);
-                            cell.setEnabled(sensitiveCanChange, null);
-                        } else if (position == noBlurMediaRow) {
-                            cell.setTextAndValueAndCheck(getString(R.string.OEGeneralNoBlurMedia),
-                                    getString(R.string.OEGeneralNoBlurMediaInfo),
-                                    GeneralConfig.noBlurMedia.Bool(), true, false);
-                        }
+                        cell.setTextAndValueAndCheck(getString(R.string.localPremium),
+                                getString(R.string.OELocalPremiumInfo), NekoConfig.localPremium.Bool(), true, false);
+                    }
                     break;
                 }
                 case TYPE_TEXT: {
                     TextCell cell = (TextCell) holder.itemView;
-                    if (position == updatesRow) {
+                    if (position == shizukuRow) {
                         cell.setColors(Theme.key_windowBackgroundWhiteGrayIcon, Theme.key_windowBackgroundWhiteBlackText);
-                        boolean hasUpd = app.exteraless.ota.MoltenGramOtaManager.getInstance().isUpdateAvailable();
-                        cell.setTextAndValueAndIcon(getString(R.string.OpenExteraUpdates),
-                                hasUpd ? getString(R.string.OpenExteraUpdatesAvailable) : ("v" + org.telegram.messenger.BuildConfig.BUILD_VERSION_STRING),
-                                R.drawable.baseline_system_update_24, false);
+                        app.exteraless.shizuku.ShizukuController sc = app.exteraless.shizuku.ShizukuController.getInstance();
+                        boolean hasRoot = sc.hasRootPermission();
+                        boolean hasShizuku = sc.hasShizukuPermission();
+                        String statusStr;
+                        if (hasRoot && hasShizuku) {
+                            statusStr = getString(R.string.ShizukuStatusConnected) + " (Shizuku + " + sc.getRootManagerName() + ")";
+                        } else if (hasRoot) {
+                            statusStr = getString(R.string.ShizukuStatusConnected) + " (" + sc.getRootManagerName() + ")";
+                        } else if (hasShizuku) {
+                            statusStr = getString(R.string.ShizukuStatusConnected);
+                        } else if (sc.isShizukuAvailable()) {
+                            statusStr = getString(R.string.ShizukuStatusPermissionRequired);
+                        } else {
+                            statusStr = getString(R.string.ShizukuStatusDisconnected);
+                        }
+                        String lang = LocaleController.getInstance().getCurrentLocaleInfo() != null
+                                ? LocaleController.getInstance().getCurrentLocaleInfo().pluralLangCode : "en";
+                        boolean ru = "ru".equals(lang) || "uk".equals(lang) || "be".equals(lang);
+                        cell.setTextAndValueAndIcon(ru ? "Shizuku и Root" : "Shizuku & Root", statusStr,
+                                hasRoot ? R.drawable.msg_root_su : R.drawable.msg_permissions, false);
+                    } else if (position == cloudRow) {
+                        cell.setColors(Theme.key_windowBackgroundWhiteGrayIcon, Theme.key_windowBackgroundWhiteBlackText);
+                        cell.setTextAndIcon(getString(R.string.OECloudTitle), R.drawable.cloud_sync, true);
                     } else if (position == exportEtgRow) {
                         cell.setColors(Theme.key_windowBackgroundWhiteGrayIcon, Theme.key_windowBackgroundWhiteBlackText);
                         cell.setTextAndIcon(getString(R.string.OEGeneralExportEtgSettings), R.drawable.msg_shareout, true);
@@ -564,16 +498,17 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
 
         @Override
         public int getItemViewType(int position) {
-            if (position == updatesHeaderRow
+            if (position == systemHeaderRow || position == backupHeaderRow
                     || position == experimentalHeaderRow) {
                 return TYPE_HEADER;
-            } else if (position == updatesDividerRow || position == experimentalDividerRow
+            } else if (position == systemDividerRow || position == experimentalDividerRow
                     || position == etgDividerRow) {
                 return TYPE_SHADOW;
             } else if (position == glyphDividerRow
                     || position == bottomDividerRow) {
                 return TYPE_INFO_PRIVACY;
-            } else if (position == updatesRow || position == exportEtgRow || position == importEtgRow
+            } else if (position == shizukuRow || position == cloudRow
+                    || position == exportEtgRow || position == importEtgRow
                     || position == resetSettingsRow || position == deleteAccountRow
                     || position == glyphRow) {
                 return TYPE_TEXT;

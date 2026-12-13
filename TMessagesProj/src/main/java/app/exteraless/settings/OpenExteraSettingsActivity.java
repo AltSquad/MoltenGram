@@ -1,43 +1,65 @@
 package app.exteraless.settings;
 
+import static org.telegram.messenger.AndroidUtilities.dp;
+import static org.telegram.messenger.LocaleController.formatString;
 import static org.telegram.messenger.LocaleController.getString;
 
 import android.content.Context;
+import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 
-
+import androidx.core.graphics.ColorUtils;
 import androidx.recyclerview.widget.RecyclerView;
 
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.TextCell;
 import org.telegram.ui.Cells.TextInfoPrivacyCell;
+import org.telegram.ui.Components.BulletinFactory;
+import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
 
+import java.io.File;
+
+import app.exteraless.appearance.Md3AvatarShapes;
+import app.exteraless.ota.LinearWavyProgressView;
+import app.exteraless.ota.MoltenGramOtaManager;
+import app.exteraless.ota.ShapeBadgeView;
 import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
 import tw.nekomimi.nekogram.ui.cells.HeaderCell;
 
 /**
- * Корневой экран раздела exteraless.
- * Структура повторяет настройки exteraGram: About-шапка + категории с иконками.
- * Открывается из главных настроек (SettingsActivity, id 102).
+ * Root MoltenGram settings screen with 7 clean categories and an inline
+ * Material 3 Expressive OTA update card.
  */
-public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
+public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity implements NotificationCenter.NotificationCenterDelegate {
 
     private static final int MENU_CLOUD = 1;
     private static final int MENU_SEARCH = 2;
 
     private static final int TYPE_ABOUT = 100;
+    private static final int TYPE_UPDATE_CARD = 101;
+
+    private final MoltenGramOtaManager otaManager = MoltenGramOtaManager.getInstance();
 
     private int aboutRow;
+    private int updateCardRow = -1;
 
     private int categoriesHeaderRow;
     private int generalRow;
     private int appearanceRow;
     private int chatsRow;
+    private int privacyRow;
+    private int aiHubRow;
     private int pluginsRow;
-    private int toolsRow;
     private int otherRow;
     private int categoriesDividerRow;
 
@@ -53,17 +75,77 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
     private int creditsDividerRow;
 
     @Override
+    public boolean onFragmentCreate() {
+        otaManager.dismissUpdateNotification();
+        NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.appUpdateAvailable);
+        NotificationCenter.getGlobalInstance().addObserver(this, NotificationCenter.didSetNewTheme);
+        if (otaManager.isOtaEnabled()
+                && !otaManager.isUpdateAvailable()
+                && !otaManager.isChecking()
+                && !otaManager.isDownloading()
+                && !otaManager.isInstalling()) {
+            otaManager.checkUpdates(false, getParentActivity(), (u, err) -> refreshOtaUi());
+        }
+        return super.onFragmentCreate();
+    }
+
+    @Override
+    public void onFragmentDestroy() {
+        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.appUpdateAvailable);
+        NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didSetNewTheme);
+        super.onFragmentDestroy();
+    }
+
+    @Override
+    public void didReceivedNotification(int id, int account, Object... args) {
+        if (id == NotificationCenter.appUpdateAvailable || id == NotificationCenter.didSetNewTheme) {
+            refreshOtaUi();
+        }
+    }
+
+    private boolean shouldShowUpdateCard() {
+        return otaManager.isUpdateAvailable()
+                || otaManager.isDownloading()
+                || otaManager.isDownloadPaused()
+                || otaManager.isDownloaded()
+                || otaManager.isInstalling();
+    }
+
+    private void refreshOtaUi() {
+        AndroidUtilities.runOnUIThread(() -> {
+            if (listAdapter == null) {
+                return;
+            }
+            boolean hadCard = updateCardRow != -1;
+            boolean hasCard = shouldShowUpdateCard();
+            if (hadCard != hasCard) {
+                updateRows();
+                listAdapter.notifyDataSetChanged();
+            } else {
+                if (aboutRow != -1) {
+                    listAdapter.notifyItemChanged(aboutRow);
+                }
+                if (updateCardRow != -1) {
+                    listAdapter.notifyItemChanged(updateCardRow);
+                }
+            }
+        });
+    }
+
+    @Override
     protected void updateRows() {
         super.updateRows();
 
         aboutRow = addRow("about");
+        updateCardRow = shouldShowUpdateCard() ? addRow("updateCard", "updates") : -1;
 
         categoriesHeaderRow = addRow("categoriesHeader");
         generalRow = addRow("general");
         appearanceRow = addRow("appearance");
         chatsRow = addRow("chats");
+        privacyRow = addRow("privacy", "ayuMoments");
+        aiHubRow = addRow("aiHub", "aiAndTranslate");
         pluginsRow = addRow("plugins");
-        toolsRow = addRow("tools");
         otherRow = addRow("other");
         categoriesDividerRow = addRow();
 
@@ -79,28 +161,22 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
         creditsDividerRow = addRow();
     }
 
-    /**
-     * У экстеры корневой экран устроен так: actionBar не занимает места и прозрачен,
-     * пока список не прокручен, поэтому логотип стоит выше (в 12.9.0 верх логотипа
-     * y=242 при низе actionBar 283). Заголовок проявляется вместе с фоном шапки.
-     */
     @Override
     public View createView(Context context) {
         View view = super.createView(context);
         getMessagesController().getContentSettings(null);
-        if (actionBar != null && fragmentView instanceof android.widget.FrameLayout) {
-            // 1:1 с MainPreferencesActivity.createView из 12.9.0.
+        if (actionBar != null && fragmentView instanceof FrameLayout) {
             actionBar.setBackground(null);
             actionBar.setCastShadows(false);
             actionBar.setAddToContainer(false);
             if (actionBar.getTitleTextView() != null) {
                 actionBar.getTitleTextView().setAlpha(0f);
             }
-            ((android.widget.FrameLayout) fragmentView).addView(actionBar,
-                    org.telegram.ui.Components.LayoutHelper.createFrame(
-                            org.telegram.ui.Components.LayoutHelper.MATCH_PARENT,
-                            org.telegram.ui.Components.LayoutHelper.WRAP_CONTENT,
-                            android.view.Gravity.TOP));
+            ((FrameLayout) fragmentView).addView(actionBar,
+                    LayoutHelper.createFrame(
+                            LayoutHelper.MATCH_PARENT,
+                            LayoutHelper.WRAP_CONTENT,
+                            Gravity.TOP));
         }
         if (actionBar != null) {
             final org.telegram.ui.ActionBar.ActionBarMenu menu = actionBar.createMenu();
@@ -122,23 +198,10 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
         return view;
     }
 
-    /**
-     * Базовый класс в onInsets обнуляет верхний отступ списка. Нам он нужен: actionBar
-     * прозрачный и не занимает места, поэтому без отступа контент уезжает под строку
-     * состояния и логотип срезает.
-     */
-    /**
-     * У экстеры на корневом экране адаптивный фон НЕ включается вовсе:
-     * {@code BasePreferencesActivity.createView} вызывает {@code setAdaptiveBackground}
-     * только при {@code !hasHeaderCell()}, а у {@code MainPreferencesActivity}
-     * {@code hasHeaderCell()} возвращает true. Шапка остаётся прозрачной всегда,
-     * заголовок не проявляется даже при прокрутке.
-     */
     @Override
     protected void setupAdaptiveBackground() {
     }
 
-    /** Блюр-подложка NagramX закрывает верх логотипа; у экстеры её нет. */
     @Override
     protected boolean needActionBarBlur() {
         return false;
@@ -155,6 +218,7 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
     @Override
     public void onResume() {
         super.onResume();
+        refreshOtaUi();
     }
 
     @Override
@@ -192,6 +256,61 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
         return new ListAdapter(context);
     }
 
+    private void triggerManualUpdateCheck() {
+        if (otaManager.isChecking() || otaManager.isDownloading() || otaManager.isInstalling()) {
+            return;
+        }
+        otaManager.checkUpdates(true, getParentActivity(), (update, error) -> {
+            refreshOtaUi();
+            if (!TextUtils.isEmpty(error)) {
+                BulletinFactory.of(OpenExteraSettingsActivity.this).createErrorBulletin(error).show();
+            } else if (update != null) {
+                BulletinFactory.of(OpenExteraSettingsActivity.this).createSimpleBulletin(
+                        R.raw.ic_download,
+                        getString(R.string.OpenExteraUpdatesAvailable) + ": " + update.version).show();
+            } else {
+                BulletinFactory.of(OpenExteraSettingsActivity.this).createSimpleBulletin(
+                        R.raw.done,
+                        getString(R.string.OpenExteraUpdatesLatest)).show();
+            }
+        });
+        refreshOtaUi();
+    }
+
+    private void startOtaDownload() {
+        otaManager.startDownload(new MoltenGramOtaManager.DownloadCallback() {
+            @Override
+            public void onProgress(float progress) {
+                refreshOtaUi();
+            }
+
+            @Override
+            public void onComplete(File file) {
+                refreshOtaUi();
+                BulletinFactory.of(OpenExteraSettingsActivity.this).createSimpleBulletin(
+                        R.raw.done, getString(R.string.OpenExteraUpdatesInstallNow)).show();
+            }
+
+            @Override
+            public void onError(String error) {
+                refreshOtaUi();
+                if (!TextUtils.isEmpty(error)) {
+                    BulletinFactory.of(OpenExteraSettingsActivity.this).createErrorBulletin(error).show();
+                }
+            }
+        });
+        refreshOtaUi();
+    }
+
+    private void openUpdateChangelog() {
+        MoltenGramOtaManager.OtaUpdate pending = otaManager.getPendingUpdate();
+        if (pending != null && getParentActivity() != null) {
+            otaManager.showUpdateAvailableDialog(getParentActivity(), pending);
+        } else {
+            showDialog(new app.exteraless.updater.WhatsNewSheet(OpenExteraSettingsActivity.this));
+        }
+    }
+
     @Override
     protected void onItemClick(View view, int position, float x, float y) {
         if (position == generalRow) {
@@ -200,10 +319,12 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
             presentFragment(new OpenExteraAppearanceActivity());
         } else if (position == chatsRow) {
             presentFragment(new OpenExteraChatsActivity());
+        } else if (position == privacyRow) {
+            presentFragment(new OpenExteraAyuMomentsActivity());
+        } else if (position == aiHubRow) {
+            presentFragment(new OpenExteraAiHubActivity());
         } else if (position == pluginsRow) {
             presentFragment(new app.exteraless.plugins.ui.PluginsActivity());
-        } else if (position == toolsRow) {
-            presentFragment(new OpenExteraToolsActivity());
         } else if (position == otherRow) {
             presentFragment(new OpenExteraOtherActivity());
         } else if (position == whatsNewRow) {
@@ -220,6 +341,200 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
         }
     }
 
+    /**
+     * Inline Material 3 Expressive OTA card displayed directly below AboutHeaderCell.
+     */
+    private class OtaUpdateCardView extends FrameLayout {
+
+        private final LinearLayout card;
+        private final LinearLayout headerRow;
+        private final ShapeBadgeView badgeView;
+        private final TextView titleView;
+        private final TextView subtitleView;
+        private final LinearWavyProgressView wavyProgressView;
+        private final LinearLayout actionsRow;
+        private final TextView primaryButton;
+        private final TextView secondaryButton;
+
+        OtaUpdateCardView(Context context) {
+            super(context);
+            setPadding(dp(16), 0, dp(16), dp(14));
+
+            card = new LinearLayout(context);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(dp(18), dp(16), dp(18), dp(16));
+            addView(card, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+            headerRow = new LinearLayout(context);
+            headerRow.setOrientation(LinearLayout.HORIZONTAL);
+            headerRow.setGravity(Gravity.CENTER_VERTICAL);
+            headerRow.setOnClickListener(v -> openUpdateChangelog());
+            card.addView(headerRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+            int accent = Theme.getColor(Theme.key_featuredStickers_addButton);
+            int badgeBg = ColorUtils.setAlphaComponent(accent, 42);
+            badgeView = new ShapeBadgeView(context, Md3AvatarShapes.SHAPE_COOKIE_9,
+                    badgeBg, R.drawable.baseline_system_update_24, accent);
+            headerRow.addView(badgeView, LayoutHelper.createLinear(44, 44, Gravity.CENTER_VERTICAL, 0, 0, 14, 0));
+
+            LinearLayout textColumn = new LinearLayout(context);
+            textColumn.setOrientation(LinearLayout.VERTICAL);
+            headerRow.addView(textColumn, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
+
+            titleView = new TextView(context);
+            titleView.setTypeface(AndroidUtilities.bold());
+            titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+            titleView.setSingleLine(true);
+            titleView.setEllipsize(TextUtils.TruncateAt.END);
+            textColumn.addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+            subtitleView = new TextView(context);
+            subtitleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            subtitleView.setMaxLines(2);
+            subtitleView.setEllipsize(TextUtils.TruncateAt.END);
+            textColumn.addView(subtitleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 0));
+
+            wavyProgressView = new LinearWavyProgressView(context);
+            card.addView(wavyProgressView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 14, 0, 14, 0, 0));
+
+            actionsRow = new LinearLayout(context);
+            actionsRow.setOrientation(LinearLayout.HORIZONTAL);
+            actionsRow.setGravity(Gravity.CENTER_VERTICAL);
+            card.addView(actionsRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 14, 0, 0));
+
+            primaryButton = new TextView(context);
+            primaryButton.setTypeface(AndroidUtilities.bold());
+            primaryButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+            primaryButton.setGravity(Gravity.CENTER);
+            primaryButton.setSingleLine(true);
+            primaryButton.setPadding(dp(20), 0, dp(20), 0);
+            actionsRow.addView(primaryButton, LayoutHelper.createLinear(0, 40, 1f));
+
+            secondaryButton = new TextView(context);
+            secondaryButton.setTypeface(AndroidUtilities.bold());
+            secondaryButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+            secondaryButton.setGravity(Gravity.CENTER);
+            secondaryButton.setSingleLine(true);
+            secondaryButton.setPadding(dp(16), 0, dp(16), 0);
+            actionsRow.addView(secondaryButton, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 40, 10, 0, 0, 0));
+        }
+
+        void bind() {
+            int accent = Theme.getColor(Theme.key_featuredStickers_addButton);
+            if (accent == 0) {
+                accent = 0xFF2196F3;
+            }
+            int onAccent = Theme.getColor(Theme.key_featuredStickers_buttonText);
+            int windowBg = Theme.getColor(Theme.key_windowBackgroundWhite);
+            int primaryText = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);
+            int secondaryText = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText);
+            boolean dark = Theme.isCurrentThemeDark();
+
+            int surfaceColor = ColorUtils.blendARGB(windowBg, accent, dark ? 0.14f : 0.08f);
+            int badgeBg = ColorUtils.setAlphaComponent(accent, dark ? 56 : 36);
+            int tonalBg = ColorUtils.setAlphaComponent(accent, dark ? 52 : 30);
+
+            card.setBackground(Theme.createRoundRectDrawable(dp(24), surfaceColor));
+            badgeView.setBadgeColor(badgeBg);
+            badgeView.setIconTint(accent);
+            titleView.setTextColor(primaryText);
+            subtitleView.setTextColor(secondaryText);
+            wavyProgressView.setColors(accent, ColorUtils.setAlphaComponent(accent, 48));
+
+            String displayVer = otaManager.getDisplayVersion();
+            MoltenGramOtaManager.OtaUpdate pending = otaManager.getPendingUpdate();
+            String verLabel = !TextUtils.isEmpty(displayVer)
+                    ? displayVer
+                    : (pending != null && !TextUtils.isEmpty(pending.version) ? "MoltenGram " + pending.version : getString(R.string.OpenExteraUpdatesAvailable));
+
+            if (otaManager.isInstalling()) {
+                titleView.setText(getString(R.string.OpenExteraUpdatesInstalling));
+                subtitleView.setText(verLabel);
+                wavyProgressView.setVisibility(VISIBLE);
+                wavyProgressView.setProgress(0.65f);
+                wavyProgressView.setAnimating(true);
+                actionsRow.setVisibility(GONE);
+                return;
+            }
+
+            if (otaManager.isDownloading() || otaManager.isDownloadPaused()) {
+                boolean paused = otaManager.isDownloadPaused();
+                float prog = otaManager.getDownloadProgress();
+                int pct = Math.max(0, Math.min(100, (int) (prog * 100f)));
+
+                titleView.setText(verLabel);
+                subtitleView.setText(paused
+                        ? formatString("OpenExteraUpdatesPaused", R.string.OpenExteraUpdatesPaused, pct)
+                        : formatString("OpenExteraUpdatesDownloading", R.string.OpenExteraUpdatesDownloading, pct));
+
+                wavyProgressView.setVisibility(VISIBLE);
+                wavyProgressView.setProgress(prog);
+                wavyProgressView.setAnimating(!paused);
+
+                actionsRow.setVisibility(VISIBLE);
+                primaryButton.setText(getString(paused ? R.string.OpenExteraUpdatesResume : R.string.OpenExteraUpdatesPause));
+                primaryButton.setTextColor(accent);
+                primaryButton.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(20), tonalBg, ColorUtils.setAlphaComponent(accent, 64)));
+                primaryButton.setOnClickListener(v -> {
+                    if (otaManager.isDownloadPaused()) {
+                        otaManager.resumeDownload();
+                    } else {
+                        otaManager.pauseDownload();
+                    }
+                    refreshOtaUi();
+                });
+
+                secondaryButton.setVisibility(VISIBLE);
+                secondaryButton.setText(getString(R.string.Cancel));
+                secondaryButton.setTextColor(secondaryText);
+                secondaryButton.setBackground(Theme.createSimpleSelectorRoundRectDrawable(
+                        dp(20), ColorUtils.setAlphaComponent(primaryText, dark ? 22 : 14),
+                        ColorUtils.setAlphaComponent(primaryText, 36)));
+                secondaryButton.setOnClickListener(v -> {
+                    otaManager.cancelDownload();
+                    refreshOtaUi();
+                });
+                return;
+            }
+
+            if (otaManager.isDownloaded()) {
+                titleView.setText(verLabel);
+                subtitleView.setText(getString(R.string.OpenExteraUpdatesTapChangelog));
+                wavyProgressView.setVisibility(GONE);
+                wavyProgressView.setAnimating(false);
+
+                actionsRow.setVisibility(VISIBLE);
+                secondaryButton.setVisibility(GONE);
+                primaryButton.setText(getString(R.string.OpenExteraUpdatesActionInstall));
+                primaryButton.setTextColor(onAccent);
+                primaryButton.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(20), accent, ColorUtils.setAlphaComponent(onAccent, 40)));
+                primaryButton.setOnClickListener(v -> {
+                    if (getParentActivity() != null) {
+                        otaManager.installUpdate(getParentActivity(), null);
+                        refreshOtaUi();
+                    }
+                });
+                return;
+            }
+
+            // Update available, ready to download
+            titleView.setText(verLabel);
+            String sizeStr = pending != null && pending.fileSize > 0
+                    ? AndroidUtilities.formatFileSize(pending.fileSize) + " · "
+                    : "";
+            subtitleView.setText(sizeStr + getString(R.string.OpenExteraUpdatesTapChangelog));
+            wavyProgressView.setVisibility(GONE);
+            wavyProgressView.setAnimating(false);
+
+            actionsRow.setVisibility(VISIBLE);
+            secondaryButton.setVisibility(GONE);
+            primaryButton.setText(getString(R.string.OpenExteraUpdatesActionUpdate));
+            primaryButton.setTextColor(onAccent);
+            primaryButton.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(20), accent, ColorUtils.setAlphaComponent(onAccent, 40)));
+            primaryButton.setOnClickListener(v -> startOtaDownload());
+        }
+    }
+
     private class ListAdapter extends BaseListAdapter {
 
         public ListAdapter(Context context) {
@@ -231,7 +546,14 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
             if (viewType == TYPE_ABOUT) {
                 AboutHeaderCell view = new AboutHeaderCell(mContext);
                 view.setOnLogoClickListener(v -> showDialog(new app.exteraless.updater.UpdaterSheet(OpenExteraSettingsActivity.this)));
-                // У экстеры шапка лежит на фоне окна, а не в карточке-секции.
+                view.setOnVersionClickListener(v -> triggerManualUpdateCheck());
+                view.setTag(RecyclerListView.TAG_NOT_SECTION);
+                view.setLayoutParams(new RecyclerView.LayoutParams(
+                        RecyclerView.LayoutParams.MATCH_PARENT, RecyclerView.LayoutParams.WRAP_CONTENT));
+                return new RecyclerListView.Holder(view);
+            }
+            if (viewType == TYPE_UPDATE_CARD) {
+                OtaUpdateCardView view = new OtaUpdateCardView(mContext);
                 view.setTag(RecyclerListView.TAG_NOT_SECTION);
                 view.setLayoutParams(new RecyclerView.LayoutParams(
                         RecyclerView.LayoutParams.MATCH_PARENT, RecyclerView.LayoutParams.WRAP_CONTENT));
@@ -243,6 +565,16 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
         @Override
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position, boolean partial) {
             switch (holder.getItemViewType()) {
+                case TYPE_ABOUT: {
+                    AboutHeaderCell cell = (AboutHeaderCell) holder.itemView;
+                    cell.updateThemeColors();
+                    cell.setCheckingUpdates(otaManager.isChecking());
+                    break;
+                }
+                case TYPE_UPDATE_CARD: {
+                    ((OtaUpdateCardView) holder.itemView).bind();
+                    break;
+                }
                 case TYPE_HEADER: {
                     HeaderCell cell = (HeaderCell) holder.itemView;
                     if (position == creditsHeaderRow) {
@@ -262,15 +594,17 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
                         cell.setTextAndIcon(getString(R.string.OpenExteraAppearance), R.drawable.msg_theme, true);
                     } else if (position == chatsRow) {
                         cell.setTextAndIcon(getString(R.string.OpenExteraChats), R.drawable.msg_discussion, true);
+                    } else if (position == privacyRow) {
+                        cell.setTextAndIcon(getString(R.string.OpenExteraPrivacy), R.drawable.ayu_ghost, true);
+                    } else if (position == aiHubRow) {
+                        cell.setTextAndIcon(getString(R.string.OpenExteraAiAndTranslate), R.drawable.ai_chat, true);
                     } else if (position == pluginsRow) {
                         cell.setTextAndIcon(getString(R.string.OpenExteraPlugins), R.drawable.msg_plugins, true);
-                    } else if (position == toolsRow) {
-                        cell.setTextAndIcon(getString(R.string.OpenExteraTools), R.drawable.baseline_build_outline_24, true);
                     } else if (position == otherRow) {
                         cell.setTextAndIcon(getString(R.string.OpenExteraOther), R.drawable.msg_fave, false);
                     } else if (position == whatsNewRow) {
                         String versionValue = org.telegram.messenger.BuildVars.BUILD_VERSION_STRING
-                                + (!android.text.TextUtils.isEmpty(org.telegram.messenger.BuildVars.BUILD_CHANNEL)
+                                + (!TextUtils.isEmpty(org.telegram.messenger.BuildVars.BUILD_CHANNEL)
                                         ? " · " + org.telegram.messenger.BuildVars.BUILD_CHANNEL : "");
                         cell.setTextAndValueAndIcon(getString(R.string.OpenExteraWhatsNew),
                                 versionValue, R.drawable.msg_info, true);
@@ -287,9 +621,6 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
                         cell.setTextAndValueAndIcon("NagramX",
                                 "@NagramX", R.drawable.msg_channel, false);
                     }
-                    // ВАЖНО: только после setTextAndIcon* — они сбрасывают imageLeft в 16dp.
-                    // Метрики сняты с 12.9.0 (420 dpi): иконка 88px от края экрана, текст 219px,
-                    // то есть 21dp и 71dp вместо дефолтных 16dp и 58dp.
                     cell.setImageLeft(21);
                     cell.setOffsetFromImage(71);
                     break;
@@ -315,12 +646,12 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity {
         public int getItemViewType(int position) {
             if (position == aboutRow) {
                 return TYPE_ABOUT;
+            } else if (position == updateCardRow) {
+                return TYPE_UPDATE_CARD;
             } else if (position == categoriesHeaderRow || position == linksHeaderRow
                     || position == creditsHeaderRow) {
                 return TYPE_HEADER;
             } else if (position == categoriesDividerRow || position == linksDividerRow) {
-                // Промежуток между секциями — тень фиксированной высоты. TextInfoPrivacyCell
-                // здесь держал высоту под подпись, которой нет, и оставлял пустое поле.
                 return TYPE_SHADOW;
             } else if (position == creditsDividerRow) {
                 return TYPE_INFO_PRIVACY;
