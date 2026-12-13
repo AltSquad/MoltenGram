@@ -62,6 +62,7 @@ public class SlideChooseView extends View {
     private final Theme.ResourcesProvider resourcesProvider;
 
     private boolean touchWasClose = false;
+    private boolean customHaptics = false;
 
     private Path materialPath;
     private RectF materialRect;
@@ -206,8 +207,12 @@ public class SlideChooseView extends View {
         return true;
     }
 
+    public void setCustomHaptics(boolean customHaptics) {
+        this.customHaptics = customHaptics;
+    }
+
     private void setOption(int index) {
-        if (selectedIndex != index) {
+        if (selectedIndex != index && !customHaptics) {
             AndroidUtilities.vibrateCursor(this);
         }
         selectedIndex = index;

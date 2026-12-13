@@ -8,6 +8,7 @@ import android.os.VibratorManager;
 import android.view.View;
 import android.view.ViewGroup;
 
+import app.exteraless.haptics.MoltenHaptics;
 import com.exteragram.messenger.ExteraConfig;
 
 import org.telegram.messenger.ApplicationLoader;
@@ -46,8 +47,14 @@ public final class VibratorUtils {
             return;
         }
         try {
-            vibrator.vibrate(VibrationEffect.createOneShot(
-                    milliseconds, VibrationEffect.DEFAULT_AMPLITUDE));
+            long dur = MoltenHaptics.scaleDuration(milliseconds);
+            int amp = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && vibrator.hasAmplitudeControl())
+                    ? MoltenHaptics.scaleAmplitude(255)
+                    : VibrationEffect.DEFAULT_AMPLITUDE;
+            if (dur > 0 && amp != 0) {
+                vibrator.cancel();
+                vibrator.vibrate(VibrationEffect.createOneShot(dur, amp));
+            }
         } catch (Throwable t) {
             FileLog.e("VibratorUtils shim: vibrate failed", t);
         }
@@ -71,7 +78,7 @@ public final class VibratorUtils {
     }
 
     private static Vibrator vibrator() {
-        if (!ExteraConfig.inAppVibration()) {
+        if (!MoltenHaptics.isEnabled()) {
             return null;
         }
         try {

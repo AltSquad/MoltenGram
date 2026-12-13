@@ -7,6 +7,7 @@ import android.os.Build;
 import android.os.VibrationAttributes;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.os.VibratorManager;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 
@@ -21,8 +22,8 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 
 /**
- * Unified haptic feedback helper for MoltenGram with real amplitude and duration scaling
- * across 5 user-selectable levels (Off / 25% / 50% / 75% / 100%).
+ * Unified haptic feedback helper for MoltenGram with hardware primitive composition
+ * (API 31+) and amplitude/duration scaling fallback across 4 active levels (25% / 50% / 75% / 100%).
  */
 public final class MoltenHaptics {
 
@@ -65,14 +66,16 @@ public final class MoltenHaptics {
     public @interface HapticType {
     }
 
-    private static final float SCALE_SUBTLE = 0.25f;
-    private static final float SCALE_BALANCED = 0.55f;
-    private static final float SCALE_EXPRESSIVE = 0.80f;
+    // Wide perceptual curve so each step feels clearly distinct on X-axis LRAs
+    private static final float SCALE_SUBTLE = 0.16f;
+    private static final float SCALE_BALANCED = 0.44f;
+    private static final float SCALE_EXPRESSIVE = 0.74f;
     private static final float SCALE_MAX = 1.00f;
 
     private static volatile int cachedIntensity = -1;
     private static volatile Vibrator cachedVibrator;
     private static volatile Boolean cachedHasVibrator;
+    private static volatile Boolean cachedPrimitivesSupported;
 
     private MoltenHaptics() {
     }
@@ -135,9 +138,26 @@ public final class MoltenHaptics {
         }
     }
 
+    public static int scaleAmplitude(int baseAmplitude) {
+        float scale = getIntensityScale();
+        if (baseAmplitude <= 0 || scale <= 0f) {
+            return 0;
+        }
+        int scaled = Math.round(baseAmplitude * scale);
+        return Math.max(16, Math.min(255, scaled));
+    }
+
+    public static long scaleDuration(long baseDurationMs) {
+        float scale = getIntensityScale();
+        if (baseDurationMs <= 0 || scale <= 0f) {
+            return 0L;
+        }
+        float durFactor = 0.55f + 0.90f * scale;
+        return Math.max(3L, Math.round(baseDurationMs * durFactor));
+    }
+
     /**
      * Scales an amplitude array (0..255) by the current user-selected intensity.
-     * Non-zero entries stay at least 18 so linear motors still actuate cleanly at 25%.
      */
     public static int[] scaleAmplitudes(int[] amplitudes) {
         float scale = getIntensityScale();
@@ -147,23 +167,21 @@ public final class MoltenHaptics {
             if (a <= 0 || scale <= 0f) {
                 out[i] = 0;
             } else {
-                // Boost slightly above 0.55x so 75%/100% feel noticeably stronger than default
                 float factor = scale / SCALE_BALANCED;
                 int scaled = Math.round(a * factor);
-                out[i] = Math.max(18, Math.min(255, scaled));
+                out[i] = Math.max(16, Math.min(255, scaled));
             }
         }
         return out;
     }
 
     /**
-     * Scales vibration pulse durations (even indices in waveform or single-shot timings)
-     * so devices with narrow amplitude curves still produce unmistakable strength steps.
+     * Scales vibration pulse durations (even indices in waveform or single-shot timings).
      */
     public static long[] scaleTimings(long[] timings) {
         float scale = getIntensityScale();
         long[] out = new long[timings.length];
-        float durFactor = 0.55f + 0.90f * scale; // 0.77x at 25%, 1.05x at 50%, 1.27x at 75%, 1.45x at 100%
+        float durFactor = 0.55f + 0.90f * scale;
         for (int i = 0; i < timings.length; i++) {
             long t = timings[i];
             if (t <= 0) {
@@ -233,6 +251,47 @@ public final class MoltenHaptics {
         }
     }
 
+    @HapticType
+    private static int mapFeedbackConstant(int feedbackConstant) {
+        if (feedbackConstant == HapticFeedbackConstants.LONG_PRESS) {
+            return GESTURE_START;
+        }
+        if (feedbackConstant == HapticFeedbackConstants.CLOCK_TICK) {
+            return SEGMENT_FREQUENT_TICK;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            if (feedbackConstant == HapticFeedbackConstants.TEXT_HANDLE_MOVE) {
+                return SEGMENT_FREQUENT_TICK;
+            }
+            if (feedbackConstant == HapticFeedbackConstants.VIRTUAL_KEY_RELEASE) {
+                return TOGGLE_OFF;
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (feedbackConstant == HapticFeedbackConstants.CONFIRM) {
+                return CONFIRM;
+            }
+            if (feedbackConstant == HapticFeedbackConstants.REJECT) {
+                return REJECT;
+            }
+            if (feedbackConstant == HapticFeedbackConstants.GESTURE_START) {
+                return GESTURE_START;
+            }
+            if (feedbackConstant == HapticFeedbackConstants.GESTURE_END) {
+                return GESTURE_END;
+            }
+        }
+        return CLOCK_TICK;
+    }
+
+    public static boolean performFromConstant(@Nullable View view, int feedbackConstant) {
+        return perform(view, mapFeedbackConstant(feedbackConstant), HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
+    }
+
+    public static boolean performFromConstant(@Nullable View view, int feedbackConstant, int flags) {
+        return perform(view, mapFeedbackConstant(feedbackConstant), flags);
+    }
+
     public static boolean perform(@Nullable View view, @HapticType int type) {
         return perform(view, type, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
     }
@@ -252,6 +311,40 @@ public final class MoltenHaptics {
             }
         }
         return false;
+    }
+
+    /**
+     * Fires a crisp single preview click at the current intensity when adjusting the settings slider.
+     */
+    public static boolean preview(@Nullable View view) {
+        if (!isEnabled()) {
+            return false;
+        }
+        float scale = getIntensityScale();
+        if (scale <= 0f) {
+            return false;
+        }
+        Vibrator vibrator = getVibrator();
+        if (vibrator != null && hasVibrator(vibrator)) {
+            try {
+                if (hasHardwarePrimitives(vibrator) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    VibrationEffect effect = VibrationEffect.startComposition()
+                            .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, clampPrimitiveScale(scale))
+                            .compose();
+                    vibrateEffect(vibrator, effect);
+                    return true;
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    boolean ampCtrl = vibrator.hasAmplitudeControl();
+                    int amp = ampCtrl ? computeFallbackAmplitude(scale) : VibrationEffect.DEFAULT_AMPLITUDE;
+                    long dur = Math.max(6L, Math.round(14f * (0.55f + 1.35f * scale)));
+                    vibrateEffect(vibrator, VibrationEffect.createOneShot(dur, amp));
+                    return true;
+                }
+            } catch (Throwable ignore) {
+            }
+        }
+        return confirm(view);
     }
 
     public static boolean tick(@Nullable View view) {
@@ -290,11 +383,15 @@ public final class MoltenHaptics {
         return perform(view, GESTURE_END);
     }
 
-    /**
-     * Drives the vibrator directly with explicit amplitude (1..255) and duration scaling.
-     * Unlike View.performHapticFeedback or vendor-clamped Composition primitives, this produces
-     * a real, linear physical difference across all 4 active levels on X-axis linear motors.
-     */
+    private static float clampPrimitiveScale(float scale) {
+        return Math.max(0.08f, Math.min(1.0f, scale));
+    }
+
+    private static int computeFallbackAmplitude(float scale) {
+        float clamped = Math.max(0.10f, Math.min(1.0f, scale));
+        return Math.max(18, Math.min(255, Math.round(255f * clamped)));
+    }
+
     private static boolean performScaledEffect(@HapticType int type, float scale) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || scale <= 0f) {
             return false;
@@ -304,26 +401,89 @@ public final class MoltenHaptics {
             return false;
         }
         try {
+            // Path 1: API 31+ hardware DSP primitives (Nothing Phone, Pixel, modern Qualcomm/Awinic LRAs)
+            if (hasHardwarePrimitives(vibrator) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                VibrationEffect.Composition comp = VibrationEffect.startComposition();
+                switch (type) {
+                    case SEGMENT_FREQUENT_TICK:
+                        comp.addPrimitive(
+                                scale >= 0.90f
+                                        ? VibrationEffect.Composition.PRIMITIVE_TICK
+                                        : VibrationEffect.Composition.PRIMITIVE_LOW_TICK,
+                                clampPrimitiveScale(scale * 0.85f)
+                        );
+                        break;
+                    case CLOCK_TICK:
+                    case GESTURE_END:
+                        comp.addPrimitive(
+                                VibrationEffect.Composition.PRIMITIVE_TICK,
+                                clampPrimitiveScale(scale)
+                        );
+                        break;
+                    case TOGGLE_OFF:
+                        comp.addPrimitive(
+                                VibrationEffect.Composition.PRIMITIVE_TICK,
+                                clampPrimitiveScale(scale * 0.90f)
+                        );
+                        break;
+                    case GESTURE_START:
+                        comp.addPrimitive(
+                                VibrationEffect.Composition.PRIMITIVE_CLICK,
+                                clampPrimitiveScale(scale * 0.92f)
+                        );
+                        break;
+                    case TOGGLE_ON:
+                    case CONFIRM:
+                        comp.addPrimitive(
+                                VibrationEffect.Composition.PRIMITIVE_TICK,
+                                clampPrimitiveScale(scale * 0.70f)
+                        );
+                        comp.addPrimitive(
+                                VibrationEffect.Composition.PRIMITIVE_CLICK,
+                                clampPrimitiveScale(scale),
+                                22
+                        );
+                        break;
+                    case REJECT:
+                        comp.addPrimitive(
+                                VibrationEffect.Composition.PRIMITIVE_CLICK,
+                                clampPrimitiveScale(scale)
+                        );
+                        comp.addPrimitive(
+                                VibrationEffect.Composition.PRIMITIVE_CLICK,
+                                clampPrimitiveScale(scale * 0.85f),
+                                34
+                        );
+                        break;
+                    default:
+                        comp.addPrimitive(
+                                VibrationEffect.Composition.PRIMITIVE_TICK,
+                                clampPrimitiveScale(scale)
+                        );
+                        break;
+                }
+                vibrateEffect(vibrator, comp.compose());
+                return true;
+            }
+
+            // Path 2: Fallback with wide amplitude + duration scaling
             boolean ampCtrl = vibrator.hasAmplitudeControl();
-            float clamped = Math.max(0.15f, Math.min(1.0f, scale));
-            // Perceptual amplitude curve: 25% -> 46, 55% -> 118, 80% -> 192, 100% -> 255
-            int baseAmp = ampCtrl
-                    ? Math.max(20, Math.min(255, Math.round(28f + 227f * clamped * clamped * 0.45f + 227f * clamped * 0.55f)))
-                    : VibrationEffect.DEFAULT_AMPLITUDE;
-            float durScale = 0.50f + 0.90f * clamped; // 0.72x .. 1.40x
+            float clamped = Math.max(0.10f, Math.min(1.0f, scale));
+            int baseAmp = ampCtrl ? computeFallbackAmplitude(clamped) : VibrationEffect.DEFAULT_AMPLITUDE;
+            float durScale = 0.55f + 1.35f * clamped; // 0.77x .. 1.90x
 
             VibrationEffect effect;
             switch (type) {
                 case SEGMENT_FREQUENT_TICK: {
-                    long d = Math.max(4L, Math.round(8f * durScale));
-                    int a = ampCtrl ? Math.max(18, Math.round(baseAmp * 0.78f)) : VibrationEffect.DEFAULT_AMPLITUDE;
+                    long d = Math.max(4L, Math.round(7f * durScale));
+                    int a = ampCtrl ? Math.max(16, Math.round(baseAmp * 0.80f)) : VibrationEffect.DEFAULT_AMPLITUDE;
                     effect = VibrationEffect.createOneShot(d, a);
                     break;
                 }
                 case CLOCK_TICK:
                 case GESTURE_END: {
-                    long d = Math.max(5L, Math.round(11f * durScale));
-                    int a = ampCtrl ? Math.max(22, Math.round(baseAmp * 0.88f)) : VibrationEffect.DEFAULT_AMPLITUDE;
+                    long d = Math.max(5L, Math.round(10f * durScale));
+                    int a = ampCtrl ? Math.max(18, Math.round(baseAmp * 0.90f)) : VibrationEffect.DEFAULT_AMPLITUDE;
                     effect = VibrationEffect.createOneShot(d, a);
                     break;
                 }
@@ -333,17 +493,17 @@ public final class MoltenHaptics {
                     break;
                 }
                 case TOGGLE_OFF: {
-                    long d = Math.max(6L, Math.round(13f * durScale));
-                    int a = ampCtrl ? Math.max(20, Math.round(baseAmp * 0.85f)) : VibrationEffect.DEFAULT_AMPLITUDE;
+                    long d = Math.max(6L, Math.round(12f * durScale));
+                    int a = ampCtrl ? Math.max(18, Math.round(baseAmp * 0.85f)) : VibrationEffect.DEFAULT_AMPLITUDE;
                     effect = VibrationEffect.createOneShot(d, a);
                     break;
                 }
                 case TOGGLE_ON:
                 case CONFIRM: {
-                    long d1 = Math.max(6L, Math.round(13f * durScale));
-                    long d2 = Math.max(7L, Math.round(17f * durScale));
+                    long d1 = Math.max(6L, Math.round(12f * durScale));
+                    long d2 = Math.max(7L, Math.round(16f * durScale));
                     if (ampCtrl) {
-                        int a1 = Math.max(20, Math.round(baseAmp * 0.75f));
+                        int a1 = Math.max(18, Math.round(baseAmp * 0.75f));
                         effect = VibrationEffect.createWaveform(new long[]{0, d1, 24, d2}, new int[]{0, a1, 0, baseAmp}, -1);
                     } else {
                         effect = VibrationEffect.createWaveform(new long[]{0, d1, 24, d2}, -1);
@@ -351,9 +511,9 @@ public final class MoltenHaptics {
                     break;
                 }
                 case REJECT: {
-                    long d = Math.max(10L, Math.round(20f * durScale));
+                    long d = Math.max(10L, Math.round(18f * durScale));
                     if (ampCtrl) {
-                        int a2 = Math.max(20, Math.round(baseAmp * 0.85f));
+                        int a2 = Math.max(18, Math.round(baseAmp * 0.85f));
                         effect = VibrationEffect.createWaveform(new long[]{0, d, 32, d}, new int[]{0, baseAmp, 0, a2}, -1);
                     } else {
                         effect = VibrationEffect.createWaveform(new long[]{0, d, 32, d}, -1);
@@ -361,7 +521,7 @@ public final class MoltenHaptics {
                     break;
                 }
                 default: {
-                    long d = Math.max(5L, Math.round(12f * durScale));
+                    long d = Math.max(5L, Math.round(11f * durScale));
                     effect = VibrationEffect.createOneShot(d, baseAmp);
                     break;
                 }
@@ -375,6 +535,10 @@ public final class MoltenHaptics {
 
     @SuppressWarnings("deprecation")
     private static void vibrateEffect(Vibrator vibrator, VibrationEffect effect) {
+        try {
+            vibrator.cancel();
+        } catch (Throwable ignore) {
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH));
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -398,7 +562,15 @@ public final class MoltenHaptics {
             return null;
         }
         try {
-            v = (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                VibratorManager manager = (VibratorManager) context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+                if (manager != null) {
+                    v = manager.getDefaultVibrator();
+                }
+            }
+            if (v == null) {
+                v = (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
+            }
             cachedVibrator = v;
             return v;
         } catch (Throwable ignore) {
@@ -419,5 +591,26 @@ public final class MoltenHaptics {
         }
         cachedHasVibrator = has;
         return has;
+    }
+
+    private static boolean hasHardwarePrimitives(Vibrator vibrator) {
+        Boolean cached = cachedPrimitivesSupported;
+        if (cached != null) {
+            return cached;
+        }
+        boolean supported = false;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                supported = vibrator.areAllPrimitivesSupported(
+                        VibrationEffect.Composition.PRIMITIVE_LOW_TICK,
+                        VibrationEffect.Composition.PRIMITIVE_TICK,
+                        VibrationEffect.Composition.PRIMITIVE_CLICK
+                );
+            } catch (Throwable ignore) {
+                supported = false;
+            }
+        }
+        cachedPrimitivesSupported = supported;
+        return supported;
     }
 }

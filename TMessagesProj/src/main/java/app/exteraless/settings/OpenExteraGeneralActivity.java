@@ -206,7 +206,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
         disableNumberRoundingRow = addRow("disableNumberRounding");
         formatTimeWithSecondsRow = addRow("formatTimeWithSeconds");
         inAppVibrationRow = addRow("inAppVibration");
-        hapticsIntensityRow = addRow("hapticsIntensity", "MoltenHapticsIntensity");
+        hapticsIntensityRow = !NekoConfig.disableVibration.Bool() ? addRow("hapticsIntensity", "MoltenHapticsIntensity") : -1;
         filterZalgoRow = addRow("filterZalgo");
         allowScreenshotsRow = addRow("allowScreenshots");
         generalDividerRow = addRow();
@@ -571,6 +571,20 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
         if (position == formatTimeWithSecondsRow) {
             LocaleController.getInstance().recreateFormatters();
             rebuildAll();
+        }
+        if (position == inAppVibrationRow) {
+            if (shown && app.exteraless.haptics.MoltenHaptics.getIntensity() == app.exteraless.haptics.MoltenHaptics.INTENSITY_OFF) {
+                app.exteraless.haptics.MoltenHaptics.setIntensity(app.exteraless.haptics.MoltenHaptics.INTENSITY_BALANCED);
+            }
+            final int wasHapticsRow = hapticsIntensityRow;
+            updateRows();
+            if (listAdapter != null) {
+                if (wasHapticsRow != -1 && hapticsIntensityRow == -1) {
+                    listAdapter.notifyItemRemoved(wasHapticsRow);
+                } else if (wasHapticsRow == -1 && hapticsIntensityRow != -1) {
+                    listAdapter.notifyItemInserted(hapticsIntensityRow);
+                }
+            }
         }
         if (position == filterZalgoRow) {
             // Подпись секции показывает результат работы фильтра, значит меняется вместе с ним.
@@ -1426,19 +1440,25 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
                 case TYPE_SLIDE: {
                     SlideChooseView slide = (SlideChooseView) holder.itemView;
                     if (position == hapticsIntensityRow) {
+                        slide.setCustomHaptics(true);
                         slide.setCallback(index -> {
-                            app.exteraless.haptics.MoltenHaptics.setIntensity(index);
-                            if (index > app.exteraless.haptics.MoltenHaptics.INTENSITY_OFF) {
-                                app.exteraless.haptics.MoltenHaptics.confirm(slide);
-                            }
+                            int level = index + app.exteraless.haptics.MoltenHaptics.INTENSITY_SUBTLE;
+                            app.exteraless.haptics.MoltenHaptics.setIntensity(level);
+                            app.exteraless.haptics.MoltenHaptics.preview(slide);
                         });
-                        slide.setOptions(app.exteraless.haptics.MoltenHaptics.getIntensity(),
-                                getString(R.string.OEGeneralSpeedOff),
+                        int curIntensity = app.exteraless.haptics.MoltenHaptics.getIntensity();
+                        if (curIntensity <= app.exteraless.haptics.MoltenHaptics.INTENSITY_OFF) {
+                            curIntensity = app.exteraless.haptics.MoltenHaptics.INTENSITY_BALANCED;
+                            app.exteraless.haptics.MoltenHaptics.setIntensity(curIntensity);
+                        }
+                        int slideIndex = Math.max(0, Math.min(3, curIntensity - app.exteraless.haptics.MoltenHaptics.INTENSITY_SUBTLE));
+                        slide.setOptions(slideIndex,
                                 "25%",
                                 "50%",
                                 "75%",
                                 "100%");
                     } else {
+                        slide.setCustomHaptics(false);
                         slide.setCallback(index -> GeneralConfig.downloadSpeedBoost.setConfigInt(index));
                         slide.setOptions(GeneralConfig.downloadSpeedBoost.Int(),
                                 getString(R.string.OEGeneralSpeedOff),

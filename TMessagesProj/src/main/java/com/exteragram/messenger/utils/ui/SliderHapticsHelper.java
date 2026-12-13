@@ -20,11 +20,12 @@ import android.os.SystemClock;
 import android.os.VibrationAttributes;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.os.VibratorManager;
 import android.view.MotionEvent;
 import android.view.VelocityTracker;
 import android.view.View;
 
-import com.exteragram.messenger.ExteraConfig;
+import app.exteraless.haptics.MoltenHaptics;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
@@ -73,7 +74,7 @@ public final class SliderHapticsHelper {
     }
 
     public void onDrag(View view, float progress, int stepsCount, boolean stepChanged, boolean stop) {
-        if (view == null || !ExteraConfig.getInAppVibration() || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+        if (view == null || !MoltenHaptics.isEnabled() || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             return;
         }
         final boolean atLower = progress <= 0f;
@@ -115,7 +116,8 @@ public final class SliderHapticsHelper {
             return;
         }
         final float v = Math.min(velocity / MAX_VELOCITY, 1f);
-        final float scale = (float) Math.pow(PROGRESS_DRAG_MAX_SCALE * progress * progress + VELOCITY_MAX_BUMP * v * v, EXPONENT);
+        final float rawScale = (float) Math.pow(PROGRESS_DRAG_MAX_SCALE * progress * progress + VELOCITY_MAX_BUMP * v * v, EXPONENT);
+        final float scale = Math.max(0.04f, Math.min(1f, rawScale * MoltenHaptics.getIntensityScale()));
         if (scale <= 0f) {
             return;
         }
@@ -142,25 +144,27 @@ public final class SliderHapticsHelper {
             return;
         }
         final float v = Math.min(velocity / MAX_VELOCITY, 1f);
-        final float scale = (float) Math.pow((UPPER_BOOKEND_SCALE - LOWER_BOOKEND_SCALE) * v * v + LOWER_BOOKEND_SCALE, EXPONENT);
+        final float rawScale = (float) Math.pow((UPPER_BOOKEND_SCALE - LOWER_BOOKEND_SCALE) * v * v + LOWER_BOOKEND_SCALE, EXPONENT);
+        final float scale = Math.max(0.06f, Math.min(1f, rawScale * MoltenHaptics.getIntensityScale()));
         vibrate(VibrationEffect.startComposition()
             .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, scale)
             .compose());
     }
 
     public static boolean vibratePrimitive(int primitive, float scale) {
-        if (!ExteraConfig.getInAppVibration()) {
+        if (!MoltenHaptics.isEnabled()) {
             return true;
         }
         if (!isSupported()) {
             return false;
         }
-        vibrate(VibrationEffect.startComposition().addPrimitive(primitive, scale).compose());
+        float scaled = Math.max(0.06f, Math.min(1f, scale * MoltenHaptics.getIntensityScale()));
+        vibrate(VibrationEffect.startComposition().addPrimitive(primitive, scaled).compose());
         return true;
     }
 
     public static void startLongPressRamp(long durationMs) {
-        if (!ExteraConfig.getInAppVibration() || !isSupported()) {
+        if (!MoltenHaptics.isEnabled() || !isSupported()) {
             return;
         }
         final int steps = Math.max(1, (int) (durationMs / RAMP_STEP_MS));
@@ -168,7 +172,8 @@ public final class SliderHapticsHelper {
         final VibrationEffect.Composition composition = VibrationEffect.startComposition();
         for (int i = 0; i < steps; i++) {
             final float t = (i + 1f) / steps;
-            composition.addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, AndroidUtilities.lerp(RAMP_START_SCALE, RAMP_END_SCALE, t * t), i == 0 ? 0 : delay);
+            float rampScale = Math.max(0.04f, Math.min(1f, AndroidUtilities.lerp(RAMP_START_SCALE, RAMP_END_SCALE, t * t) * MoltenHaptics.getIntensityScale()));
+            composition.addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, rampScale, i == 0 ? 0 : delay);
         }
         vibrate(composition.compose());
         rampEndTime = SystemClock.elapsedRealtime() + durationMs;
@@ -188,8 +193,16 @@ public final class SliderHapticsHelper {
     }
 
     private static Vibrator vibrator() {
-        if (vibrator == null) {
-            vibrator = ApplicationLoader.applicationContext.getSystemService(Vibrator.class);
+        if (vibrator == null && ApplicationLoader.applicationContext != null) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                VibratorManager manager = (VibratorManager) ApplicationLoader.applicationContext.getSystemService(android.content.Context.VIBRATOR_MANAGER_SERVICE);
+                if (manager != null) {
+                    vibrator = manager.getDefaultVibrator();
+                }
+            }
+            if (vibrator == null) {
+                vibrator = ApplicationLoader.applicationContext.getSystemService(Vibrator.class);
+            }
         }
         return vibrator;
     }
