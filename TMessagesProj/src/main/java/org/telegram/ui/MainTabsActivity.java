@@ -1049,7 +1049,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             args.putBoolean("needPhonebook", true);
             args.putBoolean("needFinishFragment", false);
             args.putBoolean("hasMainTabs", true);
-            return prepareTabFragment(new ContactsActivity(args));
+            ContactsActivity contactsActivity = new ContactsActivity(args);
+            contactsActivity.setOnFloatingButtonVisibilityChanged(this::checkUi_expressiveToolbarShift);
+            return prepareTabFragment(contactsActivity);
         } else if (position == getPositionCallsOrSettings()) {
             if (callsTabShown) {
                 Bundle args = new Bundle();
@@ -1518,7 +1520,14 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (!newsTabShown && !isFeedTabEnabled() && !MainTabsHelper.isContactsTabHidden()) {
             final int posContacts = getPositionContacts();
             if (posContacts >= 0) {
-                fabFactor = Math.max(fabFactor, 1f - MathUtils.clamp(Math.abs(posContacts - animatedPos), 0f, 1f));
+                boolean contactsHasFab = false;
+                final FragmentState contactsState = fragmentsArr.get(posContacts);
+                if (contactsState != null && contactsState.fragment instanceof ContactsActivity) {
+                    contactsHasFab = ((ContactsActivity) contactsState.fragment).isFloatingButtonVisible();
+                }
+                if (contactsHasFab) {
+                    fabFactor = Math.max(fabFactor, 1f - MathUtils.clamp(Math.abs(posContacts - animatedPos), 0f, 1f));
+                }
             }
         }
         if (MainTabsHelper.isCallsTabShown(currentAccount)) {

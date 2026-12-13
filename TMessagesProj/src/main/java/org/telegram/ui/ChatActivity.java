@@ -1976,6 +1976,16 @@ public class ChatActivity extends BaseFragment implements
             MessageObject.GroupedMessages groupedMessages = groupedMessagesMap.get(groupId);
             return groupedMessages != null && groupedMessages.messages.size() > 1;
         }
+
+        @Override
+        public void willHidePhotoViewer() {
+            if (contentView != null) {
+                contentView.invalidate();
+            }
+            if (chatListView != null) {
+                chatListView.invalidate();
+            }
+        }
     };
     private PhotoViewer.PhotoViewerProvider photoViewerPaidMediaProvider = new PhotoViewer.EmptyPhotoViewerProvider() {
 
@@ -20435,7 +20445,6 @@ public class ChatActivity extends BaseFragment implements
         private float getScrimHeaderBottom() {
             if (actionBar != null && actionBar.getVisibility() == View.VISIBLE && scrimView != actionBar.getBackButton()) {
                 float bottom = Math.max(0f, actionBar.getY() + actionBar.getMeasuredHeight());
-                bottom += finalTopPanelHeight(getTopPanelHeightWithPadding(dp(7)));
                 if (topicsTabs != null) {
                     bottom += getTopicTabsSideSize(TopicsTabsView.Position.TOP);
                 }
@@ -20840,7 +20849,6 @@ public class ChatActivity extends BaseFragment implements
             }
             if (getTag(BlurBehindDrawable.TAG_DRAWING_AS_BACKGROUND) == null && shouldKeepChromeAboveScrim()) {
                 boolean deferChrome = (!switchingFromTopics && child == actionBar)
-                        || child == topPanelLayout
                         || child == actionBarSearchTags
                         || child == hashtagSearchTabs
                         || (child == chatInputViewsContainer && (instantCameraView == null || instantCameraView.getVisibility() != VISIBLE));
@@ -21276,6 +21284,13 @@ public class ChatActivity extends BaseFragment implements
                             if (cell != null && scrimGroup == null) {
                                 cell.drawCompactScrimBackground(canvas, scrimViewProgress);
                             }
+                            if (cell != null && !cell.getPhotoImage().getVisible()) {
+                                if (!PhotoViewer.hasInstance() || !PhotoViewer.getInstance().isVisible()) {
+                                    cell.getPhotoImage().setVisible(true, false);
+                                } else {
+                                    invalidate();
+                                }
+                            }
                             child.draw(canvas);
                             if (cell != null && cell.hasOutboundsContent()) {
                                 canvas.save();
@@ -21511,9 +21526,6 @@ public class ChatActivity extends BaseFragment implements
                 long chromeDrawingTime = SystemClock.uptimeMillis();
                 if (hashtagSearchTabs != null && hashtagSearchTabs.getVisibility() == View.VISIBLE) {
                     super.drawChild(canvas, hashtagSearchTabs, chromeDrawingTime);
-                }
-                if (topPanelLayout != null && topPanelLayout.getVisibility() == View.VISIBLE) {
-                    super.drawChild(canvas, topPanelLayout, chromeDrawingTime);
                 }
                 if (actionBarSearchTags != null && actionBarSearchTags.getVisibility() == View.VISIBLE) {
                     super.drawChild(canvas, actionBarSearchTags, chromeDrawingTime);

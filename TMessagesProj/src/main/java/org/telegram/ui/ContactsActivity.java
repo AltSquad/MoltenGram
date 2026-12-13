@@ -130,6 +130,16 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
 
     private FragmentFloatingButton floatingButton;
     private boolean floatingButtonVisibleByScroll = true;
+    private Runnable onFloatingButtonVisibilityChanged;
+
+    public void setOnFloatingButtonVisibilityChanged(Runnable callback) {
+        onFloatingButtonVisibilityChanged = callback;
+    }
+
+    public boolean isFloatingButtonVisible() {
+        return floatingButton != null && listViewAdapter != null
+                && floatingButtonVisibleByScroll && !searching && !listViewAdapter.isEmpty();
+    }
     private SizeNotifierFrameLayout contentView;
 
     private boolean searchWas;
@@ -1432,6 +1442,9 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
     private void checkUi_floatingButtonVisible() {
         if (floatingButton != null && listViewAdapter != null) {
             floatingButton.setButtonVisible(floatingButtonVisibleByScroll && !searching && !listViewAdapter.isEmpty(), true);
+        }
+        if (onFloatingButtonVisibilityChanged != null) {
+            onFloatingButtonVisibilityChanged.run();
         }
     }
 
