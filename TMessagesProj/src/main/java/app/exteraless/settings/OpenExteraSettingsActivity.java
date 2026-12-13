@@ -395,7 +395,7 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity impleme
             textColumn.addView(subtitleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 0));
 
             wavyProgressView = new LinearWavyProgressView(context);
-            card.addView(wavyProgressView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 14, 0, 14, 0, 0));
+            card.addView(wavyProgressView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 18, 0, 14, 0, 0));
 
             actionsRow = new LinearLayout(context);
             actionsRow.setOrientation(LinearLayout.HORIZONTAL);

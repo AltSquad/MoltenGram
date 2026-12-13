@@ -257,16 +257,26 @@ public class ShizukuController {
     }
 
     private void detectRootManager(String suBin) {
-        String verRaw = runVersionProbe(suBin, "-v");
+        String verRaw = runVersionProbe(suBin, "-v") + " " + runVersionProbe(suBin, "-V");
         String v = verRaw.toLowerCase(Locale.ROOT);
 
         Context ctx = ApplicationLoader.applicationContext;
         PackageManager pm = ctx != null ? ctx.getPackageManager() : null;
 
-        // 1. Check explicit fork/manager signatures first (SukiSU & KernelSU Next report "KernelSU" in su -v)
-        if (v.contains("sukisu") || (pm != null && (isPkgInstalled(pm, "com.sukisu.ultra")
+        // 1. Check explicit KernelSU forks & managers first (forks often report "KernelSU" in su -v)
+        if (v.contains("resukisu") || (pm != null && (isPkgInstalled(pm, "com.resukisu.resukisu")
+                || isPkgInstalled(pm, "org.bakasu.bakasu")))) {
+            rootManagerType = RootManagerType.SUKISU;
+            rootManagerName = "ReSukiSU";
+            return;
+        }
+        if (v.contains("sukisu") || (pm != null && (isPkgInstalled(pm, "com.sukisu.nova")
+                || isPkgInstalled(pm, "com.sukisu.nova.pr")
+                || isPkgInstalled(pm, "com.sukisu.ultra")
                 || isPkgInstalled(pm, "me.shirk.sukisu")
-                || isPkgInstalled(pm, "com.shirk.sukisu")))) {
+                || isPkgInstalled(pm, "com.shirk.sukisu")
+                || isPkgInstalled(pm, "com.shirk.neko.kernelsu")
+                || isPkgInstalled(pm, "com.shirkneko.kernelsu")))) {
             rootManagerType = RootManagerType.SUKISU;
             rootManagerName = "SukiSU Ultra";
             return;
@@ -275,6 +285,18 @@ public class ShizukuController {
                 || isPkgInstalled(pm, "com.rifsxd.ksunext.debug")))) {
             rootManagerType = RootManagerType.KERNELSU_NEXT;
             rootManagerName = "KernelSU Next";
+            return;
+        }
+        if (v.contains("rksu") || (pm != null && (isPkgInstalled(pm, "me.rsuntk.kernelsu")
+                || isPkgInstalled(pm, "com.rsuntk.kernelsu")))) {
+            rootManagerType = RootManagerType.KERNELSU;
+            rootManagerName = "RKSU";
+            return;
+        }
+        if (v.contains("wild") || (pm != null && (isPkgInstalled(pm, "com.wild.kernelsu")
+                || isPkgInstalled(pm, "me.wild.kernelsu")))) {
+            rootManagerType = RootManagerType.KERNELSU;
+            rootManagerName = "Wild KSU";
             return;
         }
         if (v.contains("apatch") || (pm != null && (isPkgInstalled(pm, "me.bmax.apatch")
@@ -288,8 +310,51 @@ public class ShizukuController {
             rootManagerName = "Kitsune Mask";
             return;
         }
-        if (v.contains("kernelsu") || v.contains("ksu") || "/data/adb/ksu/bin/su".equals(suBin)
-                || (pm != null && (isPkgInstalled(pm, "me.weishu.kernelsu") || isPkgInstalled(pm, "com.weishu.kernelsu")))) {
+
+        // 2. Check KernelSU packages that reuse me.weishu.kernelsu (e.g. MKSU, KowSU, custom forks) via their app label
+        if (pm != null) {
+            for (String ksuPkg : new String[]{"me.weishu.kernelsu", "me.weishu.kernelsu.pr", "com.weishu.kernelsu"}) {
+                if (isPkgInstalled(pm, ksuPkg)) {
+                    String label = getInstalledAppLabel(pm, ksuPkg);
+                    String lower = label != null ? label.toLowerCase(Locale.ROOT) : "";
+                    if (lower.contains("resukisu")) {
+                        rootManagerType = RootManagerType.SUKISU;
+                        rootManagerName = "ReSukiSU";
+                    } else if (lower.contains("sukisu")) {
+                        rootManagerType = RootManagerType.SUKISU;
+                        rootManagerName = label;
+                    } else if (lower.contains("next") || lower.contains("ksun")) {
+                        rootManagerType = RootManagerType.KERNELSU_NEXT;
+                        rootManagerName = label;
+                    } else if (!TextUtils.isEmpty(label) && !"kernelsu".equalsIgnoreCase(label)) {
+                        rootManagerType = RootManagerType.KERNELSU;
+                        rootManagerName = label;
+                    } else if (v.contains("mksu")) {
+                        rootManagerType = RootManagerType.KERNELSU;
+                        rootManagerName = "MKSU";
+                    } else if (v.contains("kowsu")) {
+                        rootManagerType = RootManagerType.KERNELSU;
+                        rootManagerName = "KowSU";
+                    } else {
+                        rootManagerType = RootManagerType.KERNELSU;
+                        rootManagerName = "KernelSU";
+                    }
+                    return;
+                }
+            }
+        }
+
+        if (v.contains("mksu")) {
+            rootManagerType = RootManagerType.KERNELSU;
+            rootManagerName = "MKSU";
+            return;
+        }
+        if (v.contains("kowsu")) {
+            rootManagerType = RootManagerType.KERNELSU;
+            rootManagerName = "KowSU";
+            return;
+        }
+        if (v.contains("kernelsu") || v.contains("ksu") || "/data/adb/ksu/bin/su".equals(suBin)) {
             rootManagerType = RootManagerType.KERNELSU;
             rootManagerName = "KernelSU";
             return;
@@ -308,6 +373,15 @@ public class ShizukuController {
 
         rootManagerType = RootManagerType.GENERIC;
         rootManagerName = "Root";
+    }
+
+    private static String getInstalledAppLabel(PackageManager pm, String pkg) {
+        try {
+            CharSequence cs = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0));
+            return cs != null ? cs.toString().trim() : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     private static boolean isPkgInstalled(PackageManager pm, String pkg) {

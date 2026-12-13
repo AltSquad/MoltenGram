@@ -14,8 +14,9 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 /**
- * Material 3 Linear Wavy Progress Indicator.
- * Draws an animated sinusoidal wave on the loaded portion and a straight track with dot on the remaining portion.
+ * Material 3 Expressive Linear Wavy Progress Indicator.
+ * Draws an animated sinusoidal wave on the loaded portion and a straight track
+ * with an opaque stop indicator dot inscribed in the track end cap.
  */
 public class LinearWavyProgressView extends View {
 
@@ -23,6 +24,7 @@ public class LinearWavyProgressView extends View {
 
     private final Paint wavePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint stopDotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
 
     private float progress = 0f;
@@ -50,18 +52,23 @@ public class LinearWavyProgressView extends View {
             defColor = 0xFF2196F3;
         }
         activeColor = defColor;
-        trackColor = androidx.core.graphics.ColorUtils.setAlphaComponent(defColor, 45);
+        trackColor = androidx.core.graphics.ColorUtils.setAlphaComponent(defColor, 56);
+
+        float strokeW = dp(4.0f);
 
         wavePaint.setStyle(Paint.Style.STROKE);
-        wavePaint.setStrokeWidth(dp(3.5f));
+        wavePaint.setStrokeWidth(strokeW);
         wavePaint.setStrokeCap(Paint.Cap.ROUND);
         wavePaint.setStrokeJoin(Paint.Join.ROUND);
         wavePaint.setColor(activeColor);
 
         trackPaint.setStyle(Paint.Style.STROKE);
-        trackPaint.setStrokeWidth(dp(3.5f));
+        trackPaint.setStrokeWidth(strokeW);
         trackPaint.setStrokeCap(Paint.Cap.ROUND);
         trackPaint.setColor(trackColor);
+
+        stopDotPaint.setStyle(Paint.Style.FILL);
+        stopDotPaint.setColor(activeColor);
     }
 
     public void setColors(int active, int track) {
@@ -69,6 +76,7 @@ public class LinearWavyProgressView extends View {
         this.trackColor = track;
         wavePaint.setColor(active);
         trackPaint.setColor(track);
+        stopDotPaint.setColor(active | 0xFF000000);
         invalidate();
     }
 
@@ -113,19 +121,20 @@ public class LinearWavyProgressView extends View {
 
         phase = (phase + 6f * dt) % TAU;
 
-        float strokeW = dp(2.2f);
+        float strokeW = dp(4.0f);
         wavePaint.setStrokeWidth(strokeW);
         trackPaint.setStrokeWidth(strokeW);
 
         float cy = getHeight() / 2f;
-        float left = dp(4);
-        float right = getWidth() - dp(4);
+        float capRadius = strokeW / 2f;
+        float left = dp(3) + capRadius;
+        float right = getWidth() - dp(3) - capRadius;
         float w = right - left;
         if (w <= 0) return;
 
         float x = left + animatedProgress * w;
-        float amplitude = dp(2.0f);
-        float lambda = dp(16.0f);
+        float amplitude = dp(2.6f);
+        float lambda = dp(22.0f);
         float step = dp(1.5f);
 
         float waveEnd = Math.max(left, x);
@@ -148,13 +157,12 @@ public class LinearWavyProgressView extends View {
             canvas.drawPath(path, wavePaint);
         }
 
-        // Draw remaining inactive track
+        // Draw remaining inactive track and opaque stop dot inscribed in the track end cap
         float stopX = right;
-        float restX = Math.min(stopX, waveEnd + dp(4));
+        float restX = Math.min(stopX, waveEnd + dp(6));
         if (restX < stopX) {
             canvas.drawLine(restX, cy, stopX, cy, trackPaint);
-            // End dot on inactive track
-            canvas.drawCircle(stopX, cy, strokeW / 2f, trackPaint);
+            canvas.drawCircle(stopX, cy, capRadius, stopDotPaint);
         }
 
         if (isAnimating && getVisibility() == VISIBLE) {
