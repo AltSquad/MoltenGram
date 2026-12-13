@@ -442,11 +442,11 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
                         boolean hasShizuku = sc.hasShizukuPermission();
                         String statusStr;
                         if (hasRoot && hasShizuku) {
-                            statusStr = getString(R.string.ShizukuStatusConnected) + " (Shizuku + " + sc.getRootManagerName() + ")";
+                            statusStr = sc.getRootManagerName() + " + Shizuku";
                         } else if (hasRoot) {
-                            statusStr = getString(R.string.ShizukuStatusConnected) + " (" + sc.getRootManagerName() + ")";
+                            statusStr = sc.getRootManagerName();
                         } else if (hasShizuku) {
-                            statusStr = getString(R.string.ShizukuStatusConnected);
+                            statusStr = "Shizuku";
                         } else if (sc.isShizukuAvailable()) {
                             statusStr = getString(R.string.ShizukuStatusPermissionRequired);
                         } else {
@@ -456,7 +456,7 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
                                 ? LocaleController.getInstance().getCurrentLocaleInfo().pluralLangCode : "en";
                         boolean ru = "ru".equals(lang) || "uk".equals(lang) || "be".equals(lang);
                         cell.setTextAndValueAndIcon(ru ? "Shizuku и Root" : "Shizuku & Root", statusStr,
-                                hasRoot ? R.drawable.msg_root_su : R.drawable.msg_permissions, false);
+                                sc.getStatusIconRes(), false);
                     } else if (position == cloudRow) {
                         cell.setColors(Theme.key_windowBackgroundWhiteGrayIcon, Theme.key_windowBackgroundWhiteBlackText);
                         cell.setTextAndIcon(getString(R.string.OECloudTitle), R.drawable.cloud_sync, true);

@@ -25,6 +25,22 @@ public class ShizukuConfig {
         prefs = ApplicationLoader.applicationContext.getSharedPreferences("shizuku_config", Context.MODE_PRIVATE);
     }
 
+    public boolean isRootEnabled() {
+        return prefs.getBoolean("root_enabled", true);
+    }
+
+    public void setRootEnabled(boolean enabled) {
+        prefs.edit().putBoolean("root_enabled", enabled).apply();
+    }
+
+    public boolean isShizukuEnabled() {
+        return prefs.getBoolean("shizuku_enabled", true);
+    }
+
+    public void setShizukuEnabled(boolean enabled) {
+        prefs.edit().putBoolean("shizuku_enabled", enabled).apply();
+    }
+
     public boolean isSilentUpdatesEnabled() {
         return prefs.getBoolean("silent_updates", true);
     }

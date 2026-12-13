@@ -755,22 +755,22 @@ public class MoltenGramOtaManager {
         return 0;
     }
 
+    public static boolean isTrustedOtaUrl(URL url) {
+        if (url == null || !"https".equalsIgnoreCase(url.getProtocol())) {
+            return false;
+        }
+        String host = url.getHost();
+        if (TextUtils.isEmpty(host)) {
+            return false;
+        }
+        String h = host.toLowerCase(java.util.Locale.US);
+        return h.equals("github.com") || h.endsWith(".github.com")
+                || h.equals("githubusercontent.com") || h.endsWith(".githubusercontent.com")
+                || h.equals("moltenstar.space") || h.endsWith(".moltenstar.space");
+    }
+
     public static boolean verifyApkFile(Context context, File apkFile) {
-        if (context == null || apkFile == null || !apkFile.exists() || apkFile.length() <= 0) {
-            return false;
-        }
-        try {
-            PackageManager pm = context.getPackageManager();
-            android.content.pm.PackageInfo info = pm.getPackageArchiveInfo(apkFile.getAbsolutePath(), 0);
-            if (info == null || TextUtils.isEmpty(info.packageName)) {
-                return false;
-            }
-            long apkCode = Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
-            return apkCode > BuildConfig.VERSION_CODE;
-        } catch (Throwable t) {
-            FileLog.e("Failed to verify apk archive: " + apkFile, t);
-            return false;
-        }
+        return app.exteraless.shizuku.ShizukuController.verifySelfUpdateApk(context, apkFile, true);
     }
 
     public static boolean isNewerVersion(String remoteVer, long remoteTimestamp, String remoteCommit) {
@@ -1001,9 +1001,15 @@ public class MoltenGramOtaManager {
                         }
 
                         URL url = new URL(pendingUpdate.downloadUrl);
+                        if (!isTrustedOtaUrl(url)) {
+                            throw new java.io.IOException("Untrusted OTA download URL: " + url.getHost());
+                        }
                         int redirects = 0;
                         int status = -1;
                         while (redirects < 6) {
+                            if (!isTrustedOtaUrl(url)) {
+                                throw new java.io.IOException("Untrusted OTA redirect host: " + url.getHost());
+                            }
                             conn = (HttpURLConnection) url.openConnection();
                             conn.setRequestProperty("User-Agent", "MoltenGram/" + BuildConfig.BUILD_VERSION_STRING + " (Android)");
                             if (offset > 0) {
@@ -1337,7 +1343,8 @@ public class MoltenGramOtaManager {
             return;
         }
 
-        if (app.exteraless.shizuku.ShizukuController.getInstance().isAvailable()
+        if (app.exteraless.shizuku.ShizukuConfig.getInstance().isSilentUpdatesEnabled()
+                && app.exteraless.shizuku.ShizukuController.getInstance().isAvailable()
                 && app.exteraless.shizuku.ShizukuController.getInstance().hasPermission()) {
             installWithShizuku(activity, apkFile, listener);
             return;
@@ -1359,7 +1366,7 @@ public class MoltenGramOtaManager {
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.appUpdateAvailable);
 
         Utilities.globalQueue.postRunnable(() -> {
-            app.exteraless.shizuku.ShizukuController.getInstance().silentInstallApk(apkFile, new app.exteraless.shizuku.ShizukuController.InstallListener() {
+            app.exteraless.shizuku.ShizukuController.getInstance().silentInstallSelfUpdate(apkFile, new app.exteraless.shizuku.ShizukuController.InstallListener() {
                 @Override
                 public void onProgress(int percent) {
                     AndroidUtilities.runOnUIThread(() -> {
