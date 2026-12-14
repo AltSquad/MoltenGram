@@ -284,22 +284,20 @@ object AppearanceConfig {
 
     @JvmStatic
     fun isCurrentThemeAmoled(): Boolean {
-        if (!Theme.isCurrentThemeDark()) return false
-        val active = Theme.getActiveTheme()
-        if (active != null) {
-            val name = active.name ?: ""
-            val asset = active.assetName ?: ""
-            if (name.contains("AMOLED", ignoreCase = true)
-                || asset.contains("amoled", ignoreCase = true)
-                || name.equals("Monet Black", ignoreCase = true)
-            ) {
-                return true
-            }
-            // Built-in non-AMOLED themes (including Monet Dark / Night / Dark Blue)
-            // must never be misclassified as AMOLED from stale previous-theme colors.
-            if (active.isMonet() || asset.isNotEmpty()) {
-                return false
-            }
+        if (!Theme.isEffectiveThemeDarkForMonet()) return false
+        val active = Theme.getParsingTheme() ?: Theme.getActiveTheme() ?: return false
+        val name = active.name ?: ""
+        val asset = active.assetName ?: ""
+        if (name.contains("AMOLED", ignoreCase = true)
+            || asset.contains("amoled", ignoreCase = true)
+            || name.equals("Monet Black", ignoreCase = true)
+        ) {
+            return true
+        }
+        // Built-in non-AMOLED themes (including Monet Dark / Night / Dark Blue)
+        // must never be misclassified as AMOLED from stale previous-theme colors.
+        if (active.isMonet() || asset.isNotEmpty()) {
+            return false
         }
         val bg = Theme.getColor(Theme.key_windowBackgroundWhite)
         val gray = Theme.getColor(Theme.key_windowBackgroundGray)

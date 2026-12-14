@@ -6474,7 +6474,7 @@ public class Theme {
     }
 
     public static boolean isCurrentThemeDark() {
-        return currentTheme.isDark();
+        return currentTheme != null && currentTheme.isDark();
     }
 
     public static boolean isCurrentThemeMonet() {
@@ -7589,7 +7589,9 @@ public class Theme {
         if (active != null) {
             return active.isDarkWithoutParse();
         }
-        return false;
+        Context context = ApplicationLoader.applicationContext;
+        return context != null && (context.getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
     }
 
     public static void getThemeFileValuesInBackground(File file, String assetName, String[] wallpaperLink, Utilities.Callback<SparseIntArray> onDone) {
@@ -10355,7 +10357,8 @@ public class Theme {
     }
 
     public static boolean isCurrentThemeDay() {
-        return !getActiveTheme().isDark();
+        ThemeInfo active = getActiveTheme();
+        return active == null || !active.isDark();
     }
 
     public static boolean isHome(ThemeAccent accent) {
