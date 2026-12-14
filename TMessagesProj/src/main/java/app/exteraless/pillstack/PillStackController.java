@@ -63,7 +63,7 @@ public class PillStackController implements PillStackEvents.Listener {
             }
         });
 
-        if (editText != null) {
+        if (editText != null && !(container instanceof org.telegram.ui.Components.FragmentSearchField)) {
             editText.addTextChangedListener(new TextWatcher() {
                 @Override
                 public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
@@ -157,15 +157,33 @@ public class PillStackController implements PillStackEvents.Listener {
         updateVisibility();
     }
 
-    /** Пока в поиске что-то набрано или видна кнопка очистки, пилюли прячутся, чтобы не мешать. */
+    public void setVisibilityFactor(float factor) {
+        if (stackView != null) {
+            stackView.setVisibilityFactor(factor);
+        }
+    }
+
+    public void setTouchEnabled(boolean enabled) {
+        if (stackView != null) {
+            stackView.setEnabled(enabled);
+        }
+    }
+
+    /** Пока в поиске открыт крестик или что-то набрано, пилюли прячутся, чтобы не мешать. */
     public void updateVisibility() {
         if (stackView == null) {
             return;
         }
+        if (container instanceof org.telegram.ui.Components.FragmentSearchField) {
+            org.telegram.ui.Components.FragmentSearchField field = (org.telegram.ui.Components.FragmentSearchField) container;
+            boolean hidden = field.isCloseButtonVisible();
+            stackView.setEnabled(!hidden);
+            stackView.setVisibilityFactor(hidden ? 0f : (1f - field.getCloseButtonVisibilityFactor()));
+            return;
+        }
         boolean hasText = editText != null && editText.getText() != null && editText.getText().length() > 0;
-        boolean closeVisible = container instanceof org.telegram.ui.Components.FragmentSearchField
-                && ((org.telegram.ui.Components.FragmentSearchField) container).isCloseButtonVisible();
-        stackView.setVisibilityFactor((hasText || closeVisible) ? 0f : 1f);
+        stackView.setEnabled(!hasText);
+        stackView.setVisibilityFactor(hasText ? 0f : 1f);
     }
 
     public void updateColors() {

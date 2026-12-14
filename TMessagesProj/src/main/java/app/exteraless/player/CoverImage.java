@@ -34,6 +34,9 @@ public class CoverImage extends FrameLayout {
 
     public interface Listener {
         void onSeed(MessageObject messageObject, int seed);
+
+        default void onBitmapChanged(MessageObject messageObject, Bitmap bitmap) {
+        }
     }
 
     private final BackupImageView imageView;
@@ -76,8 +79,18 @@ public class CoverImage extends FrameLayout {
         imageView.getImageReceiver().setAspectFit(!AppearanceConfig.playerCropCover());
         note = PlayerIcon.stroke(PlayerIcon.NOTE, noteSizeDp);
         imageView.getImageReceiver().setDelegate((imageReceiver, set, thumb, memCache) -> {
-            if (set && message != null) {
-                onBitmap(imageReceiver.getBitmap());
+            final MessageObject target = message;
+            if (target == null) {
+                return;
+            }
+            Bitmap bitmap = set ? imageReceiver.getBitmap() : null;
+            if (bitmap != null && !bitmap.isRecycled()) {
+                onBitmap(bitmap);
+            } else if (listener != null) {
+                listener.onBitmapChanged(target, null);
+                if (PlayerArt.cachedSeed(target) == null) {
+                    listener.onSeed(target, fallbackSeed);
+                }
             }
         });
     }
@@ -285,6 +298,12 @@ public class CoverImage extends FrameLayout {
             } else {
                 imageView.clearImage();
                 imageView.setImageDrawable(null);
+                if (listener != null) {
+                    listener.onBitmapChanged(messageObject, null);
+                    if (PlayerArt.cachedSeed(messageObject) == null) {
+                        listener.onSeed(messageObject, fallbackSeed);
+                    }
+                }
             }
         }
     }
@@ -310,6 +329,7 @@ public class CoverImage extends FrameLayout {
         if (bitmap == null || bitmap.isRecycled() || target == null || listener == null) {
             return;
         }
+        listener.onBitmapChanged(target, bitmap);
         final String targetTrackKey = PlayerArt.key(target);
         PlayerArt.requestSeed(target, bitmap, fallbackSeed, seed -> {
             if (listener != null && (target == message || (targetTrackKey != null && TextUtils.equals(targetTrackKey, currentTrackKey)))) {

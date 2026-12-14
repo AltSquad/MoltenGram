@@ -151,8 +151,8 @@ public class PillStackView extends FrameLayout {
 
     @Override
     public boolean onInterceptTouchEvent(MotionEvent event) {
-        if (pills.isEmpty()) {
-            return super.onInterceptTouchEvent(event);
+        if (!isEnabled() || getVisibility() != VISIBLE || pills.isEmpty()) {
+            return false;
         }
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
@@ -166,6 +166,7 @@ public class PillStackView extends FrameLayout {
                 isSwiping = true;
                 if (currentAnimator != null) {
                     currentAnimator.cancel();
+                    currentAnimator = null;
                 }
                 startY = event.getRawY() - (isSwipingUp ? -currentSwipeProgress * getHeight() : currentSwipeProgress * getHeight());
                 if (getParent() != null) {
@@ -180,8 +181,8 @@ public class PillStackView extends FrameLayout {
     @SuppressLint("ClickableViewAccessibility")
     @Override
     public boolean onTouchEvent(MotionEvent event) {
-        if (pills.isEmpty()) {
-            return super.onTouchEvent(event);
+        if (!isEnabled() || getVisibility() != VISIBLE || pills.isEmpty()) {
+            return false;
         }
         BasePill current = pills.get(currentIndex);
         switch (event.getActionMasked()) {
@@ -211,9 +212,10 @@ public class PillStackView extends FrameLayout {
                         isSwiping = true;
                         if (currentAnimator != null) {
                             currentAnimator.cancel();
+                            currentAnimator = null;
                         }
-                        startY = event.getRawY();
-                        dy = 0;
+                        startY = event.getRawY() - (isSwipingUp ? -currentSwipeProgress * getHeight() : currentSwipeProgress * getHeight());
+                        dy = event.getRawY() - startY;
                     }
                 }
                 if (isSwiping) {
@@ -333,17 +335,26 @@ public class PillStackView extends FrameLayout {
         currentAnimator = ValueAnimator.ofFloat(currentSwipeProgress, 1f);
         currentAnimator.setDuration(250);
         currentAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-        currentAnimator.addUpdateListener(animation -> applyProgress((float) animation.getAnimatedValue(), up));
+        currentAnimator.addUpdateListener(animation -> {
+            currentSwipeProgress = (float) animation.getAnimatedValue();
+            applyProgress(currentSwipeProgress, up);
+        });
         currentAnimator.addListener(new AnimatorListenerAdapter() {
             private boolean cancelled;
 
             @Override
             public void onAnimationCancel(Animator animation) {
                 cancelled = true;
+                if (currentAnimator == animation) {
+                    currentAnimator = null;
+                }
             }
 
             @Override
             public void onAnimationEnd(Animator animation) {
+                if (currentAnimator == animation) {
+                    currentAnimator = null;
+                }
                 if (cancelled || pills.isEmpty() || currentIndex < 0 || currentIndex >= pills.size()) {
                     return;
                 }
@@ -386,17 +397,26 @@ public class PillStackView extends FrameLayout {
         }
         currentAnimator = ValueAnimator.ofFloat(currentSwipeProgress, 0f);
         currentAnimator.setDuration(200);
-        currentAnimator.addUpdateListener(animation -> applyProgress((float) animation.getAnimatedValue(), up));
+        currentAnimator.addUpdateListener(animation -> {
+            currentSwipeProgress = (float) animation.getAnimatedValue();
+            applyProgress(currentSwipeProgress, up);
+        });
         currentAnimator.addListener(new AnimatorListenerAdapter() {
             private boolean cancelled;
 
             @Override
             public void onAnimationCancel(Animator animation) {
                 cancelled = true;
+                if (currentAnimator == animation) {
+                    currentAnimator = null;
+                }
             }
 
             @Override
             public void onAnimationEnd(Animator animation) {
+                if (currentAnimator == animation) {
+                    currentAnimator = null;
+                }
                 if (cancelled || pills.isEmpty() || currentIndex < 0 || currentIndex >= pills.size()) {
                     return;
                 }

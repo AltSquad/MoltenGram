@@ -6794,6 +6794,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     private void setMessageContent(MessageObject messageObject, MessageObject.GroupedMessages groupedMessages, boolean bottomNear, boolean topNear, boolean firstInChat, boolean lastInChatList) {
         if (md3MediaCarouselView != null && !shouldUseCarousel(groupedMessages)) {
             md3MediaCarouselView.setVisibility(GONE);
+            md3MediaCarouselView.setGroup(null, this);
         }
         if (groupedMessages != null) {
             int groupedMediaViewportWidth = WideChannelPostLayout.groupedMediaViewportWidth(
@@ -6977,11 +6978,13 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 } else {
                     if (md3MediaCarouselView != null) {
                         md3MediaCarouselView.setVisibility(GONE);
+                        md3MediaCarouselView.setGroup(null, this);
                     }
                 }
             } else {
                 if (md3MediaCarouselView != null) {
                     md3MediaCarouselView.setVisibility(GONE);
+                    md3MediaCarouselView.setGroup(null, this);
                 }
             }
             if (isMediaCarouselMessage()) {

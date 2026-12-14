@@ -294,6 +294,20 @@ public class ChatBackgroundDrawable extends Drawable {
         }
     }
 
+    @Nullable
+    public Drawable getFullResDrawable() {
+        if (motionBackgroundDrawable != null) {
+            return motionBackgroundDrawable;
+        }
+        if (imageReceiver.getDrawable() != null) {
+            return imageReceiver.getDrawable();
+        }
+        if (imageReceiver.getThumb() != null) {
+            return imageReceiver.getThumb();
+        }
+        return imageReceiver.getStaticThumb();
+    }
+
     public static String hash(TLRPC.WallPaperSettings settings) {
         if (settings == null) {
             return "";

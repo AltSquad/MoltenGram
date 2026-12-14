@@ -55,6 +55,11 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
 
     public void setPillStackController(app.exteraless.pillstack.PillStackController controller) {
         pillStackController = controller;
+        if (pillStackController != null) {
+            boolean closeVisible = isCloseButtonVisible();
+            pillStackController.setTouchEnabled(!closeVisible);
+            pillStackController.setVisibilityFactor(closeVisible ? 0f : (1f - animatorCloseIconVisible.getFloatValue()));
+        }
     }
 
     public void updatePillStack(boolean animated) {
@@ -352,7 +357,11 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
     }
 
     public boolean isCloseButtonVisible() {
-        return closeButtonForcedVisible || (editText != null && editText.length() > 0);
+        return closeButtonForcedVisible || (editText != null && editText.length() > 0) || !currentSearchFilters.isEmpty();
+    }
+
+    public float getCloseButtonVisibilityFactor() {
+        return animatorCloseIconVisible.getFloatValue();
     }
 
     private long closeButtonHideDuration = -1;
@@ -363,14 +372,17 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
     }
 
     private void checkCloseButtonVisible() {
-        final boolean visible = closeButtonForcedVisible || editText.length() > 0;
+        final boolean visible = isCloseButtonVisible();
         if (closeButtonHideDuration > 0 && visible != animatorCloseIconVisible.getValue()) {
             animatorCloseIconVisible.setDuration(visible ? 380 : closeButtonHideDuration);
             animatorCloseIconVisible.setInterpolator(visible ? CubicBezierInterpolator.EASE_OUT_QUINT : CubicBezierInterpolator.EASE_OUT);
         }
         animatorCloseIconVisible.setValue(visible, true);
         if (pillStackController != null) {
-            pillStackController.updateVisibility();
+            pillStackController.setTouchEnabled(!visible);
+            if (!animatorCloseIconVisible.isAnimating()) {
+                pillStackController.setVisibilityFactor(visible ? 0f : (1f - animatorCloseIconVisible.getFloatValue()));
+            }
         }
     }
 
@@ -379,6 +391,9 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
         if (id == ANIMATOR_ID_CLOSE_BUTTON_VISIBLE) {
             FragmentFloatingButton.setAnimatedVisibility(closeIcon, factor);
             closeIcon.setRotation((1 - factor) * 90);
+            if (pillStackController != null) {
+                pillStackController.setVisibilityFactor(1f - factor);
+            }
         } else if (id == ANIMATOR_ID_SEARCH_ICON_VISIBLE) {
             FragmentFloatingButton.setAnimatedVisibility(searchIcon, factor);
         } else if (id == ANIMATOR_ID_SEARCH_FILTERS_WIDTH) {
@@ -581,5 +596,6 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
             ((ActionBarMenuItem.SearchFilterView) searchFilterLayout.getChildAt(i)).setExpanded(i == selectedFilterIndex);
         }
         searchFilterLayout.setTag(visible ? 1 : null);
+        checkCloseButtonVisible();
     }
 }

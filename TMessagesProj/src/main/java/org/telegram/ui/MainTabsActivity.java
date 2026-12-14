@@ -1100,6 +1100,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (speedDialDimProgress != 0f) {
             applySpeedDialDimProgress(0f);
         }
+        if (miniPlayer != null) {
+            miniPlayer.setSpeedDialMorphProgress(0f);
+        }
+        app.exteraless.player.PlayerMiniView.notifySpeedDialMorph(false, false);
         final boolean hideContacts = MainTabsHelper.isContactsTabHidden();
         final boolean hideCalls = MainTabsHelper.isCallsTabHidden();
         final boolean hideProfile = MainTabsHelper.isProfileTabHidden();

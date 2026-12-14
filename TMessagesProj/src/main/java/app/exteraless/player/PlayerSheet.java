@@ -401,7 +401,17 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
 
         cover = new CoverImage(context, 120);
         cover.setRadius(dp(28));
-        cover.setListener(fallbackSeed, this::onSeed);
+        cover.setListener(fallbackSeed, new CoverImage.Listener() {
+            @Override
+            public void onSeed(MessageObject messageObject, int seed) {
+                PlayerSheet.this.onSeed(messageObject, seed);
+            }
+
+            @Override
+            public void onBitmapChanged(MessageObject messageObject, Bitmap bitmap) {
+                PlayerSheet.this.onCoverBitmapChanged(messageObject, bitmap);
+            }
+        });
         cover.setOutlineProvider(new ViewOutlineProvider() {
             @Override
             public void getOutline(View view, Outline outline) {
@@ -1168,19 +1178,44 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         }
     }
 
+    private void onCoverBitmapChanged(MessageObject mo, Bitmap bitmap) {
+        if (mo == current || (mo != null && TextUtils.equals(PlayerArt.key(mo), currentKey))) {
+            invalidateBlurredBackground();
+        }
+    }
+
     private void drawBlurredBackground(Canvas canvas, RectF rect, float r) {
         Bitmap art = cover != null ? cover.getBitmap() : null;
         Bitmap prevSource = lastBlurredSource != null ? lastBlurredSource.get() : null;
         if (art != null && !art.isRecycled()) {
             if (cachedBlurredArt == null || cachedBlurredArt.isRecycled() || !TextUtils.equals(currentKey, lastBlurredKey) || prevSource != art) {
-                lastBlurredKey = currentKey;
-                lastBlurredSource = new java.lang.ref.WeakReference<>(art);
+                Bitmap src = art;
+                boolean copiedSrc = false;
                 try {
-                    Bitmap small = Bitmap.createScaledBitmap(art, 80, 80, true);
-                    org.telegram.messenger.Utilities.stackBlurBitmap(small, 24);
-                    cachedBlurredArt = small;
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && art.getConfig() == Bitmap.Config.HARDWARE) {
+                        src = art.copy(Bitmap.Config.ARGB_8888, false);
+                        copiedSrc = src != null;
+                    }
+                    if (src != null) {
+                        Bitmap small = Bitmap.createBitmap(80, 80, Bitmap.Config.ARGB_8888);
+                        Canvas blurCanvas = new Canvas(small);
+                        bgSrcRect.set(0, 0, src.getWidth(), src.getHeight());
+                        Rect dstRect = new Rect(0, 0, 80, 80);
+                        Paint scalePaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+                        blurCanvas.drawBitmap(src, bgSrcRect, dstRect, scalePaint);
+                        org.telegram.messenger.Utilities.stackBlurBitmap(small, 24);
+                        cachedBlurredArt = small;
+                        lastBlurredKey = currentKey;
+                        lastBlurredSource = new java.lang.ref.WeakReference<>(art);
+                    } else {
+                        cachedBlurredArt = null;
+                    }
                 } catch (Throwable ignore) {
                     cachedBlurredArt = null;
+                } finally {
+                    if (copiedSrc && src != null && !src.isRecycled()) {
+                        src.recycle();
+                    }
                 }
             }
         } else {
@@ -1337,6 +1372,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         smallCover.setMessage(mo);
         if (changed) {
             invalidateBlurredBackground();
+            seekBar.cancelSeek();
             seekBar.animateResetToZero();
             if (AppearanceConfig.playerColorStyle() == 1) {
                 animateColors(PlayerColors.fromSeed(fallbackSeed, dark), animated);
@@ -2499,6 +2535,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
                         if (!closing && TextUtils.equals(currentKey, key)) {
                             cover.setMessage(mo);
                             smallCover.setMessage(mo);
+                            invalidateBlurredBackground();
                         }
                     });
                 }

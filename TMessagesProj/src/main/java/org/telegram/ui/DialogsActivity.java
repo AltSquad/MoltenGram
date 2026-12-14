@@ -7899,6 +7899,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     @Override
+    public void clearViews() {
+        if (speedDialView != null && speedDialView.isOpen()) {
+            speedDialView.close(false);
+        }
+        super.clearViews();
+    }
+
+    @Override
     public boolean onBackPressed(boolean invoked) {
         if (speedDialView != null && speedDialView.isOpen()) {
             if (invoked) {
@@ -15043,6 +15051,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
      * Свайп не ловится в полосе нижних вкладок и не конфликтует со свайпом папок.
      */
     public boolean canOpenDrawerBySwipe(MotionEvent ev) {
+        if (speedDialView != null && speedDialView.isOpen()) {
+            return false;
+        }
         final boolean bottomBarVisible = hasMainTabs && MainTabsLayout.isBottomNavigationVisible() && !mainTabsHiddenByScroll;
         if (ev != null && bottomBarVisible && fragmentView != null) {
             final Rect bounds = AndroidUtilities.rectTmp2;

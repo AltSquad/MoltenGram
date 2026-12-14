@@ -12,6 +12,7 @@ import android.graphics.RectF;
 import android.graphics.RuntimeShader;
 import android.graphics.Shader;
 import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.util.LruCache;
@@ -98,7 +99,8 @@ public final class GlassBubbleRenderer {
                 : Math.max(3, Math.min(26, Math.round(16f * blurScale)));
 
         if (wallpaperDrawable != null) {
-            String key = buildWallpaperSignature(wallpaperDrawable, cW, cH, blurRadius, liquidGlassOn);
+            boolean isDark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
+            String key = buildWallpaperSignature(wallpaperDrawable, cW, cH, blurRadius, liquidGlassOn, isDark);
             Bitmap snap = SNAPSHOT_CACHE.get(key);
             if (snap == null || snap.isRecycled()) {
                 snap = captureAndBlurWallpaper(wallpaperDrawable, cW, cH, blurRadius);
@@ -128,38 +130,45 @@ public final class GlassBubbleRenderer {
         return null;
     }
 
-    private static String buildWallpaperSignature(Drawable drawable, int cW, int cH, int blurRadius, boolean liquidGlassOn) {
-        StringBuilder sb = new StringBuilder(64);
+    private static String buildWallpaperSignature(Drawable drawable, int cW, int cH, int blurRadius, boolean liquidGlassOn, boolean isDark) {
+        StringBuilder sb = new StringBuilder(96);
         sb.append(System.identityHashCode(drawable))
                 .append('|').append(liquidGlassOn ? 'L' : 'F')
-                .append('|').append(Theme.isCurrentThemeDark() ? 1 : 0)
+                .append('|').append(isDark ? 1 : 0)
                 .append('|').append(blurRadius)
                 .append('|').append(cW / 64).append('x').append(cH / 64);
         if (drawable instanceof ChatBackgroundDrawable) {
             ChatBackgroundDrawable chatBg = (ChatBackgroundDrawable) drawable;
-            Drawable inner = chatBg.getDrawable(false);
+            Drawable inner = chatBg.getFullResDrawable();
             sb.append("|cbg:").append(inner != null ? System.identityHashCode(inner) : 0);
             if (inner instanceof BitmapDrawable) {
                 Bitmap b = ((BitmapDrawable) inner).getBitmap();
                 sb.append(':').append(b != null ? System.identityHashCode(b) : 0);
             } else if (inner instanceof MotionBackgroundDrawable) {
                 appendMotionSignature(sb, (MotionBackgroundDrawable) inner);
+            } else if (inner instanceof ColorDrawable) {
+                sb.append("|col:").append(((ColorDrawable) inner).getColor());
             }
+        } else if (drawable instanceof MotionBackgroundDrawable) {
+            appendMotionSignature(sb, (MotionBackgroundDrawable) drawable);
+        } else if (drawable instanceof ColorDrawable) {
+            sb.append("|col:").append(((ColorDrawable) drawable).getColor());
         } else if (drawable instanceof BitmapDrawable) {
             Bitmap b = ((BitmapDrawable) drawable).getBitmap();
             sb.append("|bmp:").append(b != null ? System.identityHashCode(b) : 0);
-        } else if (drawable instanceof MotionBackgroundDrawable) {
-            appendMotionSignature(sb, (MotionBackgroundDrawable) drawable);
         }
         return sb.toString();
     }
 
     private static void appendMotionSignature(StringBuilder sb, MotionBackgroundDrawable mb) {
         int[] colors = mb.getColors();
+        Bitmap bmp = mb.getBitmap();
         Bitmap pat = mb.getPatternBitmap();
         sb.append("|mb:")
                 .append(mb.getIntensity())
                 .append(':').append(mb.getPhase())
+                .append(':').append(Math.round(mb.getPosAnimationProgress() * 16f))
+                .append(':').append(bmp != null ? System.identityHashCode(bmp) : 0)
                 .append(':').append(pat != null ? System.identityHashCode(pat) : 0);
         if (colors != null) {
             for (int c : colors) {

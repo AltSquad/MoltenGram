@@ -52,6 +52,7 @@ import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.CheckBox2;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RadialProgressView;
+import org.telegram.ui.PhotoViewer;
 
 import java.io.File;
 import java.lang.ref.WeakReference;
@@ -588,13 +589,9 @@ public class Md3MediaCarouselView extends FrameLayout implements NotificationCen
         if (structureChanged) {
             detachFileObservers();
             adapter.notifyDataSetChanged();
-            post(() -> {
-                try {
-                    if (recyclerView != null) {
-                        recyclerView.scrollToPosition(0);
-                    }
-                } catch (Throwable ignore) {}
-            });
+            try {
+                layoutManager.scrollToPosition(0);
+            } catch (Throwable ignore) {}
         } else {
             rebindVisibleHolders();
         }
@@ -1437,9 +1434,7 @@ public class Md3MediaCarouselView extends FrameLayout implements NotificationCen
             );
             String prevFileName = this.currentFileName;
             this.currentMessage = message;
-            if (!sameItem || !org.telegram.ui.PhotoViewer.hasInstance() || !org.telegram.ui.PhotoViewer.getInstance().isVisible()) {
-                imageView.getImageReceiver().setVisible(true, false);
-            }
+            imageView.getImageReceiver().setVisible(message == null || !PhotoViewer.isShowingImage(message), false);
 
             if (!sameItem) {
                 lastRequestedImageKey = null;

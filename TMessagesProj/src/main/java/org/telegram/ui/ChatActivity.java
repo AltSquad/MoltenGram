@@ -55067,24 +55067,47 @@ public class ChatActivity extends BaseFragment implements
             actionBar.updateColors();
             actionBar.invalidate();
         }
-        if (chatActivityFadeView != null) {
-            chatActivityFadeView.setup(app.exteraless.glass.LiquidGlassConfig.isLiquidGlassEnabled() && glassBackgroundSourceFrostedRenderNode != null ? glassBackgroundDrawableFactoryFrosted : navbarContentDrawableFactory);
-            chatActivityFadeView.setFadeHeightTop(app.exteraless.appearance.ChatHeaderUiHelper.getChatTopFadeHeight());
-            chatActivityFadeView.setFadeHeightBottom(dp(48));
-            chatActivityFadeView.setFadeZoneTop(0);
-            chatActivityFadeView.setFadeZoneBottom(0);
-            if (actionBar != null) {
-                checkUi_topFade();
-            }
-            if (chatInputViewsContainer != null && contentView != null && chatListView != null) {
-                checkUi_BlurHeight();
-            }
-            chatActivityFadeView.updateColors();
-            chatActivityFadeView.invalidate();
-        }
         if (chatInputViewsContainer != null) {
+            final BlurredBackgroundDrawableViewFactory underKbFactory =
+                    app.exteraless.glass.LiquidGlassConfig.isLiquidGlassEnabled()
+                            ? glassBackgroundDrawableFactory
+                            : glassBackgroundDrawableFactoryFrosted;
+            if (underKbFactory != null) {
+                chatInputViewsContainer.setUnderKeyboardBackgroundDrawable(
+                        underKbFactory.create(chatInputViewsContainer, blurredBackgroundColorProvider));
+                if (windowInsetsStateHolder != null) {
+                    chatInputViewsContainer.checkInsets();
+                }
+            }
             chatInputViewsContainer.updateColors();
             chatInputViewsContainer.invalidate();
+        }
+        if (chatActivityFadeView != null) {
+            final BlurredBackgroundDrawableViewFactory fadeFactory =
+                    app.exteraless.glass.LiquidGlassConfig.isLiquidGlassEnabled() && glassBackgroundSourceFrostedRenderNode != null
+                            ? glassBackgroundDrawableFactoryFrosted
+                            : navbarContentDrawableFactory;
+            if (fadeFactory != null) {
+                if (glassBackgroundDrawableFactoryFrosted != null) {
+                    glassBackgroundDrawableFactoryFrosted.unsubscribe(chatActivityFadeView);
+                }
+                if (navbarContentDrawableFactory != null) {
+                    navbarContentDrawableFactory.unsubscribe(chatActivityFadeView);
+                }
+                chatActivityFadeView.setup(fadeFactory);
+                chatActivityFadeView.setFadeHeightTop(app.exteraless.appearance.ChatHeaderUiHelper.getChatTopFadeHeight());
+                chatActivityFadeView.setFadeHeightBottom(dp(48));
+                chatActivityFadeView.setFadeZoneTop(0);
+                chatActivityFadeView.setFadeZoneBottom(0);
+                if (actionBar != null) {
+                    checkUi_topFade();
+                }
+                if (chatInputViewsContainer != null && contentView != null && chatListView != null && windowInsetsStateHolder != null) {
+                    checkUi_BlurHeight();
+                }
+                chatActivityFadeView.updateColors();
+                chatActivityFadeView.invalidate();
+            }
         }
         if (sideControlsButtonsLayout != null) {
             sideControlsButtonsLayout.updateColors();
