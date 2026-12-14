@@ -99,8 +99,18 @@ public class IconPackManager {
 
     /** Перечитывает список активных паков (в фоне) и сбрасывает кэши. */
     public void reload() {
+        reload(null);
+    }
+
+    /** Перечитывает список активных паков (в фоне) и вызывает колбэк на UI-потоке после обновления iconOwnerMap. */
+    public void reload(@Nullable Runnable onDoneUi) {
         initialized = true;
-        Utilities.globalQueue.postRunnable(this::reloadInternal);
+        Utilities.globalQueue.postRunnable(() -> {
+            reloadInternal();
+            if (onDoneUi != null) {
+                AndroidUtilities.runOnUIThread(onDoneUi);
+            }
+        });
     }
 
     /** Синхронная перезагрузка. */
@@ -318,6 +328,18 @@ public class IconPackManager {
             Drawable original = null;
             if (resources != null) {
                 original = resources.getOriginalDrawableForDensity(originalResId, density, theme);
+            } else {
+                Resources fallbackRes = org.telegram.ui.LaunchActivity.instance != null
+                        ? org.telegram.ui.LaunchActivity.instance.getResources()
+                        : (ApplicationLoader.applicationContext != null ? ApplicationLoader.applicationContext.getResources() : null);
+                if (fallbackRes instanceof IconsResources) {
+                    original = ((IconsResources) fallbackRes).getOriginalDrawableForDensity(originalResId, density, theme);
+                } else if (fallbackRes != null) {
+                    try {
+                        original = androidx.core.content.res.ResourcesCompat.getDrawableForDensity(fallbackRes, originalResId, density, theme);
+                    } catch (Throwable ignore) {
+                    }
+                }
             }
             int width = Math.max(1, original != null ? original.getIntrinsicWidth() : AndroidUtilities.dp(24));
             int height = Math.max(1, original != null ? original.getIntrinsicHeight() : AndroidUtilities.dp(24));
@@ -430,10 +452,17 @@ public class IconPackManager {
     }
 
     public void deletePack(String packId) {
+        deletePack(packId, null);
+    }
+
+    public void deletePack(String packId, @Nullable Runnable onDoneUi) {
         IconPacksConfig.forgetPack(packId);
         Utilities.globalQueue.postRunnable(() -> {
             IconPackStorage.deletePack(packId);
             reloadInternal();
+            if (onDoneUi != null) {
+                AndroidUtilities.runOnUIThread(onDoneUi);
+            }
         });
     }
 
@@ -688,7 +717,9 @@ public class IconPackManager {
         Utilities.globalQueue.postRunnable(() -> {
             try {
                 ensureInitialized();
-                Resources res = ApplicationLoader.applicationContext.getResources();
+                Resources res = org.telegram.ui.LaunchActivity.instance != null
+                        ? org.telegram.ui.LaunchActivity.instance.getResources()
+                        : ApplicationLoader.applicationContext.getResources();
                 IconsResources iconsResources = res instanceof IconsResources ? (IconsResources) res : null;
                 int density = AndroidUtilities.displayMetrics.densityDpi;
                 int warmed = 0;

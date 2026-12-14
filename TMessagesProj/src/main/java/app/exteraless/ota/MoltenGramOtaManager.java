@@ -1102,8 +1102,9 @@ public class MoltenGramOtaManager {
                                 downloadProgress = prog;
 
                                 AndroidUtilities.runOnUIThread(() -> {
-                                    if (callback != null) {
-                                        callback.onProgress(prog);
+                                    DownloadCallback cb = activeDownloadCallback;
+                                    if (cb != null) {
+                                        cb.onProgress(prog);
                                     }
                                     showDownloadProgressNotification(prog, pendingUpdate, false, null);
                                     NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.appUpdateAvailable);
@@ -1186,13 +1187,15 @@ public class MoltenGramOtaManager {
                     isDownloading = false;
                     isDownloadPaused = false;
                     downloadProgress = 1.0f;
+                    DownloadCallback cb = activeDownloadCallback;
+                    activeDownloadCallback = null;
                     NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.appUpdateAvailable);
-                    if (callback != null) {
-                        callback.onComplete(completedFile);
+                    if (cb != null) {
+                        cb.onComplete(completedFile);
                     }
                     boolean canShizukuSilent = app.exteraless.shizuku.ShizukuConfig.getInstance().isSilentUpdatesEnabled()
                             && app.exteraless.shizuku.ShizukuController.getInstance().hasPermission();
-                    if (canShizukuSilent && ApplicationLoader.mainInterfacePaused && callback == null) {
+                    if (canShizukuSilent && ApplicationLoader.mainInterfacePaused && cb == null) {
                         dismissUpdateNotification();
                         installWithShizuku(null, completedFile, null);
                     } else if (ApplicationLoader.mainInterfacePaused) {
@@ -1218,6 +1221,7 @@ public class MoltenGramOtaManager {
                     isDownloadPaused = false;
                     downloadProgress = 0f;
                     downloadedBytesCache = 0L;
+                    activeDownloadCallback = null;
                     dismissUpdateNotification();
                     NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.appUpdateAvailable);
                 });
@@ -1227,10 +1231,12 @@ public class MoltenGramOtaManager {
                 AndroidUtilities.runOnUIThread(() -> {
                     isDownloading = false;
                     isDownloadPaused = false;
+                    DownloadCallback cb = activeDownloadCallback;
+                    activeDownloadCallback = null;
                     dismissUpdateNotification();
                     NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.appUpdateAvailable);
-                    if (callback != null) {
-                        callback.onError(err);
+                    if (cb != null) {
+                        cb.onError(err);
                     }
                 });
             }
@@ -1277,6 +1283,12 @@ public class MoltenGramOtaManager {
         }
     }
 
+    public void clearDownloadCallback(DownloadCallback callback) {
+        if (callback == null || activeDownloadCallback == callback) {
+            activeDownloadCallback = null;
+        }
+    }
+
     public void cancelDownload() {
         cancelDownloadRequested = true;
         pauseDownloadRequested = false;
@@ -1284,6 +1296,7 @@ public class MoltenGramOtaManager {
         isDownloadPaused = false;
         downloadProgress = 0f;
         downloadedBytesCache = 0L;
+        activeDownloadCallback = null;
         if (pendingUpdate != null) {
             File target = pendingUpdate.getFile();
             if (target != null && target.getParentFile() != null) {

@@ -1076,6 +1076,9 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
                 closeButton.setColorFilter(closeButtonFilter = new PorterDuffColorFilter(closeButtonFilterColor = closeColor, PorterDuff.Mode.MULTIPLY));
             }
         }
+        if (md3Bar != null) {
+            md3Bar.updateColors();
+        }
         if (subtitleTextView != null) {
             for (int i = 0; i < 2; i++) {
                 TextView textView = i == 0 ? subtitleTextView.getTextView() : subtitleTextView.getNextTextView();

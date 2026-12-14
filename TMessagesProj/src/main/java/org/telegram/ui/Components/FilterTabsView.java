@@ -2133,6 +2133,14 @@ public class FilterTabsView extends FrameLayout implements NotificationCenter.No
             final int y = listView.getTop() + listView.getMeasuredHeight() / 2 - dp(14);
             float internalPadding = FolderIconHelper.getTabInternalPadding();
             float rad = AndroidUtilities.dpf2(com.exteragram.messenger.ExteraConfig.getPillRadius(14));
+            selectorDrawable.setStroke(0, 0);
+            if (aTabLineColorKey != -1 && animationValue > 0f) {
+                int color1 = Theme.getColor(tabLineColorKey, resourcesProvider);
+                int color2 = Theme.getColor(aTabLineColorKey, resourcesProvider);
+                selectorDrawable.setColor(ColorUtils.blendARGB(color1, color2, animationValue));
+            } else {
+                selectorDrawable.setColor(Theme.getColor(tabLineColorKey, resourcesProvider));
+            }
             selectorDrawable.setCornerRadius(rad);
             selectorDrawable.setBounds((int) (indicatorX - dp(internalPadding) - add), y, (int) (indicatorX + indicatorWidth + dp(internalPadding) + add), y + dp(28));
             selectorDrawable.setAlpha(31);
@@ -2174,6 +2182,10 @@ public class FilterTabsView extends FrameLayout implements NotificationCenter.No
 
     public void updateColors() {
         setBackground(Md3ChipTabHelper.isEnabled() ? null : blurredBackgroundDrawable);
+        if (!Md3ChipTabHelper.isEnabled()) {
+            selectorDrawable.setStroke(0, 0);
+            selectorDrawable.setColor(Theme.getColor(tabLineColorKey, resourcesProvider));
+        }
         if (blurredBackgroundDrawable != null) {
             blurredBackgroundDrawable.updateColors();
         }

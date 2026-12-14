@@ -82,6 +82,9 @@ public class LinearWavyProgressView extends View {
 
     public void setProgress(float prog) {
         this.progress = Math.max(0f, Math.min(1f, prog));
+        if (!isAnimating) {
+            this.animatedProgress = this.progress;
+        }
         invalidate();
     }
 
@@ -95,7 +98,13 @@ public class LinearWavyProgressView extends View {
             if (animating) {
                 lastFrameTime = 0;
                 invalidate();
+            } else {
+                animatedProgress = progress;
+                invalidate();
             }
+        } else if (!animating && animatedProgress != progress) {
+            animatedProgress = progress;
+            invalidate();
         }
     }
 
@@ -112,14 +121,18 @@ public class LinearWavyProgressView extends View {
     protected void onDraw(@NonNull Canvas canvas) {
         super.onDraw(canvas);
 
-        long now = SystemClock.elapsedRealtime();
-        float dt = lastFrameTime == 0 ? 0.016f : Math.min(0.05f, (now - lastFrameTime) / 1000f);
-        lastFrameTime = now;
+        if (isAnimating) {
+            long now = SystemClock.elapsedRealtime();
+            float dt = lastFrameTime == 0 ? 0.016f : Math.min(0.05f, (now - lastFrameTime) / 1000f);
+            lastFrameTime = now;
 
-        // Smooth progress interpolation
-        animatedProgress += (progress - animatedProgress) * Math.min(1f, dt * 10f);
+            // Smooth progress interpolation
+            animatedProgress += (progress - animatedProgress) * Math.min(1f, dt * 10f);
 
-        phase = (phase + 6f * dt) % TAU;
+            phase = (phase + 6f * dt) % TAU;
+        } else {
+            animatedProgress = progress;
+        }
 
         float strokeW = dp(4.0f);
         wavePaint.setStrokeWidth(strokeW);

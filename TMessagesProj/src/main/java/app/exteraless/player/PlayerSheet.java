@@ -225,6 +225,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
     private int lastGradientSeed = -1;
     private Bitmap cachedBlurredArt;
     private String lastBlurredKey;
+    private java.lang.ref.WeakReference<Bitmap> lastBlurredSource;
     private final Rect bgSrcRect = new Rect();
     private final Paint scrimPaint = new Paint();
     private final Path bgPath = new Path();
@@ -1158,18 +1159,34 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         canvas.drawRoundRect(rect, r, r, backgroundPaint);
     }
 
+    private void invalidateBlurredBackground() {
+        cachedBlurredArt = null;
+        lastBlurredKey = null;
+        lastBlurredSource = null;
+        if (root != null) {
+            root.invalidate();
+        }
+    }
+
     private void drawBlurredBackground(Canvas canvas, RectF rect, float r) {
         Bitmap art = cover != null ? cover.getBitmap() : null;
+        Bitmap prevSource = lastBlurredSource != null ? lastBlurredSource.get() : null;
         if (art != null && !art.isRecycled()) {
-            if (cachedBlurredArt == null || !TextUtils.equals(currentKey, lastBlurredKey)) {
+            if (cachedBlurredArt == null || cachedBlurredArt.isRecycled() || !TextUtils.equals(currentKey, lastBlurredKey) || prevSource != art) {
                 lastBlurredKey = currentKey;
+                lastBlurredSource = new java.lang.ref.WeakReference<>(art);
                 try {
                     Bitmap small = Bitmap.createScaledBitmap(art, 80, 80, true);
                     org.telegram.messenger.Utilities.stackBlurBitmap(small, 24);
                     cachedBlurredArt = small;
                 } catch (Throwable ignore) {
+                    cachedBlurredArt = null;
                 }
             }
+        } else {
+            cachedBlurredArt = null;
+            lastBlurredKey = null;
+            lastBlurredSource = null;
         }
         if (cachedBlurredArt != null && !cachedBlurredArt.isRecycled()) {
             canvas.save();
@@ -1197,6 +1214,9 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         if (smallCover != null) {
             smallCover.release();
         }
+        cachedBlurredArt = null;
+        lastBlurredKey = null;
+        lastBlurredSource = null;
         try {
             if (getWindow() != null && isShowing()) {
                 getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);
@@ -1271,6 +1291,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
                 }
                 cover.setMessage(mo);
                 smallCover.setMessage(mo);
+                invalidateBlurredBackground();
                 lyricsView.refreshStyle();
                 if (lyricsMode && lyricsView.getState() != LyricsView.STATE_LYRICS && lyricsView.getState() != LyricsView.STATE_INSTRUMENTAL) {
                     refreshLyricsIfNeeded(mo);
@@ -1282,6 +1303,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             if (mo != null && mo.getDocument() != null && TextUtils.equals((String) args[0], FileLoader.getAttachFileName(mo.getDocument()))) {
                 cover.setMessage(mo);
                 smallCover.setMessage(mo);
+                invalidateBlurredBackground();
                 lyricsView.refreshStyle();
                 if (lyricsMode && lyricsView.getState() != LyricsView.STATE_LYRICS && lyricsView.getState() != LyricsView.STATE_INSTRUMENTAL) {
                     refreshLyricsIfNeeded(mo);
@@ -1314,6 +1336,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         cover.setMessage(mo);
         smallCover.setMessage(mo);
         if (changed) {
+            invalidateBlurredBackground();
             seekBar.animateResetToZero();
             if (AppearanceConfig.playerColorStyle() == 1) {
                 animateColors(PlayerColors.fromSeed(fallbackSeed, dark), animated);
@@ -1321,7 +1344,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
                 Integer seed = PlayerArt.cachedSeed(mo);
                 if (seed != null) {
                     animateColors(PlayerColors.fromSeed(seed, dark), animated);
-                } else if (PlayerArt.fileCover(mo) == null && PlayerArt.fullLocation(mo) == null && PlayerArt.thumbLocation(mo) == null) {
+                } else {
                     animateColors(PlayerColors.fromSeed(fallbackSeed, dark), animated);
                 }
             }
@@ -1352,8 +1375,11 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
     }
 
     private void onSeed(MessageObject mo, int seed) {
-        if ((mo == current || (mo != null && TextUtils.equals(PlayerArt.key(mo), currentKey))) && AppearanceConfig.playerColorStyle() != 1) {
-            animateColors(PlayerColors.fromSeed(seed, dark), true);
+        if (mo == current || (mo != null && TextUtils.equals(PlayerArt.key(mo), currentKey))) {
+            invalidateBlurredBackground();
+            if (AppearanceConfig.playerColorStyle() != 1) {
+                animateColors(PlayerColors.fromSeed(seed, dark), true);
+            }
         }
     }
 

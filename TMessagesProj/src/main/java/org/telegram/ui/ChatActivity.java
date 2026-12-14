@@ -1982,6 +1982,7 @@ public class ChatActivity extends BaseFragment implements
 
         @Override
         public void willHidePhotoViewer() {
+            scrollCarouselOnNextPlace = false;
             if (contentView != null) {
                 contentView.invalidate();
             }
@@ -2016,6 +2017,11 @@ public class ChatActivity extends BaseFragment implements
         @Override
         public boolean forceAllInGroup() {
             return true;
+        }
+
+        @Override
+        public void willHidePhotoViewer() {
+            scrollCarouselOnNextPlace = false;
         }
     };
 
@@ -23519,6 +23525,8 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private PhotoViewer.PlaceProviderObject getPlaceForPhoto(MessageObject messageObject, TLRPC.FileLocation fileLocation, int index, boolean needPreview, boolean onlyIfVisible) {
+        final boolean shouldScrollCarousel = scrollCarouselOnNextPlace;
+        scrollCarouselOnNextPlace = false;
         int count = chatListView.getChildCount();
 
         for (int a = 0; a < count; a++) {
@@ -23537,8 +23545,7 @@ public class ChatActivity extends BaseFragment implements
                             if (carouselIdx < 0) {
                                 continue;
                             }
-                            if (scrollCarouselOnNextPlace || cell.getCarouselImageView(carouselIdx) == null) {
-                                scrollCarouselOnNextPlace = false;
+                            if (shouldScrollCarousel || cell.getCarouselImageView(carouselIdx) == null) {
                                 cell.scrollCarouselToIndex(carouselIdx);
                             }
                             imageReceiver = cell.getPhotoImage(carouselIdx);
@@ -23559,8 +23566,7 @@ public class ChatActivity extends BaseFragment implements
                     if (carouselIdx < 0) {
                         continue;
                     }
-                    if (scrollCarouselOnNextPlace || cell.getCarouselImageView(carouselIdx) == null) {
-                        scrollCarouselOnNextPlace = false;
+                    if (shouldScrollCarousel || cell.getCarouselImageView(carouselIdx) == null) {
                         cell.scrollCarouselToIndex(carouselIdx);
                     }
                     imageReceiver = cell.getPhotoImage(carouselIdx);
@@ -28007,6 +28013,7 @@ public class ChatActivity extends BaseFragment implements
                 }
             }
         } else if (id == NotificationCenter.didSetNewWallpapper) {
+            app.exteraless.glass.GlassBubbleRenderer.clearSnapshotCache();
             if (fragmentView != null) {
                 updateBackground();
                 progressView2.invalidate();
@@ -50656,6 +50663,7 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private void updateBackground() {
+        app.exteraless.glass.GlassBubbleRenderer.clearSnapshotCache();
         if (contentView == null || parentThemeDelegate != null) {
             return;
         }
@@ -55058,6 +55066,21 @@ public class ChatActivity extends BaseFragment implements
             app.exteraless.appearance.ChatHeaderUiHelper.applyChatHeaderGlassStyle(actionBar);
             actionBar.updateColors();
             actionBar.invalidate();
+        }
+        if (chatActivityFadeView != null) {
+            chatActivityFadeView.setup(app.exteraless.glass.LiquidGlassConfig.isLiquidGlassEnabled() && glassBackgroundSourceFrostedRenderNode != null ? glassBackgroundDrawableFactoryFrosted : navbarContentDrawableFactory);
+            chatActivityFadeView.setFadeHeightTop(app.exteraless.appearance.ChatHeaderUiHelper.getChatTopFadeHeight());
+            chatActivityFadeView.setFadeHeightBottom(dp(48));
+            chatActivityFadeView.setFadeZoneTop(0);
+            chatActivityFadeView.setFadeZoneBottom(0);
+            if (actionBar != null) {
+                checkUi_topFade();
+            }
+            if (chatInputViewsContainer != null && contentView != null && chatListView != null) {
+                checkUi_BlurHeight();
+            }
+            chatActivityFadeView.updateColors();
+            chatActivityFadeView.invalidate();
         }
         if (chatInputViewsContainer != null) {
             chatInputViewsContainer.updateColors();

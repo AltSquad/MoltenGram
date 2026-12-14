@@ -1092,6 +1092,14 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     @Override
     public void clearViews() {
+        if (speedDialDimAnimator != null) {
+            speedDialDimAnimator.cancel();
+            speedDialDimAnimator = null;
+        }
+        onSpeedDialScrimClick = null;
+        if (speedDialDimProgress != 0f) {
+            applySpeedDialDimProgress(0f);
+        }
         final boolean hideContacts = MainTabsHelper.isContactsTabHidden();
         final boolean hideCalls = MainTabsHelper.isCallsTabHidden();
         final boolean hideProfile = MainTabsHelper.isProfileTabHidden();

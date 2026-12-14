@@ -318,6 +318,10 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
             }
         }
 
+        if (pillStackController != null) {
+            pillStackController.updateColors();
+        }
+
         invalidate();
     }
     @Override
@@ -347,6 +351,10 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
         checkCloseButtonVisible();
     }
 
+    public boolean isCloseButtonVisible() {
+        return closeButtonForcedVisible || (editText != null && editText.length() > 0);
+    }
+
     private long closeButtonHideDuration = -1;
 
     /** A quicker fade for the clear button when it hides (e.g. as search closes); showing keeps the usual timing. */
@@ -361,6 +369,9 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
             animatorCloseIconVisible.setInterpolator(visible ? CubicBezierInterpolator.EASE_OUT_QUINT : CubicBezierInterpolator.EASE_OUT);
         }
         animatorCloseIconVisible.setValue(visible, true);
+        if (pillStackController != null) {
+            pillStackController.updateVisibility();
+        }
     }
 
     @Override

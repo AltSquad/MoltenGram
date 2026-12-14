@@ -7590,6 +7590,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             fragmentSearchField.updateColors();
         }
         if (filterTabsView != null) {
+            filterTabsView.updateColors();
             filterTabsView.invalidate();
             filterTabsView.requestLayout();
         }
@@ -7869,6 +7870,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     public void onPause() {
         super.onPause();
         endListViews();
+        if (speedDialView != null && speedDialView.isOpen()) {
+            speedDialView.close(false);
+        }
         if (storiesBulletin != null) {
             storiesBulletin.hide();
             storiesBulletin = null;
@@ -14395,6 +14399,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public boolean canParentTabsSlide(MotionEvent ev, boolean forward) {
+        if (speedDialView != null && speedDialView.isOpen()) {
+            return false;
+        }
         if (searchIsShowed || rightSlidingDialogContainer != null && rightSlidingDialogContainer.hasFragment()) {
             return false;
         }
@@ -15021,6 +15028,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     public boolean canOpenDrawer() {
         if (!AppearanceConfig.navigationDrawer() || onlySelect || folderId != 0 || communityId != 0
                 || initialDialogsType != DIALOGS_TYPE_DEFAULT || searching
+                || (speedDialView != null && speedDialView.isOpen())
                 || (actionBar != null && actionBar.isActionModeShowed())
                 || animatorSearchVisible.getValue() || searchAnimator != null
                 || (rightSlidingDialogContainer != null

@@ -92,6 +92,45 @@ public class CylinderScrollEffect {
     public CylinderScrollEffect(View targetView) {
         this.targetView = targetView;
         this.shader = new RuntimeShader(SHADER_CODE);
+        if (this.targetView != null) {
+            this.targetView.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                @Override
+                public void onViewAttachedToWindow(View v) {
+                    reapplyOnAttach();
+                }
+
+                @Override
+                public void onViewDetachedFromWindow(View v) {
+                    applied = false;
+                }
+            });
+        }
+    }
+
+    private void reapplyOnAttach() {
+        if (targetView == null) {
+            return;
+        }
+        if (!AppearanceConfig.chat3dScroll()) {
+            clear();
+            return;
+        }
+        if (targetView instanceof org.telegram.ui.Components.RecyclerListView) {
+            ((org.telegram.ui.Components.RecyclerListView) targetView).update3dScroll();
+            return;
+        }
+        int w = targetView.getMeasuredWidth() > 0 ? targetView.getMeasuredWidth() : targetView.getWidth();
+        int h = targetView.getMeasuredHeight() > 0 ? targetView.getMeasuredHeight() : targetView.getHeight();
+        if (w <= 0 && lastWidth > 0) {
+            w = (int) lastWidth;
+        }
+        if (h <= 0 && lastHeight > 0) {
+            h = (int) lastHeight;
+        }
+        if (w > 0 && h > 0) {
+            update(w, h, targetView.getPaddingTop(), targetView.getPaddingBottom(),
+                    AppearanceConfig.chat3dScrollMaxAngle(), AppearanceConfig.chat3dScrollSize());
+        }
     }
 
     public void update(int width, int height, int paddingTop, int paddingBottom, float angleDeg) {

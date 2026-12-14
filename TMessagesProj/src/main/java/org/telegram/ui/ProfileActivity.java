@@ -13614,6 +13614,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 ((ProfileHoursCell) view).updateColors();
             } else if (view instanceof ProfileChannelCell) {
                 ((ProfileChannelCell) view).updateColors();
+            } else if (view instanceof ProfileMusicCard) {
+                ((ProfileMusicCard) view).updateColors();
             }
             final int viewType = listAdapter.getItemViewType(listView.getChildAdapterPosition(view));
             listAdapter.setBackground(view, viewType);
@@ -13623,6 +13625,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
         if (sharedMediaLayout != null && sharedMediaLayout.giftsContainer != null) {
             sharedMediaLayout.giftsContainer.updateColors();
+        }
+        if (miniPlayer != null) {
+            miniPlayer.update(false);
         }
         writeButtonSetBackground();
         updateEmojiStatusDrawableColor();

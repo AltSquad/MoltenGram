@@ -123,6 +123,17 @@ public class BlurredBackgroundWithFadeDrawable extends Drawable implements Theme
     }
 
     public void setOverrideFadeColor(int color) {
+        if (color == 0) {
+            if (overrideFadeEnabled) {
+                overrideFadeEnabled = false;
+                overrideFadeColor = 0;
+                overrideFadeShader = null;
+                overrideMaskShader = null;
+                overrideComposeShader = null;
+                invalidateSelf();
+            }
+            return;
+        }
         if (overrideFadeColor != color) {
             overrideFadeColor = color;
             overrideFadeShader = null;

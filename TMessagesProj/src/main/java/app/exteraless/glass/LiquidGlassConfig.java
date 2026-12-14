@@ -1,5 +1,6 @@
 package app.exteraless.glass;
 
+import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Build;
 
@@ -330,7 +331,12 @@ public final class LiquidGlassConfig {
         version++;
         GlassBubbleRenderer.clearSnapshotCache();
         ThemeBind.updateAll();
-        Theme.reloadAllResources(ApplicationLoader.applicationContext);
+        Context reloadContext = LaunchActivity.instance != null
+                ? LaunchActivity.instance
+                : ApplicationLoader.applicationContext;
+        if (reloadContext != null) {
+            Theme.reloadAllResources(reloadContext);
+        }
         GlassOutlineStyle.dispatchChange();
         GlassEngine.bumpGeneration();
         app.exteraless.player.PlayerMiniView.styleChanged();

@@ -172,9 +172,18 @@ public final class SolegramLiveGlass implements GlassSource, org.telegram.ui.Com
             if (!recording || Build.VERSION.SDK_INT < 33) {
                 return;
             }
+            final boolean hadContent = node.hasDisplayList();
             recording = false;
             node.endRecording();
             canvas.drawRenderNode(node);
+            if (!hadContent && node.hasDisplayList()) {
+                hostsVersion++;
+                if (part) {
+                    for (int i = 0; i < ACTIVE.size(); i++) {
+                        ACTIVE.get(i).onHostDrawn(this);
+                    }
+                }
+            }
         }
 
         @Nullable
@@ -503,7 +512,7 @@ public final class SolegramLiveGlass implements GlassSource, org.telegram.ui.Com
     private final ArrayList<Host> layers = new ArrayList<>();
     private final float[][] layerDims = {new float[4]};
     private int[] layerX = new int[4], layerY = new int[4];
-    private boolean active, live;
+    private boolean active, live, resolvedWhilePlaced;
     private int resolvedVersion = -1;
     @Nullable
     private ViewTreeObserver observer;
@@ -614,15 +623,17 @@ public final class SolegramLiveGlass implements GlassSource, org.telegram.ui.Com
 
     private void resolve() {
         resolvedVersion = hostsVersion;
+        final View root = owner.getRootView();
+        resolvedWhilePlaced = root != null && root.isAttachedToWindow() && root.getWidth() > 0 && root.getHeight() > 0;
         final boolean wasLive = live;
         layers.clear();
         try {
             if (partHost != null) {
-                if (partHost.attached && partHost.view.getRootView() == owner.getRootView() && !hasWindowBoundContent(partHost.view)) {
+                if (partHost.attached && partHost.hasContent() && partHost.view.getRootView() == root && !hasWindowBoundContent(partHost.view)) {
                     layers.add(partHost);
                     layerDims[0][0] = 0;
                 }
-            } else if (resolveLayers(owner.getRootView(), layers, layerDims) <= 0) {
+            } else if (resolveLayers(root, layers, layerDims) <= 0) {
                 layers.clear();
             }
         } catch (Throwable e) {
@@ -645,7 +656,7 @@ public final class SolegramLiveGlass implements GlassSource, org.telegram.ui.Com
         if (!active) {
             return true;
         }
-        if (resolvedVersion != hostsVersion) {
+        if (resolvedVersion != hostsVersion || (!live && (!resolvedWhilePlaced || (partHost != null && partHost.hasContent())))) {
             resolve();
         }
         updateOffset();
@@ -666,7 +677,16 @@ public final class SolegramLiveGlass implements GlassSource, org.telegram.ui.Com
 
     /** A screen under the glass draws: the glass draws again with what it shows. */
     void onHostDrawn(Host host) {
-        if (!active || !live || partHost != null || !layers.contains(host)) {
+        if (!active) {
+            return;
+        }
+        if (!live) {
+            if (partHost == null || partHost == host) {
+                resolve();
+            }
+            return;
+        }
+        if ((partHost != null && partHost != host) || !layers.contains(host)) {
             return;
         }
         drawable.invalidateDisplayList();
@@ -692,6 +712,7 @@ public final class SolegramLiveGlass implements GlassSource, org.telegram.ui.Com
             drawLive(canvas, left, top, right, bottom);
         } catch (Throwable e) {
             fail(e);
+            drawFallback(canvas, left, top, right, bottom);
         }
     }
 

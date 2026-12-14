@@ -2,6 +2,7 @@ package app.exteraless.settings;
 
 import static org.telegram.messenger.LocaleController.getString;
 
+import android.app.Dialog;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.pm.PackageManager;
@@ -111,12 +112,30 @@ public class OpenExteraMediaCameraActivity extends BaseNekoSettingsActivity {
 
     private List<ResolveInfo> cachedSttServices;
 
+    private void refreshSttRows() {
+        if (listAdapter != null && (listView == null || !listView.isComputingLayout())) {
+            if (cloudflareCredentialsRow != -1) listAdapter.notifyItemChanged(cloudflareCredentialsRow);
+            if (geminiApiKeyRow != -1) listAdapter.notifyItemChanged(geminiApiKeyRow);
+            if (openAiCredentialsRow != -1) listAdapter.notifyItemChanged(openAiCredentialsRow);
+            if (voskModelsRow != -1) listAdapter.notifyItemChanged(voskModelsRow);
+            if (groqApiKeyRow != -1) listAdapter.notifyItemChanged(groqApiKeyRow);
+            if (systemSttServiceRow != -1) listAdapter.notifyItemChanged(systemSttServiceRow);
+        }
+    }
+
+    @Override
+    protected void onDialogDismiss(Dialog dialog) {
+        super.onDialogDismiss(dialog);
+        refreshSttRows();
+    }
+
     @Override
     public void onResume() {
         super.onResume();
         if (listAdapter != null && (listView == null || !listView.isComputingLayout())) {
             if (voiceChangerRow != -1) listAdapter.notifyItemChanged(voiceChangerRow);
         }
+        refreshSttRows();
     }
 
     @Override

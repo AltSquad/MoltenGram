@@ -261,6 +261,7 @@ public class FontSettingsActivity extends BaseNekoSettingsActivity {
     private void onFontChanged(boolean rebuildRows) {
         changed = true;
         AndroidUtilities.clearTypefaceCache();
+        Theme.reloadTypefaces();
         if (rebuildRows) {
             updateRows();
             if (listAdapter != null) {
@@ -277,11 +278,54 @@ public class FontSettingsActivity extends BaseNekoSettingsActivity {
         super.onFragmentDestroy();
         if (changed) {
             AndroidUtilities.clearTypefaceCache();
-            if (getParentActivity() != null) {
-                Theme.reloadAllResources(getParentActivity());
+            Theme.reloadTypefaces();
+            Activity act = getParentActivity();
+            if (act == null) {
+                act = org.telegram.ui.LaunchActivity.instance;
+            }
+            if (act != null) {
+                Theme.reloadAllResources(act);
             }
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.reloadInterface);
         }
+    }
+
+    @Override
+    public ArrayList<org.telegram.ui.ActionBar.ThemeDescription> getThemeDescriptions() {
+        ArrayList<org.telegram.ui.ActionBar.ThemeDescription> themeDescriptions = super.getThemeDescriptions();
+        org.telegram.ui.ActionBar.ThemeDescription.ThemeDescriptionDelegate delegate = () -> {
+            if (previewCell != null) {
+                previewCell.updateColors();
+            }
+            if (listView != null) {
+                for (int i = 0, count = listView.getChildCount(); i < count; i++) {
+                    View child = listView.getChildAt(i);
+                    if (child instanceof FontPreviewCell) {
+                        ((FontPreviewCell) child).updateColors();
+                    } else if (child instanceof DynamicAxisSeekBarCell) {
+                        ((DynamicAxisSeekBarCell) child).updateColors();
+                    } else if (child instanceof TextCell) {
+                        child.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+                    }
+                }
+            }
+        };
+        themeDescriptions.add(new org.telegram.ui.ActionBar.ThemeDescription(
+                listView, 0, new Class[]{FontPreviewCell.class, DynamicAxisSeekBarCell.class},
+                null, null, delegate, Theme.key_windowBackgroundWhite));
+        themeDescriptions.add(new org.telegram.ui.ActionBar.ThemeDescription(
+                listView, org.telegram.ui.ActionBar.ThemeDescription.FLAG_BACKGROUND,
+                new Class[]{TextCell.class}, null, null, null, Theme.key_windowBackgroundWhite));
+        themeDescriptions.add(new org.telegram.ui.ActionBar.ThemeDescription(
+                listView, 0, new Class[]{TextCell.class}, new String[]{"textView"},
+                null, null, null, Theme.key_windowBackgroundWhiteBlackText));
+        themeDescriptions.add(new org.telegram.ui.ActionBar.ThemeDescription(
+                listView, 0, new Class[]{TextCell.class}, new String[]{"valueTextView"},
+                null, null, null, Theme.key_windowBackgroundWhiteValueText));
+        themeDescriptions.add(new org.telegram.ui.ActionBar.ThemeDescription(
+                listView, 0, new Class[]{TextCell.class}, new String[]{"imageView"},
+                null, null, null, Theme.key_windowBackgroundWhiteBlueIcon));
+        return themeDescriptions;
     }
 
     private static String getAxisDisplayName(String tag) {
@@ -334,7 +378,17 @@ public class FontSettingsActivity extends BaseNekoSettingsActivity {
                 seekBar.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
                 addView(seekBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
             }
+            updateColors();
             seekBar.setValue(currentValue);
+        }
+
+        void updateColors() {
+            int bg = Theme.getColor(Theme.key_windowBackgroundWhite);
+            setBackgroundColor(bg);
+            if (seekBar != null) {
+                seekBar.setBackgroundColor(bg);
+                seekBar.invalidate();
+            }
         }
     }
 
@@ -370,7 +424,15 @@ public class FontSettingsActivity extends BaseNekoSettingsActivity {
             updatePreview();
         }
 
+        void updateColors() {
+            setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+            headerView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
+            bodyView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
+            monoView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText));
+        }
+
         void updatePreview() {
+            updateColors();
             Typeface h = AndroidUtilities.headerTypeface();
             headerView.setTypeface(h != null ? h : Typeface.DEFAULT_BOLD);
             Typeface b = AndroidUtilities.regular();

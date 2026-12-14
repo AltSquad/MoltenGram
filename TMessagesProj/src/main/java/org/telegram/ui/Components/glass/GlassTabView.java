@@ -171,6 +171,18 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     private void startExpressiveTransition(boolean selected, boolean animated) {
         final float target = selected ? 1f : 0f;
+        if (animated) {
+            if (expressiveAnimActive && expressiveTarget == target) {
+                return;
+            }
+            if (!expressiveAnimActive && expressiveTarget == target
+                    && Math.abs(expressiveExpandFactor - target) < 0.001f
+                    && Math.abs(expressivePillAlpha - target) < 0.001f
+                    && Math.abs(expressiveLabelExpand - target) < 0.001f
+                    && Math.abs(expressiveLabelAlpha - target) < 0.001f) {
+                return;
+            }
+        }
         removeCallbacks(expressiveTickRunnable);
         if (!animated) {
             expressiveAnimActive = false;

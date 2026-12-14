@@ -230,6 +230,8 @@ public class ChipFoldersSettingsActivity extends BaseNekoSettingsActivity {
     private View createPreview(Context context) {
         if (foldersPreviewCell == null) {
             foldersPreviewCell = new FoldersPreviewCell(context, getResourceProvider());
+        } else if (foldersPreviewCell.getParent() instanceof ViewGroup) {
+            ((ViewGroup) foldersPreviewCell.getParent()).removeView(foldersPreviewCell);
         }
         ChipFoldersController.getInstance().refreshPreview(foldersPreviewCell);
         return foldersPreviewCell;

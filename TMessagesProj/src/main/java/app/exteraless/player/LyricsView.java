@@ -458,7 +458,9 @@ public class LyricsView extends FrameLayout {
         userScrollAt = 0;
         removeCallbacks(resumeFollow);
         updateRecenterButton(false);
+        list.stopScroll();
         adapter.notifyDataSetChanged();
+        layoutManager.scrollToPositionWithOffset(0, 0);
         list.setVisibility(GONE);
         listContainer.setVisibility(GONE);
         empty.setVisibility(VISIBLE);
@@ -516,7 +518,16 @@ public class LyricsView extends FrameLayout {
         removeCallbacks(resumeFollow);
         updateRecenterButton(false);
         applyPadding();
+        list.stopScroll();
         adapter.notifyDataSetChanged();
+        int initialTarget = (value != null && value.synced && AppearanceConfig.playerLyricsAutoScroll())
+                ? Math.max(active, 0)
+                : 0;
+        if (adapter.getItemCount() > 0) {
+            layoutManager.scrollToPositionWithOffset(Math.min(initialTarget, adapter.getItemCount() - 1), 0);
+        } else {
+            layoutManager.scrollToPositionWithOffset(0, 0);
+        }
         list.post(() -> scrollToActive(false));
     }
 

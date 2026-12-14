@@ -135,50 +135,62 @@ public class WavySeekBar extends View {
         cancelAnimations();
         animatingReturn = true;
         returnProgress = from;
-        returnAnimator = ValueAnimator.ofFloat(from, to);
-        returnAnimator.setDuration(320);
-        returnAnimator.setInterpolator(new OvershootInterpolator(1.4f));
-        returnAnimator.addUpdateListener(anim -> {
+        final ValueAnimator animator = ValueAnimator.ofFloat(from, to);
+        returnAnimator = animator;
+        animator.setDuration(320);
+        animator.setInterpolator(new OvershootInterpolator(1.4f));
+        animator.addUpdateListener(anim -> {
             returnProgress = (float) anim.getAnimatedValue();
             invalidate();
         });
-        returnAnimator.addListener(new AnimatorListenerAdapter() {
+        animator.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {
-                animatingReturn = false;
-                returnAnimator = null;
-                invalidate();
+                if (returnAnimator == animator) {
+                    animatingReturn = false;
+                    returnAnimator = null;
+                    invalidate();
+                }
             }
         });
-        returnAnimator.start();
+        animator.start();
     }
 
     public void animateResetToZero() {
-        if (progress <= 0.02f || dragging) {
-            progress = 0f;
+        float start = dragging ? dragProgress : (animatingReset ? resetProgress : (animatingReturn ? returnProgress : progress));
+        if (dragging) {
+            dragging = false;
+            if (delegate != null) {
+                delegate.onSeekEnd(0f, false);
+            }
+        }
+        cancelAnimations();
+        progress = 0f;
+        if (start <= 0.02f || !isAttachedToWindow()) {
             invalidate();
             return;
         }
-        cancelAnimations();
         animatingReset = true;
-        resetProgress = progress;
-        resetAnimator = ValueAnimator.ofFloat(progress, 0f);
-        resetAnimator.setDuration(300);
-        resetAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-        resetAnimator.addUpdateListener(anim -> {
+        resetProgress = start;
+        final ValueAnimator animator = ValueAnimator.ofFloat(start, 0f);
+        resetAnimator = animator;
+        animator.setDuration(300);
+        animator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        animator.addUpdateListener(anim -> {
             resetProgress = (float) anim.getAnimatedValue();
             invalidate();
         });
-        resetAnimator.addListener(new AnimatorListenerAdapter() {
+        animator.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {
-                animatingReset = false;
-                resetAnimator = null;
-                progress = 0f;
-                invalidate();
+                if (resetAnimator == animator) {
+                    animatingReset = false;
+                    resetAnimator = null;
+                    invalidate();
+                }
             }
         });
-        resetAnimator.start();
+        animator.start();
     }
 
     public void cancelSeek() {
@@ -194,6 +206,7 @@ public class WavySeekBar extends View {
     }
 
     public void setProgress(float value) {
+        value = Math.max(0f, Math.min(1f, value));
         if (dragging) {
             return;
         }
@@ -202,21 +215,29 @@ public class WavySeekBar extends View {
             return;
         }
         if (animatingReset) {
+            progress = value;
             if (value > 0.05f) {
                 cancelAnimations();
-                progress = value;
                 invalidate();
             }
             return;
         }
         if (progress > 0.15f && value < 0.03f) {
             animateResetToZero();
+            progress = value;
             return;
         }
         if (progress != value) {
             progress = value;
             invalidate();
         }
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        cancelAnimations();
+        lastFrame = 0;
     }
 
     public float getProgress() {

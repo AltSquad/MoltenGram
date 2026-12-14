@@ -2463,7 +2463,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             }
             if (getAlpha() != 0) {
                 if (drawRunnable != null) {
-                    AndroidUtilities.runOnUIThread(drawRunnable);
+                    if (isVisible) {
+                        AndroidUtilities.runOnUIThread(drawRunnable);
+                    }
                     drawRunnable = null;
                 }
             }
@@ -19021,7 +19023,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     armDeferredHide(object);
                     backgroundDrawable.drawRunnable = () -> {
                         disableShowCheck = false;
-                        if (!object.keepImageReceiverVisible && isStillBound(object)) {
+                        if (isVisible && !object.keepImageReceiverVisible && isStillBound(object)) {
                             hiddenImageReceiver = object.imageReceiver;
                             object.imageReceiver.setVisible(false, true);
                         }
@@ -19966,6 +19968,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         shownControlsByEnd = false;
         videoCutStart = 0;
         videoCutEnd = 1f;
+        if (backgroundDrawable != null) {
+            backgroundDrawable.drawRunnable = null;
+        }
         if (hiddenImageReceiver != null) {
             hiddenImageReceiver.setVisible(true, true);
             hiddenImageReceiver = null;

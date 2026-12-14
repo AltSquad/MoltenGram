@@ -739,10 +739,8 @@ public class ScrollSlidingTextTabStrip extends HorizontalScrollView implements T
         tab.setTextColor(Md3ChipTabHelper.getTextColor(active, activeTextColor, unactiveTextColor));
 
         // Inactive chip containers are drawn behind selectorDrawable in drawChild() so animated transitions never clip or pop over the active pill.
-        float[] radii = Md3ChipTabHelper.getCornerRadii(active, index, count);
-        int gap = getChipSpacingHalfPx();
-        int vInset = getChipVerticalInsetPx();
-        tab.setBackground(Md3ChipTabHelper.createTransparentChipRipple(activeTextColor, radii, gap, vInset));
+        // Press feedback is handled natively via Md3ChipTabHelper.PressState, matching FilterTabsView and MoltenTabBar (no translucent ripple overlay).
+        tab.setBackground(null);
     }
 
     public void finishAddingTabs() {

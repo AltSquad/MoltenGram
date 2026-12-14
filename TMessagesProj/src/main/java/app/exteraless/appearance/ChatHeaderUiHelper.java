@@ -87,6 +87,7 @@ public final class ChatHeaderUiHelper {
             fadeView.setTopFadeColor(fadeColor);
         } else {
             fadeView.setFadeZoneTop(zone);
+            fadeView.setTopFadeColor(0);
         }
         fadeView.setFadeHeightTop(getChatTopFadeHeight());
     }
@@ -116,10 +117,9 @@ public final class ChatHeaderUiHelper {
 
     /** M3 убирает среднюю стеклянную плашку под заголовком и её тень. */
     public static void applyChatHeaderGlassStyle(ActionBar actionBar) {
-        if (isMaterial3ChatHeaderStyle()) {
-            actionBar.setDrawGlassMiddlePill(false);
-            actionBar.setGlassShadowAlpha(0.0f);
-        }
+        final boolean m3 = isMaterial3ChatHeaderStyle();
+        actionBar.setDrawGlassMiddlePill(!m3);
+        actionBar.setGlassShadowAlpha(m3 ? 0.0f : 1.0f);
     }
 
     public static void setupGlassAvatarContainer(ChatAvatarContainer avatarContainer) {

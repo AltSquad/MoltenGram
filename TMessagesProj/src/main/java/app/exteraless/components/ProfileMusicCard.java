@@ -69,6 +69,7 @@ public class ProfileMusicCard extends FrameLayout {
     private final AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable emoji;
     private final GradientDrawable background;
 
+    private Drawable noCoverPlaceholder;
     private boolean hasCover;
     private int backgroundColor;
     private int accentColor;
@@ -287,7 +288,19 @@ public class ProfileMusicCard extends FrameLayout {
                     android.graphics.PorterDuff.Mode.SRC_IN
             ));
         }
+        noCoverPlaceholder = drawable;
         return drawable;
+    }
+
+    public void updateColors() {
+        if (noCoverPlaceholder != null) {
+            noCoverPlaceholder.setColorFilter(new android.graphics.PorterDuffColorFilter(
+                    getThemedColor(Theme.key_windowBackgroundWhiteBlackText),
+                    android.graphics.PorterDuff.Mode.SRC_IN
+            ));
+            imageView.invalidate();
+        }
+        applyThemeColors();
     }
 
     private void applyThemeColors() {

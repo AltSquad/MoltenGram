@@ -222,6 +222,37 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
         updateTabBarTopMargin(top);
     }
 
+    @Override
+    public ArrayList<org.telegram.ui.ActionBar.ThemeDescription> getThemeDescriptions() {
+        ArrayList<org.telegram.ui.ActionBar.ThemeDescription> descriptions = super.getThemeDescriptions();
+        org.telegram.ui.ActionBar.ThemeDescription.ThemeDescriptionDelegate delegate = () -> {
+            if (tabBarHost != null) {
+                tabBarHost.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
+            }
+            if (moltenTabBar != null) {
+                moltenTabBar.updateColors();
+            }
+            if (listView != null) {
+                for (int i = 0; i < listView.getChildCount(); i++) {
+                    View child = listView.getChildAt(i);
+                    if (child instanceof CoverShapePickerCell) {
+                        ((CoverShapePickerCell) child).updateColors();
+                    }
+                }
+            }
+        };
+        descriptions.add(new org.telegram.ui.ActionBar.ThemeDescription(
+                tabBarHost,
+                org.telegram.ui.ActionBar.ThemeDescription.FLAG_BACKGROUND,
+                null,
+                null,
+                null,
+                delegate,
+                Theme.key_windowBackgroundGray
+        ));
+        return descriptions;
+    }
+
     private void switchTab(int newTab) {
         if (newTab == activeTab) return;
         int direction = newTab > activeTab ? 1 : -1;
@@ -972,7 +1003,19 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
             updateUi(true);
         }
 
+        public void updateColors() {
+            titleView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()));
+            subtitleView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2, getResourceProvider()));
+            targetTabBar.updateColors();
+            modeTabBar.updateColors();
+            bigPreview.invalidate();
+            carouselAdapter.notifyDataSetChanged();
+            carouselView.invalidate();
+        }
+
         public void bind() {
+            titleView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, getResourceProvider()));
+            subtitleView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2, getResourceProvider()));
             targetTabBar.refreshStyle();
             modeTabBar.refreshStyle();
             selectTarget(selectedTarget, false);

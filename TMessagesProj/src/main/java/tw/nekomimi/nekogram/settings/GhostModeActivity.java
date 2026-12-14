@@ -97,11 +97,13 @@ public class GhostModeActivity extends BaseNekoSettingsActivity {
         var isActive = NekoConfig.isGhostModeActive();
 
         listAdapter.notifyItemChanged(ghostModeToggleRow, PARTIAL);
-        listAdapter.notifyItemChanged(sendReadMessagePacketsRow, !isActive);
-        listAdapter.notifyItemChanged(sendOnlinePacketsRow, !isActive);
-        listAdapter.notifyItemChanged(sendUploadProgressRow, !isActive);
-        listAdapter.notifyItemChanged(sendReadStoriesPacketsRow, !isActive);
-        listAdapter.notifyItemChanged(sendOfflinePacketAfterOnlineRow, isActive);
+        if (ghostModeMenuExpanded) {
+            if (sendReadMessagePacketsRow >= 0) listAdapter.notifyItemChanged(sendReadMessagePacketsRow, !isActive);
+            if (sendOnlinePacketsRow >= 0) listAdapter.notifyItemChanged(sendOnlinePacketsRow, !isActive);
+            if (sendUploadProgressRow >= 0) listAdapter.notifyItemChanged(sendUploadProgressRow, !isActive);
+            if (sendReadStoriesPacketsRow >= 0) listAdapter.notifyItemChanged(sendReadStoriesPacketsRow, !isActive);
+            if (sendOfflinePacketAfterOnlineRow >= 0) listAdapter.notifyItemChanged(sendOfflinePacketAfterOnlineRow, isActive);
+        }
 
         NotificationCenter.getInstance(UserConfig.selectedAccount).postNotificationName(NotificationCenter.mainUserInfoChanged);
     }
@@ -117,6 +119,10 @@ public class GhostModeActivity extends BaseNekoSettingsActivity {
                 listAdapter.notifyItemRangeInserted(ghostModeToggleRow + 1, 6);
             } else {
                 listAdapter.notifyItemRangeRemoved(ghostModeToggleRow + 1, 6);
+            }
+            if (listView != null) {
+                listView.invalidateItemDecorations();
+                listView.invalidate();
             }
         } else if (position == sendReadMessagePacketsRow) {
             if (!view.isEnabled()) return;
@@ -340,7 +346,7 @@ public class GhostModeActivity extends BaseNekoSettingsActivity {
 
                     if (item != null && lockedItem != null) {
                         boolean isLocked = lockedItem.Bool();
-                        checkBoxCell.setText(title, "", checkValue, true, true);
+                        checkBoxCell.setText(title, "", checkValue, position != sendOfflinePacketAfterOnlineRow, true);
                         checkBoxCell.setEnabled(!isLocked);
                     }
                     checkBoxCell.setPad(1);

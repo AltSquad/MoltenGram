@@ -8774,13 +8774,27 @@ public class ChatActivityEnterView extends FrameLayout implements
             super.onSelectionChanged(selStart, selEnd);
             boolean hasSelection = selStart != selEnd;
             setAllowDrawCursor(!hasSelection);
-            if (app.exteraless.chats.ChatsConfig.textAnimationEnabled.Bool()) {
+            if (app.exteraless.chats.ChatsConfig.textAnimationEnabled.Bool() || !hasSelection) {
                 app.exteraless.chats.TextAnimationController.getInstance().setSelectionActive(hasSelection);
             }
             if (delegate != null) {
                 delegate.onTextSelectionChanged(selStart, selEnd);
             }
             updateFormatButton(true);
+        }
+
+        @Override
+        protected void onFocusChanged(boolean focused, int direction, Rect previouslyFocusedRect) {
+            super.onFocusChanged(focused, direction, previouslyFocusedRect);
+            if (!focused) {
+                app.exteraless.chats.TextAnimationController.getInstance().setSelectionActive(false);
+            }
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            super.onDetachedFromWindow();
+            app.exteraless.chats.TextAnimationController.getInstance().setSelectionActive(false);
         }
 
         @Override

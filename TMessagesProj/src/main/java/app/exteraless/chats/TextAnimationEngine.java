@@ -305,6 +305,7 @@ public final class TextAnimationEngine {
     }
 
     public static void clearAll() {
+        globalSelectionActive = false;
         ArrayList<EditTextBoldCursor> views = new ArrayList<>();
         ArrayList<ViewState> states = new ArrayList<>();
         synchronized (VIEW_STATES) {
@@ -396,6 +397,9 @@ public final class TextAnimationEngine {
 
     public static void onFocusChanged(EditTextBoldCursor view, boolean focused) {
         if (view == null) return;
+        if (!focused || !view.hasSelection()) {
+            globalSelectionActive = false;
+        }
         ViewState state;
         synchronized (VIEW_STATES) {
             state = VIEW_STATES.get(view);
@@ -421,6 +425,7 @@ public final class TextAnimationEngine {
 
     public static void onDetachedFromWindow(EditTextBoldCursor view) {
         if (view == null) return;
+        globalSelectionActive = false;
         ViewState state;
         synchronized (VIEW_STATES) {
             state = VIEW_STATES.remove(view);

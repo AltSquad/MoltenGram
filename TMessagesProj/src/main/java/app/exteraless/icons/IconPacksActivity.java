@@ -281,8 +281,8 @@ public class IconPacksActivity extends BaseNekoSettingsActivity {
         }
         Collections.swap(order, index, target);
         IconPacksConfig.setActivePackIds(order);
-        IconPackManager.getInstance().reload();
         updateRowsAndNotify();
+        applyIconPackReload();
         showRestartHint();
     }
 
@@ -373,16 +373,25 @@ public class IconPacksActivity extends BaseNekoSettingsActivity {
         }
         NewIconPackBottomSheet sheet = new NewIconPackBottomSheet(this, context, pack);
         sheet.setOnDone(() -> {
-            IconPackManager.getInstance().reload();
-            updateRowsAndNotify();
+            IconPackManager.getInstance().clearCachesSync();
+            IconPackManager.getInstance().reload(() -> {
+                updateRowsAndNotify();
+                reloadUiAfterPackUpdate();
+            });
         });
         showDialog(sheet);
     }
 
     private void applyIconPackReload() {
         IconPackManager.getInstance().clearCachesSync();
-        IconPackManager.getInstance().reload();
+        IconPackManager.getInstance().reload(this::reloadUiAfterPackUpdate);
+    }
+
+    private void reloadUiAfterPackUpdate() {
         Activity act = getParentActivity();
+        if (act == null) {
+            act = org.telegram.ui.LaunchActivity.instance;
+        }
         if (act != null) {
             if (act.getResources() instanceof tw.nekomimi.nekogram.ui.icons.IconsResources) {
                 ((tw.nekomimi.nekogram.ui.icons.IconsResources) act.getResources()).invalidate();
@@ -411,11 +420,11 @@ public class IconPacksActivity extends BaseNekoSettingsActivity {
         builder.setTitle(getString(R.string.IconPackDelete));
         builder.setMessage(LocaleController.formatString(R.string.IconPackDeleteInfo, pack.getName()));
         builder.setPositiveButton(getString(R.string.Delete), (dialog, which) -> {
-            IconPackManager.getInstance().deletePack(pack.getId());
-            updateRows();
-            if (listAdapter != null) {
-                listAdapter.notifyDataSetChanged();
-            }
+            IconPackManager.getInstance().clearCachesSync();
+            IconPackManager.getInstance().deletePack(pack.getId(), () -> {
+                updateRowsAndNotify();
+                reloadUiAfterPackUpdate();
+            });
         });
         builder.setNegativeButton(getString(R.string.Cancel), null);
         AlertDialog dialog = builder.create();

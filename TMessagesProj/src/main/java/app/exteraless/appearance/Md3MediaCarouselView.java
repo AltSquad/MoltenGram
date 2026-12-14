@@ -574,7 +574,8 @@ public class Md3MediaCarouselView extends FrameLayout implements NotificationCen
         }
         float avgAspect = aspectCount > 0 ? (sumAspect / aspectCount) : 1.0f;
         int nextItemWidth = Math.round(AndroidUtilities.dp(200) * Math.max(0.88f, Math.min(1.2f, avgAspect)));
-        if (targetItemWidth != nextItemWidth) {
+        boolean widthChanged = targetItemWidth != nextItemWidth;
+        if (widthChanged) {
             targetItemWidth = nextItemWidth;
             structureChanged = true;
         }
@@ -582,7 +583,7 @@ public class Md3MediaCarouselView extends FrameLayout implements NotificationCen
         currentGroupId = group.groupId;
         messages.clear();
         messages.addAll(nextMessages);
-        updateCarouselStrategy();
+        updateCarouselStrategy(widthChanged);
 
         if (structureChanged) {
             detachFileObservers();
@@ -779,9 +780,9 @@ public class Md3MediaCarouselView extends FrameLayout implements NotificationCen
         }
     }
 
-    private void updateCarouselStrategy() {
+    private void updateCarouselStrategy(boolean forceRefresh) {
         CarouselStrategy targetStrategy = messages.size() == 2 ? twoPhotoStrategy : multiBrowseStrategy;
-        if (currentStrategy != targetStrategy) {
+        if (currentStrategy != targetStrategy || forceRefresh) {
             currentStrategy = targetStrategy;
             layoutManager.setCarouselStrategy(targetStrategy);
         }
@@ -1436,6 +1437,9 @@ public class Md3MediaCarouselView extends FrameLayout implements NotificationCen
             );
             String prevFileName = this.currentFileName;
             this.currentMessage = message;
+            if (!sameItem || !org.telegram.ui.PhotoViewer.hasInstance() || !org.telegram.ui.PhotoViewer.getInstance().isVisible()) {
+                imageView.getImageReceiver().setVisible(true, false);
+            }
 
             if (!sameItem) {
                 lastRequestedImageKey = null;

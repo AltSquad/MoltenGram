@@ -445,7 +445,7 @@ public class MonetHelper {
         if (isTrueAmoledEnabled()) {
             return true;
         }
-        Theme.ThemeInfo active = Theme.getActiveTheme();
+        Theme.ThemeInfo active = Theme.getParsingTheme();
         if (active != null) {
             String name = active.name != null ? active.name : "";
             String asset = active.assetName != null ? active.assetName : "";
@@ -480,8 +480,15 @@ public class MonetHelper {
                     if (activeTheme.isMonet() || Theme.isCurrentAccentMonet()) {
                         boolean isNight = Theme.isCurrentThemeNight();
                         Theme.applyTheme(activeTheme, isNight);
+                        org.telegram.ui.ActionBar.ThemeBind.updateAll();
                         NotificationCenter.getGlobalInstance().postNotificationName(
                                 NotificationCenter.needSetDayNightTheme, activeTheme, isNight, null, -1
+                        );
+                    } else {
+                        Theme.refreshThemeColors();
+                        org.telegram.ui.ActionBar.ThemeBind.updateAll();
+                        NotificationCenter.getGlobalInstance().postNotificationName(
+                                NotificationCenter.didSetNewTheme, Theme.isCurrentThemeNight(), true, false
                         );
                     }
                 }
@@ -691,6 +698,7 @@ public class MonetHelper {
         synchronized (schemeLock) {
             cachedSchemeStyle = Integer.MIN_VALUE;
             cachedSchemeSeed = 0;
+            cachedSchemeContrast = Double.NaN;
             cachedLightScheme = null;
             cachedDarkScheme = null;
         }
@@ -698,8 +706,8 @@ public class MonetHelper {
         lastMonetColor = 0;
     }
 
-    private static boolean isCurrentThemeDarkSafe() {
-        Theme.ThemeInfo active = Theme.getActiveTheme();
+    public static boolean isCurrentThemeDarkSafe() {
+        Theme.ThemeInfo active = Theme.getParsingTheme();
         if (active != null) {
             return active.isDark();
         }

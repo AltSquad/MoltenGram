@@ -76,6 +76,15 @@ public class PillStackView extends FrameLayout {
     }
 
     public void clearPills() {
+        if (currentAnimator != null) {
+            currentAnimator.cancel();
+            currentAnimator = null;
+        }
+        removeCallbacks(longPressRunnable);
+        isSwiping = false;
+        maybeClick = false;
+        longClickPerformed = false;
+        currentSwipeProgress = 0f;
         if (!pills.isEmpty() && currentIndex < pills.size()) {
             pills.get(currentIndex).onPillUnselected();
         }
@@ -278,6 +287,9 @@ public class PillStackView extends FrameLayout {
     }
 
     private void applyProgress(float progress, boolean up) {
+        if (pills.isEmpty() || currentIndex < 0 || currentIndex >= pills.size()) {
+            return;
+        }
         BasePill current = pills.get(currentIndex);
         int next = up ? currentIndex + 1 : currentIndex - 1;
         if (PillStackConfig.infiniteScrolling()) {
@@ -332,7 +344,7 @@ public class PillStackView extends FrameLayout {
 
             @Override
             public void onAnimationEnd(Animator animation) {
-                if (cancelled) {
+                if (cancelled || pills.isEmpty() || currentIndex < 0 || currentIndex >= pills.size()) {
                     return;
                 }
                 BasePill previous = pills.get(currentIndex);
@@ -385,7 +397,7 @@ public class PillStackView extends FrameLayout {
 
             @Override
             public void onAnimationEnd(Animator animation) {
-                if (cancelled) {
+                if (cancelled || pills.isEmpty() || currentIndex < 0 || currentIndex >= pills.size()) {
                     return;
                 }
                 for (int i = 0; i < pills.size(); i++) {

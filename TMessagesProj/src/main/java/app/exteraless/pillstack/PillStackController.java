@@ -157,13 +157,15 @@ public class PillStackController implements PillStackEvents.Listener {
         updateVisibility();
     }
 
-    /** Пока в поиске что-то набрано, пилюли прячутся, чтобы не мешать тексту. */
-    private void updateVisibility() {
+    /** Пока в поиске что-то набрано или видна кнопка очистки, пилюли прячутся, чтобы не мешать. */
+    public void updateVisibility() {
         if (stackView == null) {
             return;
         }
         boolean hasText = editText != null && editText.getText() != null && editText.getText().length() > 0;
-        stackView.setVisibilityFactor(hasText ? 0f : 1f);
+        boolean closeVisible = container instanceof org.telegram.ui.Components.FragmentSearchField
+                && ((org.telegram.ui.Components.FragmentSearchField) container).isCloseButtonVisible();
+        stackView.setVisibilityFactor((hasText || closeVisible) ? 0f : 1f);
     }
 
     public void updateColors() {

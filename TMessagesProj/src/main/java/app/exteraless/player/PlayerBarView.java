@@ -28,6 +28,7 @@ public class PlayerBarView extends FrameLayout implements NotificationCenter.Not
 
     public static final int HEIGHT_DP = 52;
 
+    private final Theme.ResourcesProvider resourcesProvider;
     private final CoverImage cover;
     private final TextView titleView;
     private final TextView artistView;
@@ -38,10 +39,12 @@ public class PlayerBarView extends FrameLayout implements NotificationCenter.Not
     private final PlayerIcon closeIcon = PlayerIcon.stroke(PlayerIcon.CLOSE, 20);
     private MessageObject current;
     private String currentKey;
+    private int lastRippleColor;
+    private boolean rippleInitialized;
 
     public PlayerBarView(Context context, Theme.ResourcesProvider resourcesProvider, Runnable onOpen, Runnable onClose) {
         super(context);
-        PlayerColors theme = PlayerColors.fromSeed(PlayerColors.fallbackSeed(resourcesProvider), PlayerColors.isDark(resourcesProvider));
+        this.resourcesProvider = resourcesProvider;
 
         setBackground(Theme.getSelectorDrawable(false));
         setOnClickListener(v -> onOpen.run());
@@ -96,6 +99,14 @@ public class PlayerBarView extends FrameLayout implements NotificationCenter.Not
         buttons.addView(closeButton, LayoutHelper.createLinear(40, 40));
         addView(buttons, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 40, Gravity.RIGHT | Gravity.CENTER_VERTICAL, 0, 0, 6, 0));
 
+        updateColors();
+    }
+
+    public void updateColors() {
+        PlayerColors theme = PlayerColors.fromSeed(PlayerColors.fallbackSeed(resourcesProvider), PlayerColors.isDark(resourcesProvider));
+        if (getBackground() != null) {
+            Theme.setSelectorDrawableColor(getBackground(), Theme.getColor(Theme.key_listSelector, resourcesProvider), true);
+        }
         int text = Theme.getColor(Theme.key_inappPlayerPerformer, resourcesProvider);
         int secondary = Theme.getColor(Theme.key_inappPlayerTitle, resourcesProvider);
         int icons = Theme.getColor(Theme.key_inappPlayerClose, resourcesProvider);
@@ -104,12 +115,24 @@ public class PlayerBarView extends FrameLayout implements NotificationCenter.Not
         nextIcon.setColor(icons);
         closeIcon.setColor(icons);
         int ripple = icons & 0x19ffffff;
-        nextButton.setBackground(Theme.createSelectorDrawable(ripple, Theme.RIPPLE_MASK_CIRCLE_20DP));
-        closeButton.setBackground(Theme.createSelectorDrawable(ripple, Theme.RIPPLE_MASK_CIRCLE_20DP));
-        playButton.setBackground(Theme.createSelectorDrawable(ripple, Theme.RIPPLE_MASK_CIRCLE_20DP));
+        if (!rippleInitialized) {
+            rippleInitialized = true;
+            lastRippleColor = ripple;
+            nextButton.setBackground(Theme.createSelectorDrawable(ripple, Theme.RIPPLE_MASK_CIRCLE_20DP));
+            closeButton.setBackground(Theme.createSelectorDrawable(ripple, Theme.RIPPLE_MASK_CIRCLE_20DP));
+            playButton.setBackground(Theme.createSelectorDrawable(ripple, Theme.RIPPLE_MASK_CIRCLE_20DP));
+        } else if (ripple != lastRippleColor) {
+            lastRippleColor = ripple;
+            Theme.setSelectorDrawableColor(nextButton.getBackground(), ripple, true);
+            Theme.setSelectorDrawableColor(closeButton.getBackground(), ripple, true);
+            Theme.setSelectorDrawableColor(playButton.getBackground(), ripple, true);
+        }
         int accent = Theme.getColor(Theme.key_inappPlayerPlayPause, resourcesProvider);
         playButton.setColors(accent, ColorUtils.setAlphaComponent(accent, 51), accent);
         cover.setColors(theme.primaryContainer, theme.onPrimaryContainer);
+        nextButton.invalidate();
+        closeButton.invalidate();
+        invalidate();
     }
 
     @Override

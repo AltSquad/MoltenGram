@@ -140,7 +140,15 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
         listAdapter = createAdapter(context);
 
         listView.setAdapter(listAdapter);
-        listView.setOnItemClickListener(this::onItemClick);
+        listView.setOnItemClickListener((view, position, x, y) -> {
+            boolean prevSepHeaders = app.exteraless.appearance.AppearanceConfig.sectionsSeparatedHeaders();
+            boolean prevM3Items = app.exteraless.appearance.M3ListItems.enabled();
+            onItemClick(view, position, x, y);
+            if (prevSepHeaders != app.exteraless.appearance.AppearanceConfig.sectionsSeparatedHeaders()
+                    || prevM3Items != app.exteraless.appearance.M3ListItems.enabled()) {
+                refreshSectionsLayout();
+            }
+        });
         listView.setClipToPadding(false);
         listView.setOnItemLongClickListener((view, position, x, y) -> {
             if (onItemLongClick(view, position, x, y)) {
@@ -239,12 +247,26 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
 
     protected abstract String getActionBarTitle();
 
+    protected void refreshSectionsLayout() {
+        if (listView != null) {
+            listView.setSections(dp(12), dp(app.exteraless.appearance.AppearanceConfig.sectionRadius()), true);
+            listView.getRecycledViewPool().clear();
+            listView.invalidateItemDecorations();
+            listView.invalidate();
+        }
+        if (listAdapter != null) {
+            listAdapter.notifyDataSetChanged();
+        }
+    }
+
     @SuppressLint("NotifyDataSetChanged")
     @Override
     public void onResume() {
         super.onResume();
         if (listView != null) {
+            listView.setSections(dp(12), dp(app.exteraless.appearance.AppearanceConfig.sectionRadius()), true);
             AndroidUtilities.notifyDataSetChanged(listView);
+            listView.invalidateItemDecorations();
         } else if (listAdapter != null) {
             listAdapter.notifyDataSetChanged();
         }
@@ -252,6 +274,10 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
 
     protected boolean hasWhiteActionBar() {
         return true;
+    }
+
+    protected boolean hasTransparentActionBar() {
+        return false;
     }
 
     protected CharSequence getSpannedString(int id) {
@@ -397,18 +423,31 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
                 fragmentView.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
             }
             if (actionBar != null) {
-                if (hasWhiteActionBar()) {
-                    actionBar.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
-                    actionBar.setItemsColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText), false);
-                    actionBar.setTitleColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
+                if (hasTransparentActionBar()) {
+                    actionBar.setBackground(null);
+                    actionBar.setCastShadows(false);
+                    if (hasWhiteActionBar()) {
+                        actionBar.setItemsColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText), false);
+                        actionBar.setTitleColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
+                    } else {
+                        actionBar.setItemsColor(getThemedColor(Theme.key_actionBarDefaultIcon), false);
+                        actionBar.setTitleColor(getThemedColor(Theme.key_actionBarDefaultTitle));
+                    }
                 } else {
-                    actionBar.setBackgroundColor(getThemedColor(Theme.key_actionBarDefault));
-                    actionBar.setItemsColor(getThemedColor(Theme.key_actionBarDefaultIcon), false);
-                    actionBar.setTitleColor(getThemedColor(Theme.key_actionBarDefaultTitle));
+                    if (hasWhiteActionBar()) {
+                        actionBar.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
+                        actionBar.setItemsColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText), false);
+                        actionBar.setTitleColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
+                    } else {
+                        actionBar.setBackgroundColor(getThemedColor(Theme.key_actionBarDefault));
+                        actionBar.setItemsColor(getThemedColor(Theme.key_actionBarDefaultIcon), false);
+                        actionBar.setTitleColor(getThemedColor(Theme.key_actionBarDefaultTitle));
+                    }
+                    getBaseSimpleGlass().updateActionBarFadeDrawable(actionBar);
                 }
-                getBaseSimpleGlass().updateActionBarFadeDrawable(actionBar);
             }
             if (listView != null) {
+                listView.setSections(dp(12), dp(app.exteraless.appearance.AppearanceConfig.sectionRadius()), true);
                 listView.getRecycledViewPool().clear();
                 listView.invalidateItemDecorations();
                 listView.invalidate();
@@ -420,11 +459,15 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
 
         themeDescriptions.add(new org.telegram.ui.ActionBar.ThemeDescription(fragmentView, org.telegram.ui.ActionBar.ThemeDescription.FLAG_BACKGROUND, null, null, null, delegate, Theme.key_windowBackgroundGray));
         if (hasWhiteActionBar()) {
-            themeDescriptions.add(new org.telegram.ui.ActionBar.ThemeDescription(actionBar, org.telegram.ui.ActionBar.ThemeDescription.FLAG_BACKGROUND, null, null, null, null, Theme.key_windowBackgroundWhite));
+            if (!hasTransparentActionBar()) {
+                themeDescriptions.add(new org.telegram.ui.ActionBar.ThemeDescription(actionBar, org.telegram.ui.ActionBar.ThemeDescription.FLAG_BACKGROUND, null, null, null, null, Theme.key_windowBackgroundWhite));
+            }
             themeDescriptions.add(new org.telegram.ui.ActionBar.ThemeDescription(actionBar, org.telegram.ui.ActionBar.ThemeDescription.FLAG_AB_ITEMSCOLOR, null, null, null, null, Theme.key_windowBackgroundWhiteBlackText));
             themeDescriptions.add(new org.telegram.ui.ActionBar.ThemeDescription(actionBar, org.telegram.ui.ActionBar.ThemeDescription.FLAG_AB_TITLECOLOR, null, null, null, null, Theme.key_windowBackgroundWhiteBlackText));
         } else {
-            themeDescriptions.add(new org.telegram.ui.ActionBar.ThemeDescription(actionBar, org.telegram.ui.ActionBar.ThemeDescription.FLAG_BACKGROUND, null, null, null, null, Theme.key_actionBarDefault));
+            if (!hasTransparentActionBar()) {
+                themeDescriptions.add(new org.telegram.ui.ActionBar.ThemeDescription(actionBar, org.telegram.ui.ActionBar.ThemeDescription.FLAG_BACKGROUND, null, null, null, null, Theme.key_actionBarDefault));
+            }
             themeDescriptions.add(new org.telegram.ui.ActionBar.ThemeDescription(actionBar, org.telegram.ui.ActionBar.ThemeDescription.FLAG_AB_ITEMSCOLOR, null, null, null, null, Theme.key_actionBarDefaultIcon));
             themeDescriptions.add(new org.telegram.ui.ActionBar.ThemeDescription(actionBar, org.telegram.ui.ActionBar.ThemeDescription.FLAG_AB_TITLECOLOR, null, null, null, null, Theme.key_actionBarDefaultTitle));
         }
@@ -542,6 +585,29 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
          */
         protected void applySectionBackground(@NonNull RecyclerView.ViewHolder holder, int position) {
             int viewType = holder.getItemViewType();
+            if (viewType == TYPE_HEADER && holder.itemView instanceof HeaderCell) {
+                HeaderCell headerCell = (HeaderCell) holder.itemView;
+                if (app.exteraless.appearance.AppearanceConfig.sectionsSeparatedHeaders()) {
+                    headerCell.setTag(RecyclerListView.TAG_NOT_SECTION);
+                    headerCell.setBackground(null);
+                    headerCell.setPadding(AndroidUtilities.dp(24), AndroidUtilities.dp(6),
+                            AndroidUtilities.dp(24), AndroidUtilities.dp(3));
+                    headerCell.setHeight(34);
+                } else {
+                    if (java.util.Objects.equals(headerCell.getTag(), RecyclerListView.TAG_NOT_SECTION)) {
+                        headerCell.setTag(null);
+                    }
+                    headerCell.setPadding(AndroidUtilities.dp(21), AndroidUtilities.dp(15),
+                            AndroidUtilities.dp(21), 0);
+                    headerCell.setHeight(40);
+                    if (app.exteraless.appearance.AppearanceConfig.sectionRadius() <= 0) {
+                        headerCell.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundWhite));
+                    } else {
+                        headerCell.setBackground(null);
+                    }
+                }
+                return;
+            }
             if (!isSectionContent(viewType) || viewType == TYPE_COLLAPSIBLE_HEADER) {
                 return;
             }
@@ -565,7 +631,7 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
             if (!isSectionContent(typeA) || !isSectionContent(typeB)) {
                 return false;
             }
-            if (app.exteraless.appearance.AppearanceConfig.separateHeaders()
+            if (app.exteraless.appearance.AppearanceConfig.sectionsSeparatedHeaders()
                     && (typeA == TYPE_HEADER || typeB == TYPE_HEADER)) {
                 return false;
             }
@@ -576,7 +642,7 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
         protected boolean isSectionContent(int viewType) {
             // exteraGram: при вынесенных заголовках заголовок лежит на фоне окна,
             // а не в своей карточке — поэтому он вообще не участвует в секциях.
-            if (viewType == TYPE_HEADER && app.exteraless.appearance.AppearanceConfig.separateHeaders()) {
+            if (viewType == TYPE_HEADER && app.exteraless.appearance.AppearanceConfig.sectionsSeparatedHeaders()) {
                 return false;
             }
             switch (viewType) {
@@ -624,7 +690,7 @@ public abstract class BaseNekoSettingsActivity extends BaseFragment {
                     // exteraGram: вынесенный заголовок лежит на фоне окна — без белой подложки
                     // и вне карточки. Группировку карточек делает RecyclerListView.setSections
                     // по предикату вью, поэтому исключаем заголовок именно тегом.
-                    if (app.exteraless.appearance.AppearanceConfig.separateHeaders()) {
+                    if (app.exteraless.appearance.AppearanceConfig.sectionsSeparatedHeaders()) {
                         headerCell.setTag(RecyclerListView.TAG_NOT_SECTION);
                         // Метрики сняты с 12.9.0 на устройстве (420 dpi): контейнер 114px,
                         // сверху 16, текст 90, снизу 8 до карточки; левый отступ 63px.

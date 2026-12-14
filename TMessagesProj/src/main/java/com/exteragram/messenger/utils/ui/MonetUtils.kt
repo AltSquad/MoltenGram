@@ -142,7 +142,14 @@ object MonetUtils {
         if (trimmed.isEmpty()) return null
 
         ensureCacheFresh()
-        RESOLVED_CACHE[trimmed]?.let { return it }
+        val isDark = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            tw.nekomimi.nekogram.helpers.MonetHelper.isCurrentThemeDarkSafe()
+        } else {
+            Theme.isCurrentThemeDark()
+        }
+        val isAmoled = isEffectiveAmoled(isDark)
+        val cacheKey = "${if (isDark) 'd' else 'l'}${if (isAmoled) 'a' else 'n'}:$trimmed"
+        RESOLVED_CACHE[cacheKey]?.let { return it }
 
         try {
             var work = trimmed
@@ -197,7 +204,7 @@ object MonetUtils {
                 }
             }
 
-            var colorValue = resolveRawColor(colorKey) ?: return null
+            var colorValue = resolveRawColor(colorKey, isDark, isAmoled) ?: return null
 
             if (saturation != 100) {
                 colorValue = ColorUtils.blendARGB(Color.WHITE, colorValue, (saturation / 100f).coerceIn(0f, 1f))
@@ -213,7 +220,7 @@ object MonetUtils {
                 colorValue = harmonize(colorValue)
             }
 
-            RESOLVED_CACHE[trimmed] = colorValue
+            RESOLVED_CACHE[cacheKey] = colorValue
             return colorValue
         } catch (e: Exception) {
             FileLog.e(e)
@@ -235,11 +242,11 @@ object MonetUtils {
             colorKey == "surfaceBright" || colorKey == "surface_bright" ||
             colorKey == "background" || colorKey == "surface"
 
-    private fun resolveRawColor(colorKey: String): Int? {
+    private fun resolveRawColor(colorKey: String, isDark: Boolean, isAmoled: Boolean): Int? {
         CONST_COLORS[colorKey]?.let { return it }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             // Ensure Classic Monet Dark (monet_dark_gram.attheme) also respects True AMOLED
-            if (tw.nekomimi.nekogram.helpers.MonetHelper.isTrueAmoledEnabled() && org.telegram.ui.ActionBar.Theme.isCurrentThemeDark()) {
+            if (isDark && isAmoled) {
                 when (colorKey) {
                     "n1_900", "n1_1000", "n2_900", "n2_1000" -> return 0xFF000000.toInt()
                     "n1_800", "n2_800" -> return tw.nekomimi.nekogram.helpers.MonetHelper.resolveSurfaceRole("surface_container", true, true)

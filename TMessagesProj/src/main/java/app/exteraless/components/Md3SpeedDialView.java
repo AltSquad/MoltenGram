@@ -684,11 +684,12 @@ public class Md3SpeedDialView extends FrameLayout {
             }
             if (storiesFab != null) {
                 storiesFab.animate().cancel();
+                storiesFab.animate().withEndAction(null);
+                storiesFab.setEnabled(true);
+                storiesFab.setFocusable(true);
                 if (showStoriesFab) {
                     storiesFab.setVisibility(VISIBLE);
                     storiesFab.setClickable(true);
-                    storiesFab.setEnabled(true);
-                    storiesFab.setFocusable(true);
                     storiesFab.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(scrimCloseDur).start();
                 } else {
                     storiesFab.setClickable(false);
@@ -723,11 +724,12 @@ public class Md3SpeedDialView extends FrameLayout {
             }
             if (storiesFab != null) {
                 storiesFab.animate().cancel();
+                storiesFab.animate().withEndAction(null);
+                storiesFab.setEnabled(true);
+                storiesFab.setFocusable(true);
                 if (showStoriesFab) {
                     storiesFab.setVisibility(VISIBLE);
                     storiesFab.setClickable(true);
-                    storiesFab.setEnabled(true);
-                    storiesFab.setFocusable(true);
                     storiesFab.setAlpha(1f);
                     storiesFab.setScaleX(1f);
                     storiesFab.setScaleY(1f);

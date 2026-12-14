@@ -88,6 +88,8 @@ public class MoltenTabBar extends FrameLayout {
     private float transitionProgress = 1f;
     private ValueAnimator transitionAnimator;
     private OnTabSelectedListener listener;
+    private boolean pendingScrollToSelected;
+    private boolean pendingLayoutInvalidate;
 
     private final Paint dividerPaint = new Paint();
     private final GradientDrawable exteraSelectorDrawable = new GradientDrawable();
@@ -204,9 +206,18 @@ public class MoltenTabBar extends FrameLayout {
         }
         updateStylePadding();
         rebuildViews();
+        pendingLayoutInvalidate = true;
         if (selectedIndex >= 0) {
-            post(() -> scrollToTab(selectedIndex, false));
+            pendingScrollToSelected = true;
+            post(() -> {
+                if (pendingScrollToSelected) {
+                    scrollToTab(selectedIndex, false);
+                }
+            });
+        } else {
+            pendingScrollToSelected = false;
         }
+        requestLayout();
     }
 
     public void setSelectedIndex(int index, boolean animate) {
@@ -280,6 +291,12 @@ public class MoltenTabBar extends FrameLayout {
         scrollToTab(selectedIndex, true);
     }
 
+    public void updateColors() {
+        updateTabColors();
+        tabsStrip.invalidate();
+        invalidate();
+    }
+
     public void refreshStyle() {
         updateStylePadding();
         for (int i = 0; i < tabViews.size(); i++) {
@@ -289,6 +306,18 @@ public class MoltenTabBar extends FrameLayout {
         tabsStrip.requestLayout();
         tabsStrip.invalidate();
         invalidate();
+    }
+
+    @Override
+    protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        super.onLayout(changed, left, top, right, bottom);
+        if (pendingScrollToSelected && selectedIndex >= 0 && selectedIndex < tabViews.size()) {
+            scrollToTab(selectedIndex, false);
+        }
+        if (changed || pendingLayoutInvalidate) {
+            pendingLayoutInvalidate = false;
+            tabsStrip.invalidate();
+        }
     }
 
     private void updateStylePadding() {
@@ -414,13 +443,16 @@ public class MoltenTabBar extends FrameLayout {
 
     private void scrollToTab(int index, boolean smooth) {
         if (equalWidth || index < 0 || index >= tabViews.size()) {
+            pendingScrollToSelected = false;
             return;
         }
         View target = tabViews.get(index);
         int scrollW = scrollView.getWidth();
         if (scrollW <= 0 || target.getWidth() <= 0) {
+            pendingScrollToSelected = true;
             return;
         }
+        pendingScrollToSelected = false;
         int targetX = target.getLeft() - (scrollW - target.getWidth()) / 2;
         int clampedX = Math.max(0, Math.min(targetX, Math.max(0, tabsStrip.getWidth() - scrollW)));
         if (smooth) {

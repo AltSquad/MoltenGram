@@ -145,6 +145,9 @@ public final class GlassBubbleRenderer {
             } else if (inner instanceof MotionBackgroundDrawable) {
                 appendMotionSignature(sb, (MotionBackgroundDrawable) inner);
             }
+        } else if (drawable instanceof BitmapDrawable) {
+            Bitmap b = ((BitmapDrawable) drawable).getBitmap();
+            sb.append("|bmp:").append(b != null ? System.identityHashCode(b) : 0);
         } else if (drawable instanceof MotionBackgroundDrawable) {
             appendMotionSignature(sb, (MotionBackgroundDrawable) drawable);
         }
@@ -156,6 +159,7 @@ public final class GlassBubbleRenderer {
         Bitmap pat = mb.getPatternBitmap();
         sb.append("|mb:")
                 .append(mb.getIntensity())
+                .append(':').append(mb.getPhase())
                 .append(':').append(pat != null ? System.identityHashCode(pat) : 0);
         if (colors != null) {
             for (int c : colors) {

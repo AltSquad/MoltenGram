@@ -74,6 +74,8 @@ public class RadialProgressView extends View implements Drawable.Callback, Theme
     // (морф-фигура), детерминированный прогресс — волнистая дуга с дорожкой (CircularProgressIndicator + волна).
     private int configuredStyle = -1;
     private boolean manualStyle;
+    private int requestedStyle = M3CircularProgress.STYLE_LEGACY;
+    private boolean forceStyle;
 
     public RadialProgressView(Context context) {
         this(context, null);
@@ -312,6 +314,8 @@ public class RadialProgressView extends View implements Drawable.Callback, Theme
 
     public void setStyle(int style, boolean force) {
         manualStyle = true;
+        requestedStyle = style;
+        forceStyle = force;
         if (force) {
             currentStyle = style;
             if (M3CircularProgress.isCircular(style)) {
@@ -328,6 +332,7 @@ public class RadialProgressView extends View implements Drawable.Callback, Theme
             invalidate();
             return;
         }
+        configuredStyle = M3CircularProgress.degradeStyle(style);
         setStyleInternal(style);
     }
 
@@ -386,12 +391,14 @@ public class RadialProgressView extends View implements Drawable.Callback, Theme
     }
 
     private void applyConfiguredStyle() {
-        if (manualStyle) {
+        if (forceStyle) {
             return;
         }
-        int desired = AppearanceConfig.newLoadingStyle()
-                ? (noProgress ? M3CircularProgress.STYLE_LOADING_INDICATOR : M3CircularProgress.STYLE_WAVY)
-                : M3CircularProgress.STYLE_LEGACY;
+        int desired = manualStyle
+                ? M3CircularProgress.degradeStyle(requestedStyle)
+                : (AppearanceConfig.newLoadingStyle()
+                        ? (noProgress ? M3CircularProgress.STYLE_LOADING_INDICATOR : M3CircularProgress.STYLE_WAVY)
+                        : M3CircularProgress.STYLE_LEGACY);
         if (desired == configuredStyle) {
             return;
         }

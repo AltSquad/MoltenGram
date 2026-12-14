@@ -276,12 +276,19 @@ public class ChatBackgroundDrawable extends Drawable {
         if (motionBackgroundDrawable != null) {
             return motionBackgroundDrawable;
         }
-        if (prioritizeThumb && imageReceiver.getStaticThumb() != null) {
-            return imageReceiver.getStaticThumb();
+        if (prioritizeThumb) {
+            if (imageReceiver.getStaticThumb() != null) {
+                return imageReceiver.getStaticThumb();
+            } else if (imageReceiver.getThumb() != null) {
+                return imageReceiver.getThumb();
+            } else {
+                return imageReceiver.getDrawable();
+            }
+        }
+        if (imageReceiver.getDrawable() != null) {
+            return imageReceiver.getDrawable();
         } else if (imageReceiver.getThumb() != null) {
             return imageReceiver.getThumb();
-        } else if (imageReceiver.getDrawable() != null) {
-            return imageReceiver.getDrawable();
         } else {
             return imageReceiver.getStaticThumb();
         }

@@ -100,6 +100,7 @@ public class AccentColorTunerBottomSheet extends BottomSheet {
 
         setApplyBottomPadding(false);
         setApplyTopPadding(false);
+        fixNavigationBar(Theme.getColor(Theme.key_dialogBackground, resourcesProvider));
 
         // Resolve base accent
         Integer monet = MonetHelper.getColorOrNull("primary");
@@ -203,7 +204,7 @@ public class AccentColorTunerBottomSheet extends BottomSheet {
         GradientDrawable baseBg = new GradientDrawable();
         baseBg.setShape(GradientDrawable.OVAL);
         baseBg.setColor(baseColor);
-        baseBg.setStroke(dp(1.5f), 0x33000000);
+        baseBg.setStroke(dp(1.5f), Theme.multAlpha(textColor, 0.20f));
         baseColorSwatch.setBackground(baseBg);
         row1.addView(baseColorSwatch, LayoutHelper.createLinear(28, 28, Gravity.CENTER_VERTICAL, 0, 0, 8, 0));
 
@@ -223,7 +224,7 @@ public class AccentColorTunerBottomSheet extends BottomSheet {
         GradientDrawable tunedBg = new GradientDrawable();
         tunedBg.setShape(GradientDrawable.OVAL);
         tunedBg.setColor(calculatedColor);
-        tunedBg.setStroke(dp(1.5f), 0x33000000);
+        tunedBg.setStroke(dp(1.5f), Theme.multAlpha(textColor, 0.20f));
         tunedColorSwatch.setBackground(tunedBg);
         row1.addView(tunedColorSwatch, LayoutHelper.createLinear(28, 28, Gravity.CENTER_VERTICAL, 0, 0, 10, 0));
 
@@ -252,7 +253,7 @@ public class AccentColorTunerBottomSheet extends BottomSheet {
         row2.setOrientation(LinearLayout.HORIZONTAL);
         row2.setGravity(Gravity.CENTER_VERTICAL);
 
-        miniFabPreview = new MiniFabPreviewView(context);
+        miniFabPreview = new MiniFabPreviewView(context, resourcesProvider);
         row2.addView(miniFabPreview, LayoutHelper.createLinear(44, 44, Gravity.CENTER_VERTICAL, 0, 0, 14, 0));
 
         pillPreviewButton = new TextView(context);
@@ -349,6 +350,7 @@ public class AccentColorTunerBottomSheet extends BottomSheet {
         // 1. Hue Shift (-180..+180)
         hueSlider = new TunerSliderRow(
                 context,
+                resourcesProvider,
                 "Смещение оттенка (Hue Shift)",
                 "-180°", "+180°",
                 -180, 180,
@@ -364,6 +366,7 @@ public class AccentColorTunerBottomSheet extends BottomSheet {
         // 2. Saturation (0..100)
         satSlider = new TunerSliderRow(
                 context,
+                resourcesProvider,
                 "Насыщенность (Saturation)",
                 "0% (Серый)", "100% (Сочный)",
                 0, 100,
@@ -379,6 +382,7 @@ public class AccentColorTunerBottomSheet extends BottomSheet {
         // 3. Lightness (0..100)
         lightSlider = new TunerSliderRow(
                 context,
+                resourcesProvider,
                 "Яркость (Lightness)",
                 "0% (Темный)", "100% (Светлый)",
                 0, 100,
@@ -394,6 +398,7 @@ public class AccentColorTunerBottomSheet extends BottomSheet {
         // 4. Contrast (-100..+100)
         contrastSlider = new TunerSliderRow(
                 context,
+                resourcesProvider,
                 "Контраст (Contrast)",
                 "Мягкий (-100%)", "Резкий (+100%)",
                 -100, 100,
@@ -466,10 +471,11 @@ public class AccentColorTunerBottomSheet extends BottomSheet {
 
     private void updateVisuals() {
         if (tunedColorSwatch != null) {
+            int strokeColor = Theme.multAlpha(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider), 0.20f);
             GradientDrawable tunedBg = new GradientDrawable();
             tunedBg.setShape(GradientDrawable.OVAL);
             tunedBg.setColor(calculatedColor);
-            tunedBg.setStroke(dp(1.5f), 0x33000000);
+            tunedBg.setStroke(dp(1.5f), strokeColor);
             tunedColorSwatch.setBackground(tunedBg);
         }
 
@@ -550,14 +556,25 @@ public class AccentColorTunerBottomSheet extends BottomSheet {
      */
     public static void applyCustomAccentToInterface(int color) {
         try {
-            Theme.ThemeInfo currentTheme = Theme.getCurrentTheme();
-            if (currentTheme != null) {
-                Theme.ThemeAccent accent = currentTheme.getAccent(true);
+            Theme.ThemeInfo activeTheme = Theme.getActiveTheme();
+            if (activeTheme == null) {
+                activeTheme = Theme.getCurrentTheme();
+            }
+            if (activeTheme != null) {
+                if (activeTheme.isMonet() || Theme.isCurrentAccentMonet()) {
+                    MonetHelper.setCustomSeedColor(color);
+                    return;
+                }
+                Theme.ThemeAccent accent = activeTheme.getAccent(true);
                 if (accent != null) {
                     accent.accentColor = color;
-                    Theme.saveThemeAccents(currentTheme, true, false, false, false);
-                    Theme.refreshThemeColors();
+                    Theme.saveThemeAccents(activeTheme, true, false, false, false);
                 }
+                boolean isNight = Theme.isCurrentThemeNight();
+                Theme.applyTheme(activeTheme, isNight);
+                NotificationCenter.getGlobalInstance().postNotificationName(
+                        NotificationCenter.needSetDayNightTheme, activeTheme, isNight, null, -1
+                );
             }
         } catch (Throwable e) {
             FileLog.e(e);
@@ -580,6 +597,7 @@ public class AccentColorTunerBottomSheet extends BottomSheet {
 
         public TunerSliderRow(
                 Context context,
+                @Nullable Theme.ResourcesProvider resourcesProvider,
                 String title,
                 String leftLabel,
                 String rightLabel,
@@ -608,17 +626,18 @@ public class AccentColorTunerBottomSheet extends BottomSheet {
             titleView.setText(title);
             titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
             titleView.setTypeface(AndroidUtilities.bold());
-            int textColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);
+            int textColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
             titleView.setTextColor(textColor);
             header.addView(titleView, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, Gravity.CENTER_VERTICAL));
 
+            int accentColor = Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider);
             badgeView = new TextView(context);
             badgeView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
             badgeView.setTypeface(AndroidUtilities.bold());
-            badgeView.setTextColor(Theme.getColor(Theme.key_featuredStickers_addButton));
+            badgeView.setTextColor(accentColor);
             GradientDrawable badgeBg = new GradientDrawable();
             badgeBg.setCornerRadius(dp(6));
-            badgeBg.setColor(Theme.multAlpha(Theme.getColor(Theme.key_featuredStickers_addButton), 0.12f));
+            badgeBg.setColor(Theme.multAlpha(accentColor, 0.12f));
             badgeView.setBackground(badgeBg);
             badgeView.setPadding(dp(7), dp(2), dp(7), dp(2));
             header.addView(badgeView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL));
@@ -626,7 +645,7 @@ public class AccentColorTunerBottomSheet extends BottomSheet {
             addView(header, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 2));
 
             // Seekbar
-            seekBarView = new SeekBarView(context, true, null);
+            seekBarView = new SeekBarView(context, true, resourcesProvider);
             seekBarView.setReportChanges(true);
             seekBarView.setDelegate(new SeekBarView.SeekBarViewDelegate() {
                 @Override
@@ -651,16 +670,17 @@ public class AccentColorTunerBottomSheet extends BottomSheet {
             LinearLayout labels = new LinearLayout(context);
             labels.setOrientation(HORIZONTAL);
 
+            int grayTextColor = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider);
             TextView left = new TextView(context);
             left.setText(leftLabel);
             left.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
-            left.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
+            left.setTextColor(grayTextColor);
             labels.addView(left, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
 
             TextView right = new TextView(context);
             right.setText(rightLabel);
             right.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
-            right.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
+            right.setTextColor(grayTextColor);
             right.setGravity(Gravity.RIGHT);
             labels.addView(right, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
 
@@ -688,12 +708,15 @@ public class AccentColorTunerBottomSheet extends BottomSheet {
     private static class MiniFabPreviewView extends View {
 
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        @Nullable
+        private final Theme.ResourcesProvider resourcesProvider;
         private Drawable icon;
         private int color;
         private boolean forIconMode;
 
-        public MiniFabPreviewView(Context context) {
+        public MiniFabPreviewView(Context context, @Nullable Theme.ResourcesProvider resourcesProvider) {
             super(context);
+            this.resourcesProvider = resourcesProvider;
             paint.setStyle(Paint.Style.FILL);
             try {
                 icon = ContextCompat.getDrawable(context, R.drawable.msg_edit);
@@ -720,7 +743,7 @@ public class AccentColorTunerBottomSheet extends BottomSheet {
             int shapeId = AppearanceConfig.fabShape();
             Path path = Md3AvatarShapes.getShapePath(shapeId, 0, 0, w, h);
 
-            int bgColor = forIconMode ? Theme.getColor(Theme.key_featuredStickers_addButton) : color;
+            int bgColor = forIconMode ? Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider) : color;
             int iconColor = forIconMode ? color : UIUtil.getOnAccentColor(bgColor);
 
             paint.setColor(bgColor);

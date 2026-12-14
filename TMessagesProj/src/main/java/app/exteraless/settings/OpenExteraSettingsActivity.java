@@ -49,6 +49,7 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity impleme
     private static final int TYPE_UPDATE_CARD = 101;
 
     private final MoltenGramOtaManager otaManager = MoltenGramOtaManager.getInstance();
+    private MoltenGramOtaManager.DownloadCallback activeDownloadCallback;
 
     private int aboutRow;
     private int updateCardRow = -1;
@@ -91,6 +92,10 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity impleme
 
     @Override
     public void onFragmentDestroy() {
+        if (activeDownloadCallback != null) {
+            otaManager.clearDownloadCallback(activeDownloadCallback);
+            activeDownloadCallback = null;
+        }
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.appUpdateAvailable);
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.didSetNewTheme);
         super.onFragmentDestroy();
@@ -208,6 +213,11 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity impleme
     }
 
     @Override
+    protected boolean hasTransparentActionBar() {
+        return true;
+    }
+
+    @Override
     public void onInsets(int left, int top, int right, int bottom) {
         if (listView != null) {
             listView.setPadding(0, top, 0, bottom);
@@ -278,14 +288,23 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity impleme
     }
 
     private void startOtaDownload() {
-        otaManager.startDownload(new MoltenGramOtaManager.DownloadCallback() {
+        MoltenGramOtaManager.DownloadCallback callback = new MoltenGramOtaManager.DownloadCallback() {
             @Override
             public void onProgress(float progress) {
+                if (isFinished) {
+                    return;
+                }
                 refreshOtaUi();
             }
 
             @Override
             public void onComplete(File file) {
+                if (activeDownloadCallback == this) {
+                    activeDownloadCallback = null;
+                }
+                if (isFinished || getParentActivity() == null) {
+                    return;
+                }
                 refreshOtaUi();
                 BulletinFactory.of(OpenExteraSettingsActivity.this).createSimpleBulletin(
                         R.raw.done, getString(R.string.OpenExteraUpdatesInstallNow)).show();
@@ -293,12 +312,20 @@ public class OpenExteraSettingsActivity extends BaseNekoSettingsActivity impleme
 
             @Override
             public void onError(String error) {
+                if (activeDownloadCallback == this) {
+                    activeDownloadCallback = null;
+                }
+                if (isFinished || getParentActivity() == null) {
+                    return;
+                }
                 refreshOtaUi();
                 if (!TextUtils.isEmpty(error)) {
                     BulletinFactory.of(OpenExteraSettingsActivity.this).createErrorBulletin(error).show();
                 }
             }
-        });
+        };
+        activeDownloadCallback = callback;
+        otaManager.startDownload(callback);
         refreshOtaUi();
     }
 
