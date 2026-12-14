@@ -160,9 +160,10 @@ public final class MainTabsUiHelper {
     /** Сдвиг кнопки «написать» над панелью: в M3 64 (или 64 + margin в плавающей капсуле). */
     public static int getTabsFabOffsetDp() {
         if (isExpressiveToolbar()) {
-            // Капсула стоит в 12dp над navBar и имеет высоту 64dp (центр на 44dp).
+            // Капсула стоит в 12dp над navBar и имеет высоту 62dp (центр на 43dp).
             // FAB имеет default marginBottom 14dp и размер fabSize (центр на 14 + fabSize/2).
-            return 29 - AppearanceConfig.fabSize() / 2;
+            final int targetCenterDp = EXPRESSIVE_TOOLBAR_BOTTOM_MARGIN_DP + EXPRESSIVE_TOOLBAR_HEIGHT_DP / 2;
+            return Math.max(-14, Math.round(targetCenterDp - 14f - AppearanceConfig.fabSize() / 2f));
         }
         if (isMaterial3FloatingGlass()) {
             return 64 + MainTabsHelper.getMainTabsMargin();
@@ -270,11 +271,11 @@ public final class MainTabsUiHelper {
     private static final double NEUTRAL_CHROMA_THRESHOLD = 18.0;
 
     /**
-     * Токены Material 3 Expressive Vibrant Toolbar из активной темы:
-     * [0] = containerColor (primaryContainer / AMOLED tonal container),
+     * Токены Material 3 Expressive Floating Toolbar из активной темы:
+     * [0] = containerColor (surfaceContainerHigh / AMOLED tonal container),
      * [1] = activePillColor (primary),
      * [2] = activeContentColor (onPrimary),
-     * [3] = inactiveContentColor (onPrimaryContainer).
+     * [3] = inactiveContentColor (onSurfaceVariant).
      */
     public static void resolveExpressiveColors(Theme.ResourcesProvider resourcesProvider, int[] out4) {
         final int surfaceBg = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider) | 0xff000000;
@@ -297,8 +298,8 @@ public final class MainTabsUiHelper {
                 && activeTheme != null && activeTheme.isMonet()) {
             final String suffix = isDark ? "_dark" : "_light";
             final Integer monetContainer = MonetHelper.getColorOrNull("surface_container_high" + suffix);
-            final Integer monetActivePill = MonetHelper.getColorOrNull("secondary_container" + suffix);
-            final Integer monetActiveContent = MonetHelper.getColorOrNull("on_secondary_container" + suffix);
+            final Integer monetActivePill = MonetHelper.getColorOrNull("primary" + suffix);
+            final Integer monetActiveContent = MonetHelper.getColorOrNull("on_primary" + suffix);
             final Integer monetInactiveContent = MonetHelper.getColorOrNull("on_surface_variant" + suffix);
             if (monetActivePill != null && monetContainer != null
                     && Color.alpha(monetActivePill) != 0 && Color.alpha(monetContainer) != 0) {
@@ -323,15 +324,15 @@ public final class MainTabsUiHelper {
                             : configuredStyle);
             final DynamicScheme scheme = AppearanceConfig.createDynamicScheme(effectiveStyle, seedHct, isDark, 0.0);
             containerColor = scheme.getSurfaceContainerHigh() | 0xff000000;
-            activePillColor = scheme.getSecondaryContainer() | 0xff000000;
-            activeContent = scheme.getOnSecondaryContainer() | 0xff000000;
+            activePillColor = scheme.getPrimary() | 0xff000000;
+            activeContent = scheme.getOnPrimary() | 0xff000000;
             inactiveContent = scheme.getOnSurfaceVariant() | 0xff000000;
         }
 
         if (isAmoled) {
             final Hct contHct = Hct.fromInt(containerColor);
             containerColor = Hct.from(contHct.getHue(), Math.min(contHct.getChroma(), 22.0), 14.0).toInt() | 0xff000000;
-            inactiveContent = Hct.from(contHct.getHue(), Math.min(contHct.getChroma(), 20.0), 88.0).toInt() | 0xff000000;
+            inactiveContent = Hct.from(contHct.getHue(), Math.min(contHct.getChroma(), 20.0), 80.0).toInt() | 0xff000000;
         }
 
         // Enforce WCAG AA >= 4.5:1 on both active pill content and inactive bar content.

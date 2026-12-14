@@ -9606,7 +9606,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     private void updateFloatingButtonOffset() {
         if (hasMainTabs && MainTabsLayout.isBottomNavigationVisible()) {
-            additionFloatingButtonOffset = Math.max(-dp(6), dp(app.exteraless.appearance.MainTabsUiHelper.getTabsFabOffsetDp()));
+            additionFloatingButtonOffset = dp(app.exteraless.appearance.MainTabsUiHelper.getTabsFabOffsetDp());
             additionNavigationBarHeight = (!MainTabsLayout.isBottomNavigationFloating() && !MainTabsLayout.isBottomNavigationExpressive()) ? dp(app.exteraless.appearance.MainTabsUiHelper.getTabsViewHeightDp()) : 0;
         }
         final boolean speedDialOpen = speedDialView != null && speedDialView.isOpen();
