@@ -709,7 +709,7 @@ public class MonetHelper {
     public static boolean isCurrentThemeDarkSafe() {
         Theme.ThemeInfo active = Theme.getParsingTheme();
         if (active != null) {
-            return active.isDark();
+            return active.isDarkWithoutParse();
         }
         Context context = ApplicationLoader.applicationContext;
         return context != null && (context.getResources().getConfiguration().uiMode

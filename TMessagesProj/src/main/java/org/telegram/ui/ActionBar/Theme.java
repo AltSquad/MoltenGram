@@ -1406,10 +1406,44 @@ public class Theme {
             }
             if (isDark == UNKNOWN && pathToFile != null) {
                 String[] wallpaperLink = new String[1];
-                SparseIntArray colors = getThemeFileValues(new File(pathToFile), null, wallpaperLink);
+                SparseIntArray colors = getThemeFileValues(this, new File(pathToFile), null, wallpaperLink);
                 checkIsDark(colors, this);
             }
             return isDark == DARK;
+        }
+
+        public boolean isDarkWithoutParse() {
+            return isDarkWithoutParse(true);
+        }
+
+        private boolean isDarkWithoutParse(boolean allowFallbackToCurrent) {
+            if (isDark != UNKNOWN) {
+                return isDark == DARK;
+            }
+            if ("Dark Blue".equals(name) || "Night".equals(name) || "AMOLED".equals(name)
+                    || "Monet Dark".equals(name) || "Monet AMOLED".equals(name) || "Monet Black".equals(name)) {
+                return true;
+            }
+            if ("Blue".equals(name) || "Arctic Blue".equals(name) || "Day".equals(name) || "Monet Light".equals(name)) {
+                return false;
+            }
+            String lowerName = name != null ? name.toLowerCase(Locale.US) : "";
+            String lowerAsset = assetName != null ? assetName.toLowerCase(Locale.US) : "";
+            String lowerPath = pathToFile != null ? pathToFile.toLowerCase(Locale.US) : "";
+            if (lowerName.contains("dark") || lowerName.contains("night") || lowerName.contains("amoled") || lowerName.contains("black")
+                    || lowerAsset.contains("dark") || lowerAsset.contains("night") || lowerAsset.contains("amoled") || lowerAsset.contains("black")
+                    || lowerPath.contains("dark") || lowerPath.contains("night") || lowerPath.contains("amoled") || lowerPath.contains("black")) {
+                return true;
+            }
+            if (lowerName.contains("light") || lowerName.contains("day")
+                    || lowerAsset.contains("light") || lowerAsset.contains("day")
+                    || lowerPath.contains("light") || lowerPath.contains("day")) {
+                return false;
+            }
+            if (allowFallbackToCurrent && currentTheme != null && currentTheme != this) {
+                return currentTheme.isDarkWithoutParse(false);
+            }
+            return false;
         }
 
         public boolean isLight() {
@@ -7549,6 +7583,14 @@ public class Theme {
     public static ThemeInfo getParsingTheme() {
         ThemeInfo parsing = parsingThemeInfo.get();
         return parsing != null ? parsing : currentTheme;
+    }
+
+    public static boolean isEffectiveThemeDarkForMonet() {
+        ThemeInfo active = getParsingTheme();
+        if (active != null) {
+            return active.isDarkWithoutParse();
+        }
+        return false;
     }
 
     public static void getThemeFileValuesInBackground(File file, String assetName, String[] wallpaperLink, Utilities.Callback<SparseIntArray> onDone) {

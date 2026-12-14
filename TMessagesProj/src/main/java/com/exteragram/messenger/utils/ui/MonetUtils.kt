@@ -145,7 +145,7 @@ object MonetUtils {
         val isDark = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             tw.nekomimi.nekogram.helpers.MonetHelper.isCurrentThemeDarkSafe()
         } else {
-            Theme.isCurrentThemeDark()
+            Theme.isEffectiveThemeDarkForMonet()
         }
         val isAmoled = isEffectiveAmoled(isDark)
         val cacheKey = "${if (isDark) 'd' else 'l'}${if (isAmoled) 'a' else 'n'}:$trimmed"
