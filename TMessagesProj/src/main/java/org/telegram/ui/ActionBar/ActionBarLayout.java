@@ -234,10 +234,14 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     }
                 }
                 final Canvas part = solegramContentSource != null && child == getChildAt(0) && !(child instanceof org.telegram.ui.Components.Bulletin.ParentLayout)
-                    ? solegramContentSource.beginPart(canvas) : null;
-                boolean result = super.drawChild(part != null ? part : canvas, child, drawingTime);
-                if (part != null) {
-                    solegramContentSource.endPart(canvas);
+                    ? solegramContentSource.beginPart(canvas, child) : null;
+                final boolean result;
+                try {
+                    result = super.drawChild(part != null ? part : canvas, child, drawingTime);
+                } finally {
+                    if (part != null) {
+                        solegramContentSource.endPart(canvas);
+                    }
                 }
                 if (actionBarHeight != 0 && headerShadowDrawable != null) {
                     int wasAlpha = headerShadowDrawable.getAlpha();
