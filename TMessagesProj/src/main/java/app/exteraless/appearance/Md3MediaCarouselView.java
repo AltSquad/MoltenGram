@@ -398,12 +398,18 @@ public class Md3MediaCarouselView extends FrameLayout implements NotificationCen
             if (observedAccount >= 0) {
                 NotificationCenter.getInstance(observedAccount).removeObserver(this, NotificationCenter.messageReceivedByServer);
                 NotificationCenter.getInstance(observedAccount).removeObserver(this, NotificationCenter.messageReceivedByServer2);
+                NotificationCenter.getInstance(observedAccount).removeObserver(this, NotificationCenter.fileUploaded);
+                NotificationCenter.getInstance(observedAccount).removeObserver(this, NotificationCenter.fileUploadFailed);
             }
             observedAccount = account;
             NotificationCenter.getInstance(account).addObserver(this, NotificationCenter.messageReceivedByServer);
             NotificationCenter.getInstance(account).addObserver(this, NotificationCenter.messageReceivedByServer2);
+            NotificationCenter.getInstance(account).addObserver(this, NotificationCenter.fileUploaded);
+            NotificationCenter.getInstance(account).addObserver(this, NotificationCenter.fileUploadFailed);
         }
+        syncMessagesFromParentGroup();
         attachFileObservers();
+        rebindVisibleHolders();
     }
 
     @Override
@@ -412,9 +418,20 @@ public class Md3MediaCarouselView extends FrameLayout implements NotificationCen
         if (observedAccount >= 0) {
             NotificationCenter.getInstance(observedAccount).removeObserver(this, NotificationCenter.messageReceivedByServer);
             NotificationCenter.getInstance(observedAccount).removeObserver(this, NotificationCenter.messageReceivedByServer2);
+            NotificationCenter.getInstance(observedAccount).removeObserver(this, NotificationCenter.fileUploaded);
+            NotificationCenter.getInstance(observedAccount).removeObserver(this, NotificationCenter.fileUploadFailed);
             observedAccount = -1;
         }
         detachFileObservers();
+        if (recyclerView != null) {
+            for (int i = 0; i < recyclerView.getChildCount(); i++) {
+                View child = recyclerView.getChildAt(i);
+                RecyclerView.ViewHolder vh = recyclerView.getChildViewHolder(child);
+                if (vh instanceof CarouselViewHolder) {
+                    ((CarouselViewHolder) vh).finishPendingAnimations();
+                }
+            }
+        }
     }
 
     @Override
@@ -425,17 +442,96 @@ public class Md3MediaCarouselView extends FrameLayout implements NotificationCen
                 final int newId = (Integer) args[1];
                 post(() -> onMessageSent(oldId, newId));
             }
+        } else if (id == NotificationCenter.fileUploaded || id == NotificationCenter.fileUploadFailed) {
+            if (args != null && args.length >= 1 && args[0] instanceof String) {
+                final String location = (String) args[0];
+                post(() -> onFileUploadFinished(location));
+            }
         }
+    }
+
+    private boolean syncMessagesFromParentGroup() {
+        if (parentCell == null) {
+            return false;
+        }
+        MessageObject.GroupedMessages group = parentCell.getCurrentMessagesGroup();
+        if (group == null || group.messages == null || group.messages.isEmpty() || group.messages.size() != messages.size()) {
+            return false;
+        }
+        ArrayList<MessageObject> nextMessages = new ArrayList<>(group.messages.size());
+        if (group.reversed) {
+            for (int i = group.messages.size() - 1; i >= 0; i--) {
+                nextMessages.add(group.messages.get(i));
+            }
+        } else {
+            nextMessages.addAll(group.messages);
+        }
+        if (currentGroupId != group.groupId && !isSameAlbumOrder(nextMessages)) {
+            return false;
+        }
+        boolean changed = currentGroupId != group.groupId;
+        if (!changed) {
+            for (int i = 0; i < messages.size(); i++) {
+                if (messages.get(i) != nextMessages.get(i)) {
+                    changed = true;
+                    break;
+                }
+            }
+        }
+        if (changed) {
+            currentGroupId = group.groupId;
+            messages.clear();
+            messages.addAll(nextMessages);
+        }
+        return changed;
+    }
+
+    private static boolean isMessageActivelySending(MessageObject msg) {
+        return msg != null && msg.isOut() && (msg.isSending() || msg.isEditing()) && !msg.isSendError();
+    }
+
+    private static boolean matchesPath(String candidate, String target) {
+        if (TextUtils.isEmpty(candidate) || TextUtils.isEmpty(target)) {
+            return false;
+        }
+        return candidate.equals(target)
+                || candidate.endsWith("/" + target)
+                || target.endsWith("/" + candidate);
     }
 
     private void onMessageSent(int oldId, int newId) {
         if (messages.isEmpty() || recyclerView == null) {
             return;
         }
+        boolean synced = syncMessagesFromParentGroup();
+        boolean matched = synced;
+        if (!matched) {
+            for (int i = 0; i < messages.size(); i++) {
+                MessageObject msg = messages.get(i);
+                if (msg != null && (msg.getId() == oldId || msg.getId() == newId)) {
+                    matched = true;
+                    break;
+                }
+            }
+        }
+        if (!matched) {
+            return;
+        }
+        if (isAttachedToWindow()) {
+            attachFileObservers();
+        }
+        rebindVisibleHolders();
+    }
+
+    private void onFileUploadFinished(String location) {
+        if (TextUtils.isEmpty(location) || messages.isEmpty() || recyclerView == null) {
+            return;
+        }
+        syncMessagesFromParentGroup();
         boolean matched = false;
         for (int i = 0; i < messages.size(); i++) {
             MessageObject msg = messages.get(i);
-            if (msg != null && (msg.getId() == oldId || msg.getId() == newId)) {
+            if (msg != null && msg.messageOwner != null && matchesPath(location, msg.messageOwner.attachPath)) {
                 matched = true;
                 break;
             }
@@ -722,7 +818,11 @@ public class Md3MediaCarouselView extends FrameLayout implements NotificationCen
             if (vh instanceof CarouselViewHolder) {
                 CarouselViewHolder holder = (CarouselViewHolder) vh;
                 if (holder.matchesFileName(fileName)) {
-                    holder.setProgress(progress);
+                    if (isMessageActivelySending(holder.currentMessage)) {
+                        holder.setProgress(progress);
+                    } else {
+                        holder.updateLoadingState();
+                    }
                 }
             }
         }
@@ -732,6 +832,7 @@ public class Md3MediaCarouselView extends FrameLayout implements NotificationCen
         if (fileName == null || recyclerView == null) {
             return;
         }
+        int account = parentCell != null ? parentCell.currentAccount : UserConfig.selectedAccount;
         float progress = totalSize == 0 ? 0 : Math.min(1f, downloadedSize / (float) totalSize);
         for (int i = 0; i < recyclerView.getChildCount(); i++) {
             View child = recyclerView.getChildAt(i);
@@ -739,7 +840,11 @@ public class Md3MediaCarouselView extends FrameLayout implements NotificationCen
             if (vh instanceof CarouselViewHolder) {
                 CarouselViewHolder holder = (CarouselViewHolder) vh;
                 if (holder.matchesFileName(fileName)) {
-                    holder.setProgress(progress);
+                    if (!isMessageActivelySending(holder.currentMessage) && !isMediaLoaded(holder.currentMessage, account)) {
+                        holder.setProgress(progress);
+                    } else {
+                        holder.updateLoadingState();
+                    }
                 }
             }
         }
@@ -1040,6 +1145,23 @@ public class Md3MediaCarouselView extends FrameLayout implements NotificationCen
         }
 
         @Override
+        public void onViewAttachedToWindow(@NonNull CarouselViewHolder holder) {
+            super.onViewAttachedToWindow(holder);
+            int pos = holder.getAdapterPosition();
+            if (pos >= 0 && pos < messages.size()) {
+                holder.bind(messages.get(pos), false);
+            } else {
+                holder.updateLoadingState();
+            }
+        }
+
+        @Override
+        public void onViewDetachedFromWindow(@NonNull CarouselViewHolder holder) {
+            super.onViewDetachedFromWindow(holder);
+            holder.finishPendingAnimations();
+        }
+
+        @Override
         public int getItemCount() {
             return messages.size();
         }
@@ -1112,8 +1234,14 @@ public class Md3MediaCarouselView extends FrameLayout implements NotificationCen
 
         void onMaskChanged(RectF maskRect) {
             int viewWidth = itemView.getWidth();
+            boolean updateProgress = progressContainer != null
+                    && progressContainer.getVisibility() == View.VISIBLE
+                    && !isHidingProgress;
+            boolean updateCheckBox = selectionCheckBox != null
+                    && selectionCheckBox.getVisibility() == View.VISIBLE
+                    && !isHidingCheckBox;
             if (viewWidth <= 0 || maskRect == null || maskRect.isEmpty()) {
-                if (progressContainer != null) {
+                if (updateProgress) {
                     progressContainer.setTranslationX(0f);
                     progressContainer.setScaleX(1f);
                     progressContainer.setScaleY(1f);
@@ -1123,7 +1251,7 @@ public class Md3MediaCarouselView extends FrameLayout implements NotificationCen
                     videoBadge.setTranslationX(0f);
                     videoBadge.setAlpha(1f);
                 }
-                if (selectionCheckBox != null) {
+                if (updateCheckBox) {
                     selectionCheckBox.setTranslationX(0f);
                     selectionCheckBox.setScaleX(1f);
                     selectionCheckBox.setScaleY(1f);
@@ -1133,7 +1261,7 @@ public class Md3MediaCarouselView extends FrameLayout implements NotificationCen
             }
 
             float maskWidth = maskRect.width();
-            if (progressContainer != null) {
+            if (updateProgress) {
                 progressContainer.setTranslationX(maskRect.centerX() - (viewWidth / 2f));
                 float fullThreshold = AndroidUtilities.dp(64);
                 float hideThreshold = AndroidUtilities.dp(36);
@@ -1168,7 +1296,7 @@ public class Md3MediaCarouselView extends FrameLayout implements NotificationCen
                 }
             }
 
-            if (selectionCheckBox != null) {
+            if (updateCheckBox) {
                 selectionCheckBox.setTranslationX(maskRect.right - viewWidth);
                 float fullThreshold = AndroidUtilities.dp(52);
                 float hideThreshold = AndroidUtilities.dp(28);
@@ -1187,6 +1315,27 @@ public class Md3MediaCarouselView extends FrameLayout implements NotificationCen
                     selectionCheckBox.setScaleY(scale);
                     selectionCheckBox.setAlpha(t);
                 }
+            }
+        }
+
+        void finishPendingAnimations() {
+            if (isHidingProgress && progressView != null && progressContainer != null) {
+                isHidingProgress = false;
+                progressView.animate().cancel();
+                progressContainer.animate().cancel();
+                progressView.setVisibility(View.GONE);
+                progressContainer.setVisibility(View.GONE);
+                progressContainer.setAlpha(1f);
+                progressContainer.setScaleX(1f);
+                progressContainer.setScaleY(1f);
+            }
+            if (isHidingCheckBox && selectionCheckBox != null) {
+                isHidingCheckBox = false;
+                selectionCheckBox.animate().cancel();
+                selectionCheckBox.setVisibility(View.GONE);
+                selectionCheckBox.setAlpha(1f);
+                selectionCheckBox.setScaleX(1f);
+                selectionCheckBox.setScaleY(1f);
             }
         }
 
@@ -1317,7 +1466,11 @@ public class Md3MediaCarouselView extends FrameLayout implements NotificationCen
         }
 
         private void hideProgress(boolean animated) {
-            if (progressView == null || progressContainer == null || (progressContainer.getVisibility() == View.GONE && progressView.getVisibility() == View.GONE) || isHidingProgress) {
+            if (progressView == null || progressContainer == null || (progressContainer.getVisibility() == View.GONE && progressView.getVisibility() == View.GONE)) {
+                isHidingProgress = false;
+                return;
+            }
+            if (animated && isHidingProgress) {
                 return;
             }
             progressView.animate().cancel();
