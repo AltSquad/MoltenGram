@@ -878,13 +878,25 @@ public class FileLoadOperation {
     // Snapshot the policy for this operation, including its connection pool.
     // Streams use it too, like TDLib, which shares one downloader between streaming and downloads.
     private void updateDownloadByteBudget() {
+        int boost = app.exteraless.general.GeneralConfig.INSTANCE.downloadSpeedBoost();
+        ConnectionsManager.getInstance(currentAccount).setDownloadSpeedBoost(boost);
         useDownloadByteBudget = !MessagesController.getInstance(currentAccount).config.downloadImprovementKillswitch.get() &&
                 totalBytesCount > 0 && key == null && !encryptFile && !isPreloadVideoOperation && preloadPrefixSize == 0;
         if (useDownloadByteBudget) {
             boolean premium = UserConfig.getInstance(currentAccount).isPremium();
-            downloadConnectionsCount = premium ? ConnectionsManager.DownloadConnectionsCount : 2;
-            int byteBudget = (premium ? 16 : 2) * 1024 * 1024;
-            currentMaxDownloadRequests = byteBudget / currentDownloadChunkSize;
+            int budgetMb;
+            if (boost >= 2) {
+                downloadConnectionsCount = ConnectionsManager.DownloadConnectionsCount;
+                budgetMb = premium ? 24 : 16;
+            } else if (boost == 1) {
+                downloadConnectionsCount = premium ? ConnectionsManager.DownloadConnectionsCount : 4;
+                budgetMb = premium ? 16 : 8;
+            } else {
+                downloadConnectionsCount = premium ? ConnectionsManager.DownloadConnectionsCount : 2;
+                budgetMb = premium ? 16 : 2;
+            }
+            int byteBudget = budgetMb * 1024 * 1024;
+            currentMaxDownloadRequests = Math.max(1, byteBudget / currentDownloadChunkSize);
         }
     }
 

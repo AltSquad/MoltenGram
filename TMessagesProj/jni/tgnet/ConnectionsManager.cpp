@@ -2091,6 +2091,16 @@ void ConnectionsManager::setUserPremium(bool premium) {
     });
 }
 
+void ConnectionsManager::setDownloadSpeedBoost(int32_t boost) {
+    int32_t clamped = boost < 0 ? 0 : (boost > 2 ? 2 : boost);
+    scheduleTask([&, clamped] {
+        if (downloadSpeedBoost != clamped) {
+            downloadSpeedBoost = clamped;
+            processRequestQueue(0, 0, nullptr);
+        }
+    });
+}
+
 void ConnectionsManager::setUserId(int64_t userId) {
     scheduleTask([&, userId] {
         int32_t oldUserId = currentUserId;
@@ -2834,7 +2844,7 @@ void ConnectionsManager::processRequestQueue(uint32_t connectionTypes, uint32_t 
 
     // Snapshot after retries/migrations, which can remove or requeue requests.
     // No persistent reservations to leak on cancellation or DC changes.
-    DownloadRequestBudget downloadBudget(currentUserPremium);
+    DownloadRequestBudget downloadBudget(currentUserPremium, downloadSpeedBoost);
     for (const auto &request : runningRequests) {
         if (!request->cancelled && (request->connectionType & 0xffff) == ConnectionTypeDownload) {
             uint32_t datacenterId = request->datacenterId == DEFAULT_DATACENTER_ID ? currentDatacenterId : request->datacenterId;
@@ -3013,8 +3023,10 @@ void ConnectionsManager::processRequestQueue(uint32_t connectionTypes, uint32_t 
                 int max;
                 if (request->isCancelRequest()) {
                     max = MAX_DOWNLOAD_REQUESTS_CANCELS;
-                } else if (currentUserPremium) {
+                } else if (currentUserPremium || downloadSpeedBoost >= 2) {
                     max = MAX_DOWNLOAD_REQUESTS_PREMIUM;
+                } else if (downloadSpeedBoost == 1) {
+                    max = 48;
                 } else {
                     max = MAX_DOWNLOAD_REQUESTS;
                 }

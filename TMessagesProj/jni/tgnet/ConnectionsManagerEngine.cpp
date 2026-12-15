@@ -1138,7 +1138,7 @@ void ConnectionsManager::processRequestQueueEngine() {
         iter++;
     }
 
-    DownloadRequestBudget downloadBudget(currentUserPremium);
+    DownloadRequestBudget downloadBudget(currentUserPremium, downloadSpeedBoost);
     for (const auto &request : runningRequests) {
         if (!request->cancelled && (request->connectionType & 0xffff) == ConnectionTypeDownload) {
             uint32_t datacenterId = request->datacenterId == DEFAULT_DATACENTER_ID ? currentDatacenterId : request->datacenterId;
@@ -1228,7 +1228,7 @@ void ConnectionsManager::processRequestQueueEngine() {
                     break;
                 }
                 auto &map = request->isCancelRequest() ? downloadCancelRunning : downloadRunning;
-                uint32_t max = request->isCancelRequest() ? MAX_DOWNLOAD_REQUESTS_CANCELS : (currentUserPremium ? MAX_DOWNLOAD_REQUESTS_PREMIUM : MAX_DOWNLOAD_REQUESTS);
+                uint32_t max = request->isCancelRequest() ? MAX_DOWNLOAD_REQUESTS_CANCELS : ((currentUserPremium || downloadSpeedBoost >= 2) ? MAX_DOWNLOAD_REQUESTS_PREMIUM : (downloadSpeedBoost == 1 ? 48u : MAX_DOWNLOAD_REQUESTS));
                 if (map[datacenterId] >= max) {
                     iter++;
                     continue;

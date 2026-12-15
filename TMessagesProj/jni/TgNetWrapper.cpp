@@ -297,6 +297,11 @@ void setUserPremium(JNIEnv *env, jclass c, jint instanceNum, bool premium) {
     ConnectionsManager::getInstance(instanceNum).setUserPremium(premium);
 }
 
+void setDownloadSpeedBoost(JNIEnv *env, jclass c, jint instanceNum, jint boost) {
+    if (!checkAccountIndex(env, instanceNum)) return;
+    ConnectionsManager::getInstance(instanceNum).setDownloadSpeedBoost(boost);
+}
+
 void switchBackend(JNIEnv *env, jclass c, jint instanceNum, jboolean restart) {
     if (!checkAccountIndex(env, instanceNum)) return;
     ConnectionsManager::getInstance(instanceNum).switchBackend(restart);
@@ -641,6 +646,7 @@ static JNINativeMethod ConnectionsManagerMethods[] = {
         {"native_setProxySettings", "(ILjava/lang/String;ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V", (void *) setProxySettings},
         {"native_getConnectionState", "(I)I", (void *) getConnectionState},
         {"native_setUserId", "(IJ)V", (void *) setUserId},
+        {"native_setDownloadSpeedBoost", "(II)V", (void *) setDownloadSpeedBoost},
         {"native_init", "(IIIILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IJZZZII)V", (void *) init},
         {"native_setAppId", "(II)V", (void *) setAppId},
         {"native_setLangCode", "(ILjava/lang/String;)V", (void *) setLangCode},

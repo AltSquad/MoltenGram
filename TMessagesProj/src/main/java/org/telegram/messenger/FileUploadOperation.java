@@ -358,9 +358,11 @@ public class FileUploadOperation {
                     }
                     uploadChunkSize = chunkSize;
                 }
-                maxRequestsCount = Math.max(1, (slowNetwork ? maxUploadingSlowNetworkKBytes : maxUploadingKBytes) / uploadChunkSize);
-                // TDLib uploads premium files over 8 sessions.
-                uploadConnectionsCount = AccountInstance.getInstance(currentAccount).getUserConfig().isPremium() ? ConnectionsManager.UploadConnectionsCountPremium : 4;
+                boolean boostUpload = !slowNetwork && (NekoConfig.uploadBoost.Bool() || isFastUpload());
+                int uploadingBudgetKBytes = slowNetwork ? maxUploadingSlowNetworkKBytes : (boostUpload ? maxUploadingKBytes * 2 : maxUploadingKBytes);
+                maxRequestsCount = Math.max(1, uploadingBudgetKBytes / uploadChunkSize);
+                // TDLib uploads premium files over 8 sessions; upload boost unlocks the full 8-session pool too.
+                uploadConnectionsCount = (AccountInstance.getInstance(currentAccount).getUserConfig().isPremium() || boostUpload) ? ConnectionsManager.UploadConnectionsCountPremium : 4;
 
                 if (isEncrypted) {
                     freeRequestIvs = new ArrayList<>(maxRequestsCount);

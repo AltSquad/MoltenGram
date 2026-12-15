@@ -1562,7 +1562,14 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
                                 "100%");
                     } else {
                         slide.setCustomHaptics(false);
-                        slide.setCallback(index -> GeneralConfig.downloadSpeedBoost.setConfigInt(index));
+                        slide.setCallback(index -> {
+                            GeneralConfig.downloadSpeedBoost.setConfigInt(index);
+                            for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+                                if (UserConfig.getInstance(a).isClientActivated()) {
+                                    ConnectionsManager.getInstance(a).setDownloadSpeedBoost(index);
+                                }
+                            }
+                        });
                         slide.setOptions(GeneralConfig.downloadSpeedBoost.Int(),
                                 getString(R.string.OEGeneralSpeedOff),
                                 getString(R.string.OEGeneralSpeedFast),
