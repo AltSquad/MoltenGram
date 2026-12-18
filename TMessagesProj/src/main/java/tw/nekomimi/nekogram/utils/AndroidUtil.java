@@ -263,9 +263,10 @@ public class AndroidUtil {
             try {
                 Optional.ofNullable(LaunchActivity.getSafeLastFragment())
                         .ifPresent(fragment ->
-                                fragment.getFragmentView()
-                                        .performHapticFeedback(HapticFeedbackConstants.LONG_PRESS,
-                                                HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING)
+                                app.exteraless.haptics.MoltenHaptics.performFromConstant(
+                                        fragment.getFragmentView(),
+                                        HapticFeedbackConstants.LONG_PRESS,
+                                        HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING)
                         );
             } catch (Exception ignored) {
             }

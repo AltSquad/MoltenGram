@@ -586,7 +586,7 @@ public class PlayerStyleEditor extends LinearLayout {
             setPadding(dp(16), 0, dp(16), 0);
             background.setCornerRadius(dp(18));
             setOnClickListener(v -> {
-                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                app.exteraless.haptics.MoltenHaptics.performFromConstant(v, HapticFeedbackConstants.KEYBOARD_TAP);
                 onClick.run();
             });
             refresh();
@@ -705,7 +705,7 @@ public class PlayerStyleEditor extends LinearLayout {
                 item.setBackground(bg);
                 item.setOnClickListener(v -> {
                     if (getter.getAsInt() != index) {
-                        v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                        app.exteraless.haptics.MoltenHaptics.performFromConstant(v, HapticFeedbackConstants.KEYBOARD_TAP);
                         onSelect.accept(index);
                         refresh();
                     }
@@ -792,7 +792,7 @@ public class PlayerStyleEditor extends LinearLayout {
                     valueView.setText(format(value));
                     if (value != last) {
                         last = value;
-                        bar.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                        app.exteraless.haptics.MoltenHaptics.performFromConstant(bar, HapticFeedbackConstants.CLOCK_TICK);
                         onChange.accept(value);
                     }
                     if (end) {
@@ -905,7 +905,7 @@ public class PlayerStyleEditor extends LinearLayout {
                         getParent().requestDisallowInterceptTouchEvent(true);
                     }
                     dragProgress = progressAt(event.getX());
-                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    app.exteraless.haptics.MoltenHaptics.performFromConstant(null, HapticFeedbackConstants.KEYBOARD_TAP);
                     if (delegate != null) {
                         delegate.onSeekStart();
                         delegate.onSeekMove(dragProgress);
@@ -1091,7 +1091,7 @@ public class PlayerStyleEditor extends LinearLayout {
             background.setCornerRadius(dp(8));
             setOnClickListener(v -> {
                 boolean value = !getter.get();
-                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                app.exteraless.haptics.MoltenHaptics.performFromConstant(v, HapticFeedbackConstants.KEYBOARD_TAP);
                 onChange.accept(value);
                 refresh();
             });

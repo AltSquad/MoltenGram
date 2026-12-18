@@ -121,46 +121,39 @@ public final class SliderHapticsHelper {
         if (scale <= 0f) {
             return;
         }
-        if (supported) {
-            final VibrationEffect.Composition composition = VibrationEffect.startComposition();
-            if (continuous) {
-                for (int i = 0; i < LOW_TICKS; i++) {
-                    composition.addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, scale);
-                }
-            } else {
-                composition.addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, scale);
+        long dur = MoltenHaptics.scaleDuration(continuous ? 5L : 8L);
+        if (dur > 0) {
+            int amp = vibrator().hasAmplitudeControl()
+                    ? MoltenHaptics.scaleAmplitude(Math.max(90, Math.min(255, Math.round(120 + 135 * rawScale))))
+                    : VibrationEffect.DEFAULT_AMPLITUDE;
+            if (amp != 0) {
+                vibrate(VibrationEffect.createOneShot(dur, amp));
             }
-            vibrate(composition.compose());
-        } else if (vibrator().hasAmplitudeControl()) {
-            vibrate(VibrationEffect.createOneShot(FALLBACK_TICK_MS, Math.max(1, Math.round(scale * 255))));
         }
         lastDragTime = now;
         lastDragProgress = progress;
     }
 
     private void vibrateOnEdge(View view) {
-        if (!isSupported()) {
-            AndroidUtilities.vibrateCursor(view);
-            return;
-        }
-        final float v = Math.min(velocity / MAX_VELOCITY, 1f);
-        final float rawScale = (float) Math.pow((UPPER_BOOKEND_SCALE - LOWER_BOOKEND_SCALE) * v * v + LOWER_BOOKEND_SCALE, EXPONENT);
-        final float scale = Math.max(0.06f, Math.min(1f, rawScale * MoltenHaptics.getIntensityScale()));
-        vibrate(VibrationEffect.startComposition()
-            .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, scale)
-            .compose());
+        MoltenHaptics.perform(view, MoltenHaptics.GESTURE_START);
     }
 
     public static boolean vibratePrimitive(int primitive, float scale) {
         if (!MoltenHaptics.isEnabled()) {
             return true;
         }
-        if (!isSupported()) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || vibrator() == null) {
             return false;
         }
-        float scaled = Math.max(0.06f, Math.min(1f, scale * MoltenHaptics.getIntensityScale()));
-        vibrate(VibrationEffect.startComposition().addPrimitive(primitive, scaled).compose());
-        return true;
+        long dur = MoltenHaptics.scaleDuration(Math.max(6L, Math.round(12f * Math.max(0.3f, Math.min(1f, scale)))));
+        int amp = vibrator().hasAmplitudeControl()
+                ? MoltenHaptics.scaleAmplitude(Math.max(64, Math.min(255, Math.round(255f * Math.max(0.25f, Math.min(1f, scale))))))
+                : VibrationEffect.DEFAULT_AMPLITUDE;
+        if (dur > 0 && amp != 0) {
+            vibrate(VibrationEffect.createOneShot(dur, amp));
+            return true;
+        }
+        return false;
     }
 
     public static void startLongPressRamp(long durationMs) {
