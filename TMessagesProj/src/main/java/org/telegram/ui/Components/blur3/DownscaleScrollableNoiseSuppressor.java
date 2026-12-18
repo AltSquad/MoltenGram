@@ -490,7 +490,7 @@ public class DownscaleScrollableNoiseSuppressor {
                 }
                 renderNodesForBlur = new DownscaledRenderNode("blur", 0);
                 renderNodesForBlur.setScale(8, 8);
-                renderNodesForBlur.setPrimaryEffectBlur(dpf2(40 - 1.66f) * blurScale);
+                renderNodesForBlur.setPrimaryEffectBlur(dpf2(40 - 1.66f) * Math.max(0.85f, blurScale));
             } else if (simpleMode) {
                 renderNodesForBlur = new DownscaledRenderNode("blur", 0);
                 renderNodesForBlur.setScale(8, 8);

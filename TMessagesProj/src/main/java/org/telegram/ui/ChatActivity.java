@@ -55141,7 +55141,7 @@ public class ChatActivity extends BaseFragment implements
 
         if (BitwiseUtils.hasFlag(flags, GlassEngine.FLAG_INVALIDATED_POSITIONS)) {
             GlassPositionsArray glassPositionsArray = getGlassEngine().getAllVisibleDrawablesWithDisplayListPositionsMerged();
-            final int outsetPx = app.exteraless.glass.LiquidGlassConfig.isLiquidGlassEnabled() ? dp(16) : dp(48);
+            final int outsetPx = dp(48);
             glassPositionsArray.outset(outsetPx, outsetPx);
             if (chatListView != null && contentView != null) {
                 glassPositionsArray.clip(0, Math.min(0f, chatListView.getY()), Math.max(contentView.getWidth(), chatListView.getWidth()), Math.max(contentView.getHeight(), chatListView.getY() + chatListView.getHeight()));
