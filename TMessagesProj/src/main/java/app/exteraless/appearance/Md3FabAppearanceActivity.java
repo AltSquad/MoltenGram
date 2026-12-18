@@ -454,7 +454,7 @@ public class Md3FabAppearanceActivity extends BaseNekoSettingsActivity {
 
             cameraFabView = new MorphingFabView(context, true);
             cameraFabView.setOnClickListener(v -> {
-                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                app.exteraless.haptics.MoltenHaptics.performFromConstant(v, HapticFeedbackConstants.KEYBOARD_TAP);
                 v.animate().cancel();
                 v.animate().scaleX(1.14f).scaleY(1.14f).setDuration(110).withEndAction(() ->
                         v.animate().scaleX(1f).scaleY(1f).setDuration(130).start()
@@ -481,7 +481,7 @@ public class Md3FabAppearanceActivity extends BaseNekoSettingsActivity {
         }
 
         private void onMainFabTapped() {
-            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            app.exteraless.haptics.MoltenHaptics.performFromConstant(null, HapticFeedbackConstants.KEYBOARD_TAP);
             if (!AppearanceConfig.md3FabSpeedDial()) {
                 mainFabView.animate().cancel();
                 mainFabView.animate().scaleX(0.90f).scaleY(0.90f).setDuration(90).withEndAction(() ->
@@ -805,7 +805,7 @@ public class Md3FabAppearanceActivity extends BaseNekoSettingsActivity {
                 Md3SpeedDialView.SpeedDialAction action = active.get(i);
                 StageCapsuleView pill = new StageCapsuleView(getContext(), action.iconRes, action.getTitle(), false);
                 pill.setOnClickListener(v -> {
-                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    app.exteraless.haptics.MoltenHaptics.performFromConstant(v, HapticFeedbackConstants.KEYBOARD_TAP);
                     setStageOpen(false, true);
                 });
                 capsuleViews.add(pill);
@@ -1170,7 +1170,7 @@ public class Md3FabAppearanceActivity extends BaseNekoSettingsActivity {
                     new MoltenTabBar.TabItem(TAB_MENU, getString(R.string.OEFabTabMenu))
             ), selectedTab);
             tabBar.setOnTabSelectedListener((index, item) -> {
-                tabBar.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                app.exteraless.haptics.MoltenHaptics.performFromConstant(tabBar, HapticFeedbackConstants.KEYBOARD_TAP);
                 selectTab(index, true);
             });
             tabBarContainer.addView(tabBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, tabBar.getRecommendedHeightDp()));
@@ -1513,7 +1513,7 @@ public class Md3FabAppearanceActivity extends BaseNekoSettingsActivity {
                 final int curveId = i;
                 TextView chip = createChip(context, curveTitles[i]);
                 chip.setOnClickListener(v -> {
-                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    app.exteraless.haptics.MoltenHaptics.performFromConstant(v, HapticFeedbackConstants.KEYBOARD_TAP);
                     setFabAnimStyle(curveId);
                     updateCurveChips();
                     liveStage.replayOpenAnimation();
@@ -1584,7 +1584,7 @@ public class Md3FabAppearanceActivity extends BaseNekoSettingsActivity {
                 final int styleVal = styleValues[i];
                 TextView chip = createChip(context, styleTitles[i]);
                 chip.setOnClickListener(v -> {
-                    v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    app.exteraless.haptics.MoltenHaptics.performFromConstant(v, HapticFeedbackConstants.KEYBOARD_TAP);
                     AppearanceConfig.md3FabItemStyle.setConfigInt(styleVal);
                     updateStyleChips();
                     liveStage.syncFromConfig(false);
@@ -1898,7 +1898,7 @@ public class Md3FabAppearanceActivity extends BaseNekoSettingsActivity {
         }
 
         private void pulseView(View v) {
-            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            app.exteraless.haptics.MoltenHaptics.performFromConstant(v, HapticFeedbackConstants.KEYBOARD_TAP);
             v.animate().cancel();
             v.setScaleX(0.92f);
             v.setScaleY(0.92f);

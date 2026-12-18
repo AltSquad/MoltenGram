@@ -9870,7 +9870,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         avatarsViewPager.setVisibility(View.VISIBLE);
 
                         try {
-                            if (!NekoConfig.disableVibration.Bool()) avatarContainer.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+                            if (!NekoConfig.disableVibration.Bool()) app.exteraless.haptics.MoltenHaptics.performFromConstant(avatarContainer, HapticFeedbackConstants.LONG_PRESS, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
                         } catch (Exception ignore) {
                         }
                     }
@@ -9953,7 +9953,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         expandAnimator.start();
                         ignoreScrollOnFullExpand = false;
                         try {
-                            if (!NekoConfig.disableVibration.Bool()) avatarContainer.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+                            if (!NekoConfig.disableVibration.Bool()) app.exteraless.haptics.MoltenHaptics.performFromConstant(avatarContainer, HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
                         } catch (Exception ignore) {
                         }
                     }
@@ -17131,7 +17131,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
 
         options.show();
-        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        app.exteraless.haptics.MoltenHaptics.performFromConstant(view, HapticFeedbackConstants.LONG_PRESS);
         return true;
     }
 

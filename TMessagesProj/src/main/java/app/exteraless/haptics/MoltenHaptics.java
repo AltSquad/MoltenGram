@@ -66,11 +66,17 @@ public final class MoltenHaptics {
     public @interface HapticType {
     }
 
-    // Wide perceptual curve so each step feels clearly distinct on X-axis LRAs
-    private static final float SCALE_SUBTLE = 0.16f;
-    private static final float SCALE_BALANCED = 0.44f;
-    private static final float SCALE_EXPRESSIVE = 0.74f;
+    // Wide perceptual curve so each step (25% / 50% / 75% / 100%) feels unmistakably distinct
+    // both on amplitude-capable LRAs and on duration-only ERM motors.
+    private static final float SCALE_SUBTLE = 0.15f;
+    private static final float SCALE_BALANCED = 0.42f;
+    private static final float SCALE_EXPRESSIVE = 0.72f;
     private static final float SCALE_MAX = 1.00f;
+
+    private static final float DUR_FACTOR_SUBTLE = 0.45f;
+    private static final float DUR_FACTOR_BALANCED = 0.90f;
+    private static final float DUR_FACTOR_EXPRESSIVE = 1.45f;
+    private static final float DUR_FACTOR_MAX = 2.10f;
 
     private static volatile int cachedIntensity = -1;
     private static volatile Vibrator cachedVibrator;
@@ -147,12 +153,27 @@ public final class MoltenHaptics {
         return Math.max(16, Math.min(255, scaled));
     }
 
+    public static float getDurationFactor() {
+        switch (getIntensity()) {
+            case INTENSITY_OFF:
+                return 0f;
+            case INTENSITY_SUBTLE:
+                return DUR_FACTOR_SUBTLE;
+            case INTENSITY_EXPRESSIVE:
+                return DUR_FACTOR_EXPRESSIVE;
+            case INTENSITY_MAX:
+                return DUR_FACTOR_MAX;
+            case INTENSITY_BALANCED:
+            default:
+                return DUR_FACTOR_BALANCED;
+        }
+    }
+
     public static long scaleDuration(long baseDurationMs) {
-        float scale = getIntensityScale();
-        if (baseDurationMs <= 0 || scale <= 0f) {
+        float durFactor = getDurationFactor();
+        if (baseDurationMs <= 0 || durFactor <= 0f) {
             return 0L;
         }
-        float durFactor = 0.55f + 0.90f * scale;
         return Math.max(3L, Math.round(baseDurationMs * durFactor));
     }
 
@@ -179,9 +200,8 @@ public final class MoltenHaptics {
      * Scales vibration pulse durations (even indices in waveform or single-shot timings).
      */
     public static long[] scaleTimings(long[] timings) {
-        float scale = getIntensityScale();
         long[] out = new long[timings.length];
-        float durFactor = 0.55f + 0.90f * scale;
+        float durFactor = getDurationFactor();
         for (int i = 0; i < timings.length; i++) {
             long t = timings[i];
             if (t <= 0) {
@@ -327,18 +347,16 @@ public final class MoltenHaptics {
         Vibrator vibrator = getVibrator();
         if (vibrator != null && hasVibrator(vibrator)) {
             try {
-                if (hasHardwarePrimitives(vibrator) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    VibrationEffect effect = VibrationEffect.startComposition()
-                            .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, clampPrimitiveScale(scale))
-                            .compose();
-                    vibrateEffect(vibrator, effect);
-                    return true;
-                }
+                float durFactor = getDurationFactor();
+                long dur = Math.max(5L, Math.round(15f * durFactor));
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     boolean ampCtrl = vibrator.hasAmplitudeControl();
                     int amp = ampCtrl ? computeFallbackAmplitude(scale) : VibrationEffect.DEFAULT_AMPLITUDE;
-                    long dur = Math.max(6L, Math.round(14f * (0.55f + 1.35f * scale)));
                     vibrateEffect(vibrator, VibrationEffect.createOneShot(dur, amp));
+                    return true;
+                } else {
+                    vibrator.cancel();
+                    vibrator.vibrate(dur);
                     return true;
                 }
             } catch (Throwable ignore) {
@@ -393,7 +411,7 @@ public final class MoltenHaptics {
     }
 
     private static boolean performScaledEffect(@HapticType int type, float scale) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || scale <= 0f) {
+        if (scale <= 0f) {
             return false;
         }
         Vibrator vibrator = getVibrator();
@@ -401,76 +419,19 @@ public final class MoltenHaptics {
             return false;
         }
         try {
-            // Path 1: API 31+ hardware DSP primitives (Nothing Phone, Pixel, modern Qualcomm/Awinic LRAs)
-            if (hasHardwarePrimitives(vibrator) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                VibrationEffect.Composition comp = VibrationEffect.startComposition();
-                switch (type) {
-                    case SEGMENT_FREQUENT_TICK:
-                        comp.addPrimitive(
-                                scale >= 0.90f
-                                        ? VibrationEffect.Composition.PRIMITIVE_TICK
-                                        : VibrationEffect.Composition.PRIMITIVE_LOW_TICK,
-                                clampPrimitiveScale(scale * 0.85f)
-                        );
-                        break;
-                    case CLOCK_TICK:
-                    case GESTURE_END:
-                        comp.addPrimitive(
-                                VibrationEffect.Composition.PRIMITIVE_TICK,
-                                clampPrimitiveScale(scale)
-                        );
-                        break;
-                    case TOGGLE_OFF:
-                        comp.addPrimitive(
-                                VibrationEffect.Composition.PRIMITIVE_TICK,
-                                clampPrimitiveScale(scale * 0.90f)
-                        );
-                        break;
-                    case GESTURE_START:
-                        comp.addPrimitive(
-                                VibrationEffect.Composition.PRIMITIVE_CLICK,
-                                clampPrimitiveScale(scale * 0.92f)
-                        );
-                        break;
-                    case TOGGLE_ON:
-                    case CONFIRM:
-                        comp.addPrimitive(
-                                VibrationEffect.Composition.PRIMITIVE_TICK,
-                                clampPrimitiveScale(scale * 0.70f)
-                        );
-                        comp.addPrimitive(
-                                VibrationEffect.Composition.PRIMITIVE_CLICK,
-                                clampPrimitiveScale(scale),
-                                22
-                        );
-                        break;
-                    case REJECT:
-                        comp.addPrimitive(
-                                VibrationEffect.Composition.PRIMITIVE_CLICK,
-                                clampPrimitiveScale(scale)
-                        );
-                        comp.addPrimitive(
-                                VibrationEffect.Composition.PRIMITIVE_CLICK,
-                                clampPrimitiveScale(scale * 0.85f),
-                                34
-                        );
-                        break;
-                    default:
-                        comp.addPrimitive(
-                                VibrationEffect.Composition.PRIMITIVE_TICK,
-                                clampPrimitiveScale(scale)
-                        );
-                        break;
-                }
-                vibrateEffect(vibrator, comp.compose());
+            // Use explicit amplitude + duration scaling rather than hardware primitives because
+            // many OEM Android 12-15 vibrator HALs report primitive support while ignoring or
+            // flattening the primitive scale float.
+            float durScale = getDurationFactor();
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                long d = Math.max(4L, Math.round(12f * durScale));
+                vibrator.cancel();
+                vibrator.vibrate(d);
                 return true;
             }
-
-            // Path 2: Fallback with wide amplitude + duration scaling
             boolean ampCtrl = vibrator.hasAmplitudeControl();
             float clamped = Math.max(0.10f, Math.min(1.0f, scale));
             int baseAmp = ampCtrl ? computeFallbackAmplitude(clamped) : VibrationEffect.DEFAULT_AMPLITUDE;
-            float durScale = 0.55f + 1.35f * clamped; // 0.77x .. 1.90x
 
             VibrationEffect effect;
             switch (type) {

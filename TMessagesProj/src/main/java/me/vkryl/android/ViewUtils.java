@@ -81,7 +81,7 @@ public final class ViewUtils {
       }
       int feedbackConstant = isForce ? HapticFeedbackConstants.LONG_PRESS : HapticFeedbackConstants.KEYBOARD_TAP;
       int flags = ignoreSetting ? HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING : 0;
-      if (!NekoConfig.disableVibration.Bool()) view.performHapticFeedback(feedbackConstant, flags);
+      if (!NekoConfig.disableVibration.Bool()) app.exteraless.haptics.MoltenHaptics.performFromConstant(view, feedbackConstant, flags);
     }
   }
 
