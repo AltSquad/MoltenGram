@@ -1550,7 +1550,9 @@ public class PushListenerController {
             });
         });
         try {
-            countDownLatch.await();
+            if (!countDownLatch.await(8, java.util.concurrent.TimeUnit.SECONDS) && BuildVars.LOGS_ENABLED) {
+                FileLog.d(tag + " push processing timed out waiting for latch");
+            }
         } catch (Throwable ignore) {
 
         }

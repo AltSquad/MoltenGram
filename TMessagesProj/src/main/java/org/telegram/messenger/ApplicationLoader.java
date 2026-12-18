@@ -479,13 +479,23 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
         org.osmdroid.config.Configuration.getInstance().setOsmdroidBasePath(osmdroidBasePath);
         org.osmdroid.config.Configuration.getInstance().setOsmdroidTileCache(new File(osmdroidBasePath, "tiles"));
 
-        LauncherIconController.tryFixLauncherIconIfNeeded();
+        Utilities.globalQueue.postRunnable(() -> {
+            try {
+                LauncherIconController.tryFixLauncherIconIfNeeded();
+            } catch (Throwable e) {
+                FileLog.e(e);
+            }
+            try {
+                app.exteraless.ota.MoltenGramOtaManager.getInstance().schedulePeriodicCheck();
+            } catch (Throwable e) {
+                FileLog.e(e);
+            }
+        });
         ProxyRotationController.init();
         app.exteraless.links.LinkCleaner.preloadIfEnabled();
         if (app.exteraless.tor.TorController.getInstance().isEnabled()) {
             app.exteraless.tor.TorController.getInstance().start();
         }
-        app.exteraless.ota.MoltenGramOtaManager.getInstance().schedulePeriodicCheck();
     }
 
     // Local Push Service, TFoss implementation
@@ -556,9 +566,13 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
         try {
             if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
                 org.telegram.ui.QrShare.QrGlass.clearCache();
+                app.exteraless.glass.GlassBubbleRenderer.clearSnapshotCache();
+                app.exteraless.player.PlayerArt.clearCaches();
             }
             if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
                 app.exteraless.speech.VoskTranscriber.releaseModel();
+                ImageLoader.getInstance().clearMemory();
+                app.exteraless.icons.IconPackManager.getInstance().clearCachesSync();
             }
         } catch (Throwable e) {
             FileLog.e(e);

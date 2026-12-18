@@ -2985,6 +2985,10 @@ public class ImageLoader {
         smallImagesMemCache.evictAll();
         memCache.evictAll();
         lottieMemCache.evictAll();
+        if (wallpaperMemCache != null) {
+            wallpaperMemCache.evictAll();
+        }
+        inu_strippedCache.evictAll();
     }
 
     private void removeFromWaitingForThumb(int TAG, ImageReceiver imageReceiver) {

@@ -183,6 +183,13 @@ public final class LiquidControls {
     private static final class ShaderLens {
         private final RenderNode node = new RenderNode("solegramLens");
         private final RuntimeShader shader = new RuntimeShader(AndroidUtilities.readRes(R.raw.solegram_lens_shader));
+        private RenderEffect cachedEffect;
+        private float lastCx = Float.NaN;
+        private float lastCy = Float.NaN;
+        private float lastW = Float.NaN;
+        private float lastH = Float.NaN;
+        private float lastA = Float.NaN;
+        private boolean lastSliderLens;
 
         void draw(Canvas canvas, int viewW, int viewH, float cx, float cy, float w, float h, float a, LensContent content) {
             node.setPosition(0, 0, viewW, viewH);
@@ -192,23 +199,35 @@ public final class LiquidControls {
             } finally {
                 node.endRecording();
             }
-            shader.setFloatUniform("center", cx, cy);
-            shader.setFloatUniform("halfSize", w / 2f, h / 2f);
-            final float ls = (sliderLens ? 0.58f : 0.48f) + (sliderLens ? 0.42f : 0.52f) * a;
-            if (sliderLens) {
-                shader.setFloatUniform("magnify", 1f + 0.16f + 0.28f * a);
-                shader.setFloatUniform("bend", h * (0.42f + 0.22f * a));
-                shader.setFloatUniform("dispersion", 0.48f * ls);
-                shader.setFloatUniform("light", 0.72f + 0.28f * a);
-            } else {
-                shader.setFloatUniform("magnify", 1f + 0.12f + 0.14f * a);
-                shader.setFloatUniform("bend", h * (0.34f + 0.14f * a));
-                shader.setFloatUniform("dispersion", 0.32f * ls);
-                shader.setFloatUniform("light", 0.68f + 0.28f * a);
+            if (cachedEffect == null
+                    || cx != lastCx || cy != lastCy
+                    || w != lastW || h != lastH
+                    || a != lastA || sliderLens != lastSliderLens) {
+                lastCx = cx;
+                lastCy = cy;
+                lastW = w;
+                lastH = h;
+                lastA = a;
+                lastSliderLens = sliderLens;
+                shader.setFloatUniform("center", cx, cy);
+                shader.setFloatUniform("halfSize", w / 2f, h / 2f);
+                final float ls = (sliderLens ? 0.58f : 0.48f) + (sliderLens ? 0.42f : 0.52f) * a;
+                if (sliderLens) {
+                    shader.setFloatUniform("magnify", 1f + 0.16f + 0.28f * a);
+                    shader.setFloatUniform("bend", h * (0.42f + 0.22f * a));
+                    shader.setFloatUniform("dispersion", 0.48f * ls);
+                    shader.setFloatUniform("light", 0.72f + 0.28f * a);
+                } else {
+                    shader.setFloatUniform("magnify", 1f + 0.12f + 0.14f * a);
+                    shader.setFloatUniform("bend", h * (0.34f + 0.14f * a));
+                    shader.setFloatUniform("dispersion", 0.32f * ls);
+                    shader.setFloatUniform("light", 0.68f + 0.28f * a);
+                }
+                final float body = (sliderLens ? 0.10f : 0.04f) * (1f - 0.55f * a); // subtle frosted crystal body tint, premultiplied
+                shader.setFloatUniform("tint", body, body, body, body);
+                cachedEffect = RenderEffect.createRuntimeShaderEffect(shader, "img");
+                node.setRenderEffect(cachedEffect);
             }
-            final float body = (sliderLens ? 0.10f : 0.04f) * (1f - 0.55f * a); // subtle frosted crystal body tint, premultiplied
-            shader.setFloatUniform("tint", body, body, body, body);
-            node.setRenderEffect(RenderEffect.createRuntimeShaderEffect(shader, "img"));
             canvas.drawRenderNode(node);
         }
     }
