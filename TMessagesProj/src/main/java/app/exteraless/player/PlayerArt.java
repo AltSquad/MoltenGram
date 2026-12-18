@@ -202,8 +202,25 @@ public final class PlayerArt {
         return cover != null && !cover.isRecycled() ? cover : null;
     }
 
-    private static final LruCache<String, Bitmap> embeddedCovers = new LruCache<>(24);
-    private static final LruCache<String, Bitmap> songrecBitmapCovers = new LruCache<>(24);
+    private static final int MAX_COVER_CACHE_BYTES = 8 * 1024 * 1024;
+    private static final int MAX_COVER_DECODE_SIDE = 512;
+    private static final LruCache<String, Bitmap> embeddedCovers = new LruCache<String, Bitmap>(MAX_COVER_CACHE_BYTES) {
+        @Override
+        protected int sizeOf(String key, Bitmap value) {
+            return value == null ? 0 : Math.max(1, value.getByteCount());
+        }
+    };
+    private static final LruCache<String, Bitmap> songrecBitmapCovers = new LruCache<String, Bitmap>(MAX_COVER_CACHE_BYTES) {
+        @Override
+        protected int sizeOf(String key, Bitmap value) {
+            return value == null ? 0 : Math.max(1, value.getByteCount());
+        }
+    };
+
+    public static void clearCaches() {
+        embeddedCovers.evictAll();
+        songrecBitmapCovers.evictAll();
+    }
     private static final java.util.Map<String, OnlineLyrics.Query> recognizedQueries = new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.Set<String> preloading = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static final java.util.concurrent.ExecutorService preloadExecutor = java.util.concurrent.Executors.newFixedThreadPool(3);
@@ -309,7 +326,17 @@ public final class PlayerArt {
         }
         Bitmap bmp = null;
         try {
-            bmp = android.graphics.BitmapFactory.decodeFile(path);
+            android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            android.graphics.BitmapFactory.decodeFile(path, bounds);
+            int sampleSize = 1;
+            int maxDim = Math.max(bounds.outWidth, bounds.outHeight);
+            while (maxDim / sampleSize > MAX_COVER_DECODE_SIDE * 2) {
+                sampleSize *= 2;
+            }
+            android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
+            opts.inSampleSize = sampleSize;
+            bmp = android.graphics.BitmapFactory.decodeFile(path, opts);
         } catch (Throwable ignore) {
         }
         final Bitmap fb = (bmp != null && !bmp.isRecycled()) ? bmp : null;
