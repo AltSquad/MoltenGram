@@ -2495,7 +2495,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         ChatAttachAlertPhotoLayout.selectedPhotos.clear();
                         ChatAttachAlertPhotoLayout.selectedPhotosOrder.add(0);
                         ChatAttachAlertPhotoLayout.selectedPhotos.put(0, entry);
-                        delegate.didPressedButton(7, true, notify, scheduleDate, 0, 0, isCaptionAbove(), forceDocument, payStars);
+                        delegate.didPressedButton(7, true, notify, scheduleDate, scheduleRepeatPeriod, 0, isCaptionAbove(), forceDocument, payStars);
                     });
                 }
             }, baseFragment instanceof ChatActivity ? (ChatActivity) baseFragment : null);

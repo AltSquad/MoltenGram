@@ -415,7 +415,8 @@ public class VideoTimelinePlayView extends View {
                         return null;
                     }
                     if (bitmap != null) {
-                        Bitmap result = Bitmap.createBitmap(frameWidth, frameHeight, bitmap.getConfig());
+                        Bitmap.Config config = bitmap.getConfig() != null ? bitmap.getConfig() : Bitmap.Config.ARGB_8888;
+                        Bitmap result = Bitmap.createBitmap(frameWidth, frameHeight, config);
                         Canvas canvas = new Canvas(result);
                         float scaleX = (float) frameWidth / (float) bitmap.getWidth();
                         float scaleY = (float) frameHeight / (float) bitmap.getHeight();

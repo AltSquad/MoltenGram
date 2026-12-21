@@ -24,6 +24,7 @@ import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.view.SurfaceView;
+import android.view.TextureView;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
@@ -426,7 +427,7 @@ public final class SolegramLiveGlass implements GlassSource, org.telegram.ui.Com
         if (v.getVisibility() != View.VISIBLE) {
             return false;
         }
-        if (v instanceof SurfaceView || v instanceof WebView) {
+        if (v instanceof SurfaceView || v instanceof TextureView || v instanceof WebView) {
             return true;
         }
         if (v instanceof ViewGroup) {

@@ -1583,7 +1583,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             if (photoViewerAudioManager.abandonAudioFocus(this) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
                 hasAudioFocus = false;
             }
-        } else if (!request || currentMessageObject == null || currentMessageObject.isGif()) {
+        } else if (!request || (currentMessageObject == null && !isCurrentVideo) || (currentMessageObject != null && currentMessageObject.isGif())) {
             if (photoViewerAudioManager.abandonAudioFocus(this) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
                 hasAudioFocus = false;
             }
@@ -6606,6 +6606,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             requestVideoPreview(2);
         });
         qualityPicker.doneButton.setOnClickListener(view -> {
+            if (currentIndex < 0 || currentIndex >= imagesArrLocals.size()) {
+                return;
+            }
             Object object = imagesArrLocals.get(currentIndex);
             if (object instanceof MediaController.MediaEditState) {
                 ((MediaController.MediaEditState) object).editedInfo = getCurrentVideoEditedInfo();
@@ -6628,7 +6631,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 }
                 updateWidthHeightBitrateForCompression();
                 updateVideoInfo();
-                Object object = imagesArrLocals.get(currentIndex);
+                Object object = currentIndex >= 0 && currentIndex < imagesArrLocals.size() ? imagesArrLocals.get(currentIndex) : null;
                 if (object instanceof MediaController.MediaEditState state) {
                     state.resetEdit();
                     state.editedInfo = getCurrentVideoEditedInfo();
@@ -7227,7 +7230,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             updateVideoInfo();
             if (muteVideo && !checkImageView.isChecked()) {
                 checkImageView.callOnClick();
-            } else {
+            } else if (currentIndex >= 0 && currentIndex < imagesArrLocals.size()) {
                 Object object = imagesArrLocals.get(currentIndex);
                 if (object instanceof MediaController.MediaEditState) {
                     ((MediaController.MediaEditState) object).editedInfo = getCurrentVideoEditedInfo();
@@ -10506,7 +10509,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             videoEditedInfo.mediaEntities = editState.mediaEntities != null && !editState.mediaEntities.isEmpty() ? editState.mediaEntities : null;
         }
 
-        if (sendPhotoType != SELECT_TYPE_AVATAR && !muteVideo && (compressItem.getTag() == null || (videoEditedInfo.resultWidth == originalWidth && videoEditedInfo.resultHeight == originalHeight))) {
+        if (sendPhotoType != SELECT_TYPE_AVATAR && !muteVideo && (compressItem.getTag() == null || (resultWidth == originalWidth && resultHeight == originalHeight))) {
             videoEditedInfo.resultWidth = originalWidth;
             videoEditedInfo.resultHeight = originalHeight;
             videoEditedInfo.bitrate = muteVideo ? -1 : originalBitrate;
@@ -10631,9 +10634,12 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             }
             long total = Math.max(0, videoPlayer.getDuration());
             if (!inPreview && videoTimelineViewContainer.getVisibility() == View.VISIBLE) {
-                total *= (videoTimelineView.getRightProgress() - videoTimelineView.getLeftProgress());
-                current -= videoTimelineView.getLeftProgress() * total;
-                if (current > total) {
+                final long originalTotal = total;
+                total = (long) (originalTotal * (videoTimelineView.getRightProgress() - videoTimelineView.getLeftProgress()));
+                current -= (long) (videoTimelineView.getLeftProgress() * originalTotal);
+                if (current < 0) {
+                    current = 0;
+                } else if (current > total) {
                     current = total;
                 }
             }
@@ -10650,9 +10656,12 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             }
             long total = Math.max(0, photoViewerWebView.getVideoDuration());
             if (!inPreview && videoTimelineViewContainer.getVisibility() == View.VISIBLE) {
-                total *= (videoTimelineView.getRightProgress() - videoTimelineView.getLeftProgress());
-                current -= videoTimelineView.getLeftProgress() * total;
-                if (current > total) {
+                final long originalTotal = total;
+                total = (long) (originalTotal * (videoTimelineView.getRightProgress() - videoTimelineView.getLeftProgress()));
+                current -= (long) (videoTimelineView.getLeftProgress() * originalTotal);
+                if (current < 0) {
+                    current = 0;
+                } else if (current > total) {
                     current = total;
                 }
             }
@@ -11261,7 +11270,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                         invalidatePipSession();
 
                         aspectRatioFrameLayout.setAspectRatio(height == 0 ? 1 : (width * pixelWidthHeightRatio) / height, unappliedRotationDegrees);
-                        if (videoTextureView instanceof VideoEditTextureView) {
+                        if (videoTextureView instanceof VideoEditTextureView && videoPlayer != null) {
                             StoryEntry.HDRInfo hdrInfo = videoPlayer.getHDRStaticInfo(null);
                             ((VideoEditTextureView) videoTextureView).setHDRInfo(hdrInfo);
                             ((VideoEditTextureView) videoTextureView).setVideoSize((int) (width * pixelWidthHeightRatio), height);
@@ -11611,6 +11620,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     private void releasePlayer(boolean onClose) {
+        pausedOnPause = false;
         playerCaptionsQualityUri = null;
         AndroidUtilities.cancelRunOnUIThread(retryPlayerCaptionsVideo);
         if (playerCaptions != null) {
@@ -15463,7 +15473,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.dialogPhotosUpdate, dialogPhotos);
             }
         }
-        if (currentMessageObject != null && (currentMessageObject.isVideo() || (currentMessageObject.isGif() && NekoConfig.takeGIFasVideo.Bool())) || isSeekableGif(currentMessageObject) || currentBotInlineResult != null && (currentBotInlineResult.type.equals("video") || MessageObject.isVideoDocument(currentBotInlineResult.document)) || (pageBlocksAdapter != null && (pageBlocksAdapter.isVideo(index) || pageBlocksAdapter.isHardwarePlayer(index))) || (sendPhotoType == SELECT_TYPE_NO_SELECT && ((MediaController.PhotoEntry)imagesArrLocals.get(index)).isVideo)) {
+        if (currentMessageObject != null && (currentMessageObject.isVideo() || (currentMessageObject.isGif() && NekoConfig.takeGIFasVideo.Bool())) || isSeekableGif(currentMessageObject) || currentBotInlineResult != null && (currentBotInlineResult.type.equals("video") || MessageObject.isVideoDocument(currentBotInlineResult.document)) || (pageBlocksAdapter != null && (pageBlocksAdapter.isVideo(index) || pageBlocksAdapter.isHardwarePlayer(index))) || (sendPhotoType == SELECT_TYPE_NO_SELECT && index >= 0 && index < imagesArrLocals.size() && imagesArrLocals.get(index) instanceof MediaController.PhotoEntry && ((MediaController.PhotoEntry) imagesArrLocals.get(index)).isVideo)) {
             playerAutoStarted = true;
             onActionClick(false);
         } else if (!imagesArrLocals.isEmpty()) {
@@ -20011,7 +20021,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         if (photoPaintView != null) {
             photoPaintView.onResume();
         }
-        if (pausedOnPause && NekoConfig.autoPauseVideo.Bool() && videoPlayer != null && !videoPlayer.isPlaying()) {
+        if (pausedOnPause && !NekoConfig.autoPauseVideo.Bool()) {
+            pausedOnPause = false;
+        } else if (pausedOnPause && NekoConfig.autoPauseVideo.Bool() && videoPlayer != null && !videoPlayer.isPlaying()) {
             pausedOnPause = false;
             videoPlayer.play();
             requestAudioFocus(true);
@@ -21214,16 +21226,16 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
             int bitmapWidth, originalWidth;
             int bitmapHeight, originalHeight;
-            if (drawTextureView && textureUploaded && videoSizeSet) {
-                View view = usedSurfaceView ? videoSurfaceView : videoTextureView;
-                originalWidth = bitmapWidth = view.getMeasuredWidth();
-                originalHeight = bitmapHeight = view.getMeasuredHeight();
+            View videoView = drawTextureView && textureUploaded && videoSizeSet ? (usedSurfaceView ? videoSurfaceView : videoTextureView) : null;
+            if (videoView != null && videoView.getMeasuredWidth() > 0 && videoView.getMeasuredHeight() > 0) {
+                originalWidth = bitmapWidth = videoView.getMeasuredWidth();
+                originalHeight = bitmapHeight = videoView.getMeasuredHeight();
             } else {
                 originalWidth = bitmapWidth = centerImage.getBitmapWidth();
                 originalHeight = bitmapHeight = centerImage.getBitmapHeight();
             }
 
-            float scale = Math.min(containerWidth / (float) originalWidth, containerHeight / (float) originalHeight);
+            float scale = originalWidth > 0 && originalHeight > 0 ? Math.min(containerWidth / (float) originalWidth, containerHeight / (float) originalHeight) : 1.0f;
             int width = (int) (originalWidth * scale);
             int height = (int) (originalHeight * scale);
 
@@ -23130,7 +23142,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 Object photoEntry = ((View) v.getParent()).getTag();
                 int idx = imagesArrLocals.indexOf(photoEntry);
                 if (idx >= 0) {
-                    int num = placeProvider.setPhotoChecked(idx, getCurrentVideoEditedInfo());
+                    VideoEditedInfo editedInfo = idx == currentIndex ? getCurrentVideoEditedInfo() : (photoEntry instanceof MediaController.MediaEditState ? ((MediaController.MediaEditState) photoEntry).editedInfo : null);
+                    int num = placeProvider.setPhotoChecked(idx, editedInfo);
                     boolean checked = placeProvider.isPhotoChecked(idx);
                     if (idx == currentIndex) {
                         checkImageView.setChecked(-1, checked, true);
@@ -23613,16 +23626,16 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
             int bitmapWidth, originalWidth;
             int bitmapHeight, originalHeight;
-            if (drawTextureView && textureUploaded && videoSizeSet) {
-                View view = usedSurfaceView ? videoSurfaceView : videoTextureView;
-                originalWidth = bitmapWidth = view.getMeasuredWidth();
-                originalHeight = bitmapHeight = view.getMeasuredHeight();
+            View videoView = drawTextureView && textureUploaded && videoSizeSet ? (usedSurfaceView ? videoSurfaceView : videoTextureView) : null;
+            if (videoView != null && videoView.getMeasuredWidth() > 0 && videoView.getMeasuredHeight() > 0) {
+                originalWidth = bitmapWidth = videoView.getMeasuredWidth();
+                originalHeight = bitmapHeight = videoView.getMeasuredHeight();
             } else {
                 originalWidth = bitmapWidth = centerImage.getBitmapWidth();
                 originalHeight = bitmapHeight = centerImage.getBitmapHeight();
             }
 
-            float scale = Math.min(containerWidth / (float) originalWidth, containerHeight / (float) originalHeight);
+            float scale = originalWidth > 0 && originalHeight > 0 ? Math.min(containerWidth / (float) originalWidth, containerHeight / (float) originalHeight) : 1.0f;
             int width = (int) (originalWidth * scale);
             int height = (int) (originalHeight * scale);
             float W = width, H = height;

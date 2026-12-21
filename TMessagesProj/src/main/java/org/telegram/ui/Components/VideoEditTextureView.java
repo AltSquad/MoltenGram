@@ -122,6 +122,7 @@ public class VideoEditTextureView extends TextureView implements TextureView.Sur
     public void release() {
         if (eglThread != null) {
             eglThread.shutdown();
+            eglThread = null;
         }
         currentVideoPlayer = null;
     }

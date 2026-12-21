@@ -592,7 +592,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         public void sendButtonPressed(int index, VideoEditedInfo videoEditedInfo, boolean notify, int scheduleDate, int scheduleRepeatPeriod, boolean forceDocument) {
             parentAlert.sent = true;
             MediaController.PhotoEntry photoEntry = getPhotoEntryAtPosition(index);
-            if (photoEntry != null) {
+            if (photoEntry != null && videoEditedInfo != null) {
                 photoEntry.editedInfo = videoEditedInfo;
             }
             if (selectedPhotos.isEmpty() && photoEntry != null) {
@@ -635,11 +635,10 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 if (parentAlert != null) {
                     parentAlert.setButtonPressed(true);
                 }
-                parentAlert.delegate.didPressedButton(7, true, notify, scheduleDate, 0, 0, parentAlert.isCaptionAbove(), forceDocument, payStars);
+                parentAlert.delegate.didPressedButton(7, true, notify, scheduleDate, scheduleRepeatPeriod, 0, parentAlert.isCaptionAbove(), forceDocument, payStars);
                 selectedPhotos.clear();
                 cameraPhotos.clear();
                 selectedPhotosOrder.clear();
-                selectedPhotos.clear();
                 if (PhotoViewer.getInstance() != null) {
                     PhotoViewer.getInstance().closePhoto(PhotoViewer.getInstance().closePhotoAfterSelectWithAnimation, false);
                     PhotoViewer.getInstance().doneButtonPressed = true;
@@ -1948,6 +1947,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
     public long getStarsPrice() {
         for (HashMap.Entry<Object, Object> entry : selectedPhotos.entrySet()) {
+            if (!(entry.getValue() instanceof MediaController.PhotoEntry)) {
+                continue;
+            }
             MediaController.PhotoEntry photoEntry = (MediaController.PhotoEntry) entry.getValue();
             return photoEntry.starsAmount;
         }
@@ -2407,7 +2409,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                         parentAlert.setButtonPressed(true);
                     }
                     closeCamera(false);
-                    parentAlert.delegate.didPressedButton(forceDocument ? 4 : 8, true, notify, scheduleDate, 0, 0, parentAlert.isCaptionAbove(), forceDocument, payStars);
+                    parentAlert.delegate.didPressedButton(forceDocument ? 4 : 8, true, notify, scheduleDate, scheduleRepeatPeriod, 0, parentAlert.isCaptionAbove(), forceDocument, payStars);
                     cameraPhotos.clear();
                     selectedPhotosOrder.clear();
                     selectedPhotos.clear();
@@ -2507,6 +2509,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
         boolean hasVideo = false;
         boolean hasPhotos = false;
         for (HashMap.Entry<Object, Object> entry : selectedPhotos.entrySet()) {
+            if (!(entry.getValue() instanceof MediaController.PhotoEntry)) {
+                continue;
+            }
             MediaController.PhotoEntry photoEntry = (MediaController.PhotoEntry) entry.getValue();
             if (photoEntry.isVideo) {
                 hasVideo = true;
@@ -3682,7 +3687,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             if (parentAlert.editingMessageObject == null && parentAlert.baseFragment instanceof ChatActivity && ((ChatActivity) parentAlert.baseFragment).isInScheduleMode()) {
                 AlertsCreator.createScheduleDatePickerDialog(getContext(), ((ChatActivity) parentAlert.baseFragment).getDialogId(), (notify, scheduleDate, scheduleRepeatPeriod) -> {
                     parentAlert.applyCaption();
-                    parentAlert.delegate.didPressedButton(7, false, notify, scheduleDate, 0, 0, parentAlert.isCaptionAbove(), false, 0);
+                    parentAlert.delegate.didPressedButton(7, false, notify, scheduleDate, scheduleRepeatPeriod, 0, parentAlert.isCaptionAbove(), false, 0);
                 }, resourcesProvider);
             } else {
                 AlertsCreator.ensurePaidMessageConfirmation(parentAlert.currentAccount, parentAlert.getDialogId(), selectedPhotos.size() + parentAlert.getAdditionalMessagesCount(), payStars -> {
@@ -3694,7 +3699,7 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
             if (parentAlert.editingMessageObject == null && parentAlert.baseFragment instanceof ChatActivity && ((ChatActivity) parentAlert.baseFragment).isInScheduleMode()) {
                 AlertsCreator.createScheduleDatePickerDialog(getContext(), ((ChatActivity) parentAlert.baseFragment).getDialogId(), (notify, scheduleDate, scheduleRepeatPeriod) -> {
                     parentAlert.applyCaption();
-                    parentAlert.delegate.didPressedButton(4, true, notify, scheduleDate, 0, 0, parentAlert.isCaptionAbove(), false, 0);
+                    parentAlert.delegate.didPressedButton(4, true, notify, scheduleDate, scheduleRepeatPeriod, 0, parentAlert.isCaptionAbove(), false, 0);
                 }, resourcesProvider);
             } else {
                 AlertsCreator.ensurePaidMessageConfirmation(parentAlert.currentAccount, parentAlert.getDialogId(), selectedPhotos.size() + parentAlert.getAdditionalMessagesCount(), payStars -> {
@@ -3709,6 +3714,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
             boolean spoilersEnabled = false;
             for (Map.Entry<Object, Object> en : selectedPhotos.entrySet()) {
+                if (!(en.getValue() instanceof MediaController.PhotoEntry)) {
+                    continue;
+                }
                 MediaController.PhotoEntry entry = (MediaController.PhotoEntry) en.getValue();
                 if (entry.hasSpoiler) {
                     spoilersEnabled = true;
@@ -3768,6 +3776,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
 
             boolean highQualityEnabled = false;
             for (Map.Entry<Object, Object> en : selectedPhotos.entrySet()) {
+                if (!(en.getValue() instanceof MediaController.PhotoEntry)) {
+                    continue;
+                }
                 MediaController.PhotoEntry entry = (MediaController.PhotoEntry) en.getValue();
                 if (entry.isHighQuality()) {
                     highQualityEnabled = true;
