@@ -4,9 +4,13 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.text.TextUtils;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
 import org.telegram.messenger.ApplicationLoader;
 
 import java.io.File;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -26,6 +30,10 @@ public class PluginStoreConfig {
     public static final int DEFAULT_PAGE_SIZE = 10;
     public static final int MIN_PAGE_SIZE = 1;
     public static final int MAX_PAGE_SIZE = 100;
+
+    public static final int MAX_REPO_URL_LENGTH = 2048;
+    public static final int MAX_REPO_JSON_BYTES = 4 * 1024 * 1024;
+    private static final String PREF_JSON_REPOS = "json_repo_urls";
 
     public static final List<String> DEFAULT_CHANNELS = Collections.unmodifiableList(Arrays.asList(
             "2349438816",
@@ -401,5 +409,255 @@ public class PluginStoreConfig {
                 cache.delete();
             }
         } catch (Exception ignored) {}
+    }
+
+    // ---------- HTTPS JSON plugin repository catalog ----------
+
+    public static final class JsonRepoEntry {
+        public final String path;
+        public final String id;
+        public final String version;
+        public final String category;
+        public final String sha256;
+
+        public JsonRepoEntry(String path, String id, String version, String category, String sha256) {
+            this.path = path;
+            this.id = id;
+            this.version = version;
+            this.category = category;
+            this.sha256 = sha256;
+        }
+    }
+
+    public static final class JsonRepoCatalog {
+        public final String name;
+        public final List<JsonRepoEntry> plugins;
+
+        public JsonRepoCatalog(String name, List<JsonRepoEntry> plugins) {
+            this.name = name;
+            this.plugins = plugins == null
+                    ? Collections.emptyList()
+                    : Collections.unmodifiableList(new ArrayList<>(plugins));
+        }
+    }
+
+    public static boolean isValidJsonRepoUrl(String rawUrl) {
+        return normalizeJsonRepoUrl(rawUrl) != null;
+    }
+
+    public static String normalizeJsonRepoUrl(String rawUrl) {
+        if (TextUtils.isEmpty(rawUrl)) {
+            return null;
+        }
+        String trimmed = rawUrl.trim();
+        if (trimmed.isEmpty() || trimmed.length() > MAX_REPO_URL_LENGTH) {
+            return null;
+        }
+        for (int i = 0; i < trimmed.length(); i++) {
+            char c = trimmed.charAt(i);
+            if (c <= 0x20 || c == 0x7F) {
+                return null;
+            }
+        }
+        try {
+            URI uri = new URI(trimmed);
+            String scheme = uri.getScheme();
+            String host = uri.getHost();
+            if (scheme == null || !"https".equalsIgnoreCase(scheme)) {
+                return null;
+            }
+            if (TextUtils.isEmpty(host)) {
+                return null;
+            }
+            if (!TextUtils.isEmpty(uri.getRawUserInfo())) {
+                return null;
+            }
+            return trimmed;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    public List<String> getJsonRepoUrls() {
+        Set<String> saved = getStringSetSafe(PREF_JSON_REPOS);
+        if (saved == null || saved.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<String> urls = new ArrayList<>();
+        for (String url : saved) {
+            String normalized = normalizeJsonRepoUrl(url);
+            if (normalized != null && !urls.contains(normalized)) {
+                urls.add(normalized);
+            }
+        }
+        Collections.sort(urls);
+        return urls;
+    }
+
+    public boolean addJsonRepoUrl(String rawUrl) {
+        String normalized = normalizeJsonRepoUrl(rawUrl);
+        if (normalized == null || prefs == null) {
+            return false;
+        }
+        Set<String> updated = new HashSet<>(getStringSafeFallback(PREF_JSON_REPOS));
+        updated.add(normalized);
+        prefs.edit().putStringSet(PREF_JSON_REPOS, updated).apply();
+        return true;
+    }
+
+    public boolean removeJsonRepoUrl(String rawUrl) {
+        if (TextUtils.isEmpty(rawUrl) || prefs == null) {
+            return false;
+        }
+        Set<String> existing = getStringSetSafe(PREF_JSON_REPOS);
+        if (existing == null || existing.isEmpty()) {
+            return false;
+        }
+        String trimmed = rawUrl.trim();
+        String normalized = normalizeJsonRepoUrl(trimmed);
+        Set<String> updated = new HashSet<>(existing);
+        boolean removed = updated.remove(trimmed);
+        if (normalized != null) {
+            removed = updated.remove(normalized) || removed;
+        }
+        if (removed) {
+            prefs.edit().putStringSet(PREF_JSON_REPOS, updated).apply();
+        }
+        return removed;
+    }
+
+    public void clearJsonRepoUrls() {
+        if (prefs == null) {
+            return;
+        }
+        prefs.edit().remove(PREF_JSON_REPOS).apply();
+    }
+
+    public static JsonRepoCatalog parseJsonRepoCatalog(byte[] jsonBytes) {
+        if (jsonBytes == null) {
+            throw new IllegalArgumentException("repository JSON is null");
+        }
+        if (jsonBytes.length > MAX_REPO_JSON_BYTES) {
+            throw new IllegalArgumentException("repository JSON exceeds " + MAX_REPO_JSON_BYTES + " bytes");
+        }
+        return parseJsonRepoCatalog(new String(jsonBytes, StandardCharsets.UTF_8));
+    }
+
+    public static JsonRepoCatalog parseJsonRepoCatalog(String json) {
+        if (json == null) {
+            throw new IllegalArgumentException("repository JSON is null");
+        }
+        if (json.getBytes(StandardCharsets.UTF_8).length > MAX_REPO_JSON_BYTES) {
+            throw new IllegalArgumentException("repository JSON exceeds " + MAX_REPO_JSON_BYTES + " bytes");
+        }
+        try {
+            JSONObject root = new JSONObject(json);
+            String name = optNullableString(root, "name");
+            JSONArray array = root.optJSONArray("plugins");
+            if (array == null) {
+                throw new IllegalArgumentException("repository JSON is missing plugins array");
+            }
+            List<JsonRepoEntry> entries = new ArrayList<>(array.length());
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject item = array.optJSONObject(i);
+                if (item == null) {
+                    continue;
+                }
+                String path = optNullableString(item, "path");
+                if (!isSafeEntryPath(path)) {
+                    continue;
+                }
+                entries.add(new JsonRepoEntry(
+                        path,
+                        optNullableString(item, "id"),
+                        optNullableString(item, "version"),
+                        optNullableString(item, "category"),
+                        normalizeSha256(optNullableString(item, "sha256"))
+                ));
+            }
+            return new JsonRepoCatalog(name, entries);
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalArgumentException("invalid repository JSON: " + e.getMessage(), e);
+        }
+    }
+
+    public static String resolveJsonRepoEntryUrl(String repoUrl, String entryPath) {
+        if (!isSafeEntryPath(entryPath)) {
+            return null;
+        }
+        if (entryPath.regionMatches(true, 0, "https://", 0, 8)) {
+            return normalizeJsonRepoUrl(entryPath);
+        }
+        String normalizedRepo = normalizeJsonRepoUrl(repoUrl);
+        if (normalizedRepo == null) {
+            return null;
+        }
+        try {
+            URI base = new URI(normalizedRepo);
+            URI resolved = base.resolve(entryPath);
+            return normalizeJsonRepoUrl(resolved.toString());
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static String optNullableString(JSONObject obj, String key) {
+        if (obj == null || key == null || obj.isNull(key)) {
+            return null;
+        }
+        String value = obj.optString(key, null);
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private static boolean isSafeEntryPath(String path) {
+        if (TextUtils.isEmpty(path)) {
+            return false;
+        }
+        if (path.length() > MAX_REPO_URL_LENGTH) {
+            return false;
+        }
+        for (int i = 0; i < path.length(); i++) {
+            char c = path.charAt(i);
+            if (c < 0x20 || c == 0x7F) {
+                return false;
+            }
+        }
+        if (path.contains("://")) {
+            return normalizeJsonRepoUrl(path) != null;
+        }
+        if (path.startsWith("/") || path.startsWith("\\")) {
+            return false;
+        }
+        String[] segments = path.split("[/\\\\]");
+        for (String seg : segments) {
+            if ("..".equals(seg)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static String normalizeSha256(String value) {
+        if (TextUtils.isEmpty(value)) {
+            return null;
+        }
+        String lower = value.trim().toLowerCase(Locale.ROOT);
+        if (lower.length() != 64) {
+            return null;
+        }
+        for (int i = 0; i < lower.length(); i++) {
+            char c = lower.charAt(i);
+            boolean hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+            if (!hex) {
+                return null;
+            }
+        }
+        return lower;
     }
 }

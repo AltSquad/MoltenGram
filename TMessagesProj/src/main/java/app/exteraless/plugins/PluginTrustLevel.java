@@ -37,8 +37,8 @@ public final class PluginTrustLevel {
     public static final int GATED = 1;
     public static final int TRUSTED = 2;
 
-    /** Уровень новых установок. По умолчанию плагинам доверяем, как в Telegram/extera. */
-    public static final int DEFAULT = TRUSTED;
+    /** Уровень по умолчанию для новых и незарегистрированных установок (fail-safe). */
+    public static final int DEFAULT = ISOLATED;
 
     private static final ConcurrentHashMap<String, Integer> LEVEL_CACHE = new ConcurrentHashMap<>();
 
@@ -99,7 +99,7 @@ public final class PluginTrustLevel {
                 return GATED;
             }
         }
-        return TRUSTED;
+        return DEFAULT;
     }
 
     /**

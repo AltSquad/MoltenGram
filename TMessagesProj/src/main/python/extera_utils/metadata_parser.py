@@ -24,6 +24,7 @@ _METADATA_KEYS = (
     "__id__", "__name__", "__description__", "__author__", "__version__",
     "__icon__", "__app_version__", "__sdk_version__", "__min_version__",
     "__beta__", "__requirements__", "__permissions__",
+    "__homepage__", "__license__", "__category__",
 )
 
 # Permission keys a plugin may declare in ``__permissions__``.
@@ -58,7 +59,7 @@ def _file_key(path: str):
     return (st.st_size, st.st_mtime_ns)
 
 
-_DISK_CACHE_VERSION = 1
+_DISK_CACHE_VERSION = 2
 
 
 def _disk_cache_path(path: str) -> str:
@@ -231,12 +232,40 @@ def _validate_permissions(declared: Any) -> list:
     return out
 
 
+def _normalize_optional_str(value: Any) -> Optional[str]:
+    if not isinstance(value, str):
+        return None
+    stripped = value.strip()
+    return stripped or None
+
+
+def _normalize_categories(value: Any, max_items: int = 3) -> list:
+    if value is None:
+        return []
+    if isinstance(value, str):
+        raw_items = value.split(",")
+    elif isinstance(value, (list, tuple)):
+        raw_items = value
+    else:
+        return []
+    out = []
+    for item in raw_items:
+        if not isinstance(item, str):
+            continue
+        cleaned = item.strip()
+        if cleaned and cleaned not in out:
+            out.append(cleaned)
+            if len(out) >= max_items:
+                break
+    return out
+
+
 def read_metadata(path: str) -> Dict[str, Any]:
     """Read and validate plugin metadata from *path* without executing the module.
 
     Returns a dict with keys: id, name, description, author, version, icon,
     app_version, sdk_version, beta, requirements, permissions,
-    permissions_declared.
+    permissions_declared, homepage, license, categories.
     Raises PluginMetadataError with a human-readable message on any problem.
     """
     key = _file_key(path)
@@ -308,6 +337,9 @@ def _read_metadata_uncached(path: str) -> Dict[str, Any]:
         # apart from "declared an empty list" through permissions_declared.
         "permissions": permissions,
         "permissions_declared": declared_permissions,
+        "homepage": _normalize_optional_str(constants.get("__homepage__")),
+        "license": _normalize_optional_str(constants.get("__license__")),
+        "categories": _normalize_categories(constants.get("__category__")),
     }
 
 
@@ -332,7 +364,7 @@ ALLOWED_KEYS = {
     "__version__", "__icon__",
     "__min_version__", "__requirements__",
     "__app_version__", "__sdk_version__",
-    "__category__",
+    "__homepage__", "__license__", "__category__",
 }
 
 
@@ -392,10 +424,16 @@ def get_metadata(file_path):
                         continue
                     key = target.id[2:-2]
                     if isinstance(node.value, ast.Constant):
-                        metadata[key] = node.value.value
+                        if key == "category":
+                            metadata[key] = ",".join(_normalize_categories(node.value.value))
+                        else:
+                            metadata[key] = node.value.value
                     elif isinstance(node.value, ast.List):
                         items = [elt.value for elt in node.value.elts if isinstance(elt, ast.Constant)]
-                        metadata[key] = ",".join(map(str, items))
+                        if key == "category":
+                            metadata[key] = ",".join(_normalize_categories(items))
+                        else:
+                            metadata[key] = ",".join(map(str, items))
     except Exception as e:
         raise Exception(f"Failed to parse metadata: {e}\n{traceback.format_exc()}")
 

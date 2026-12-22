@@ -752,7 +752,9 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
         }
     }
 
-    /** Проверка __app_version__/__sdk_version__ (операторы >=, <=, ==, >, <; без оператора — >=). */
+    private static final String[] VERSION_OPERATORS = {">=", "<=", "==", "!=", "~=", ">", "<"};
+
+    /** Check __app_version__/__sdk_version__ (comma-separated PEP 440 style clauses; default operator is >=). */
     private String checkVersionConstraints(Plugin p) {
         if (p.appVersion != null && !checkVersionConstraint(p.appVersion, BuildVars.BUILD_VERSION_STRING)) {
             return "requires app " + p.appVersion;
@@ -764,44 +766,97 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
     }
 
     public static boolean checkVersionConstraint(String constraint, String current) {
-        if (constraint == null || constraint.isEmpty()) {
+        if (constraint == null) {
+            return true;
+        }
+        String trimmed = constraint.trim();
+        if (trimmed.isEmpty() || !containsDigit(trimmed)) {
+            // Blank or digitless metadata value is treated as unconstrained.
+            return true;
+        }
+        String safeCurrent = current == null ? "" : current.trim();
+        String[] clauses = trimmed.split(",");
+        for (String rawClause : clauses) {
+            if (!checkSingleVersionClause(rawClause, safeCurrent)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean checkSingleVersionClause(String rawClause, String current) {
+        if (rawClause == null) {
+            return true;
+        }
+        String version = rawClause.trim();
+        if (version.isEmpty() || !containsDigit(version)) {
             return true;
         }
         String op = ">=";
-        String version = constraint.trim();
-        // Ограничение без единой цифры — это не версия: пустая строка, "null",
-        // мусор из метаданных. Считать такое невыполненным нельзя, иначе плагин
-        // отвергается на ровном месте.
-        boolean hasDigit = false;
-        for (int i = 0; i < version.length(); i++) {
-            if (Character.isDigit(version.charAt(i))) {
-                hasDigit = true;
-                break;
-            }
-        }
-        if (!hasDigit) {
-            return true;
-        }
-        for (String candidate : new String[]{">=", "<=", "==", ">", "<"}) {
+        for (String candidate : VERSION_OPERATORS) {
             if (version.startsWith(candidate)) {
                 op = candidate;
                 version = version.substring(candidate.length()).trim();
                 break;
             }
         }
+        if (version.isEmpty() || !containsDigit(version)) {
+            return true;
+        }
         int cmp = compareVersions(current, version);
         switch (op) {
             case ">=": return cmp >= 0;
             case "<=": return cmp <= 0;
+            case "==": return cmp == 0;
+            case "!=": return cmp != 0;
             case ">": return cmp > 0;
             case "<": return cmp < 0;
+            case "~=":
+                if (cmp < 0) {
+                    return false;
+                }
+                String upper = compatibleReleaseUpperBound(version);
+                return upper == null || compareVersions(current, upper) < 0;
             default: return cmp == 0;
         }
     }
 
+    private static String compatibleReleaseUpperBound(String version) {
+        String[] rawParts = version.split("[.-]");
+        List<Integer> numeric = new ArrayList<>();
+        for (String part : rawParts) {
+            String trimmed = part.trim();
+            if (trimmed.isEmpty() || !Character.isDigit(trimmed.charAt(0))) {
+                break;
+            }
+            numeric.add(parseVersionPart(trimmed));
+        }
+        if (numeric.size() < 2) {
+            return null;
+        }
+        int bumpIndex = numeric.size() - 2;
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < bumpIndex; i++) {
+            sb.append(numeric.get(i)).append('.');
+        }
+        sb.append(numeric.get(bumpIndex) + 1).append(".0");
+        return sb.toString();
+    }
+
+    private static boolean containsDigit(String s) {
+        for (int i = 0; i < s.length(); i++) {
+            if (Character.isDigit(s.charAt(i))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static int compareVersions(String a, String b) {
-        String[] pa = a.split("[.-]");
-        String[] pb = b.split("[.-]");
+        String sa = a == null ? "" : a;
+        String sb = b == null ? "" : b;
+        String[] pa = sa.split("[.-]");
+        String[] pb = sb.split("[.-]");
         for (int i = 0; i < Math.max(pa.length, pb.length); i++) {
             int va = i < pa.length ? parseVersionPart(pa[i]) : 0;
             int vb = i < pb.length ? parseVersionPart(pb[i]) : 0;

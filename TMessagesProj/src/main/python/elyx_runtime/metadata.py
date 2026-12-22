@@ -170,6 +170,16 @@ def _parse_permissions(value: Any) -> list:
         raise MetainfoError(str(e).replace("__permissions__", "permissions")) from None
 
 
+def _normalize_optional_fields(meta: Dict[str, Any]) -> Dict[str, Any]:
+    from extera_utils.metadata_parser import _normalize_categories, _normalize_optional_str
+    raw_categories = meta.get("categories") if "categories" in meta else meta.get("category")
+    return {
+        "homepage": _normalize_optional_str(meta.get("homepage")),
+        "license": _normalize_optional_str(meta.get("license")),
+        "categories": _normalize_categories(raw_categories),
+    }
+
+
 def resolve_placeholders(text: str, lookup: Optional[Callable[[str], Any]]) -> str:
     """Replace {key} placeholders using *lookup* (falls back to the key name)."""
     if lookup is None or "{" not in text:
@@ -214,6 +224,8 @@ def build_metadata(raw: Dict[str, Any],
         # Legacy alias, mirroring metadata_parser's __min_version__ handling.
         app_version = f">={min_version}"
 
+    optional_fields = _normalize_optional_fields(meta)
+
     return {
         "id": plugin_id,
         "name": name.strip(),
@@ -229,6 +241,9 @@ def build_metadata(raw: Dict[str, Any],
         "requires": _parse_requires(meta.get("requires")),
         "permissions": permissions,
         "permissions_declared": declared_permissions,
+        "homepage": optional_fields["homepage"],
+        "license": optional_fields["license"],
+        "categories": optional_fields["categories"],
     }
 
 

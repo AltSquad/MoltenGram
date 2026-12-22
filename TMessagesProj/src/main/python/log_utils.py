@@ -52,6 +52,16 @@ _dev_mode_checked = 0.0
 def _read_dev_mode() -> bool:
     try:
         from java import jclass
+    except Exception:
+        return False
+    try:
+        controller_cls = jclass("app.exteraless.plugins.PluginsController")
+        controller = controller_cls.peekInstance()
+        if controller is not None:
+            return bool(controller.isDeveloperMode())
+    except Exception:
+        pass
+    try:
         config = jclass("com.exteragram.messenger.ExteraConfig")
     except Exception:
         return False

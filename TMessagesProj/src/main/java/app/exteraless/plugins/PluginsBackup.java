@@ -28,6 +28,7 @@ public final class PluginsBackup {
     private static final String FORMAT = "exteraless-plugins";
     private static final long MAX_ENTRY_SIZE = 32L * 1024 * 1024;
     private static final long MAX_MANIFEST_SIZE = 4L * 1024 * 1024;
+    private static final long MAX_TOTAL_RESTORE_SIZE = 128L * 1024 * 1024;
     private static final String[] EXTENSIONS = {".elyx", ".eaf", ".plugin", ".py"};
 
     public static final class Entry {
@@ -36,13 +37,19 @@ public final class PluginsBackup {
         final String file;
         final boolean enabled;
         final String settings;
+        final int trustLevel;
 
         Entry(String id, String name, String file, boolean enabled, String settings) {
+            this(id, name, file, enabled, settings, -1);
+        }
+
+        Entry(String id, String name, String file, boolean enabled, String settings, int trustLevel) {
             this.id = id;
             this.name = name;
             this.file = file;
             this.enabled = enabled;
             this.settings = settings;
+            this.trustLevel = trustLevel;
         }
     }
 
@@ -135,7 +142,9 @@ public final class PluginsBackup {
                 String id = item.optString("id");
                 String file = item.optString("file");
                 String ext = extensionOf(file);
-                if (!isSafePluginId(id) || ext == null || !file.equals("plugins/" + id + ext)) {
+                if (!isSafePluginId(id) || ext == null || file == null
+                        || file.contains("..") || file.contains("\\") || file.startsWith("/") || file.indexOf('\0') >= 0
+                        || !file.equals("plugins/" + id + ext)) {
                     continue;
                 }
                 ZipEntry zipEntry = zip.getEntry(file);
@@ -143,8 +152,14 @@ public final class PluginsBackup {
                     continue;
                 }
                 JSONObject settings = item.optJSONObject("settings");
+                int restoredLevel = -1;
+                if (item.has("trustLevel")) {
+                    restoredLevel = capRestoredTrustLevel(item.optInt("trustLevel", PluginTrustLevel.ISOLATED));
+                } else if (item.has("level")) {
+                    restoredLevel = capRestoredTrustLevel(item.optInt("level", PluginTrustLevel.ISOLATED));
+                }
                 entries.add(new Entry(id, item.optString("name", id), file, item.optBoolean("enabled", true),
-                        settings == null ? null : settings.toString()));
+                        settings == null ? null : settings.toString(), restoredLevel));
             }
             return entries;
         } catch (Exception e) {
@@ -154,6 +169,10 @@ public final class PluginsBackup {
     }
 
     public static void importAll(File archive, List<Entry> entries, ImportCallback callback) {
+        if (archive == null || !archive.isFile() || entries == null || entries.isEmpty()) {
+            AndroidUtilities.runOnUIThread(() -> callback.onDone(0, entries == null ? 0 : entries.size()));
+            return;
+        }
         org.telegram.messenger.Utilities.globalQueue.postRunnable(() -> {
             List<Entry> ready = new ArrayList<>();
             List<File> files = new ArrayList<>();
@@ -161,17 +180,27 @@ public final class PluginsBackup {
             dir.mkdirs();
             String canonicalDir;
             try {
-                canonicalDir = dir.getCanonicalPath() + File.separator;
+                canonicalDir = dir.getCanonicalPath();
+                if (!canonicalDir.endsWith(File.separator)) {
+                    canonicalDir += File.separator;
+                }
             } catch (Exception e) {
                 FileLog.e("PluginsBackup: cannot resolve import dir", e);
                 AndroidUtilities.runOnUIThread(() -> callback.onDone(0, entries.size()));
                 return;
             }
+            long totalRestored = 0;
             try (ZipFile zip = new ZipFile(archive)) {
                 for (int i = 0; i < entries.size(); i++) {
+                    if (totalRestored >= MAX_TOTAL_RESTORE_SIZE) {
+                        FileLog.w("PluginsBackup: total restore size limit reached");
+                        break;
+                    }
                     Entry entry = entries.get(i);
                     String ext = extensionOf(entry.file);
-                    if (!isSafePluginId(entry.id) || ext == null
+                    if (!isSafePluginId(entry.id) || ext == null || entry.file == null
+                            || entry.file.contains("..") || entry.file.contains("\\") || entry.file.startsWith("/")
+                            || entry.file.indexOf('\0') >= 0
                             || !entry.file.equals("plugins/" + entry.id + ext)) {
                         continue;
                     }
@@ -184,7 +213,8 @@ public final class PluginsBackup {
                         continue;
                     }
                     try (InputStream in = zip.getInputStream(zipEntry); OutputStream out = new FileOutputStream(target)) {
-                        copy(in, out, MAX_ENTRY_SIZE);
+                        long entryLimit = Math.min(MAX_ENTRY_SIZE, MAX_TOTAL_RESTORE_SIZE - totalRestored);
+                        totalRestored += copy(in, out, entryLimit);
                     } catch (Exception e) {
                         FileLog.e("PluginsBackup: cannot extract " + entry.file, e);
                         target.delete();
@@ -211,6 +241,9 @@ public final class PluginsBackup {
                 controller.installPlugin(file, entry.enabled, false, (ok, error, plugin) -> {
                     file.delete();
                     if (ok) {
+                        if (entry.trustLevel >= PluginTrustLevel.ISOLATED) {
+                            PluginTrustLevel.setLevel(entry.id, capRestoredTrustLevel(entry.trustLevel));
+                        }
                         counters[0]++;
                     }
                     counters[1]++;
@@ -220,6 +253,16 @@ public final class PluginsBackup {
                 });
             }
         });
+    }
+
+    /**
+     * Never auto-escalate a restored backup entry to TRUSTED.
+     */
+    private static int capRestoredTrustLevel(int requestedLevel) {
+        if (requestedLevel >= PluginTrustLevel.TRUSTED) {
+            return PluginTrustLevel.GATED;
+        }
+        return Math.max(PluginTrustLevel.ISOLATED, requestedLevel);
     }
 
     private static boolean isSafePluginId(String id) {
@@ -253,7 +296,7 @@ public final class PluginsBackup {
         return null;
     }
 
-    private static void copy(InputStream in, OutputStream out, long limit) throws java.io.IOException {
+    private static long copy(InputStream in, OutputStream out, long limit) throws java.io.IOException {
         byte[] buffer = new byte[8192];
         long total = 0;
         int read;
@@ -264,5 +307,6 @@ public final class PluginsBackup {
             }
             out.write(buffer, 0, read);
         }
+        return total;
     }
 }

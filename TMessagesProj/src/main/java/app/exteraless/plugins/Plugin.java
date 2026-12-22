@@ -35,6 +35,9 @@ public class Plugin extends com.exteragram.messenger.plugins.Plugin {
     public String engine = PluginsConstants.PYTHON;
     public String appVersion;
     public String sdkVersion;
+    public String homepage;
+    public String license;
+    public ArrayList<String> categories = new ArrayList<>();
     public boolean beta;
     public List<String> requirements = new ArrayList<>();
 
@@ -121,6 +124,18 @@ public class Plugin extends com.exteragram.messenger.plugins.Plugin {
         sdkVersion = value;
     }
 
+    public void setHomepage(String value) {
+        homepage = value;
+    }
+
+    public void setLicense(String value) {
+        license = value;
+    }
+
+    public void setCategories(List<String> value) {
+        categories = value == null ? new ArrayList<>() : new ArrayList<>(value);
+    }
+
     public void setRequirements(List<String> value) {
         requirements = value == null ? new ArrayList<>() : new ArrayList<>(value);
     }
@@ -151,6 +166,18 @@ public class Plugin extends com.exteragram.messenger.plugins.Plugin {
 
     public String getSdkVersion() {
         return sdkVersion;
+    }
+
+    public String getHomepage() {
+        return homepage;
+    }
+
+    public String getLicense() {
+        return license;
+    }
+
+    public ArrayList<String> getCategories() {
+        return categories;
     }
 
     public List<String> getRequirements() {

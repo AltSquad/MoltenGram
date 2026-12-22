@@ -22,15 +22,15 @@ import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
 
 /**
- * Фасад Xposed-хуков поверх Aliuhook (LSPlant). Сигнатуры финальны — их зовёт
+ * Фасад Xposed-хуков поверх moltenhook (LSPlant v2 + ShadowHook). Сигнатуры финальны — их зовёт
  * {@link app.exteraless.plugins.PluginServices} и Python-SDK.
  *
  * Реестр unhook-объектов: id -> Unhook. При выгрузке плагина контроллер зовёт
  * {@link #unhookAllForPlugin(String)}.
  *
- * Инициализация Aliuhook ленивая ({@link #ensureInitialized()}): статик-блок
- * XposedBridge грузит libaliuhook.so; если нативная часть недоступна — хуки
- * молча выключены (null/"[]"), приложение продолжает работать.
+ * Инициализация moltenhook ленивая ({@link #ensureInitialized()}):
+ * нативный слой LSPlant v2 + ShadowHook поднимается через NativeLoader и ExteraHook.initialize();
+ * если нативная часть недоступна — хуки молча выключены (null/"[]"), приложение продолжает работать.
  */
 public final class XposedHooks {
 
@@ -48,14 +48,13 @@ public final class XposedHooks {
     private XposedHooks() {
     }
 
-    // ---------- init Aliuhook ----------
+    // ---------- init moltenhook ----------
 
     /**
-     * Первое обращение к XposedBridge дёргает его статик-блок (System.loadLibrary
-     * ("aliuhook")) и заодно снимает hidden API restrictions. Вызывается лениво из
-     * hookMethod/hookAll*; ошибки — в FileLog, без падения приложения.
+     * Инициализирует moltenhook (LSPlant v2 + ShadowHook) и снимает hidden API restrictions.
+     * Вызывается лениво из hookMethod/hookAll*; ошибки — в FileLog, без падения приложения.
      */
-    /** Поднять Aliuhook и сказать, доступны ли хуки. Для гейта стоков. */
+    /** Поднять moltenhook и сказать, доступны ли хуки. Для гейта стоков. */
     public static boolean ensureReady() {
         return ensureInitialized();
     }
@@ -146,7 +145,7 @@ public final class XposedHooks {
                                 .putLong(PluginsConstants.KEY_NATIVE_HOOKS_BROKEN_STAMP, installStamp)
                                 .commit();
                         lastInitError = "process died twice during native hook initialization";
-                        FileLog.e("XposedHooks: Aliuhook killed the process twice in a row, hooks are off");
+                        FileLog.e("XposedHooks: moltenhook killed the process twice in a row, hooks are off");
                         return false;
                     }
                     preferences.edit().putInt(PluginsConstants.KEY_NATIVE_HOOKS_STRIKES, strikes).commit();
