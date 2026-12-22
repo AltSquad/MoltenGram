@@ -11327,7 +11327,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         }
         videoCrossfadeAlpha = 0.0f;
         if (videoTextureView != null) {
-            videoTextureView.setAlpha(videoCrossfadeAlpha);
+            // Keep VideoEditTextureView slightly above 0 so HWUI does not skip draw() and stall onSurfaceTextureAvailable().
+            videoTextureView.setAlpha(videoTextureView instanceof VideoEditTextureView ? 0.004f : videoCrossfadeAlpha);
         }
         if (videoSurfaceView != null){
             videoSurfaceView.setVisibility(View.INVISIBLE);
@@ -21395,7 +21396,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     containerView.getMeasuredHeight();
                 }
                 if (videoTextureView != null) {
-                    videoTextureView.setAlpha(alpha * videoCrossfadeAlpha * livePhotoVideoAlpha);
+                    float minTextureAlpha = (!videoCrossfadeStarted && alpha > 0f && livePhotoVideoAlpha > 0f && videoTextureView instanceof VideoEditTextureView) ? 0.004f : 0f;
+                    videoTextureView.setAlpha(Math.max(minTextureAlpha, alpha * videoCrossfadeAlpha * livePhotoVideoAlpha));
                 }
                 if (videoTextureView instanceof VideoEditTextureView) {
                     VideoEditTextureView videoEditTextureView = (VideoEditTextureView) videoTextureView;

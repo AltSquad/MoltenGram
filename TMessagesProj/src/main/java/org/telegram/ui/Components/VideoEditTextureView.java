@@ -72,6 +72,7 @@ public class VideoEditTextureView extends TextureView implements TextureView.Sur
 
     @Override
     public void onSurfaceTextureAvailable(SurfaceTexture surface, int width, int height) {
+        android.util.Log.i("MoltenVideo", "VideoEditTextureView: onSurfaceTextureAvailable " + width + "x" + height + " video=" + videoWidth + "x" + videoHeight + " hasPlayer=" + (currentVideoPlayer != null) + " hasThread=" + (eglThread != null));
         if (eglThread == null && surface != null && currentVideoPlayer != null) {
             eglThread = new FilterGLThread(surface, surfaceTexture -> {
                 if (currentVideoPlayer == null) {
