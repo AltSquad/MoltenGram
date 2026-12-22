@@ -73,6 +73,12 @@ public class PythonPluginsEngine extends com.exteragram.messenger.plugins.Python
     private volatile boolean started;
     private volatile boolean startFailed;
     private PyObject loader;
+    private volatile PyObject fnCallAppEvent;
+    private volatile PyObject fnCallSendMessageHook;
+    private volatile PyObject fnCallPreRequestHook;
+    private volatile PyObject fnCallPostRequestHook;
+    private volatile PyObject fnCallUpdateHook;
+    private volatile PyObject fnCallUpdatesHook;
 
     private PythonPluginsEngine() {
     }
@@ -162,6 +168,14 @@ public class PythonPluginsEngine extends com.exteragram.messenger.plugins.Python
                 }
                 Python.getInstance().getModule("sys").callAttr("setswitchinterval", 0.001);
                 loader = Python.getInstance().getModule("extera_utils.plugin_loader");
+                if (loader != null) {
+                    fnCallAppEvent = loader.get("call_app_event");
+                    fnCallSendMessageHook = loader.get("call_send_message_hook");
+                    fnCallPreRequestHook = loader.get("call_pre_request_hook");
+                    fnCallPostRequestHook = loader.get("call_post_request_hook");
+                    fnCallUpdateHook = loader.get("call_update_hook");
+                    fnCallUpdatesHook = loader.get("call_updates_hook");
+                }
                 started = true;
                 AndroidUtilities.runOnUIThread(PythonThreadState::pinCurrentThread);
                 // Dev-сервер (порт 42690) — только в debug-сборке и developer mode; реализован в plugin_loader.
@@ -444,31 +458,31 @@ public class PythonPluginsEngine extends com.exteragram.messenger.plugins.Python
     // ---------- события и хуки (синхронно, из потока вызывающего) ----------
 
     public void callAppEvent(String pluginId, String event) {
-        callSimple(pluginId, "call_app_event", event);
+        callHook2(pluginId, fnCallAppEvent, "call_app_event", event);
     }
 
     public HookResult callSendMessageHook(String pluginId, int account, Object params) {
-        PyObject result = callHook(pluginId, "call_send_message_hook", account, params);
+        PyObject result = callHook3(pluginId, fnCallSendMessageHook, "call_send_message_hook", account, params);
         return resultOf(result);
     }
 
     public HookResult callPreRequestHook(String pluginId, int account, String requestName, Object request) {
-        PyObject result = callHook(pluginId, "call_pre_request_hook", account, requestName, request);
+        PyObject result = callHook4(pluginId, fnCallPreRequestHook, "call_pre_request_hook", account, requestName, request);
         return resultOf(result);
     }
 
     public HookResult callPostRequestHook(String pluginId, int account, String requestName, Object response, Object error) {
-        PyObject result = callHook(pluginId, "call_post_request_hook", account, requestName, response, error);
+        PyObject result = callHook5(pluginId, fnCallPostRequestHook, "call_post_request_hook", account, requestName, response, error);
         return resultOf(result);
     }
 
     public HookResult callUpdateHook(String pluginId, int account, String updateName, Object update) {
-        PyObject result = callHook(pluginId, "call_update_hook", account, updateName, update);
+        PyObject result = callHook4(pluginId, fnCallUpdateHook, "call_update_hook", account, updateName, update);
         return resultOf(result);
     }
 
     public HookResult callUpdatesHook(String pluginId, int account, String containerName, Object updates) {
-        PyObject result = callHook(pluginId, "call_updates_hook", account, containerName, updates);
+        PyObject result = callHook4(pluginId, fnCallUpdatesHook, "call_updates_hook", account, containerName, updates);
         return resultOf(result);
     }
 
@@ -654,10 +668,87 @@ public class PythonPluginsEngine extends com.exteragram.messenger.plugins.Python
         callHook(pluginId, method, args);
     }
 
+    private PyObject callHook2(String pluginId, PyObject fn, String method, Object a1) {
+        if (!started || org.telegram.ui.Wallet.WalletPluginFreeze.isFrozen()) {
+            return null;
+        }
+        PythonThreadState.onCall();
+        PluginsWatchdog watchdog = PluginsController.getInstance().getWatchdog();
+        watchdog.notePluginEnter(pluginId);
+        String previousRuntime = PluginRuntime.enter(pluginId);
+        try {
+            return fn != null ? fn.call(pluginId, a1) : loader.callAttr(method, pluginId, a1);
+        } catch (Throwable t) {
+            watchdog.handlePluginError(pluginId, t);
+            return null;
+        } finally {
+            PluginRuntime.exit(previousRuntime);
+            watchdog.notePluginExit(pluginId);
+        }
+    }
+
+    private PyObject callHook3(String pluginId, PyObject fn, String method, Object a1, Object a2) {
+        if (!started || org.telegram.ui.Wallet.WalletPluginFreeze.isFrozen()) {
+            return null;
+        }
+        PythonThreadState.onCall();
+        PluginsWatchdog watchdog = PluginsController.getInstance().getWatchdog();
+        watchdog.notePluginEnter(pluginId);
+        String previousRuntime = PluginRuntime.enter(pluginId);
+        try {
+            return fn != null ? fn.call(pluginId, a1, a2) : loader.callAttr(method, pluginId, a1, a2);
+        } catch (Throwable t) {
+            watchdog.handlePluginError(pluginId, t);
+            return null;
+        } finally {
+            PluginRuntime.exit(previousRuntime);
+            watchdog.notePluginExit(pluginId);
+        }
+    }
+
+    private PyObject callHook4(String pluginId, PyObject fn, String method, Object a1, Object a2, Object a3) {
+        if (!started || org.telegram.ui.Wallet.WalletPluginFreeze.isFrozen()) {
+            return null;
+        }
+        PythonThreadState.onCall();
+        PluginsWatchdog watchdog = PluginsController.getInstance().getWatchdog();
+        watchdog.notePluginEnter(pluginId);
+        String previousRuntime = PluginRuntime.enter(pluginId);
+        try {
+            return fn != null ? fn.call(pluginId, a1, a2, a3) : loader.callAttr(method, pluginId, a1, a2, a3);
+        } catch (Throwable t) {
+            watchdog.handlePluginError(pluginId, t);
+            return null;
+        } finally {
+            PluginRuntime.exit(previousRuntime);
+            watchdog.notePluginExit(pluginId);
+        }
+    }
+
+    private PyObject callHook5(String pluginId, PyObject fn, String method, Object a1, Object a2, Object a3, Object a4) {
+        if (!started || org.telegram.ui.Wallet.WalletPluginFreeze.isFrozen()) {
+            return null;
+        }
+        PythonThreadState.onCall();
+        PluginsWatchdog watchdog = PluginsController.getInstance().getWatchdog();
+        watchdog.notePluginEnter(pluginId);
+        String previousRuntime = PluginRuntime.enter(pluginId);
+        try {
+            return fn != null ? fn.call(pluginId, a1, a2, a3, a4) : loader.callAttr(method, pluginId, a1, a2, a3, a4);
+        } catch (Throwable t) {
+            watchdog.handlePluginError(pluginId, t);
+            return null;
+        } finally {
+            PluginRuntime.exit(previousRuntime);
+            watchdog.notePluginExit(pluginId);
+        }
+    }
+
     private PyObject callHook(String pluginId, String method, Object... args) {
         if (!started || org.telegram.ui.Wallet.WalletPluginFreeze.isFrozen()) {
             return null;
         }
+        PythonThreadState.onCall();
         PluginsWatchdog watchdog = PluginsController.getInstance().getWatchdog();
         watchdog.notePluginEnter(pluginId);
         String previousRuntime = PluginRuntime.enter(pluginId);

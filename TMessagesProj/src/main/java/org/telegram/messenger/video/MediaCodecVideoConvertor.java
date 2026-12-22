@@ -1200,8 +1200,8 @@ public class MediaCodecVideoConvertor {
                         queueDecoderEos();
                         break;
                     } else {
-                        queueDecoderEos();
-                        break;
+                        extractor.advance();
+                        continue;
                     }
                 }
             } catch (Throwable e) {

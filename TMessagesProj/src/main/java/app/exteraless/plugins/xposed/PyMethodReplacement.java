@@ -24,6 +24,7 @@ public class PyMethodReplacement extends XC_MethodHook {
 
     private final String pluginId;
     private final PyObject handler;
+    private final PyObject replaceFn;
     private final HookFilter[] beforeFilters;
     private volatile java.lang.reflect.Member cachedMethod;
     private volatile Class<?> cachedReturnType;
@@ -46,6 +47,15 @@ public class PyMethodReplacement extends XC_MethodHook {
         super(priority);
         this.pluginId = pluginId;
         this.handler = handler;
+        PyObject bound = null;
+        PyObject bindFn = XposedHooks.bindHookFn();
+        if (bindFn != null) {
+            try {
+                bound = bindFn.call(handler, "replace_hooked_method", -1);
+            } catch (Throwable ignored) {
+            }
+        }
+        this.replaceFn = bound;
         this.beforeFilters = beforeFilters != null ? beforeFilters : HookFilter.EMPTY;
     }
 
@@ -54,8 +64,9 @@ public class PyMethodReplacement extends XC_MethodHook {
         if (!HookFilter.evaluateAll(beforeFilters, param, false)) {
             return;
         }
-        XposedHooks.PyResult result =
-                XposedHooks.callPython(pluginId, handler, "replace_hooked_method", param);
+        XposedHooks.PyResult result = replaceFn != null
+                ? XposedHooks.callBoundPython(pluginId, replaceFn, param)
+                : XposedHooks.callPython(pluginId, handler, "replace_hooked_method", param);
         if (!result.ok) {
             return; // ошибка уже ушла в watchdog; param не тронут — выполнится оригинал
         }

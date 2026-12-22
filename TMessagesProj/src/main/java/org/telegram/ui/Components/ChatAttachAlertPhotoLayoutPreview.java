@@ -429,9 +429,15 @@ public class ChatAttachAlertPhotoLayoutPreview extends ChatAttachAlert.AttachAle
                     try {
                         if (photo.isVideo) {
                             MediaMetadataRetriever m = new MediaMetadataRetriever();
-                            m.setDataSource(photo.path);
-                            String rotation = m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
-                            rotate = rotation != null && (rotation.equals("90") || rotation.equals("270"));
+                            try {
+                                m.setDataSource(photo.path);
+                                String rotation = m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
+                                rotate = rotation != null && (rotation.equals("90") || rotation.equals("270"));
+                            } finally {
+                                try {
+                                    m.release();
+                                } catch (Exception ignore) {}
+                            }
                         } else {
                             ExifInterface exif = new ExifInterface(photo.path);
                             int orientation = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
@@ -453,7 +459,7 @@ public class ChatAttachAlertPhotoLayoutPreview extends ChatAttachAlert.AttachAle
                     w = h;
                     h = wasW;
                 }
-                position.aspectRatio = w / (float) h;
+                position.aspectRatio = w > 0 && h > 0 ? w / (float) h : 1.0f;
 
                 proportionsArray[a] = (
                     position.aspectRatio > 1.2f ? 'w' : (
@@ -1550,10 +1556,14 @@ public class ChatAttachAlertPhotoLayoutPreview extends ChatAttachAlert.AttachAle
                     if (photosOrder.size() <= 1) {
                         return -1;
                     }
+                    photos.get(index).editedInfo = null;
                     photosOrder.remove(orderIndex);
                     fromPhotoArrays();
                     return orderIndex;
                 } else {
+                    if (videoEditedInfo != null) {
+                        photos.get(index).editedInfo = videoEditedInfo;
+                    }
                     photosOrder.add(imageId);
                     fromPhotoArrays();
                     return photosOrder.size() - 1;
@@ -1934,6 +1944,9 @@ public class ChatAttachAlertPhotoLayoutPreview extends ChatAttachAlert.AttachAle
                         calcPhotoArrays();
                         ArrayList<MediaController.PhotoEntry> arrayList = getPhotos();
                         int position = arrayList.indexOf(tapMediaCell.photoEntry);
+                        if (position < 0) {
+                            return false;
+                        }
                         ChatActivity chatActivity;
                         int type;
                         if (parentAlert.avatarPicker != 0) {
@@ -1951,8 +1964,12 @@ public class ChatAttachAlertPhotoLayoutPreview extends ChatAttachAlert.AttachAle
                             fragment = LaunchActivity.getLastFragment();
                         }
                         if (!parentAlert.delegate.needEnterComment()) {
-                            AndroidUtilities.hideKeyboard(fragment.getFragmentView().findFocus());
-                            parentAlert.hideSoftInput(parentAlert.getContainer().findFocus());
+                            if (fragment != null && fragment.getFragmentView() != null) {
+                                AndroidUtilities.hideKeyboard(fragment.getFragmentView().findFocus());
+                            }
+                            if (parentAlert.getContainer() != null) {
+                                parentAlert.hideSoftInput(parentAlert.getContainer().findFocus());
+                            }
                         }
                         PhotoViewer.getInstance().setParentActivity(fragment, resourcesProvider);
                         PhotoViewer.getInstance().setParentAlert(parentAlert);
@@ -2118,19 +2135,19 @@ public class ChatAttachAlertPhotoLayoutPreview extends ChatAttachAlert.AttachAle
                         blurredImage = new ImageReceiver(PreviewGroupsView.this);
 
                         image.setDelegate((imageReceiver, set, thumb, memCache) -> {
-                            if (set && !thumb && photoEntry != null && photoEntry.hasSpoiler && blurredImage.getBitmap() == null) {
-                                if (blurredImage.getBitmap() != null && !blurredImage.getBitmap().isRecycled()) {
-                                    blurredImage.getBitmap().recycle();
-                                    blurredImage.setImageBitmap((Bitmap) null);
-                                }
-
+                            MediaController.PhotoEntry currentEntry = MediaCell.this.photoEntry;
+                            if (set && !thumb && currentEntry != null && currentEntry.hasSpoiler && blurredImage.getBitmap() == null) {
                                 Bitmap bitmap = imageReceiver.getBitmap();
-                                blurredImage.setImageBitmap(Utilities.stackBlurBitmapMax(bitmap));
+                                if (bitmap != null && !bitmap.isRecycled()) {
+                                    blurredImage.setImageBitmap(Utilities.stackBlurBitmapMax(bitmap));
+                                }
                             }
                         });
                     }
                     if (photoEntry != null) {
-                        if (photoEntry.thumbPath != null) {
+                        if (photoEntry.coverPath != null) {
+                            image.setImage(ImageLocation.getForPath(photoEntry.coverPath), null, null, null, Theme.chat_attachEmptyDrawable, 0, null, null, 0);
+                        } else if (photoEntry.thumbPath != null) {
                             image.setImage(ImageLocation.getForPath(photoEntry.thumbPath), null, null, null, Theme.chat_attachEmptyDrawable, 0, null, null, 0);
                         } else if (photoEntry.path != null) {
                             if (photoEntry.isVideo) {
@@ -2387,6 +2404,7 @@ public class ChatAttachAlertPhotoLayoutPreview extends ChatAttachAlert.AttachAle
                                 }
                                 videoDurationBitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
                             }
+                            videoDurationBitmap.eraseColor(Color.TRANSPARENT);
                             Canvas bitmapCanvas = new Canvas(videoDurationBitmap);
 
                             AndroidUtilities.rectTmp.set(0, 0, width, height);

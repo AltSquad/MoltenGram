@@ -24,6 +24,8 @@ public class PyMethodHook extends XC_MethodHook {
     private final ThreadLocal<java.util.IdentityHashMap<MethodHookParam, ActionBar.UnreadImageView>> badgeDraws = new ThreadLocal<>();
     private volatile boolean hasBadgeDraws;
     private final PyObject handler;
+    private final PyObject beforeFn;
+    private final PyObject afterFn;
     private final boolean hasBefore;
     private final boolean hasAfter;
     private final HookFilter[] beforeFilters;
@@ -64,8 +66,29 @@ public class PyMethodHook extends XC_MethodHook {
         super(priority);
         this.pluginId = pluginId;
         this.handler = handler;
-        this.hasBefore = before && XposedHooks.hasHookMethod(handler, "before_hooked_method");
-        this.hasAfter = after && XposedHooks.hasHookMethod(handler, "after_hooked_method");
+        PyObject bindFn = XposedHooks.bindHookFn();
+        PyObject boundBefore = null;
+        boolean resolvedBefore = false;
+        if (before && bindFn != null) {
+            try {
+                boundBefore = bindFn.call(handler, "before_hooked_method", -1);
+                resolvedBefore = true;
+            } catch (Throwable ignored) {
+            }
+        }
+        PyObject boundAfter = null;
+        boolean resolvedAfter = false;
+        if (after && bindFn != null) {
+            try {
+                boundAfter = bindFn.call(handler, "after_hooked_method", -1);
+                resolvedAfter = true;
+            } catch (Throwable ignored) {
+            }
+        }
+        this.beforeFn = boundBefore;
+        this.afterFn = boundAfter;
+        this.hasBefore = before && (resolvedBefore ? boundBefore != null : XposedHooks.hasHookMethod(handler, "before_hooked_method"));
+        this.hasAfter = after && (resolvedAfter ? boundAfter != null : XposedHooks.hasHookMethod(handler, "after_hooked_method"));
         this.beforeFilters = beforeFilters != null ? beforeFilters : HookFilter.EMPTY;
         this.afterFilters = afterFilters != null ? afterFilters : HookFilter.EMPTY;
     }
@@ -87,7 +110,11 @@ public class PyMethodHook extends XC_MethodHook {
             view.beginPluginUnreadBadge();
         }
         if (hasBefore && HookFilter.evaluateAll(beforeFilters, param, false)) {
-            XposedHooks.callPython(pluginId, handler, "before_hooked_method", param);
+            if (beforeFn != null) {
+                XposedHooks.callBoundPython(pluginId, beforeFn, param);
+            } else {
+                XposedHooks.callPython(pluginId, handler, "before_hooked_method", param);
+            }
         }
     }
 
@@ -95,7 +122,11 @@ public class PyMethodHook extends XC_MethodHook {
     public void afterHookedMethod(MethodHookParam param) {
         try {
             if (hasAfter && HookFilter.evaluateAll(afterFilters, param, true)) {
-                XposedHooks.callPython(pluginId, handler, "after_hooked_method", param);
+                if (afterFn != null) {
+                    XposedHooks.callBoundPython(pluginId, afterFn, param);
+                } else {
+                    XposedHooks.callPython(pluginId, handler, "after_hooked_method", param);
+                }
             }
         } finally {
             if (hasBadgeDraws) {

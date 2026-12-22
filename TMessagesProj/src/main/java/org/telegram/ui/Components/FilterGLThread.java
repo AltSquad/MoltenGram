@@ -148,8 +148,13 @@ public class FilterGLThread extends DispatchQueue {
 
     public void updateHDRInfo(StoryEntry.HDRInfo hdrInfo) {
         postRunnable(() -> {
-            makeCurrentContext();
-            setupVideoShader(hdrInfo);
+            if (!makeCurrentContext()) {
+                return;
+            }
+            if (!setupVideoShader(hdrInfo) && hdrInfo != null && hdrInfo.getHDRType() != 0) {
+                FileLog.e("FilterGLThread: HDR shader failed (type=" + hdrInfo.getHDRType() + "), falling back to SDR shader");
+                setupVideoShader(null);
+            }
             filterShaders.updateHDRInfo(hdrInfo);
         });
     }
@@ -191,12 +196,17 @@ public class FilterGLThread extends DispatchQueue {
             int[] linkStatus = new int[1];
             GLES20.glGetProgramiv(simpleOESShaderProgram, GLES20.GL_LINK_STATUS, linkStatus, 0);
             if (linkStatus[0] == 0) {
+                FileLog.e("FilterGLThread: video shader link failed: " + GLES20.glGetProgramInfoLog(simpleOESShaderProgram));
                 GLES20.glDeleteProgram(simpleOESShaderProgram);
                 simpleOESShaderProgram = 0;
+                return false;
             } else {
                 simpleOESPositionHandle = GLES20.glGetAttribLocation(simpleOESShaderProgram, "position");
                 simpleOESInputTexCoordHandle = GLES20.glGetAttribLocation(simpleOESShaderProgram, "inputTexCoord");
-                simpleOESSourceImageHandle = GLES20.glGetUniformLocation(simpleOESShaderProgram, "sourceImage");
+                simpleOESSourceImageHandle = GLES20.glGetUniformLocation(simpleOESShaderProgram, "sTexture");
+                if (simpleOESSourceImageHandle < 0) {
+                    simpleOESSourceImageHandle = GLES20.glGetUniformLocation(simpleOESShaderProgram, "sourceImage");
+                }
                 simpleOESMatrixHandle = GLES20.glGetUniformLocation(simpleOESShaderProgram, "videoMatrix");
             }
         } else {
@@ -211,18 +221,14 @@ public class FilterGLThread extends DispatchQueue {
 
         eglDisplay = egl10.eglGetDisplay(EGL10.EGL_DEFAULT_DISPLAY);
         if (eglDisplay == EGL10.EGL_NO_DISPLAY) {
-            if (BuildVars.LOGS_ENABLED) {
-                FileLog.e("eglGetDisplay failed " + GLUtils.getEGLErrorString(egl10.eglGetError()));
-            }
+            FileLog.e("FilterGLThread: eglGetDisplay failed " + GLUtils.getEGLErrorString(egl10.eglGetError()));
             finish();
             return false;
         }
 
         int[] version = new int[2];
         if (!egl10.eglInitialize(eglDisplay, version)) {
-            if (BuildVars.LOGS_ENABLED) {
-                FileLog.e("eglInitialize failed " + GLUtils.getEGLErrorString(egl10.eglGetError()));
-            }
+            FileLog.e("FilterGLThread: eglInitialize failed " + GLUtils.getEGLErrorString(egl10.eglGetError()));
             finish();
             return false;
         }
@@ -241,17 +247,13 @@ public class FilterGLThread extends DispatchQueue {
         };
         EGLConfig eglConfig;
         if (!egl10.eglChooseConfig(eglDisplay, configSpec, configs, 1, configsCount)) {
-            if (BuildVars.LOGS_ENABLED) {
-                FileLog.e("eglChooseConfig failed " + GLUtils.getEGLErrorString(egl10.eglGetError()));
-            }
+            FileLog.e("FilterGLThread: eglChooseConfig failed " + GLUtils.getEGLErrorString(egl10.eglGetError()));
             finish();
             return false;
         } else if (configsCount[0] > 0) {
             eglConfig = configs[0];
         } else {
-            if (BuildVars.LOGS_ENABLED) {
-                FileLog.e("eglConfig not initialized");
-            }
+            FileLog.e("FilterGLThread: eglConfig not initialized");
             finish();
             return false;
         }
@@ -260,9 +262,7 @@ public class FilterGLThread extends DispatchQueue {
         EGLContext parentContext = blurManager != null ? blurManager.getParentContext() : EGL10.EGL_NO_CONTEXT;
         eglContext = egl10.eglCreateContext(eglDisplay, eglConfig, parentContext, attrib_list);
         if (eglContext == null) {
-            if (BuildVars.LOGS_ENABLED) {
-                FileLog.e("eglCreateContext failed " + GLUtils.getEGLErrorString(egl10.eglGetError()));
-            }
+            FileLog.e("FilterGLThread: eglCreateContext failed " + GLUtils.getEGLErrorString(egl10.eglGetError()));
             finish();
             return false;
         }
@@ -278,16 +278,12 @@ public class FilterGLThread extends DispatchQueue {
         }
 
         if (eglSurface == null || eglSurface == EGL10.EGL_NO_SURFACE) {
-            if (BuildVars.LOGS_ENABLED) {
-                FileLog.e("createWindowSurface failed " + GLUtils.getEGLErrorString(egl10.eglGetError()));
-            }
+            FileLog.e("FilterGLThread: createWindowSurface failed " + GLUtils.getEGLErrorString(egl10.eglGetError()));
             finish();
             return false;
         }
         if (!egl10.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)) {
-            if (BuildVars.LOGS_ENABLED) {
-                FileLog.e("eglMakeCurrent failed " + GLUtils.getEGLErrorString(egl10.eglGetError()));
-            }
+            FileLog.e("FilterGLThread: eglMakeCurrent failed " + GLUtils.getEGLErrorString(egl10.eglGetError()));
             finish();
             return false;
         }
@@ -347,8 +343,8 @@ public class FilterGLThread extends DispatchQueue {
         }
 
         if (uiBlurEnabled && uiBlur != null) {
-            if (!uiBlur.setup(surfaceWidth / (float) surfaceHeight, true, blurManager.padding)) {
-                FileLog.e("Failed to create uiBlurFramebuffer");
+            if (surfaceWidth <= 0 || surfaceHeight <= 0 || !uiBlur.setup(surfaceWidth / (float) surfaceHeight, true, blurManager.padding)) {
+                FileLog.e("Failed to create uiBlurFramebuffer (" + surfaceWidth + "x" + surfaceHeight + ")");
                 uiBlurEnabled = false;
                 uiBlur = null;
             }
@@ -441,25 +437,25 @@ public class FilterGLThread extends DispatchQueue {
         renderBufferHeight = filterShaders.getRenderBufferHeight();
     }
 
-    private void makeCurrentContext() {
+    private boolean makeCurrentContext() {
+        if (!initied || egl10 == null || eglDisplay == null || eglContext == null || eglSurface == null) {
+            return false;
+        }
         if (!eglContext.equals(egl10.eglGetCurrentContext()) || !eglSurface.equals(egl10.eglGetCurrentSurface(EGL10.EGL_DRAW))) {
             if (!egl10.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)) {
-                if (BuildVars.LOGS_ENABLED) {
-                    FileLog.e("eglMakeCurrent failed " + GLUtils.getEGLErrorString(egl10.eglGetError()));
-                }
-                return;
+                FileLog.e("FilterGLThread: eglMakeCurrent failed " + GLUtils.getEGLErrorString(egl10.eglGetError()));
+                return false;
             }
         }
+        return true;
     }
 
     private boolean filterTextureAvailable;
 
     private final Runnable drawRunnable = () -> {
-        if (!initied) {
+        if (!initied || !makeCurrentContext()) {
             return;
         }
-
-        makeCurrentContext();
 
         if (updateSurface) {
             videoSurfaceTexture.updateTexImage();
@@ -475,6 +471,9 @@ public class FilterGLThread extends DispatchQueue {
         }
 
         if (isVideo && filterShaders.drawOriginal()) {
+            if (simpleOESShaderProgram == 0) {
+                return;
+            }
             GLES20.glViewport(0, 0, surfaceWidth, surfaceHeight);
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
 

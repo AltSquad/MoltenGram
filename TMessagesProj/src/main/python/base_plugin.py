@@ -396,13 +396,16 @@ def bind_hook(handler, attr, stat_id=-1):
     fn = getattr(handler, attr, None)
     if fn is None or not callable(fn):
         return None
-    base = getattr(MethodHook, attr, None)
+    base_cls = MethodReplacement if attr == "replace_hooked_method" else MethodHook
+    base = getattr(base_cls, attr, None)
     if base is not None and getattr(fn, "__func__", None) is base:
         return None
-    profile = _internal("hook_profile")
     if not _direct_params():
         handler_fn = fn
         fn = lambda param: handler_fn(HookParam(param))
+    if stat_id < 0:
+        return fn
+    profile = _internal("hook_profile")
 
     def call(param):
         if not profile.active:

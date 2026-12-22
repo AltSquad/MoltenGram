@@ -469,10 +469,10 @@ public final class XposedHooks {
         if (handler == null || attr == null) {
             return false;
         }
-        PyObject bridge = hookBridge();
-        if (bridge != null) {
+        PyObject hasFn = hasHookMethodFn();
+        if (hasFn != null) {
             try {
-                PyObject res = bridge.callAttr("has_hook_method", handler, attr);
+                PyObject res = hasFn.call(handler, attr);
                 if (res != null) {
                     return res.toBoolean();
                 }
@@ -480,6 +480,16 @@ public final class XposedHooks {
             }
         }
         return handler.containsKey(attr);
+    }
+
+    static PyObject bindHookFn() {
+        hookBridge();
+        return bindHookFn;
+    }
+
+    private static PyObject hasHookMethodFn() {
+        hookBridge();
+        return hasHookMethodFn;
     }
 
     private static XC_MethodHook createHook(String pluginId, PyObject handler,
@@ -645,6 +655,9 @@ public final class XposedHooks {
 
     /** Итог вызова Python-колбэка. ok=false — ошибка уже в watchdog, param не тронут. */
     private static volatile PyObject hookBridge;
+    private static volatile PyObject dispatchHookFn;
+    private static volatile PyObject bindHookFn;
+    private static volatile PyObject hasHookMethodFn;
     private static volatile boolean hookBridgeResolved;
 
     /**
@@ -657,10 +670,19 @@ public final class XposedHooks {
             synchronized (XposedHooks.class) {
                 if (!hookBridgeResolved) {
                     try {
-                        hookBridge = Python.getInstance().getModule("base_plugin");
+                        PyObject bridge = Python.getInstance().getModule("base_plugin");
+                        hookBridge = bridge;
+                        if (bridge != null) {
+                            dispatchHookFn = bridge.get("dispatch_hook");
+                            bindHookFn = bridge.get("bind_hook");
+                            hasHookMethodFn = bridge.get("has_hook_method");
+                        }
                     } catch (Throwable t) {
                         FileLog.e("XposedHooks: base_plugin bridge unavailable", t);
                         hookBridge = null;
+                        dispatchHookFn = null;
+                        bindHookFn = null;
+                        hasHookMethodFn = null;
                     }
                     hookBridgeResolved = true;
                 }
@@ -690,6 +712,35 @@ public final class XposedHooks {
      * захуканный метод приложения. Обёрнуто в notePluginEnter/notePluginExit
      * (атрибуция падений в watchdog).
      */
+    static PyResult callBoundPython(String pluginId, PyObject boundFn,
+                                    XC_MethodHook.MethodHookParam param) {
+        if (org.telegram.ui.Wallet.WalletPluginFreeze.isFrozen()) {
+            return PyResult.ERROR;
+        }
+        app.exteraless.plugins.PythonThreadState.onCall();
+        PluginsWatchdog watchdog = watchdog();
+        boolean entered = false;
+        String previousRuntime = app.exteraless.plugins.PluginRuntime.enter(pluginId);
+        try {
+            if (watchdog != null) {
+                watchdog.notePluginEnter(pluginId);
+                entered = true;
+            }
+            return PyResult.of(boundFn.call(param));
+        } catch (Throwable t) {
+            reportError(pluginId, t);
+            return PyResult.ERROR;
+        } finally {
+            app.exteraless.plugins.PluginRuntime.exit(previousRuntime);
+            if (entered) {
+                try {
+                    watchdog.notePluginExit(pluginId);
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
     static PyResult callPython(String pluginId, PyObject handler, String attr,
                                XC_MethodHook.MethodHookParam param) {
         if (org.telegram.ui.Wallet.WalletPluginFreeze.isFrozen()) {
@@ -704,9 +755,10 @@ public final class XposedHooks {
                 watchdog.notePluginEnter(pluginId);
                 entered = true;
             }
-            PyObject bridge = hookBridge();
-            return PyResult.of(bridge != null
-                    ? (attr != null ? bridge.callAttr("dispatch_hook", handler, attr, param) : bridge.callAttr("dispatch_hook", handler, param))
+            hookBridge();
+            PyObject dispatch = dispatchHookFn;
+            return PyResult.of(dispatch != null
+                    ? (attr != null ? dispatch.call(handler, attr, param) : dispatch.call(handler, param))
                     : (attr != null ? handler.callAttr(attr, param) : handler.call(param)));
         } catch (Throwable t) {
             reportError(pluginId, t);
