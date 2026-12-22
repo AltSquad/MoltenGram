@@ -120,52 +120,43 @@ jobs:
           export BUILD_TIMESTAMP=$(date +%s)
           echo "build_timestamp=$BUILD_TIMESTAMP" >> "$GITHUB_OUTPUT"
           export NATIVE_TARGET=arm64-v8a
-          ./gradlew TMessagesProj:assembleStaging -PSTAGING_CODENAME=Saffron -PSTAGING_CHANNEL=Beta
+          ./gradlew TMessagesProj:assembleStaging -PSTAGING_CODENAME=Cinnamon -PSTAGING_CHANNEL=Beta
       - name: Upload arm64-v8a Artifact
         uses: actions/upload-artifact@v7
         with:
-          name: Beta-Saffron
+          name: Beta-Cinnamon
           path: |
             TMessagesProj/build/outputs/apk/staging/*.apk
 
       - name: Update Beta Tag to Current Commit
         if: ${{ success() && !contains(github.event.head_commit.message, '[skip publish]') }}
         run: |
-          git tag -f v13.4.6-beta-saffron "${{ github.sha }}"
-          git push -f origin refs/tags/v13.4.6-beta-saffron
+          git tag -f v13.4.6-beta-cinnamon "${{ github.sha }}"
+          git push -f origin refs/tags/v13.4.6-beta-cinnamon
 
       - name: Create Beta Pre-Release
         uses: softprops/action-gh-release@v2
         if: ${{ success() && !contains(github.event.head_commit.message, '[skip publish]') }}
         with:
-          tag_name: v13.4.6-beta-saffron
+          tag_name: v13.4.6-beta-cinnamon
           target_commitish: ${{ github.sha }}
-          name: MoltenGram v13.4.6 Beta «Saffron»
+          name: MoltenGram v13.4.6 Beta «Cinnamon»
           prerelease: true
           make_latest: false
           generate_release_notes: false
           body: |
-            ## MoltenGram 13.4.6 Saffron · Beta
-            - **База Telegram 13.4.6 (layer 237):** актуальный апстрим, ускоренное открытие профилей без фризов, исправленный поиск в настройках и стабильный OTA-апдейтер — [Основные](tg://moltengram/general) и [Обновления](tg://moltengram/updates)
-            - **Поддержка Root наравне с Shizuku:** все системные твики (тихие OTA-обновления и установка APK, снятие ограничений фона, ускорение уведомлений, очистка кэша, DEX-оптимизация и Nothing Glyph) теперь работают напрямую через Magisk, KernelSU, KernelSU-Next и APatch без Shizuku — [Shizuku и Root](tg://moltengram/shizuku)
-            - **Встроенный Tor без Orbot:** оптимизированный запуск и стабильное подключение напрямую внутри клиента — [Tor](tg://moltengram/tor)
-            - **Passkey и глубокие ссылки настроек:** исправлен вход по Passkey с собственным APP_ID и починены ссылки `t.me/moltengram/custom_fonts`, погоды, наборов иконок и спуфинга устройства — [Шрифты](tg://moltengram/custom_fonts)
+            ## MoltenGram 13.4.6 Cinnamon · Beta
+            - **Стабильность запуска и память:** исправлен вылет на старте debug-сборок до `ApplicationLoader.onCreate()`, устранены `StackOverflowError` в Monet и `clinit` NPE в `Theme`/`AppearanceConfig`, снижен риск ANR и расход памяти при пушах и отрисовке стекла — [Основные](tg://moltengram/general)
+            - **Ускорение сети (v13+):** буст загрузки и отправки переведён на byte-budget планировщик, исправлен зависший прогресс в MD3-карусели медиа и гонка EOS при конвертации видео — [Чаты](tg://moltengram/chats)
 
-            ## Значки и 3D-бейдж
-            - **Интерактивный 3D-значок саппортера:** новая выпукло-вогнутая модель актуального логотипа MoltenGram со скруглёнными гранями и гравировкой личного номера на обратной стороне
-            - **Плавный вылет и кастомные значки:** бейдж вылетает напрямую из значка рядом с именем (скрывая оригинал на время анимации), саппортеры нумеруются отдельно от других ролей, а для кастомных эмодзи-значков открывается компактное нижнее уведомление
+            ## Liquid Glass, Интерфейс и Тактильность
+            - **Liquid Glass:** починено размытие верхней панели и поля ввода, предотвращены циклы `RenderNode` (`RenderThread` stack overflow), шапка и поле ввода остаются чёткими при открытом scrim меню — [Оформление](tg://moltengram/appearance)
+            - **MD3 Expressive и навигация:** переработано окно «Что нового» и встроенная карточка OTA, исправлена палитра активной пилюли и выравнивание FAB, нижняя панель контактов без FAB, синхронизация карусели после `PhotoViewer` — [Навигация](tg://moltengram/navigation) и [Обновления](tg://moltengram/updates)
+            - **Тактильность и профиль:** исправлен ползунок силы вибрации на всех устройствах и в UI, улучшена оценка даты регистрации, добавлены настройки стиля текста и кнопок профиля — [Оформление](tg://moltengram/appearance)
 
-            ## Плеер, Видео и Медиа
-            - **Обновлённые настройки плеера:** сегментированные вкладки, живой предпросмотр ползунка видеоплеера с параметрами музыкального плеера, встроенная карусель формы обложек и пресеты таймера сна — [Плеер](tg://moltengram/player)
-            - **Исправления медиа и профиля:** починен ползунок в просмотрщике видео (`PhotoViewer`), убрано наложение иконки звонка в шапке чата и исправлена заглушка винила в музыкальной карточке профиля
-
-            ## Оформление, Лента и Nothing Glyph
-            - **Плавность вкладок, FAB и Monet:** устранён статтер `FilterTabsView` при свайпе и лишние полупрозрачные подложки, обновлён редактор FAB с палитрой Monet и синхронизированы темы Monet/Telemone с иконками Solar/Remix — [Оформление](tg://moltengram/appearance) и [Навигация](tg://moltengram/navigation)
-            - **Лента и переводчик:** улучшенная Лента без Premium, официальный индикатор Material 3 Expressive LoadingIndicator и объединённый переводчик — [Лента](tg://moltengram/chat_feed) и [Чаты](tg://moltengram/chats)
-            - **Nothing Glyph и реакции:** синхронизирован предпросмотр Nothing Glyph с реальными кадрами контроллера, доработаны анимации превью сообщений и устранено мелькание серых заглушек при подгрузке реакций — [Nothing Glyph](tg://moltengram/glyph)
-
-            ## Плагины и Безопасность
-            - **Песочница и магазин плагинов:** усиленная изоляция на Android 17, сохранение своих источников, поддержка `MoltenPluginRepo`, быстрый поиск и исправленное удаление из карточки плагина — [Плагины](tg://moltengram/plugins) и [Магазин](tg://moltengram/plugin_store)
+            ## Плагины, Безопасность и Root
+            - **Усиленная система плагинов:** SHA-256 верификация обновлений Python SDK (fail-closed), уровень доверия `ISOLATED` по умолчанию, лимиты резервных копий, PEP 440, обновлённый парсер метаданных, JSON-хелперы репозиториев и шкала риска — [Плагины](tg://moltengram/plugins) и [Магазин](tg://moltengram/plugin_store)
+            - **Root и Shizuku:** улучшено распознавание Magisk, KernelSU, KernelSU-Next и APatch, официальные иконки менеджеров, волнистый прогресс-бар OTA и строгий allowlist команд — [Shizuku и Root](tg://moltengram/shizuku)
           files: |
             TMessagesProj/build/outputs/apk/staging/*.apk
 
@@ -177,7 +168,7 @@ jobs:
           TG_API_ID: ${{ secrets.TG_API_ID }}
           TG_API_HASH: ${{ secrets.TG_API_HASH }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
-          RELEASE_TITLE: "MoltenGram v13.4.6 Beta «Saffron»"
+          RELEASE_TITLE: "MoltenGram v13.4.6 Beta «Cinnamon»"
           COMMIT_SHA: ${{ github.sha }}
           COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
           COMMITS_JSON: ${{ toJSON(github.event.commits) }}

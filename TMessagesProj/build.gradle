@@ -59,8 +59,8 @@ def verCode = (explicitVerCode && explicitVerCode.toString().isInteger())
 
 def officialVer = APP_VERSION_NAME
 def officialCode = APP_VERSION_CODE
-def appCodename = (project.hasProperty('APP_CODENAME') ? APP_CODENAME : 'Caramel')
-def stagingCodename = (project.hasProperty('STAGING_CODENAME') ? project.property('STAGING_CODENAME').toString() : 'Caramel')
+def appCodename = (project.hasProperty('APP_CODENAME') ? APP_CODENAME : 'Cinnamon')
+def stagingCodename = (project.hasProperty('STAGING_CODENAME') ? project.property('STAGING_CODENAME').toString() : 'Cinnamon')
 def stagingChannel = (project.hasProperty('STAGING_CHANNEL') ? project.property('STAGING_CHANNEL').toString() : 'Canary')
 
 def keystorePwd = null
@@ -330,7 +330,7 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             matchingFallbacks = ['release', 'staging', 'debug']
             signingConfig = hasReleaseKeystore ? signingConfigs.release : signingConfigs.debug
-            buildConfigField 'String', 'BUILD_CODENAME', '"Caramel"' // v13.4.4
+            buildConfigField 'String', 'BUILD_CODENAME', '"' + appCodename + '"'
             buildConfigField 'String', 'BUILD_CHANNEL', '""'
         }
     }

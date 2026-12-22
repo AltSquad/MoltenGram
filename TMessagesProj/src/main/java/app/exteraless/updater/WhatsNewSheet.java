@@ -717,33 +717,31 @@ public class WhatsNewSheet extends BottomSheet {
         if (ru) {
             String header = "## MoltenGram " + verLabel + channelSuffix + "\n";
             return header
-                    + "- **База Telegram 13.4.6 (layer 237):** ускоренное открытие профилей без фризов, исправленный вход по Passkey с кастомным APP_ID, стабильный OTA-апдейтер и починенные глубокие ссылки настроек (`custom_fonts`, погода, иконки, спуфинг) — [Основные](tg://moltengram/general), [Шрифты](tg://moltengram/custom_fonts) и [Обновления](tg://moltengram/updates)\n"
-                    + "- **Root наравне с Shizuku и встроенный Tor:** полная поддержка Magisk, KernelSU, KernelSU-Next и APatch для всех системных твиков без Shizuku, а также обновлённый встроенный Tor без Orbot — [Shizuku и Root](tg://moltengram/shizuku) и [Tor](tg://moltengram/tor)\n\n"
-                    + "## Значки и 3D-бейдж\n"
-                    + "- **Интерактивный 3D-значок саппортера:** новая выпукло-вогнутая модель актуального логотипа MoltenGram со скруглёнными гранями и гравировкой личного номера на обратной стороне\n"
-                    + "- **Вылет из профиля и кастомные значки:** плавная анимация вылета прямо из бейджа рядом с именем, отдельная нумерация саппортеров и компактные уведомления для кастомных эмодзи-значков\n\n"
-                    + "## Плеер и Видео\n"
-                    + "- **Обновлённые настройки плеера:** сегментированные вкладки, живой предпросмотр ползунка видеоплеера с параметрами музыкального плеера, карусель формы обложек, пресеты таймера сна и исправленный ползунок в просмотрщике — [Плеер](tg://moltengram/player)\n\n"
-                    + "## Оформление, Лента и Nothing Glyph\n"
-                    + "- **Навигация, FAB и Monet:** плавный свайп вкладок без статтера и лишних подложек, обновлённый редактор FAB с палитрой Monet и синхронизированные темы Monet/Telemone — [Оформление](tg://moltengram/appearance) и [Навигация](tg://moltengram/navigation)\n"
-                    + "- **Лента и Nothing Glyph:** улучшенная Лента без Premium с индикатором Material 3 Expressive и объединённым переводчиком, синхронизированный предпросмотр Nothing Glyph и мгновенная отрисовка реакций без серых заглушек — [Лента](tg://moltengram/chat_feed), [Чаты](tg://moltengram/chats) и [Nothing Glyph](tg://moltengram/glyph)\n\n"
+                    + "- **Стабильность запуска и производительность:** исправлен вылет на старте debug-сборок до `ApplicationLoader.onCreate()`, устранены `StackOverflowError` в Monet и `clinit` NPE в `Theme`/`AppearanceConfig`, снижен риск ANR и расход памяти при пушах и отрисовке стекла — [Основные](tg://moltengram/general)\n"
+                    + "- **Ускорение сети (v13+):** буст загрузки и отправки адаптирован под новый byte-budget планировщик, исправлен зависший индикатор загрузки в MD3-карусели медиа и гонка EOS при конвертации видео — [Чаты](tg://moltengram/chats)\n\n"
+                    + "## Liquid Glass, Интерфейс и Тактильность\n"
+                    + "- **Исправления Liquid Glass:** починено размытие верхней панели и поля ввода, предотвращены циклы `RenderNode` (`RenderThread` stack overflow), а шапка и панель ввода остаются чёткими при открытом scrim меню — [Оформление](tg://moltengram/appearance)\n"
+                    + "- **MD3 Expressive и меню:** переработано окно «Что нового» и встроенная карточка OTA, починены палитра активной пилюли и выравнивание FAB, нижняя панель контактов без FAB, синхронизация карусели после `PhotoViewer` и плавная работа с чипами — [Навигация](tg://moltengram/navigation) и [Обновления](tg://moltengram/updates)\n"
+                    + "- **Тактильность и профиль:** исправлен ползунок силы вибрации на всех устройствах и в UI, улучшена оценка даты регистрации и добавлены настройки стиля текста и кнопок профиля — [Оформление](tg://moltengram/appearance)\n\n"
                     + "## Плагины и Безопасность\n"
-                    + "- **Песочница и магазин плагинов:** усиленная изоляция на Android 17, сохранение своих источников, `MoltenPluginRepo`, точный поиск и исправленное удаление из карточки плагина — [Плагины](tg://moltengram/plugins) и [Магазин](tg://moltengram/plugin_store)";
+                    + "- **Защита SDK и изоляция по умолчанию:** добавлена SHA-256 верификация обновлений Python SDK (fail-closed), уровень доверия новых плагинов по умолчанию переведён в `ISOLATED`, ограничены лимиты резервных копий и усилена блокировка Root/Shizuku/`Unsafe` — [Плагины](tg://moltengram/plugins) и [Магазин](tg://moltengram/plugin_store)\n"
+                    + "- **Совместимость и метаданные:** добавлены строгие проверки PEP 440, обновлённый парсер метаданных, JSON-хелперы для репозиториев и шкала риска в магазине плагинов — [Магазин](tg://moltengram/plugin_store)\n\n"
+                    + "## Root, Shizuku и OTA\n"
+                    + "- **Прямая работа с Root:** улучшено распознавание Magisk, KernelSU, KernelSU-Next и APatch, добавлены официальные иконки менеджеров, волнистый прогресс-бар OTA и усилена безопасность команд — [Shizuku и Root](tg://moltengram/shizuku) и [Обновления](tg://moltengram/updates)";
         }
         String header = "## MoltenGram " + verLabel + channelSuffix + "\n";
         return header
-                + "- **Telegram 13.4.6 Base (layer 237):** faster profile opening without stutters, fixed Passkey login with custom APP_ID, reliable OTA updater, and repaired settings deep links (`custom_fonts`, weather, icon packs, device spoofing) — [General](tg://moltengram/general), [Fonts](tg://moltengram/custom_fonts), and [Updates](tg://moltengram/updates)\n"
-                + "- **Root alongside Shizuku & built-in Tor:** full support for Magisk, KernelSU, KernelSU-Next, and APatch for all system tweaks without Shizuku, plus upgraded built-in Tor without Orbot — [Shizuku & Root](tg://moltengram/shizuku) and [Tor](tg://moltengram/tor)\n\n"
-                + "## Badges & 3D Supporter Badge\n"
-                + "- **Interactive 3D Badge:** new curved meniscus-lens model of the current MoltenGram logo with rounded bevels and back-face number engraving\n"
-                + "- **Fly-out & Custom Badges:** smooth fly-out animation directly from the profile badge, separate supporter numbering, and compact bulletins for custom emoji badges\n\n"
-                + "## Player & Video\n"
-                + "- **Redesigned Player Settings:** segmented tabs, live video seekbar preview matching music seekbar controls, inline cover-shape carousel, sleep timer presets, and fixed PhotoViewer seekbar — [Player](tg://moltengram/player)\n\n"
-                + "## Appearance, Feed & Nothing Glyph\n"
-                + "- **Navigation, FAB & Monet:** stutter-free tab swipes without stray chip backdrops, updated FAB Editor with curated Monet palette, and synced Monet/Telemone themes — [Appearance](tg://moltengram/appearance) and [Navigation](tg://moltengram/navigation)\n"
-                + "- **Feed & Nothing Glyph:** upgraded non-Premium Feed with Material 3 Expressive LoadingIndicator and unified Translator, 1:1 synced Nothing Glyph preview, and instant reaction rendering without grey placeholder flicker — [Feed](tg://moltengram/chat_feed), [Chats](tg://moltengram/chats), and [Nothing Glyph](tg://moltengram/glyph)\n\n"
+                + "- **Startup Stability & Performance:** fixed debug startup NPE before `ApplicationLoader.onCreate()`, resolved Monet `StackOverflowError` and `Theme`/`AppearanceConfig` `clinit` NPEs, and reduced ANR risk and memory pressure on pushes and glass draws — [General](tg://moltengram/general)\n"
+                + "- **Network Boost (v13+):** adapted download and upload boost to the byte-budget scheduler, fixed stuck upload progress in the MD3 media carousel, and resolved video conversion EOS/retry races — [Chats](tg://moltengram/chats)\n\n"
+                + "## Liquid Glass, UI & Haptics\n"
+                + "- **Liquid Glass Fixes:** repaired top and input bar blur, prevented `RenderNode` cycles (`RenderThread` stack overflow), and kept headers and input bars crisp behind context menu scrims — [Appearance](tg://moltengram/appearance)\n"
+                + "- **MD3 Expressive & Navigation:** redesigned What's New sheet and inline OTA card, fixed Expressive toolbar pill palette and FAB alignment, centered Contacts bar without FAB, and synced media carousel scroll after closing `PhotoViewer` — [Navigation](tg://moltengram/navigation) and [Updates](tg://moltengram/updates)\n"
+                + "- **Haptics & Profile:** fixed haptic intensity slider scaling across devices and UI, improved account creation date estimation, and added text style and profile button options — [Appearance](tg://moltengram/appearance)\n\n"
                 + "## Plugins & Security\n"
-                + "- **Sandbox & Plugin Store:** hardened Android 17 isolation, persistent custom sources, `MoltenPluginRepo`, instant search, and fixed uninstall from plugin details — [Plugins](tg://moltengram/plugins) and [Store](tg://moltengram/plugin_store)";
+                + "- **Verified SDK & Isolated Default:** added fail-closed SHA-256 verification for Python SDK updates, switched default trust for new plugins to `ISOLATED`, capped backup payloads, and hardened Root/Shizuku/`Unsafe` restrictions — [Plugins](tg://moltengram/plugins) and [Store](tg://moltengram/plugin_store)\n"
+                + "- **Compatibility & Metadata:** added PEP 440 version constraint checks, upgraded metadata parsing, JSON repository helpers, and plugin store risk indicators — [Store](tg://moltengram/plugin_store)\n\n"
+                + "## Root, Shizuku & OTA\n"
+                + "- **Enhanced Root Integration:** improved Magisk, KernelSU, KernelSU-Next, and APatch detection with official manager icons, refined wavy OTA progress bar, and stricter command allowlisting — [Shizuku & Root](tg://moltengram/shizuku) and [Updates](tg://moltengram/updates)";
     }
 
     private static List<Section> parseSections(String markdown) {

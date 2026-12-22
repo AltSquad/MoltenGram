@@ -154,38 +154,29 @@ jobs:
       - name: Update Release Tag to Current Commit
         if: ${{ success() && !contains(github.event.head_commit.message, '[skip publish]') }}
         run: |
-          git tag -f v13.2.3 "${{ github.sha }}"
-          git push -f origin refs/tags/v13.2.3
+          git tag -f v13.4.6 "${{ github.sha }}"
+          git push -f origin refs/tags/v13.4.6
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         if: ${{ success() && !contains(github.event.head_commit.message, '[skip publish]') }}
         with:
-          tag_name: v13.2.3
+          tag_name: v13.4.6
           target_commitish: ${{ github.sha }}
-          name: MoltenGram v13.2.3 «Affogato»
+          name: MoltenGram v13.4.6 «Cinnamon»
           prerelease: false
           make_latest: true
           body: |
-            ## MoltenGram v13.2.3 «Affogato»
-            - Обновление кодовой базы и нативных библиотек до **Telegram 13.2.2**, исправлены стабильность, экспорт сообщений, AdBlock во встроенном браузере и настройка уведомлений по аккаунтам.
-            - Исправлено сравнение `VERSION_CODE` в OTA-обновлениях и тихая установка через Shizuku — [Обновления](tg://moltengram/updates)
-            - Встроенный Python SDK для плагинов обновлён до **v1.4.6.5**.
+            ## MoltenGram 13.4.6 Cinnamon
+            - **Стабильность запуска и память:** исправлен вылет на старте debug-сборок до `ApplicationLoader.onCreate()`, устранены `StackOverflowError` в Monet и `clinit` NPE, снижен риск ANR и расход памяти при пушах и отрисовке стекла — [Основные](tg://moltengram/general)
+            - **Ускорение сети (v13+):** буст загрузки и отправки адаптирован под byte-budget планировщик, исправлен зависший прогресс в MD3-карусели и гонка EOS при конвертации видео — [Чаты](tg://moltengram/chats)
 
-            ## Плеер и таймер сна
-            - Новый **таймер сна** с круглым циферблатом (`1–120 мин`), пресетами, временем остановки, режимами *«Доиграть трек»* и *«Плавное затухание»* — [Настроить плеер](tg://moltengram/player)
-            - Настройка **тональности (Pitch)** теперь корректно применяется к ExoPlayer и сохраняется при изменении скорости.
-            - Плавное затухание кончика полосы прокрутки и отступ свечения в караоке-тексте песни.
+            ## Liquid Glass, Интерфейс и Тактильность
+            - **Liquid Glass:** починено размытие верхней панели и поля ввода, устранены циклы `RenderNode` (`RenderThread` stack overflow), шапка и панель ввода остаются чёткими при открытом scrim меню — [Оформление](tg://moltengram/appearance)
+            - **MD3 Expressive и вибрация:** переработано окно «Что нового» и встроенная карточка OTA, починена палитра активной пилюли и выравнивание FAB, исправлена регулировка силы вибрации — [Навигация](tg://moltengram/navigation) и [Обновления](tg://moltengram/updates)
 
-            ## Видеосообщения, чаты и экспорт
-            - Новый пайплайн видеосообщений с физическими линзами, исправленным выбором основной камеры и плавным слайдером зума — [Слайдер зума](tg://moltengram/chats?r=zoomSlider)
-            - Широкие посты в каналах и ленте: симметричные отступы без обрезки опросов и MD3-карусели — [Широкие посты](tg://moltengram/chats?r=wideChannelPosts)
-            - **Экспорт сообщений («Поделиться красиво»):** рендер переписки в изображение со скрытием текста или автора и настраиваемые свайп-действия — [Свайп-действия](tg://moltengram/chats?r=swipeActions)
-
-            ## Стекло, виджеты и внешний вид
-            - **3D-скролл ленты:** добавлены ползунки угла наклона и силы эффекта, исправлено скрытие аватарок в ленте и положение двойной галочки прочтения — [Размеры и эффекты](tg://moltengram/appearance?r=controlsTuning)
-            - Прогрессивное размытие шапки, стеклянные меню и исправление обрезки фона при принудительной прозрачности — [Размытие шапки](tg://moltengram/appearance?r=headerBlurStyle) и [Стеклянное меню](tg://moltengram/appearance?r=glassMessageMenu)
-            - Кастомные пиллы (`PillStack`), импорт `.pill` по нажатию и исправленный размер системных/TTF-эмодзи — [Пиллы](tg://moltengram/appearance?r=pillStack) и [Наборы эмодзи](tg://moltengram/appearance?r=emojiSets)
-            - Выбор вкладки профиля по умолчанию — [Вкладка профиля](tg://moltengram/general?r=defaultProfileTab)
+            ## Плагины, Безопасность и Root
+            - **Усиленная система плагинов:** SHA-256 верификация обновлений Python SDK (fail-closed), уровень доверия `ISOLATED` по умолчанию, лимиты резервных копий, PEP 440, обновлённый парсер метаданных и строгие ограничения Root/Shizuku/`Unsafe` — [Плагины](tg://moltengram/plugins) и [Магазин](tg://moltengram/plugin_store)
+            - **Root и Shizuku:** улучшено распознавание Magisk, KernelSU, KernelSU-Next и APatch, официальные иконки менеджеров и волнистый прогресс-бар OTA — [Shizuku и Root](tg://moltengram/shizuku)
           files: TMessagesProj/build/outputs/apk/release/*.apk
       - name: Send APK to Telegram
         continue-on-error: true
@@ -228,4 +219,4 @@ jobs:
           curl -s -X POST -H "Authorization: token $TOKEN" \
             -H "Accept: application/vnd.github.v3+json" \
             https://api.github.com/repos/${{ github.repository }}/actions/workflows/fdroid.yml/dispatches \
-            -d '{"ref":"main","inputs":{"tag":"v13.2.3"}}' || true
+            -d '{"ref":"main","inputs":{"tag":"v13.4.6"}}' || true

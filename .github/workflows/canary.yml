@@ -119,7 +119,7 @@ jobs:
           export BUILD_TIMESTAMP=$(date +%s)
           echo "build_timestamp=$BUILD_TIMESTAMP" >> "$GITHUB_OUTPUT"
           export NATIVE_TARGET=arm64-v8a
-          ./gradlew TMessagesProj:assembleStaging
+          ./gradlew TMessagesProj:assembleStaging -PSTAGING_CODENAME=Cinnamon -PSTAGING_CHANNEL=Canary
       - name: Upload arm64-v8a Artifact
         uses: actions/upload-artifact@v7
         with:
@@ -143,22 +143,22 @@ jobs:
         if: ${{ success() && !contains(github.event.head_commit.message, '[skip publish]') }}
         with:
           tag_name: ${{ steps.release_meta.outputs.tag }}
-          name: MoltenGram ${{ steps.release_meta.outputs.version }} Canary #${{ github.run_number }} (${{ steps.release_meta.outputs.short_sha }})
+          name: MoltenGram ${{ steps.release_meta.outputs.version }} «Cinnamon» · Canary #${{ github.run_number }} (${{ steps.release_meta.outputs.short_sha }})
           prerelease: true
           make_latest: false
           body: |
-            ## MoltenGram ${{ steps.release_meta.outputs.version }} Caramel · Canary `#${{ github.run_number }}` (`${{ steps.release_meta.outputs.short_sha }}`)
+            ## MoltenGram ${{ steps.release_meta.outputs.version }} Cinnamon · Canary `#${{ github.run_number }}` (`${{ steps.release_meta.outputs.short_sha }}`)
             - **Коммит:** [`${{ steps.release_meta.outputs.short_sha }}`](${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}) — ${{ github.event.head_commit.message }}
-            - **База Telegram ${{ steps.release_meta.outputs.version }} (layer 237):** ускоренное открытие профилей, встроенный Tor без Orbot, объединённый переводчик Ленты и исправленный OTA-апдейтер — [Основные](tg://moltengram/general) и [Инструменты](tg://moltengram/tools)
+            - **Стабильность запуска и память:** исправлен вылет на старте debug-сборок до `ApplicationLoader.onCreate()`, устранены `StackOverflowError` в Monet и `clinit` NPE, снижен риск ANR при пушах и отрисовке стекла — [Основные](tg://moltengram/general)
+            - **Ускорение сети (v13+):** буст загрузки и отправки переведён на byte-budget планировщик, исправлен зависший прогресс в MD3-карусели и гонка EOS при конвертации видео — [Чаты](tg://moltengram/chats)
 
-            ## Плеер и Видео
-            - **Ползунок видеоплеера:** режимы «Как в музыкальном плеере», стандартный, Material 3 и волнистый с настройкой толщины, индикатора, амплитуды и скорости — [Плеер](tg://moltengram/player)
+            ## Liquid Glass, Интерфейс и Тактильность
+            - **Liquid Glass:** починено размытие верхней панели и поля ввода, устранены циклы `RenderNode` (`RenderThread` stack overflow), шапка и поле ввода остаются чёткими при открытом scrim меню — [Оформление](tg://moltengram/appearance)
+            - **MD3 Expressive и вибрация:** обновлённое окно «Что нового» и встроенная карточка OTA, починена палитра активной пилюли и выравнивание FAB, исправлена регулировка силы вибрации — [Навигация](tg://moltengram/navigation) и [Обновления](tg://moltengram/updates)
 
-            ## Оформление и Лента
-            - **Material 3 Expressive и Monet:** темы Monet/Telemone, синхронизированные иконки Solar/Remix, официальный Material 3 Expressive LoadingIndicator и Лента без Premium — [Оформление](tg://moltengram/appearance) и [Чаты](tg://moltengram/chats)
-
-            ## Плагины и Безопасность
-            - **Песочница и магазин:** усиленная изоляция на Android 17, сохранение своих источников, `MoltenPluginRepo` и мгновенный поиск — [Плагины](tg://moltengram/plugins)
+            ## Плагины, Безопасность и Root
+            - **Усиленная система плагинов:** SHA-256 верификация обновлений Python SDK (fail-closed), уровень доверия `ISOLATED` по умолчанию, лимиты резервных копий, PEP 440, обновлённый парсер метаданных и строгие ограничения Root/Shizuku/`Unsafe` — [Плагины](tg://moltengram/plugins) и [Магазин](tg://moltengram/plugin_store)
+            - **Root и Shizuku:** улучшено распознавание Magisk, KernelSU, KernelSU-Next и APatch, добавлены официальные иконки менеджеров и волнистый прогресс-бар OTA — [Shizuku и Root](tg://moltengram/shizuku)
           files: |
             TMessagesProj/build/outputs/apk/staging/*.apk
 
@@ -170,7 +170,7 @@ jobs:
           TG_API_ID: ${{ secrets.TG_API_ID }}
           TG_API_HASH: ${{ secrets.TG_API_HASH }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
-          RELEASE_TITLE: "MoltenGram Canary"
+          RELEASE_TITLE: "MoltenGram ${{ steps.release_meta.outputs.version }} «Cinnamon» Canary"
           COMMIT_SHA: ${{ github.sha }}
           COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
           COMMITS_JSON: ${{ toJSON(github.event.commits) }}
