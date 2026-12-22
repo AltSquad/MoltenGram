@@ -11,6 +11,8 @@ package org.telegram.messenger;
 import android.app.Activity;
 import android.content.Context;
 import android.content.ContextWrapper;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
 import android.util.SparseArray;
@@ -702,10 +704,16 @@ public class NotificationCenter {
         return id == updateInterfaces;
     }
 
+    private static boolean isMainThread() {
+        final Handler handler = ApplicationLoader.applicationHandler;
+        final Looper mainLooper = handler != null ? handler.getLooper() : Looper.getMainLooper();
+        return mainLooper != null && Thread.currentThread() == mainLooper.getThread();
+    }
+
     @UiThread
     public void postNotificationNameInternal(int id, boolean allowDuringAnimation, Object... args) {
         if (BuildVars.DEBUG_VERSION) {
-            if (Thread.currentThread() != ApplicationLoader.applicationHandler.getLooper().getThread()) {
+            if (!isMainThread()) {
                 throw new RuntimeException("postNotificationName allowed only from MAIN thread");
             }
         }
@@ -950,7 +958,7 @@ public class NotificationCenter {
 
     private void addObserverInternal(NotificationCenterDelegate observer, int id) {
         if (BuildVars.DEBUG_VERSION) {
-            if (Thread.currentThread() != ApplicationLoader.applicationHandler.getLooper().getThread()) {
+            if (!isMainThread()) {
                 throw new RuntimeException("addObserver allowed only from MAIN thread");
             }
         }
@@ -994,7 +1002,7 @@ public class NotificationCenter {
 
     private void removeObserverInternal(NotificationCenterDelegate observer, int id) {
         if (BuildVars.DEBUG_VERSION) {
-            if (Thread.currentThread() != ApplicationLoader.applicationHandler.getLooper().getThread()) {
+            if (!isMainThread()) {
                 throw new RuntimeException("removeObserver allowed only from MAIN thread");
             }
         }
@@ -1039,7 +1047,7 @@ public class NotificationCenter {
 
     public void addPostponeNotificationsCallback(PostponeNotificationCallback callback) {
         if (BuildVars.DEBUG_VERSION) {
-            if (Thread.currentThread() != ApplicationLoader.applicationHandler.getLooper().getThread()) {
+            if (!isMainThread()) {
                 throw new RuntimeException("PostponeNotificationsCallback allowed only from MAIN thread");
             }
         }
@@ -1050,7 +1058,7 @@ public class NotificationCenter {
 
     public void removePostponeNotificationsCallback(PostponeNotificationCallback callback) {
         if (BuildVars.DEBUG_VERSION) {
-            if (Thread.currentThread() != ApplicationLoader.applicationHandler.getLooper().getThread()) {
+            if (!isMainThread()) {
                 throw new RuntimeException("removePostponeNotificationsCallback allowed only from MAIN thread");
             }
         }
@@ -1064,7 +1072,7 @@ public class NotificationCenter {
     }
 
     public void doOnIdle(Runnable runnable) {
-        if (Thread.currentThread() != ApplicationLoader.applicationHandler.getLooper().getThread()) {
+        if (!isMainThread()) {
             AndroidUtilities.runOnUIThread(() -> doOnIdle(runnable));
             return;
         }
@@ -1076,7 +1084,7 @@ public class NotificationCenter {
     }
 
     public void removeDelayed(Runnable runnable) {
-        if (Thread.currentThread() != ApplicationLoader.applicationHandler.getLooper().getThread()) {
+        if (!isMainThread()) {
             AndroidUtilities.runOnUIThread(() -> removeDelayed(runnable));
             return;
         }
