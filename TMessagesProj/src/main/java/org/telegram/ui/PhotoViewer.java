@@ -3597,6 +3597,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 return b;
             }
             try {
+                if (child == aspectRatioFrameLayout && videoTextureView instanceof VideoEditTextureView && !videoTextureView.isAvailable()) {
+                    return super.drawChild(canvas, child, drawingTime);
+                }
                 return child != aspectRatioFrameLayout && child != paintingOverlay && super.drawChild(canvas, child, drawingTime);
             } catch (Throwable ignore) {
                 return true;
@@ -10929,6 +10932,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             if (aspectRatioFrameLayout != null && aspectRatioFrameLayout.getVisibility() != View.VISIBLE) {
                 aspectRatioFrameLayout.setVisibility(View.VISIBLE);
             }
+            if (isCurrentVideo && videoTextureView instanceof VideoEditTextureView) {
+                android.util.Log.i("MoltenVideo", "PhotoViewer: STATE_READY videoSizeSet=" + videoSizeSet + " textureUploaded=" + textureUploaded + " avail=" + videoTextureView.isAvailable() + " size=" + videoTextureView.getWidth() + "x" + videoTextureView.getHeight() + " hw=" + containerView.isHardwareAccelerated());
+            }
             if (!pipItem.isEnabled() && pipItem.getVisibility() == View.VISIBLE) {
                 pipAvailable = true;
                 pipItem.setEnabled(true);
@@ -11274,6 +11280,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                             StoryEntry.HDRInfo hdrInfo = videoPlayer.getHDRStaticInfo(null);
                             ((VideoEditTextureView) videoTextureView).setHDRInfo(hdrInfo);
                             ((VideoEditTextureView) videoTextureView).setVideoSize((int) (width * pixelWidthHeightRatio), height);
+                            android.util.Log.i("MoltenVideo", "PhotoViewer: onVideoSizeChanged " + width + "x" + height + " rot=" + unappliedRotationDegrees + " hdr=" + (hdrInfo != null ? hdrInfo.getHDRType() : -1) + " avail=" + videoTextureView.isAvailable());
                             if (sendPhotoType == SELECT_TYPE_AVATAR) {
                                 setCropBitmap();
                             }
@@ -11284,6 +11291,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
                 @Override
                 public void onRenderedFirstFrame() {
+                    if (videoTextureView instanceof VideoEditTextureView) {
+                        android.util.Log.i("MoltenVideo", "PhotoViewer: onRenderedFirstFrame textureUploaded=" + textureUploaded + " videoSizeSet=" + videoSizeSet + " avail=" + videoTextureView.isAvailable());
+                    }
                     if (!textureUploaded) {
                         textureUploaded = true;
                         containerView.invalidate();
@@ -11585,6 +11595,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 videoEditTextureView.setDelegate(thread -> thread.setFilterGLThreadDelegate(FilterShaders.getFilterShadersDelegate(savedFilterState)));
             }
             videoTextureView = videoEditTextureView;
+            // Make aspectRatioFrameLayout visible immediately (videoTextureView starts at 0.004f alpha)
+            // so HWUI traverses it and creates the SurfaceTexture even before onVideoSizeChanged fires.
+            aspectRatioFrameLayout.setVisibility(View.VISIBLE);
+            android.util.Log.i("MoltenVideo", "PhotoViewer: created VideoEditTextureView locals=" + imagesArrLocals.size() + " hw=" + containerView.isHardwareAccelerated());
         }
         if (injectingVideoPlayerSurface != null) {
             videoTextureView.setSurfaceTexture(injectingVideoPlayerSurface);
