@@ -124,6 +124,13 @@ public class TorController {
     private Process standaloneProcess;
     private Thread logReaderThread;
 
+    // libtor.so (tor_run_main) is NOT re-entrant within a single OS process:
+    // calling it a second time aborts in pubsub_install() with SIGABRT.
+    private static volatile boolean torServiceStartedInProcess = false;
+    private volatile boolean isTorPaused = false;
+    private volatile boolean isRestarting = false;
+    private final Object ptLock = new Object();
+
     private IPtProxy.Controller ptController;
     private int ptSnowflakePort = -1;
     private int ptObfs4Port = -1;
@@ -449,16 +456,21 @@ public class TorController {
             if (currentStatus == STATUS_CONNECTING && currentProgress <= 15) {
                 int bridge = getBridgeType();
                 if (bridge == BRIDGE_DIRECT) {
-                    postLog("Обнаружена блокировка прямого подключения Tor. Автоматическое переключение на мосты...");
-                    setBridgeType(BRIDGE_CUSTOM);
+                    postLog("Прямое подключение Tor задерживается. Попробуйте включить мосты в настройках Tor.");
                 } else {
-                    postLog("Таймаут первичного рукопожатия Tor. Очистка кэша и перезапуск...");
-                    purgeTorCache(ApplicationLoader.applicationContext);
-                    restart();
+                    postLog("Таймаут первичного рукопожатия Tor. Проверьте корректность мостов или смените их в настройках.");
+                }
+                TorControlConnection conn = controlConnection;
+                if (conn != null && !isTorPaused) {
+                    new Thread(() -> {
+                        try {
+                            conn.signal("ACTIVE");
+                        } catch (Throwable ignored) {}
+                    }, "TorActivePoke").start();
                 }
             }
         };
-        mainHandler.postDelayed(stallWatchdogRunnable, 18000);
+        mainHandler.postDelayed(stallWatchdogRunnable, 35000);
     }
 
     private void stopStallWatchdog() {
@@ -504,7 +516,23 @@ public class TorController {
      * Запуск Tor и вспомогательных служб
      */
     public synchronized void start() {
-        if (currentStatus == STATUS_CONNECTING || currentStatus == STATUS_CONNECTED) {
+        if (currentStatus == STATUS_STARTING || currentStatus == STATUS_CONNECTING
+                || currentStatus == STATUS_CONNECTED || currentStatus == STATUS_STOPPING) {
+            return;
+        }
+
+        // Fast, safe in-process resume: avoids calling tor_run_main() again.
+        if (torServiceStartedInProcess && isTorPaused && controlConnection != null) {
+            resumeExistingTor();
+            return;
+        }
+
+        // If TorService already ran tor_run_main() in this process and we no longer have a live
+        // control connection, starting it again will abort the process in pubsub_install().
+        if (torServiceStartedInProcess && boundTorService == null) {
+            TorDiagnostics.getInstance().logEvent("REENTRY_GUARD", "Blocked second in-process tor_run_main() to avoid SIGABRT in pubsub_install");
+            postLog("Для повторного запуска Tor перезапустите приложение (защита от сбоя libtor).");
+            updateStatus(STATUS_ERROR, 0, "Перезапустите приложение для повторного запуска Tor");
             return;
         }
 
@@ -566,8 +594,10 @@ public class TorController {
                 // 3. Регистрация ресивера статусов Tor
                 registerStatusReceiver(context);
 
-                // 4. Запуск службы TorService
+                // 4. Запуск службы TorService (только один раз на процесс)
                 try {
+                    torServiceStartedInProcess = true;
+                    isTorPaused = false;
                     Intent serviceIntent = new Intent(context, TorService.class);
                     serviceIntent.setAction(TorService.ACTION_START);
                     try {
@@ -597,8 +627,93 @@ public class TorController {
     /**
      * Остановка Tor
      */
+    private void resumeExistingTor() {
+        updateStatus(STATUS_CONNECTING, 30, "Восстановление соединения Tor...");
+        savePreviousProxyState();
+        startStallWatchdog();
+        new Thread(() -> {
+            try {
+                Context context = ApplicationLoader.applicationContext;
+                File ptStateDir = new File(context.getFilesDir(), "pt_state");
+                if (!ptStateDir.exists()) {
+                    ptStateDir.mkdirs();
+                }
+                int bridgeType = getBridgeType();
+                startPluggableTransports(ptStateDir, bridgeType);
+                applyLiveConfig(controlConnection, bridgeType);
+                controlConnection.setConf("DisableNetwork", "0");
+                try {
+                    controlConnection.signal("ACTIVE");
+                } catch (Throwable ignored) {}
+                isTorPaused = false;
+                TorDiagnostics.getInstance().logEvent("RESUME", "Tor resumed in-process via DisableNetwork=0");
+                mainHandler.postDelayed(() -> {
+                    if (currentStatus == STATUS_CONNECTING && !isTorPaused) {
+                        onTorConnected();
+                    }
+                }, 1200);
+            } catch (Throwable t) {
+                FileLog.e(t);
+                TorDiagnostics.getInstance().logThrowable("RESUME_ERR", t);
+                postLog("Ошибка восстановления Tor: " + t.getMessage());
+                updateStatus(STATUS_ERROR, 0, "Перезапустите приложение для повторного запуска Tor");
+                restorePreviousProxyState();
+            }
+        }, "TorResumer").start();
+    }
+
+    private void applyLiveConfig(TorControlConnection conn, int bridgeType) {
+        if (conn == null) return;
+        try {
+            String country = getExitCountry();
+            if (TextUtils.isEmpty(country)) {
+                conn.setConf("ExitNodes", "");
+                conn.setConf("StrictNodes", "0");
+            } else {
+                conn.setConf("ExitNodes", "{" + country.toLowerCase() + "}");
+                conn.setConf("StrictNodes", "1");
+            }
+            if (bridgeType == BRIDGE_CUSTOM) {
+                List<String> ptKvList = new ArrayList<>();
+                if (ptObfs4Port > 0) {
+                    ptKvList.add("ClientTransportPlugin obfs4 socks5 127.0.0.1:" + ptObfs4Port);
+                }
+                if (ptSnowflakePort > 0) {
+                    ptKvList.add("ClientTransportPlugin snowflake socks5 127.0.0.1:" + ptSnowflakePort);
+                }
+                if (ptWebtunnelPort > 0) {
+                    ptKvList.add("ClientTransportPlugin webtunnel socks5 127.0.0.1:" + ptWebtunnelPort);
+                }
+                if (!ptKvList.isEmpty()) {
+                    conn.setConf(ptKvList);
+                }
+                String bridges = getEffectiveBridges();
+                List<String> bridgeKvList = new ArrayList<>();
+                if (!TextUtils.isEmpty(bridges)) {
+                    for (String line : bridges.split("\\r?\\n")) {
+                        String trimmed = line.trim();
+                        if (!trimmed.isEmpty()) {
+                            if (trimmed.toLowerCase().startsWith("bridge ")) {
+                                trimmed = trimmed.substring(7).trim();
+                            }
+                            bridgeKvList.add("Bridge " + trimmed);
+                        }
+                    }
+                }
+                if (!bridgeKvList.isEmpty()) {
+                    conn.setConf("UseBridges", "1");
+                    conn.setConf(bridgeKvList);
+                }
+            } else {
+                conn.setConf("UseBridges", "0");
+            }
+        } catch (Throwable t) {
+            FileLog.e("Tor live config update failed: " + t.getMessage());
+        }
+    }
+
     public synchronized void stop() {
-        if (currentStatus == STATUS_STOPPED) {
+        if (currentStatus == STATUS_STOPPED || currentStatus == STATUS_STOPPING) {
             return;
         }
 
@@ -608,38 +723,30 @@ public class TorController {
         new Thread(() -> {
             Context context = ApplicationLoader.applicationContext;
             try {
-                if (boundTorService != null) {
+                // Keep TorService alive inside this process and disable networking via ControlPort
+                // so a subsequent start() does not re-enter tor_run_main() and abort in pubsub_install().
+                if (torServiceStartedInProcess && controlConnection != null) {
                     try {
-                        context.unbindService(serviceConnection);
-                    } catch (Exception ignored) {}
-                    boundTorService = null;
+                        controlConnection.setConf("DisableNetwork", "1");
+                        isTorPaused = true;
+                        TorDiagnostics.getInstance().logEvent("PAUSE", "Tor paused via DisableNetwork=1 (avoiding tor_run_main re-entry)");
+                    } catch (Throwable t) {
+                        FileLog.e("Tor DisableNetwork=1 failed: " + t.getMessage());
+                    }
+                } else {
+                    if (boundTorService != null) {
+                        try {
+                            context.unbindService(serviceConnection);
+                        } catch (Exception ignored) {}
+                        boundTorService = null;
+                    }
+                    if (standaloneProcess != null) {
+                        standaloneProcess.destroy();
+                        standaloneProcess = null;
+                    }
+                    unregisterStatusReceiver(context);
                 }
 
-                try {
-                    Intent stopIntent = new Intent(context, TorService.class);
-                    context.stopService(stopIntent);
-                } catch (Exception ignored) {}
-
-                if (controlConnection != null) {
-                    try {
-                        controlConnection.shutdownTor("SHUTDOWN");
-                    } catch (Exception ignored) {}
-                    controlConnection = null;
-                }
-
-                if (controlSocket != null) {
-                    try {
-                        controlSocket.close();
-                    } catch (Exception ignored) {}
-                    controlSocket = null;
-                }
-
-                if (standaloneProcess != null) {
-                    standaloneProcess.destroy();
-                    standaloneProcess = null;
-                }
-
-                unregisterStatusReceiver(context);
                 stopPluggableTransports();
                 restorePreviousProxyState();
 
@@ -659,9 +766,37 @@ public class TorController {
         }, "TorStopper").start();
     }
 
-    public void restart() {
-        stop();
-        mainHandler.postDelayed(this::start, 500);
+    public synchronized void restart() {
+        if (isRestarting) {
+            return;
+        }
+        if (controlConnection != null && torServiceStartedInProcess) {
+            isRestarting = true;
+            new Thread(() -> {
+                try {
+                    Context context = ApplicationLoader.applicationContext;
+                    File ptStateDir = new File(context.getFilesDir(), "pt_state");
+                    if (!ptStateDir.exists()) {
+                        ptStateDir.mkdirs();
+                    }
+                    int bridgeType = getBridgeType();
+                    startPluggableTransports(ptStateDir, bridgeType);
+                    applyLiveConfig(controlConnection, bridgeType);
+                    controlConnection.setConf("DisableNetwork", "0");
+                    controlConnection.signal("NEWNYM");
+                    isTorPaused = false;
+                    postLog("Конфигурация Tor обновлена без перезапуска процесса");
+                    checkExitNodeInfo();
+                } catch (Throwable t) {
+                    FileLog.e(t);
+                    postLog("Ошибка обновления Tor: " + t.getMessage());
+                } finally {
+                    isRestarting = false;
+                }
+            }, "TorReconfigurer").start();
+            return;
+        }
+        postLog("Для применения изменений перезапустите приложение (защита от сбоя libtor).");
     }
 
     /**
@@ -793,10 +928,11 @@ public class TorController {
     }
 
     private void startPluggableTransports(File ptStateDir, int bridgeType) {
-        stopPluggableTransports();
-        if (bridgeType == BRIDGE_DIRECT) {
-            return;
-        }
+        synchronized (ptLock) {
+            stopPluggableTransportsLocked();
+            if (bridgeType == BRIDGE_DIRECT) {
+                return;
+            }
 
         try {
             String bridges = getEffectiveBridges();
@@ -836,9 +972,16 @@ public class TorController {
             FileLog.e(t);
             postLog("Предупреждение запуска моста: " + t.getMessage());
         }
+        }
     }
 
     private void stopPluggableTransports() {
+        synchronized (ptLock) {
+            stopPluggableTransportsLocked();
+        }
+    }
+
+    private void stopPluggableTransportsLocked() {
         if (ptController != null) {
             try {
                 if (ptSnowflakePort > 0) {
