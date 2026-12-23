@@ -129,6 +129,7 @@ public class TorController {
     private Process standaloneProcess;
     private Thread logReaderThread;
 
+    private final Object ptLock = new Object();
     private IPtProxy.Controller ptController;
     private int ptSnowflakePort = -1;
     private int ptObfs4Port = -1;
@@ -462,6 +463,14 @@ public class TorController {
                     reconfigureLive();
                 } else {
                     postLog("Таймаут первичного рукопожатия Tor. Ожидание соединения...");
+                    TorControlConnection conn = controlConnection;
+                    if (conn != null && !isDormant) {
+                        new Thread(() -> {
+                            try {
+                                conn.signal("ACTIVE");
+                            } catch (Throwable ignored) {}
+                        }, "TorActivePoke").start();
+                    }
                 }
             }
         };
@@ -951,52 +960,60 @@ public class TorController {
     }
 
     private void startPluggableTransports(File ptStateDir, int bridgeType) {
-        stopPluggableTransports();
-        if (bridgeType == BRIDGE_DIRECT) {
-            return;
-        }
-
-        try {
-            String bridges = getEffectiveBridges();
-            boolean needSnowflake = bridges.contains("snowflake");
-            boolean needWebtunnel = bridges.contains("webtunnel");
-            boolean needObfs4 = bridges.contains("obfs4") || (!needSnowflake && !needWebtunnel);
-
-            ptController = new IPtProxy.Controller(ptStateDir.getAbsolutePath(), true, false, "INFO", null);
-
-            if (needSnowflake) {
-                ptController.setSnowflakeIceServers(DEFAULT_STUN_SERVER);
-                ptController.setSnowflakeFrontDomains(DEFAULT_FRONT_DOMAIN);
-                ptController.setSnowflakeBrokerUrl(DEFAULT_SNOWFLAKE_BROKER);
-                ptController.setSnowflakeAmpCacheUrl(DEFAULT_AMP_CACHE);
-                ptController.start("snowflake", "");
-                ptSnowflakePort = (int) ptController.port("snowflake");
-                postLog("Snowflake запущен на локальном порту " + ptSnowflakePort);
+        synchronized (ptLock) {
+            stopPluggableTransportsLocked();
+            if (bridgeType == BRIDGE_DIRECT) {
+                return;
             }
 
-            if (needWebtunnel) {
-                try {
-                    ptController.start("webtunnel", "");
-                    ptWebtunnelPort = (int) ptController.port("webtunnel");
-                    postLog("WebTunnel запущен на локальном порту " + ptWebtunnelPort);
-                } catch (Throwable t) {
-                    FileLog.e(t);
-                    postLog("Предупреждение запуска webtunnel: " + t.getMessage());
+            try {
+                String bridges = getEffectiveBridges();
+                boolean needSnowflake = bridges.contains("snowflake");
+                boolean needWebtunnel = bridges.contains("webtunnel");
+                boolean needObfs4 = bridges.contains("obfs4") || (!needSnowflake && !needWebtunnel);
+
+                ptController = new IPtProxy.Controller(ptStateDir.getAbsolutePath(), true, false, "INFO", null);
+
+                if (needSnowflake) {
+                    ptController.setSnowflakeIceServers(DEFAULT_STUN_SERVER);
+                    ptController.setSnowflakeFrontDomains(DEFAULT_FRONT_DOMAIN);
+                    ptController.setSnowflakeBrokerUrl(DEFAULT_SNOWFLAKE_BROKER);
+                    ptController.setSnowflakeAmpCacheUrl(DEFAULT_AMP_CACHE);
+                    ptController.start("snowflake", "");
+                    ptSnowflakePort = (int) ptController.port("snowflake");
+                    postLog("Snowflake запущен на локальном порту " + ptSnowflakePort);
                 }
-            }
 
-            if (needObfs4) {
-                ptController.start("obfs4", "");
-                ptObfs4Port = (int) ptController.port("obfs4");
-                postLog("obfs4 запущен на локальном порту " + ptObfs4Port);
+                if (needWebtunnel) {
+                    try {
+                        ptController.start("webtunnel", "");
+                        ptWebtunnelPort = (int) ptController.port("webtunnel");
+                        postLog("WebTunnel запущен на локальном порту " + ptWebtunnelPort);
+                    } catch (Throwable t) {
+                        FileLog.e(t);
+                        postLog("Предупреждение запуска webtunnel: " + t.getMessage());
+                    }
+                }
+
+                if (needObfs4) {
+                    ptController.start("obfs4", "");
+                    ptObfs4Port = (int) ptController.port("obfs4");
+                    postLog("obfs4 запущен на локальном порту " + ptObfs4Port);
+                }
+            } catch (Throwable t) {
+                FileLog.e(t);
+                postLog("Предупреждение запуска моста: " + t.getMessage());
             }
-        } catch (Throwable t) {
-            FileLog.e(t);
-            postLog("Предупреждение запуска моста: " + t.getMessage());
         }
     }
 
     private void stopPluggableTransports() {
+        synchronized (ptLock) {
+            stopPluggableTransportsLocked();
+        }
+    }
+
+    private void stopPluggableTransportsLocked() {
         if (ptController != null) {
             try {
                 if (ptSnowflakePort > 0) {

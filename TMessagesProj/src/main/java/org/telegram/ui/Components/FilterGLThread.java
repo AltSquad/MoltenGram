@@ -221,14 +221,14 @@ public class FilterGLThread extends DispatchQueue {
 
         eglDisplay = egl10.eglGetDisplay(EGL10.EGL_DEFAULT_DISPLAY);
         if (eglDisplay == EGL10.EGL_NO_DISPLAY) {
-            android.util.Log.e("MoltenVideo", "FilterGLThread: eglGetDisplay failed " + GLUtils.getEGLErrorString(egl10.eglGetError()));
+            FileLog.e("FilterGLThread: eglGetDisplay failed " + GLUtils.getEGLErrorString(egl10.eglGetError()));
             finish();
             return false;
         }
 
         int[] version = new int[2];
         if (!egl10.eglInitialize(eglDisplay, version)) {
-            android.util.Log.e("MoltenVideo", "FilterGLThread: eglInitialize failed " + GLUtils.getEGLErrorString(egl10.eglGetError()));
+            FileLog.e("FilterGLThread: eglInitialize failed " + GLUtils.getEGLErrorString(egl10.eglGetError()));
             finish();
             return false;
         }
@@ -247,13 +247,13 @@ public class FilterGLThread extends DispatchQueue {
         };
         EGLConfig eglConfig;
         if (!egl10.eglChooseConfig(eglDisplay, configSpec, configs, 1, configsCount)) {
-            android.util.Log.e("MoltenVideo", "FilterGLThread: eglChooseConfig failed " + GLUtils.getEGLErrorString(egl10.eglGetError()));
+            FileLog.e("FilterGLThread: eglChooseConfig failed " + GLUtils.getEGLErrorString(egl10.eglGetError()));
             finish();
             return false;
         } else if (configsCount[0] > 0) {
             eglConfig = configs[0];
         } else {
-            android.util.Log.e("MoltenVideo", "FilterGLThread: eglConfig not initialized");
+            FileLog.e("FilterGLThread: eglConfig not initialized");
             finish();
             return false;
         }
@@ -262,12 +262,12 @@ public class FilterGLThread extends DispatchQueue {
         EGLContext parentContext = blurManager != null ? blurManager.getParentContext() : EGL10.EGL_NO_CONTEXT;
         eglContext = egl10.eglCreateContext(eglDisplay, eglConfig, parentContext, attrib_list);
         if ((eglContext == null || eglContext == EGL10.EGL_NO_CONTEXT) && parentContext != EGL10.EGL_NO_CONTEXT) {
-            android.util.Log.w("MoltenVideo", "FilterGLThread: shared eglCreateContext failed, retrying standalone: " + GLUtils.getEGLErrorString(egl10.eglGetError()));
+            FileLog.e("FilterGLThread: shared eglCreateContext failed, retrying standalone: " + GLUtils.getEGLErrorString(egl10.eglGetError()));
             parentContext = EGL10.EGL_NO_CONTEXT;
             eglContext = egl10.eglCreateContext(eglDisplay, eglConfig, EGL10.EGL_NO_CONTEXT, attrib_list);
         }
         if (eglContext == null || eglContext == EGL10.EGL_NO_CONTEXT) {
-            android.util.Log.e("MoltenVideo", "FilterGLThread: eglCreateContext failed " + GLUtils.getEGLErrorString(egl10.eglGetError()));
+            FileLog.e("FilterGLThread: eglCreateContext failed " + GLUtils.getEGLErrorString(egl10.eglGetError()));
             finish();
             return false;
         }
@@ -283,12 +283,12 @@ public class FilterGLThread extends DispatchQueue {
         }
 
         if (eglSurface == null || eglSurface == EGL10.EGL_NO_SURFACE) {
-            android.util.Log.e("MoltenVideo", "FilterGLThread: createWindowSurface failed " + GLUtils.getEGLErrorString(egl10.eglGetError()));
+            FileLog.e("FilterGLThread: createWindowSurface failed " + GLUtils.getEGLErrorString(egl10.eglGetError()));
             finish();
             return false;
         }
         if (!egl10.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)) {
-            android.util.Log.e("MoltenVideo", "FilterGLThread: eglMakeCurrent failed " + GLUtils.getEGLErrorString(egl10.eglGetError()));
+            FileLog.e("FilterGLThread: eglMakeCurrent failed " + GLUtils.getEGLErrorString(egl10.eglGetError()));
             finish();
             return false;
         }
@@ -332,14 +332,14 @@ public class FilterGLThread extends DispatchQueue {
         }
 
         if (!filterShaders.create()) {
-            android.util.Log.e("MoltenVideo", "FilterGLThread: filterShaders.create() failed");
+            FileLog.e("FilterGLThread: filterShaders.create() failed");
             finish();
             return false;
         }
 
         if (uiBlurEnabled && uiBlur != null) {
             if (surfaceWidth <= 0 || surfaceHeight <= 0 || !uiBlur.setup(surfaceWidth / (float) surfaceHeight, true, blurManager.padding)) {
-                android.util.Log.w("MoltenVideo", "FilterGLThread: failed to create uiBlurFramebuffer (" + surfaceWidth + "x" + surfaceHeight + ")");
+                FileLog.e("FilterGLThread: failed to create uiBlurFramebuffer (" + surfaceWidth + "x" + surfaceHeight + ")");
                 uiBlurEnabled = false;
                 uiBlur = null;
             }
@@ -358,7 +358,6 @@ public class FilterGLThread extends DispatchQueue {
             GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GL10.GL_TEXTURE_WRAP_S, GL10.GL_CLAMP_TO_EDGE);
             GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GL10.GL_TEXTURE_WRAP_T, GL10.GL_CLAMP_TO_EDGE);
 
-            android.util.Log.i("MoltenVideo", "FilterGLThread: initGL ok " + surfaceWidth + "x" + surfaceHeight + " video=" + w + "x" + h);
             AndroidUtilities.runOnUIThread(() -> videoDelegate.onVideoSurfaceCreated(videoSurfaceTexture));
         }
 
@@ -472,16 +471,13 @@ public class FilterGLThread extends DispatchQueue {
                 videoSurfaceTexture.updateTexImage();
                 videoSurfaceTexture.getTransformMatrix(videoTextureMatrix);
             } catch (Throwable t) {
-                android.util.Log.e("MoltenVideo", "FilterGLThread: updateTexImage failed", t);
+                FileLog.e("FilterGLThread: updateTexImage failed", t);
                 updateSurface = false;
                 return;
             }
             setRenderData();
             updateSurface = false;
             filterShaders.onVideoFrameUpdate(videoTextureMatrix);
-            if (!videoFrameAvailable) {
-                android.util.Log.i("MoltenVideo", "FilterGLThread: first video frame " + videoWidth + "x" + videoHeight + " surface=" + surfaceWidth + "x" + surfaceHeight + " renderDataSet=" + renderDataSet + " drawOriginal=" + filterShaders.drawOriginal() + " prog=" + simpleOESShaderProgram);
-            }
             videoFrameAvailable = true;
         }
 
