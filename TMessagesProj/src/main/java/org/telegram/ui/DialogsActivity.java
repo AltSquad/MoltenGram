@@ -5101,6 +5101,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             if (speedDialView != null && speedDialView.isOpen()) {
                 return;
             }
+            app.exteraless.haptics.MoltenHaptics.tick(v);
             openStoriesRecorder();
         });
         contentView.addView(floatingButtonStories, FragmentFloatingButton.createSubButtonLayoutParams());
@@ -5118,6 +5119,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
         contentView.addView(floatingButton3, FragmentFloatingButton.createDefaultLayoutParams());
         floatingButton3.setOnClickListener(v -> {
+            app.exteraless.haptics.MoltenHaptics.perform(v, app.exteraless.haptics.MoltenHaptics.GESTURE_START);
             if (parentLayout != null && parentLayout.isInPreviewMode()) {
                 finishPreviewFragment();
                 return;

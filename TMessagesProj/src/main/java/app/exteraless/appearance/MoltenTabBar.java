@@ -342,6 +342,7 @@ public class MoltenTabBar extends FrameLayout {
             TabItemView tabView = new TabItemView(context, item);
             tabView.setOnClickListener(v -> {
                 if (index != selectedIndex) {
+                    app.exteraless.haptics.MoltenHaptics.tick(v);
                     setSelectedIndex(index, true);
                     if (listener != null) {
                         listener.onTabSelected(index, item);

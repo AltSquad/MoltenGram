@@ -483,6 +483,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 }
 
                 if (viewPager.getCurrentPosition() == position) {
+                    app.exteraless.haptics.MoltenHaptics.segmentTick(v);
                     final BaseFragment fragment = getCurrentVisibleFragment();
                     if (fragment instanceof MainTabsActivity.TabFragmentDelegate) {
                         ((MainTabsActivity.TabFragmentDelegate) fragment).onParentScrollToTop();
@@ -490,6 +491,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                     return;
                 }
 
+                app.exteraless.haptics.MoltenHaptics.tick(v);
                 selectTab(position, true);
                 viewPager.scrollToPosition(position);
             });

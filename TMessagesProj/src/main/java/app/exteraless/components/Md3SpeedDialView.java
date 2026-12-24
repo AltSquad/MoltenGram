@@ -1758,7 +1758,7 @@ public class Md3SpeedDialView extends FrameLayout {
             updateColors();
 
             setOnClickListener(v -> {
-                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                app.exteraless.haptics.MoltenHaptics.tick(v);
                 close(true);
                 postDelayed(() -> performAction(action), 150);
             });

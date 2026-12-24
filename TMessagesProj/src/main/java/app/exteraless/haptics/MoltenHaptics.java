@@ -81,7 +81,11 @@ public final class MoltenHaptics {
     private static volatile int cachedIntensity = -1;
     private static volatile Vibrator cachedVibrator;
     private static volatile Boolean cachedHasVibrator;
+    private static volatile Boolean cachedHasAmplitudeControl;
     private static volatile Boolean cachedPrimitivesSupported;
+    private static long lastTickAt;
+    private static long touchCheckedAt;
+    private static boolean touchOn = true;
 
     private MoltenHaptics() {
     }
@@ -320,6 +324,18 @@ public final class MoltenHaptics {
         if (!isEnabled()) {
             return false;
         }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
+                && (flags & HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING) == 0
+                && !systemTouchOn()) {
+            return false;
+        }
+        if (type == CLOCK_TICK || type == SEGMENT_FREQUENT_TICK) {
+            long now = android.os.SystemClock.uptimeMillis();
+            if (now - lastTickAt < 28L) {
+                return true;
+            }
+            lastTickAt = now;
+        }
         float scale = getIntensityScale();
         if (performScaledEffect(type, scale)) {
             return true;
@@ -347,11 +363,31 @@ public final class MoltenHaptics {
         Vibrator vibrator = getVibrator();
         if (vibrator != null && hasVibrator(vibrator)) {
             try {
-                float durFactor = getDurationFactor();
-                long dur = Math.max(5L, Math.round(15f * durFactor));
+                final int level = getIntensity();
+                final long dur;
+                final int ampVal;
+                switch (level) {
+                    case INTENSITY_SUBTLE:
+                        dur = 6L;
+                        ampVal = 32;
+                        break;
+                    case INTENSITY_EXPRESSIVE:
+                        dur = 26L;
+                        ampVal = 190;
+                        break;
+                    case INTENSITY_MAX:
+                        dur = 42L;
+                        ampVal = 255;
+                        break;
+                    case INTENSITY_BALANCED:
+                    default:
+                        dur = 14L;
+                        ampVal = 110;
+                        break;
+                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    boolean ampCtrl = vibrator.hasAmplitudeControl();
-                    int amp = ampCtrl ? computeFallbackAmplitude(scale) : VibrationEffect.DEFAULT_AMPLITUDE;
+                    boolean ampCtrl = hasAmplitudeControl(vibrator);
+                    int amp = ampCtrl ? ampVal : VibrationEffect.DEFAULT_AMPLITUDE;
                     vibrateEffect(vibrator, VibrationEffect.createOneShot(dur, amp));
                     return true;
                 } else {
@@ -429,7 +465,7 @@ public final class MoltenHaptics {
                 vibrator.vibrate(d);
                 return true;
             }
-            boolean ampCtrl = vibrator.hasAmplitudeControl();
+            boolean ampCtrl = hasAmplitudeControl(vibrator);
             float clamped = Math.max(0.10f, Math.min(1.0f, scale));
             int baseAmp = ampCtrl ? computeFallbackAmplitude(clamped) : VibrationEffect.DEFAULT_AMPLITUDE;
 
@@ -496,10 +532,6 @@ public final class MoltenHaptics {
 
     @SuppressWarnings("deprecation")
     private static void vibrateEffect(Vibrator vibrator, VibrationEffect effect) {
-        try {
-            vibrator.cancel();
-        } catch (Throwable ignore) {
-        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH));
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -537,6 +569,39 @@ public final class MoltenHaptics {
         } catch (Throwable ignore) {
             return null;
         }
+    }
+
+    private static boolean systemTouchOn() {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - touchCheckedAt > 1000L) {
+            touchCheckedAt = now;
+            try {
+                touchOn = android.provider.Settings.System.getInt(
+                        ApplicationLoader.applicationContext.getContentResolver(),
+                        android.provider.Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) != 0;
+            } catch (Throwable ignore) {
+                touchOn = true;
+            }
+        }
+        return touchOn;
+    }
+
+    private static boolean hasAmplitudeControl(Vibrator vibrator) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            return false;
+        }
+        Boolean cached = cachedHasAmplitudeControl;
+        if (cached != null) {
+            return cached;
+        }
+        boolean supported;
+        try {
+            supported = vibrator.hasAmplitudeControl();
+        } catch (Throwable ignore) {
+            supported = false;
+        }
+        cachedHasAmplitudeControl = supported;
+        return supported;
     }
 
     private static boolean hasVibrator(Vibrator vibrator) {
