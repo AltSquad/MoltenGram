@@ -232,8 +232,8 @@ public final class SolegramLiveGlass implements GlassSource, org.telegram.ui.Com
                 if (node.getWidth() != w || node.getHeight() != h) {
                     node.setPosition(0, 0, w, h);
                 }
-                outgoing.clear();
                 final RecordingCanvas c = node.beginRecording(w, h);
+                outgoing.clear();
                 recording = true;
                 RECORDING_HOSTS.add(this);
                 return c;
@@ -399,6 +399,22 @@ public final class SolegramLiveGlass implements GlassSource, org.telegram.ui.Com
                     }
                     if (next != null && !TMP_VISITED.contains(next)) {
                         TMP_VISITED.add(next);
+                    }
+                }
+                final View curRecorded = recordedViewOf(cur);
+                for (int j = 0; j < ACTIVE.size(); j++) {
+                    final SolegramLiveGlass g = ACTIVE.get(j);
+                    if (g.lastDrawnHosts.isEmpty() || !isDescendantOf(g.owner, curRecorded)) {
+                        continue;
+                    }
+                    for (int k = 0; k < g.lastDrawnHosts.size(); k++) {
+                        final Host next = g.lastDrawnHosts.get(k);
+                        if (next == target) {
+                            return true;
+                        }
+                        if (next != null && !TMP_VISITED.contains(next)) {
+                            TMP_VISITED.add(next);
+                        }
                     }
                 }
             }
@@ -610,6 +626,8 @@ public final class SolegramLiveGlass implements GlassSource, org.telegram.ui.Com
     private View fallbackRef;
 
     private final ArrayList<Host> layers = new ArrayList<>();
+    private final ArrayList<Host> lastDrawnHosts = new ArrayList<>();
+    private final ArrayList<Host> prevLayers = new ArrayList<>();
     private final float[][] layerDims = {new float[4]};
     private int[] layerX = new int[4], layerY = new int[4];
     private boolean active, live, resolvedWhilePlaced;
@@ -717,8 +735,13 @@ public final class SolegramLiveGlass implements GlassSource, org.telegram.ui.Com
             partHost.removeUser();
         }
         layers.clear();
+        discardBlurNode(); // lets go of the screens' nodes
+    }
+
+    private void discardBlurNode() {
+        lastDrawnHosts.clear();
         if (Build.VERSION.SDK_INT >= 29) {
-            blurNode.discardDisplayList(); // lets go of the screens' nodes
+            blurNode.discardDisplayList();
         }
     }
 
@@ -727,6 +750,8 @@ public final class SolegramLiveGlass implements GlassSource, org.telegram.ui.Com
         final View root = owner.getRootView();
         resolvedWhilePlaced = root != null && root.isAttachedToWindow() && root.getWidth() > 0 && root.getHeight() > 0;
         final boolean wasLive = live;
+        prevLayers.clear();
+        prevLayers.addAll(layers);
         layers.clear();
         try {
             if (partHost != null) {
@@ -744,8 +769,10 @@ public final class SolegramLiveGlass implements GlassSource, org.telegram.ui.Com
             layers.clear();
         }
         live = !layers.isEmpty();
-        if (!live && Build.VERSION.SDK_INT >= 29) {
-            blurNode.discardDisplayList();
+        final boolean layersChanged = !prevLayers.equals(layers);
+        prevLayers.clear();
+        if (!live || layersChanged) {
+            discardBlurNode();
         }
         if (layerX.length < layers.size()) {
             layerX = new int[layers.size() * 2];
@@ -866,7 +893,7 @@ public final class SolegramLiveGlass implements GlassSource, org.telegram.ui.Com
         }
         for (int i = 0; i < HOSTS.size(); i++) {
             final Host h = HOSTS.get(i);
-            if (h.part && isDescendantOf(owner, recordedViewOf(h)) && canReach(target, h)) {
+            if (isDescendantOf(owner, recordedViewOf(h)) && canReach(target, h)) {
                 return false;
             }
         }
@@ -903,7 +930,7 @@ public final class SolegramLiveGlass implements GlassSource, org.telegram.ui.Com
             safeCount++;
         }
         if (safeCount == 0 || ul >= ur || ut >= ub) {
-            blurNode.discardDisplayList();
+            discardBlurNode();
             drawFallback(canvas, left, top, right, bottom);
             return;
         }
@@ -920,6 +947,7 @@ public final class SolegramLiveGlass implements GlassSource, org.telegram.ui.Com
         if (blurNode.getWidth() != w || blurNode.getHeight() != h) {
             blurNode.setPosition(0, 0, w, h);
         }
+        lastDrawnHosts.clear();
         final RecordingCanvas c = blurNode.beginRecording(w, h);
         recordingBlur = true;
         try {
@@ -940,6 +968,9 @@ public final class SolegramLiveGlass implements GlassSource, org.telegram.ui.Com
                 }
                 for (int r = 0; r < RECORDING_HOSTS.size(); r++) {
                     RECORDING_HOSTS.get(r).addOutgoing(host);
+                }
+                if (!lastDrawnHosts.contains(host)) {
+                    lastDrawnHosts.add(host);
                 }
                 c.save();
                 c.translate(layerX[i], layerY[i]);
