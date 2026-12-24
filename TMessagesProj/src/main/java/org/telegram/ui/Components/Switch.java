@@ -393,6 +393,11 @@ public class Switch extends View implements Theme.Colorable {
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         attachedToWindow = false;
+        cancelCheckAnimator();
+        solegramStretch = 0f;
+        solegramLastProgress = progress;
+        solegramLastFrame = 0L;
+        solegramActive.set(0f, true);
     }
 
     public void setOnCheckedChangeListener(OnCheckedChangeListener listener) {
@@ -423,6 +428,10 @@ public class Switch extends View implements Theme.Colorable {
                 animateToCheckedState(checked);
             } else {
                 cancelCheckAnimator();
+                solegramStretch = 0f;
+                solegramLastProgress = checked ? 1.0f : 0.0f;
+                solegramLastFrame = 0L;
+                solegramActive.set(0f, true);
                 setProgress(checked ? 1.0f : 0.0f);
             }
             if (onCheckedChangeListener != null) {

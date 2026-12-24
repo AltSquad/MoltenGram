@@ -588,9 +588,21 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
     }
 
     private void reloadList() {
+        int pos = -1;
+        int offset = 0;
+        if (layoutManager != null && listView != null) {
+            pos = layoutManager.findFirstVisibleItemPosition();
+            View first = layoutManager.findViewByPosition(pos);
+            if (first != null) {
+                offset = first.getTop() - listView.getPaddingTop();
+            }
+        }
         updateRows();
         if (listAdapter != null) {
             listAdapter.notifyDataSetChanged();
+        }
+        if (layoutManager != null && pos >= 0 && pos < rowCount) {
+            layoutManager.scrollToPositionWithOffset(pos, offset);
         }
     }
 
@@ -765,7 +777,9 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
             stickerSizeCell.invalidate();
         }
         rebuildChats();
-        reloadList();
+        if (listAdapter != null && repliesGroupRow >= 0) {
+            listAdapter.notifyItemRangeChanged(repliesGroupRow, repliesExpanded ? REPLIES_TOTAL + 1 : 1);
+        }
     }
 
     private void toggleAllHideReactions() {
@@ -781,7 +795,9 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         boolean enable = unlimitedSelectedCount() == 0;
         setUnlimitedRecentStickers(enable);
         NaConfig.INSTANCE.getUnlimitedSavedGifs().setConfigBool(enable);
-        reloadList();
+        if (listAdapter != null && unlimitedGroupRow >= 0) {
+            listAdapter.notifyItemRangeChanged(unlimitedGroupRow, unlimitedExpanded ? UNLIMITED_TOTAL + 1 : 1);
+        }
     }
 
     private void toggleAllQuickTransitions() {
@@ -2393,43 +2409,51 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
             // висела бы в воздухе; поэтому разделитель = «группа раскрыта».
             if (position == repliesGroupRow) {
                 int selected = repliesSelectedCount();
-                cell.setTextAndCheck(getString(R.string.OEChatsReplies), selected > 0, repliesExpanded);
-                cell.setCollapseArrow(ratio(selected, REPLIES_TOTAL), !repliesExpanded, sameGroup(cell, R.string.OEChatsReplies),
+                boolean same = sameGroup(cell, R.string.OEChatsReplies);
+                cell.setTextAndCheck(getString(R.string.OEChatsReplies), selected > 0, repliesExpanded, same);
+                cell.setCollapseArrow(ratio(selected, REPLIES_TOTAL), !repliesExpanded, same,
                         OpenExteraChatsActivity.this::toggleAllReplies);
             } else if (position == hideReactionsGroupRow) {
                 int selected = hideReactionsSelectedCount();
-                cell.setTextAndCheck(getString(R.string.OEChatsHideReactions), selected > 0, hideReactionsExpanded);
-                cell.setCollapseArrow(ratio(selected, HIDE_REACTIONS_TOTAL), !hideReactionsExpanded, sameGroup(cell, R.string.OEChatsHideReactions),
+                boolean same = sameGroup(cell, R.string.OEChatsHideReactions);
+                cell.setTextAndCheck(getString(R.string.OEChatsHideReactions), selected > 0, hideReactionsExpanded, same);
+                cell.setCollapseArrow(ratio(selected, HIDE_REACTIONS_TOTAL), !hideReactionsExpanded, same,
                         OpenExteraChatsActivity.this::toggleAllHideReactions);
             } else if (position == unlimitedGroupRow) {
                 int selected = unlimitedSelectedCount();
-                cell.setTextAndCheck(getString(R.string.OEChatsUnlimited), selected > 0, true);
-                cell.setCollapseArrow(ratio(selected, UNLIMITED_TOTAL), !unlimitedExpanded, sameGroup(cell, R.string.OEChatsUnlimited),
+                boolean same = sameGroup(cell, R.string.OEChatsUnlimited);
+                cell.setTextAndCheck(getString(R.string.OEChatsUnlimited), selected > 0, true, same);
+                cell.setCollapseArrow(ratio(selected, UNLIMITED_TOTAL), !unlimitedExpanded, same,
                         OpenExteraChatsActivity.this::toggleAllUnlimited);
             } else if (position == quickTransitionGroupRow) {
                 int selected = quickTransitionsSelectedCount();
-                cell.setTextAndCheck(getString(R.string.OEChatsQuickTransitions), selected > 0, quickTransitionExpanded);
-                cell.setCollapseArrow(ratio(selected, QUICK_TRANSITIONS_TOTAL), !quickTransitionExpanded, sameGroup(cell, R.string.OEChatsQuickTransitions),
+                boolean same = sameGroup(cell, R.string.OEChatsQuickTransitions);
+                cell.setTextAndCheck(getString(R.string.OEChatsQuickTransitions), selected > 0, quickTransitionExpanded, same);
+                cell.setCollapseArrow(ratio(selected, QUICK_TRANSITIONS_TOTAL), !quickTransitionExpanded, same,
                         OpenExteraChatsActivity.this::toggleAllQuickTransitions);
             } else if (position == chatMenuGroupRow) {
                 int selected = chatMenuSelectedCount();
-                cell.setTextAndCheck(getString(R.string.ChatMenu), selected > 0, chatMenuExpanded);
-                cell.setCollapseArrow(ratio(selected, CHAT_MENU_TOTAL), !chatMenuExpanded, sameGroup(cell, R.string.ChatMenu),
+                boolean same = sameGroup(cell, R.string.ChatMenu);
+                cell.setTextAndCheck(getString(R.string.ChatMenu), selected > 0, chatMenuExpanded, same);
+                cell.setCollapseArrow(ratio(selected, CHAT_MENU_TOTAL), !chatMenuExpanded, same,
                         OpenExteraChatsActivity.this::toggleAllChatMenu);
             } else if (position == messageMenuGroupRow) {
                 int selected = messageMenuSelectedCount();
-                cell.setTextAndCheck(getString(R.string.MessageMenu), selected > 0, messageMenuExpanded);
-                cell.setCollapseArrow(ratio(selected, MESSAGE_MENU_TOTAL), !messageMenuExpanded, sameGroup(cell, R.string.MessageMenu),
+                boolean same = sameGroup(cell, R.string.MessageMenu);
+                cell.setTextAndCheck(getString(R.string.MessageMenu), selected > 0, messageMenuExpanded, same);
+                cell.setCollapseArrow(ratio(selected, MESSAGE_MENU_TOTAL), !messageMenuExpanded, same,
                         OpenExteraChatsActivity.this::toggleAllMessageMenu);
             } else if (position == mediaViewerMenuGroupRow) {
                 int selected = mediaViewerMenuSelectedCount();
-                cell.setTextAndCheck(getString(R.string.MediaViewerMenu), selected > 0, mediaViewerMenuExpanded);
-                cell.setCollapseArrow(ratio(selected, MEDIA_VIEWER_MENU_TOTAL), !mediaViewerMenuExpanded, sameGroup(cell, R.string.MediaViewerMenu),
+                boolean same = sameGroup(cell, R.string.MediaViewerMenu);
+                cell.setTextAndCheck(getString(R.string.MediaViewerMenu), selected > 0, mediaViewerMenuExpanded, same);
+                cell.setCollapseArrow(ratio(selected, MEDIA_VIEWER_MENU_TOTAL), !mediaViewerMenuExpanded, same,
                         OpenExteraChatsActivity.this::toggleAllMediaViewerMenu);
             } else if (position == actionBarButtonsGroupRow) {
                 int selected = actionBarButtonsSelectedCount();
-                cell.setTextAndCheck(getString(R.string.ActionBarButtons), selected > 0, actionBarButtonsExpanded);
-                cell.setCollapseArrow(ratio(selected, ACTION_BAR_BUTTONS_TOTAL), !actionBarButtonsExpanded, sameGroup(cell, R.string.ActionBarButtons),
+                boolean same = sameGroup(cell, R.string.ActionBarButtons);
+                cell.setTextAndCheck(getString(R.string.ActionBarButtons), selected > 0, actionBarButtonsExpanded, same);
+                cell.setCollapseArrow(ratio(selected, ACTION_BAR_BUTTONS_TOTAL), !actionBarButtonsExpanded, same,
                         OpenExteraChatsActivity.this::toggleAllActionBarButtons);
             } else if (position == extendedSettingsGroupRow) {
                 int selected = cameraSettingsSelected();

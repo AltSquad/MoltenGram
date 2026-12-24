@@ -439,9 +439,21 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
      * notifyDataSetChanged недостаточно.
      */
     private void rebuildRowsAndNotify() {
+        int pos = -1;
+        int offset = 0;
+        if (layoutManager != null) {
+            pos = layoutManager.findFirstVisibleItemPosition();
+            View first = layoutManager.findViewByPosition(pos);
+            if (first != null) {
+                offset = first.getTop() - listView.getPaddingTop();
+            }
+        }
         updateRows();
         if (listAdapter != null) {
             listAdapter.notifyDataSetChanged();
+        }
+        if (layoutManager != null && pos >= 0 && pos < rowCount) {
+            layoutManager.scrollToPositionWithOffset(pos, offset);
         }
     }
 
@@ -1778,32 +1790,40 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                     // идёт в «разрешительных» цветах экрана прав участника.
                     cell.useStandardSwitchColors();
                     if (position == hideAiGroupRow) {
+                        final boolean same = Integer.valueOf(R.string.OEAppearanceHideAi).equals(cell.getTag());
+                        cell.setTag(R.string.OEAppearanceHideAi);
                         cell.setTextAndCheck(getString(R.string.OEAppearanceHideAi),
-                                hideAiSelectedCount() > 0, true);
-                        cell.setCollapseArrow(hideAiSelectedCount() + "/" + HIDE_AI_COUNT, !hideAiExpanded,
+                                hideAiSelectedCount() > 0, true, same);
+                        cell.setCollapseArrow(hideAiSelectedCount() + "/" + HIDE_AI_COUNT, !hideAiExpanded, same,
                                 OpenExteraAppearanceActivity.this::toggleAllHideAiFromCell);
                         break;
                     }
                     if (position == hideSettingsGroupRow) {
+                        final boolean same = Integer.valueOf(R.string.OEAppearanceHideSettingsSections).equals(cell.getTag());
+                        cell.setTag(R.string.OEAppearanceHideSettingsSections);
                         cell.setTextAndCheck(getString(R.string.OEAppearanceHideSettingsSections),
-                                hideSettingsSelectedCount() > 0, hideSettingsExpanded);
-                        cell.setCollapseArrow(hideSettingsSelectedCount() + "/" + HIDE_SETTINGS_COUNT, !hideSettingsExpanded,
+                                hideSettingsSelectedCount() > 0, hideSettingsExpanded, same);
+                        cell.setCollapseArrow(hideSettingsSelectedCount() + "/" + HIDE_SETTINGS_COUNT, !hideSettingsExpanded, same,
                                 OpenExteraAppearanceActivity.this::toggleAllHideSettingsSections);
                         break;
                     }
                     if (position == iosGroupRow) {
+                        final boolean same = Integer.valueOf(R.string.OEAppearanceIosDesign).equals(cell.getTag());
+                        cell.setTag(R.string.OEAppearanceIosDesign);
                         int count = iosSelectedCount();
                         cell.setTextAndCheck(getString(R.string.OEAppearanceIosDesign),
-                                count > 0, true);
-                        cell.setCollapseArrow(count + "/1", !iosExpanded,
+                                count > 0, true, same);
+                        cell.setCollapseArrow(count + "/1", !iosExpanded, same,
                                 OpenExteraAppearanceActivity.this::toggleAllIosStyles);
                         break;
                     }
+                    final boolean same = Integer.valueOf(R.string.OEAppearanceMaterialDesign3).equals(cell.getTag());
+                    cell.setTag(R.string.OEAppearanceMaterialDesign3);
                     cell.setTextAndCheck(getString(R.string.OEAppearanceMaterialDesign3),
-                            md3SelectedCount() > 0, true);
+                            md3SelectedCount() > 0, true, same);
                     // Правая зона (76 dp за разделителем) — сам переключатель, как у exteraGram:
                     // туда уходит клик по мастер-тумблеру. Тело строки сворачивает группу.
-                    cell.setCollapseArrow(md3SelectedCount() + "/" + MD3_STYLE_COUNT, !md3Expanded,
+                    cell.setCollapseArrow(md3SelectedCount() + "/" + MD3_STYLE_COUNT, !md3Expanded, same,
                             OpenExteraAppearanceActivity.this::toggleAllMd3StylesFromCell);
                     break;
                 }
@@ -2354,11 +2374,19 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         if (avatarCornersPreviewCell != null) {
             avatarCornersPreviewCell.invalidate();
         }
-        // Перезапуск не нужен: все стили читаются при отрисовке или при создании вьюх.
+        // Перезапуск текущего экрана не нужен: пересборка фрагмента сбрасывает скролл и ломает анимацию переключателя.
         rebuildAll();
-        rebuildRowsAndNotify();
-        if (parentLayout != null) {
-            parentLayout.rebuildFragments(org.telegram.ui.ActionBar.INavigationLayout.REBUILD_FLAG_REBUILD_LAST);
+        if (listAdapter != null && md3GroupRow >= 0) {
+            if (md3Expanded) {
+                listAdapter.notifyItemRangeChanged(md3GroupRow, MD3_STYLE_COUNT + 1);
+            } else {
+                listAdapter.notifyItemChanged(md3GroupRow);
+            }
+        }
+        if (listView != null) {
+            for (int i = 0; i < listView.getChildCount(); i++) {
+                invalidateSwitchesRecursive(listView.getChildAt(i));
+            }
         }
     }
 
