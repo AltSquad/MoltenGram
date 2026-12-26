@@ -54,6 +54,13 @@ public final class LiquidGlassConfig {
         return Build.VERSION.SDK_INT >= 33 && glassOn && LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS);
     }
 
+    public static boolean isMaterialGlassComposeEnabled() {
+        return Build.VERSION.SDK_INT >= 34 && materialGlassCompose;
+    }
+
+    public static boolean materialGlassCompose = false;
+    public static int glassClarity = 50; // 0 = Clear, 100 = Tinted (iOS 26.1 style)
+    public static boolean glassAdvancedOpen = false;
     public static boolean glassOn = false;
     public static int glassThickness = 75;
     public static int glassRefraction = 35;
@@ -101,7 +108,9 @@ public final class LiquidGlassConfig {
                         editor.putBoolean(PREFIX + "liquidControls", false);
                     }
                     if (savedVer < 3) {
-                        editor.putBoolean(PREFIX + "glassOn", false);
+                        editor.putBoolean(PREFIX + "materialGlassCompose", false)
+            .putInt(PREFIX + "glassClarity", 50)
+            .putBoolean(PREFIX + "glassOn", false);
                     }
                     if (savedVer < 4) {
                         editor.putInt(PREFIX + "glassRim", 0);
@@ -122,6 +131,8 @@ public final class LiquidGlassConfig {
 
     public static void reload() {
         final SharedPreferences p = prefs();
+        materialGlassCompose = p.getBoolean(PREFIX + "materialGlassCompose", false);
+        glassClarity = p.getInt(PREFIX + "glassClarity", 50);
         glassOn = p.getBoolean(PREFIX + "glassOn", false);
         glassThickness = p.getInt(PREFIX + "glassThickness", 75);
         glassRefraction = p.getInt(PREFIX + "glassRefraction", 35);
@@ -150,7 +161,9 @@ public final class LiquidGlassConfig {
     }
 
     private static void writeGlassDefaults(SharedPreferences.Editor editor) {
-        editor.putBoolean(PREFIX + "glassOn", false)
+        editor.putBoolean(PREFIX + "materialGlassCompose", false)
+            .putInt(PREFIX + "glassClarity", 50)
+            .putBoolean(PREFIX + "glassOn", false)
             .putInt(PREFIX + "glassThickness", 75)
             .putInt(PREFIX + "glassRefraction", 35)
             .putInt(PREFIX + "glassIndex", 130)
@@ -199,6 +212,53 @@ public final class LiquidGlassConfig {
         reload();
         notifyChanged();
         scheduleThemeBroadcast("glassTint".equals(key));
+    }
+
+    /**
+     * Single iOS 26.1-style Clear <-> Tinted slider (0 = ultra-clear refracting glass, 100 = soft tinted frosted glass).
+     * Drives both native blur3 glass and Compose :materialglass parameters together.
+     */
+    public static void applyGlassClarity(int clarity) {
+        final int c = Math.max(0, Math.min(100, clarity));
+        final float t = c / 100f;
+        final int opacity = Math.round(18f + (82f - 18f) * t);
+        final int blur = Math.round(15f + (180f - 15f) * t);
+        final int refraction = Math.round(140f + (55f - 140f) * t);
+        final int thickness = Math.round(105f + (70f - 105f) * t);
+        final int dispersion = Math.round(65f + (15f - 65f) * t);
+        final int rim = Math.round(35f + (15f - 35f) * t);
+        prefs().edit()
+                .putInt(PREFIX + "glassClarity", c)
+                .putInt(PREFIX + "glassOpacity", opacity)
+                .putInt(PREFIX + "glassBlur", blur)
+                .putInt(PREFIX + "glassRefraction", refraction)
+                .putInt(PREFIX + "glassThickness", thickness)
+                .putInt(PREFIX + "glassDispersion", dispersion)
+                .putInt(PREFIX + "glassRim", rim)
+                .apply();
+        reload();
+        notifyChanged();
+        scheduleThemeBroadcast(false);
+    }
+
+    public static float materialGlassTintAlpha() {
+        return Math.max(0.18f, Math.min(0.92f, 0.22f + (glassOpacity / 100f) * 0.72f));
+    }
+
+    public static float materialGlassBlurDp() {
+        return Math.max(0f, Math.min(14f, glassBlur / 22f));
+    }
+
+    public static float materialGlassStrength() {
+        return Math.max(0f, Math.min(240f, glassRefraction * 1.15f));
+    }
+
+    public static float materialGlassAberration() {
+        return Math.max(0f, Math.min(80f, glassDispersion * 0.85f));
+    }
+
+    public static float materialGlassBevelScale() {
+        return Math.max(0.4f, Math.min(2.0f, glassThickness / 100f));
     }
 
     public static void putBoolean(String key, boolean value) {

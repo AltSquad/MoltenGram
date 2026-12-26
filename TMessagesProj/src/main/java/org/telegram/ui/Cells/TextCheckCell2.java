@@ -195,6 +195,7 @@ public class TextCheckCell2 extends FrameLayout {
         textView.setText(text);
         isMultiline = false;
         checkBox.setChecked(checked, animated);
+        app.exteraless.glass.MaterialGlassSwitchHost.sync(this, checkBox, true);
         needDivider = divider;
         valueTextView.setVisibility(GONE);
         LayoutParams layoutParams = (LayoutParams) textView.getLayoutParams();
@@ -208,6 +209,7 @@ public class TextCheckCell2 extends FrameLayout {
         textView.setText(text);
         valueTextView.setText(value);
         checkBox.setChecked(checked, false);
+        app.exteraless.glass.MaterialGlassSwitchHost.sync(this, checkBox, true);
         needDivider = divider;
         valueTextView.setVisibility(VISIBLE);
         isMultiline = multiline;
@@ -234,6 +236,7 @@ public class TextCheckCell2 extends FrameLayout {
     @Override
     public void setEnabled(boolean value) {
         super.setEnabled(value);
+        app.exteraless.glass.MaterialGlassSwitchHost.syncEnabled(this, value);
         textView.clearAnimation();
         valueTextView.clearAnimation();
         checkBox.clearAnimation();
@@ -284,6 +287,7 @@ public class TextCheckCell2 extends FrameLayout {
 
     public void setChecked(boolean checked) {
         checkBox.setChecked(checked, true);
+        app.exteraless.glass.MaterialGlassSwitchHost.syncChecked(this, checkBox, checked);
     }
 
     public void setIcon(int icon) {

@@ -158,6 +158,7 @@ public class NotificationsCheckCell extends FrameLayout {
             ThemeBind.colorFilter(imageView, Theme.key_dialogIcon, PorterDuff.Mode.MULTIPLY);
         }
         checkBox.setChecked(checked, iconType, animationsEnabled);
+        app.exteraless.glass.MaterialGlassSwitchHost.sync(this, checkBox, true);
         setMultiline(multiline);
         if (isMultiline) {
             multilineValueTextView.setText(value);
@@ -196,10 +197,12 @@ public class NotificationsCheckCell extends FrameLayout {
 
     public void setChecked(boolean checked) {
         checkBox.setChecked(checked, true);
+        app.exteraless.glass.MaterialGlassSwitchHost.syncChecked(this, checkBox, checked);
     }
 
     public void setChecked(boolean checked, int iconType) {
         checkBox.setChecked(checked, iconType, true);
+        app.exteraless.glass.MaterialGlassSwitchHost.syncChecked(this, checkBox, checked);
     }
 
     public boolean isChecked() {

@@ -1121,7 +1121,75 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
     }
 
+    public boolean performItemClickFromChild(View child) {
+        if (child == null) {
+            return false;
+        }
+        int position = useLayoutPositionOnClick ? getChildLayoutPosition(child) : getChildAdapterPosition(child);
+        if (position == NO_POSITION) {
+            return false;
+        }
+        try {
+            child.playSoundEffect(SoundEffectConstants.CLICK);
+        } catch (Exception ignore) {}
+        child.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_CLICKED);
+        if (onItemClickListener != null) {
+            onItemClickListener.onItemClick(child, position);
+            return true;
+        } else if (onItemClickListenerExtended != null) {
+            onItemClickListenerExtended.onItemClick(child, position, child.getWidth() / 2f, child.getHeight() / 2f);
+            return true;
+        }
+        return false;
+    }
+
+    private static View findDirectSwitchTarget(ViewGroup root, float x, float y) {
+        final int pad = AndroidUtilities.dp(10);
+        final int count = root.getChildCount();
+        for (int i = count - 1; i >= 0; i--) {
+            final View child = root.getChildAt(i);
+            if (child.getVisibility() != VISIBLE || !child.isEnabled()) {
+                continue;
+            }
+            final float cx = x - child.getLeft() - child.getTranslationX();
+            final float cy = y - child.getTop() - child.getTranslationY();
+            if ("MG_COMPOSE_SWITCH".equals(child.getTag())) {
+                if (cx >= -pad && cx <= child.getWidth() + pad && cy >= -pad && cy <= child.getHeight() + pad) {
+                    return child;
+                }
+            } else if (child instanceof Switch) {
+                if (cx >= -pad && cx <= child.getWidth() + pad && cy >= -pad && cy <= child.getHeight() + pad) {
+                    return child;
+                }
+            } else if (child instanceof ViewGroup) {
+                View nested = findDirectSwitchTarget((ViewGroup) child, cx, cy);
+                if (nested != null) {
+                    return nested;
+                }
+            }
+        }
+        return null;
+    }
+
     private class RecyclerListViewItemClickListener implements OnItemTouchListener {
+        private Switch pressedSwitchView;
+        private View pressedSwitchHost;
+        private int pressedSwitchPosition = -1;
+        private float switchDownX;
+        private float switchDownY;
+        private boolean switchDragged;
+        private float switchStartProgress;
+
+        private void cancelSwitchPress() {
+            if (pressedSwitchView != null) {
+                pressedSwitchView.clearDragProgress();
+                pressedSwitchView.setPressed(false);
+                pressedSwitchView = null;
+            }
+            pressedSwitchHost = null;
+            pressedSwitchPosition = -1;
+            switchDragged = false;
+        }
 
         public RecyclerListViewItemClickListener(Context context) {
             gestureDetector = new GestureDetectorFixDoubleTap(context, new GestureDetectorFixDoubleTap.OnGestureListener() {
@@ -1272,6 +1340,30 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                     float x = event.getX() - currentChildView.getLeft();
                     float y = event.getY() - currentChildView.getTop();
                     ViewGroup viewGroup = (ViewGroup) currentChildView;
+                    View directSwitch = findDirectSwitchTarget(viewGroup, x, y);
+                    if (directSwitch != null) {
+                        if ("MG_COMPOSE_SWITCH".equals(directSwitch.getTag())) {
+                            // Let Compose GlassSwitch handle its own canonical press/squish/drag directly.
+                            currentChildView = null;
+                            selectorRect.setEmpty();
+                            return false;
+                        }
+                        if (directSwitch instanceof Switch && currentChildView.isEnabled()) {
+                            pressedSwitchView = (Switch) directSwitch;
+                            pressedSwitchHost = currentChildView;
+                            pressedSwitchPosition = useLayoutPositionOnClick
+                                    ? view.getChildLayoutPosition(currentChildView)
+                                    : view.getChildAdapterPosition(currentChildView);
+                            switchDownX = ex;
+                            switchDownY = ey;
+                            switchDragged = false;
+                            switchStartProgress = pressedSwitchView.isChecked() ? 1f : 0f;
+                            pressedSwitchView.setPressed(true);
+                            selectorRect.setEmpty();
+                            currentChildView = null;
+                            return false;
+                        }
+                    }
                     final int count = viewGroup.getChildCount();
                     for (int i = count - 1; i >= 0; i--) {
                         final View child = viewGroup.getChildAt(i);
@@ -1298,6 +1390,56 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                     }
                     childEvent.recycle();
                 }
+            }
+
+            if (pressedSwitchView != null) {
+                if (!isScrollIdle || action == MotionEvent.ACTION_CANCEL) {
+                    cancelSwitchPress();
+                    return false;
+                }
+                if (action == MotionEvent.ACTION_MOVE) {
+                    float dx = event.getX() - switchDownX;
+                    float dy = event.getY() - switchDownY;
+                    int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+                    if (!switchDragged) {
+                        if (Math.abs(dy) > slop && Math.abs(dy) >= Math.abs(dx)) {
+                            cancelSwitchPress();
+                            return false;
+                        }
+                        if (Math.abs(dx) > Math.max(AndroidUtilities.dp(6), slop * 0.6f) && Math.abs(dx) > Math.abs(dy)) {
+                            switchDragged = true;
+                            pressedSwitchView.setDragProgress(switchStartProgress + dx / AndroidUtilities.dp(24f));
+                            return true;
+                        }
+                    } else {
+                        pressedSwitchView.setDragProgress(switchStartProgress + dx / AndroidUtilities.dp(24f));
+                        return true;
+                    }
+                    return false;
+                }
+                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) {
+                    final Switch sw = pressedSwitchView;
+                    final View host = pressedSwitchHost;
+                    final int pos = pressedSwitchPosition;
+                    final boolean dragged = switchDragged;
+                    final float finalP = sw.getDragProgress();
+                    final boolean wasChecked = sw.isChecked();
+                    cancelSwitchPress();
+                    final boolean shouldToggle = !dragged || (finalP >= 0.5f) != wasChecked;
+                    if (shouldToggle && host != null && pos != -1) {
+                        try {
+                            host.playSoundEffect(SoundEffectConstants.CLICK);
+                        } catch (Exception ignore) {}
+                        host.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_CLICKED);
+                        if (onItemClickListener != null) {
+                            onItemClickListener.onItemClick(host, pos);
+                        } else if (onItemClickListenerExtended != null) {
+                            onItemClickListenerExtended.onItemClick(host, pos, event.getX() - host.getX(), event.getY() - host.getY());
+                        }
+                    }
+                    return false;
+                }
+                return false;
             }
 
             if (currentChildView != null && !interceptedByChild) {
@@ -1362,7 +1504,33 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
 
         @Override
         public void onTouchEvent(RecyclerView view, MotionEvent event) {
-
+            if (pressedSwitchView == null) {
+                return;
+            }
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_MOVE) {
+                float dx = event.getX() - switchDownX;
+                pressedSwitchView.setDragProgress(switchStartProgress + dx / AndroidUtilities.dp(24f));
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP || action == MotionEvent.ACTION_CANCEL) {
+                final Switch sw = pressedSwitchView;
+                final View host = pressedSwitchHost;
+                final int pos = pressedSwitchPosition;
+                final boolean dragged = switchDragged;
+                final float finalP = sw.getDragProgress();
+                final boolean wasChecked = sw.isChecked();
+                cancelSwitchPress();
+                if (action != MotionEvent.ACTION_CANCEL && (!dragged || (finalP >= 0.5f) != wasChecked) && host != null && pos != -1) {
+                    try {
+                        host.playSoundEffect(SoundEffectConstants.CLICK);
+                    } catch (Exception ignore) {}
+                    host.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_CLICKED);
+                    if (onItemClickListener != null) {
+                        onItemClickListener.onItemClick(host, pos);
+                    } else if (onItemClickListenerExtended != null) {
+                        onItemClickListenerExtended.onItemClick(host, pos, event.getX() - host.getX(), event.getY() - host.getY());
+                    }
+                }
+            }
         }
 
         @Override

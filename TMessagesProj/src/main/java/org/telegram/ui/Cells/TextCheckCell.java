@@ -149,6 +149,7 @@ public class TextCheckCell extends FrameLayout {
     public void setEnabled(boolean enabled) {
         super.setEnabled(enabled);
         checkBox.setEnabled(enabled);
+        app.exteraless.glass.MaterialGlassSwitchHost.syncEnabled(this, enabled);
     }
 
     public void setCheckBoxIcon(int icon) {
@@ -250,6 +251,7 @@ public class TextCheckCell extends FrameLayout {
         if (checkBox != null) {
             checkBox.setVisibility(View.VISIBLE);
             checkBox.setChecked(checked, attached);
+            app.exteraless.glass.MaterialGlassSwitchHost.sync(this, checkBox, true);
         } else {
             checkBoxSquare.setVisibility(View.VISIBLE);
             checkBoxSquare.setChecked(checked,false);
@@ -287,6 +289,7 @@ public class TextCheckCell extends FrameLayout {
 
         removeView(checkBox);
         addView(checkBox, LayoutHelper.createFrame(52, 32, (LocaleController.isRTL ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL, 22, 0, 16, 0));
+        app.exteraless.glass.MaterialGlassSwitchHost.sync(this, checkBox, checkBox.getVisibility() == View.VISIBLE);
     }
 
     public void setColors(int key, int switchKey, int switchKeyChecked, int switchThumb, int switchThumbChecked) {
@@ -309,9 +312,8 @@ public class TextCheckCell extends FrameLayout {
 
     @Override
     public void setPressed(boolean pressed) {
-        if (drawCheckRipple && checkBox != null) {
-            checkBox.setDrawRipple(pressed);
-        }
+        // Direct press on the switch itself is handled canonically by RecyclerListView / Compose GlassSwitch;
+        // pressing the row body only shows the row's own selector without falsely expanding the knob.
         super.setPressed(pressed);
     }
 
@@ -334,6 +336,7 @@ public class TextCheckCell extends FrameLayout {
         if (checkBox != null) {
             checkBox.setVisibility(View.VISIBLE);
             checkBox.setChecked(checked, false);
+            app.exteraless.glass.MaterialGlassSwitchHost.sync(this, checkBox, true);
         } else {
             checkBoxSquare.setVisibility(View.VISIBLE);
             checkBoxSquare.setChecked(checked,false);
@@ -386,6 +389,7 @@ public class TextCheckCell extends FrameLayout {
         textView.setText(text);
         valueTextView.setText(value);
         checkBox.setVisibility(View.GONE);
+        app.exteraless.glass.MaterialGlassSwitchHost.sync(this, checkBox, false);
         needDivider = divider;
         valueTextView.setVisibility(VISIBLE);
         wrapText = false;
@@ -416,6 +420,7 @@ public class TextCheckCell extends FrameLayout {
             animators.add(ObjectAnimator.ofFloat(textView, View.ALPHA, value ? 1.0f : 0.5f));
             if (checkBox != null) {
                 animators.add(ObjectAnimator.ofFloat(checkBox, View.ALPHA, value ? 1.0f : 0.5f));
+                app.exteraless.glass.MaterialGlassSwitchHost.syncEnabled(this, value);
             } else {
                 animators.add(ObjectAnimator.ofFloat(checkBoxSquare, "alpha", value ? 1.0f : 0.5f));
             }
@@ -425,6 +430,9 @@ public class TextCheckCell extends FrameLayout {
         } else {
             textView.setAlpha(value ? 1.0f : 0.5f);
             (checkBox != null ? checkBox : checkBoxSquare).setAlpha(value ? 1.0f : 0.5f);
+            if (checkBox != null) {
+                app.exteraless.glass.MaterialGlassSwitchHost.syncEnabled(this, value);
+            }
             if (valueTextView.getVisibility() == VISIBLE) {
                 valueTextView.setAlpha(value ? 1.0f : 0.5f);
             }
@@ -434,6 +442,7 @@ public class TextCheckCell extends FrameLayout {
     public void setChecked(boolean checked) {
         if (checkBox != null) {
             checkBox.setChecked(checked, true);
+            app.exteraless.glass.MaterialGlassSwitchHost.syncChecked(this, checkBox, checked);
         } else {
             checkBoxSquare.setChecked(checked,true);
         }

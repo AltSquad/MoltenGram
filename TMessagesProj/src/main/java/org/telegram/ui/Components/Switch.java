@@ -78,6 +78,7 @@ public class Switch extends View implements Theme.Colorable {
     private RectF rectF;
     private final android.graphics.Path checkPath = new android.graphics.Path();
 
+    private float dragProgress = -1f;
     private float progress;
     private static final FloatPropertyCompat<Switch> PROGRESS_PROPERTY = new FloatPropertyCompat<Switch>("progress") {
         @Override
@@ -176,7 +177,7 @@ public class Switch extends View implements Theme.Colorable {
 
     @Keep
     public float getProgress() {
-        return progress;
+        return dragProgress >= 0f ? dragProgress : progress;
     }
 
     @Keep
@@ -277,7 +278,7 @@ public class Switch extends View implements Theme.Colorable {
             rippleDrawable.setCallback(this);
         }
         if (Build.VERSION.SDK_INT >= 23) {
-            rippleDrawable.setRadius(isMaterial3SwitchStyle() ? app.exteraless.appearance.Material3SwitchHelper.stateLayerRadius() : AndroidUtilities.dp(18));
+            rippleDrawable.setRadius(isExteraSwitchStyle() ? app.exteraless.appearance.Material3SwitchHelper.stateLayerRadius() : AndroidUtilities.dp(18));
         }
         if (isChecked && colorSet != 2 || !isChecked && colorSet != 1) {
             int color = Theme.getColor(isChecked ? Theme.key_switchTrackBlueSelectorChecked : Theme.key_switchTrackBlueSelector, resourcesProvider);
@@ -293,8 +294,42 @@ public class Switch extends View implements Theme.Colorable {
             rippleDrawable.setHotspot(isChecked ? 0 : AndroidUtilities.dp(100), AndroidUtilities.dp(18));
         }
         rippleDrawable.setState(value ? pressedState : StateSet.NOTHING);
-        animatorPressed.setValue(value && isMaterial3SwitchStyle(), attachedToWindow);
+        animatorPressed.setValue(value, attachedToWindow);
         invalidate();
+    }
+
+    @Override
+    public void setPressed(boolean pressed) {
+        if (isPressed() == pressed && drawRipple == pressed) {
+            return;
+        }
+        super.setPressed(pressed);
+        animatorPressed.setValue(pressed, attachedToWindow);
+        setDrawRipple(pressed);
+        invalidate();
+    }
+
+    public void setDragProgress(float value) {
+        final float clamped = Utilities.clamp01(value);
+        if (dragProgress != clamped) {
+            dragProgress = clamped;
+            invalidate();
+        }
+    }
+
+    public float getDragProgress() {
+        return dragProgress;
+    }
+
+    public void clearDragProgress() {
+        if (dragProgress >= 0f) {
+            dragProgress = -1f;
+            invalidate();
+        }
+    }
+
+    public boolean isDragging() {
+        return dragProgress >= 0f;
     }
 
     @Override
@@ -618,7 +653,8 @@ public class Switch extends View implements Theme.Colorable {
         final float left = (w - trackW) / 2f, top = (h - trackH) / 2f;
         solegramTrack.set(left, top, left + trackW, top + trackH);
 
-        final float active = solegramActive.set((checkAnimator != null || isPressed()) ? 1f : 0f);
+        final float pp = Utilities.clamp01(dragProgress >= 0f ? dragProgress : progress);
+        final float active = solegramActive.set((checkAnimator != null || isPressed() || dragProgress >= 0f) ? 1f : 0f);
         final float inset = AndroidUtilities.dpf2(2);
         final float restH = trackH - inset * 2f, restW = restH * 1.42f;
         final float from = left + inset + restW / 2f, to = left + trackW - inset - restW / 2f;
@@ -628,7 +664,7 @@ public class Switch extends View implements Theme.Colorable {
         final float stretch = solegramStretchStep();
         final float thumbW = restW * scale * (1f + stretch), thumbH = restH * scale * (1f - stretch * 0.22f);
         final float halfW = thumbW / 2f;
-        final float cx = Math.max(halfW, Math.min(w - halfW, from + (to - from) * progress));
+        final float cx = Math.max(halfW, Math.min(w - halfW, from + (to - from) * pp));
         canvas.save();
         app.exteraless.glass.LiquidControls.clipOutThumb(canvas, cx, h / 2f, thumbW, thumbH);
         solegramDrawTrack(canvas, trackH / 2f);
@@ -738,11 +774,12 @@ public class Switch extends View implements Theme.Colorable {
             return;
         }
 
+        final float drawProgress = dragProgress >= 0f ? dragProgress : progress;
         int width = AndroidUtilities.dp(31);
         int thumb = AndroidUtilities.dp(20);
         int x = (getMeasuredWidth() - width) / 2;
         float y = (getMeasuredHeight() - AndroidUtilities.dpf2(14)) / 2;
-        int tx = x + AndroidUtilities.dp(7) + (int) (AndroidUtilities.dp(17) * progress);
+        int tx = x + AndroidUtilities.dp(7) + (int) (AndroidUtilities.dp(17) * drawProgress);
         int ty = getMeasuredHeight() / 2;
 
 
@@ -780,7 +817,7 @@ public class Switch extends View implements Theme.Colorable {
             } else if (overrideColorProgress == 2) {
                 colorProgress = a == 0 ? 1 : 0;
             } else {
-                colorProgress = progress;
+                colorProgress = dragProgress >= 0f ? dragProgress : progress;
             }
 
             color1 = processColor(Theme.getColor(trackColorKey, resourcesProvider));
@@ -835,7 +872,7 @@ public class Switch extends View implements Theme.Colorable {
             } else if (overrideColorProgress == 2) {
                 colorProgress = a == 0 ? 1 : 0;
             } else {
-                colorProgress = progress;
+                colorProgress = dragProgress >= 0f ? dragProgress : progress;
             }
 
             color1 = Theme.getColor(thumbColorKey, resourcesProvider);
@@ -936,10 +973,11 @@ public class Switch extends View implements Theme.Colorable {
             drawExteraSwitch(canvas, switchStyle);
             return;
         }
+        final float drawProgress = dragProgress >= 0f ? dragProgress : progress;
         int width = dp(36);
         int x = (getMeasuredWidth() - width) / 2;
         float y = (getMeasuredHeight() - dpf2(14)) / 2;
-        int tx = x + dp(7) + (int) (dp(18) * progress);
+        int tx = x + dp(7) + (int) (dp(18) * drawProgress);
         int thumbTx = Utilities.clamp(tx, x + width + dp(2), x + dp(10));
         int ty = getMeasuredHeight() / 2;
 
@@ -1068,7 +1106,7 @@ public class Switch extends View implements Theme.Colorable {
             alphaSave = -1;
         }
 
-        final float pp = Utilities.clamp01(progress);
+        final float pp = Utilities.clamp01(dragProgress >= 0f ? dragProgress : progress);
 
         // Center switch on the view
         final float midX = measuredWidth / 2f;
@@ -1175,13 +1213,15 @@ public class Switch extends View implements Theme.Colorable {
             canvas.drawRoundRect(rectF, trackRadius - inset, trackRadius - inset, googleBorderPaint);
         }
 
-        // Thumb metrics:
+        // Thumb metrics (official Material 3 spec):
         // OFF: 16dp diameter (8dp radius) centered inside 32dp track height (margin 8dp)
-        // ON: 24dp diameter (12dp radius) - full height thumb leaving 4dp margin (expands when active)
-        final float pressedGrow = dpf2(1.5f) * scale * animatorPressed.getFloatValue();
+        // ON: 24dp diameter (12dp radius) leaving 4dp margin
+        // PRESSED/HELD: 28dp diameter (14dp radius) centered inside 40dp circular state layer
+        final float pressedFactor = Utilities.clamp01(animatorPressed.getFloatValue());
         final float thumbOffR = dpf2(8f) * scale;
         final float thumbOnR = dpf2(12f) * scale;
-        final float thumbR = thumbOffR + (thumbOnR - thumbOffR) * pp + pressedGrow;
+        final float restThumbR = thumbOffR + (thumbOnR - thumbOffR) * pp;
+        final float thumbR = restThumbR + (dpf2(14f) * scale - restThumbR) * pressedFactor;
 
         final float marginOff = dpf2(8f) * scale;
         final float marginOn = dpf2(4f) * scale;
@@ -1190,9 +1230,9 @@ public class Switch extends View implements Theme.Colorable {
         final float thumbX = thumbMinX + (thumbMaxX - thumbMinX) * pp;
         final float thumbY = midY;
 
-        // Ripple feedback
+        // State layer halo / ripple feedback (official 40dp diameter / 20dp radius)
         if (rippleDrawable != null) {
-            int ripR = (int) (dp(18) * scale);
+            int ripR = (int) (dp(20) * scale);
             rippleDrawable.setBounds((int) (thumbX - ripR), (int) (thumbY - ripR), (int) (thumbX + ripR), (int) (thumbY + ripR));
             rippleDrawable.draw(canvas);
         }
@@ -1207,8 +1247,8 @@ public class Switch extends View implements Theme.Colorable {
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(currentThumbColor);
 
-        // Subtle stretch during fast movement
-        final float stretch = dpf2(2.0f) * scale * (1f - Math.abs(pp * 2f - 1f));
+        // Subtle stretch during movement, relaxed while held down
+        final float stretch = dpf2(2.0f) * scale * (1f - Math.abs(pp * 2f - 1f)) * (1f - pressedFactor);
         rectF.set(thumbX - thumbR - stretch, thumbY - thumbR, thumbX + thumbR + stretch, thumbY + thumbR);
         canvas.drawRoundRect(rectF, thumbR, thumbR, paint);
 
@@ -1265,7 +1305,7 @@ public class Switch extends View implements Theme.Colorable {
         } else if (overrideColorProgress == 2) {
             return layer == 0 ? 1 : 0;
         }
-        return progress;
+        return dragProgress >= 0f ? dragProgress : progress;
     }
 
     private int lerpColor(int color1, int color2, float progress) {

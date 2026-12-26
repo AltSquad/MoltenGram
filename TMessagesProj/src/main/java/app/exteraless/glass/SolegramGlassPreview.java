@@ -65,6 +65,7 @@ public class SolegramGlassPreview extends FrameLayout {
     private final LinearLayoutManager layoutManager;
     private final ActionBar actionBar;
     private final FragmentSearchField searchField;
+    private android.view.View composePreviewBar;
     private final ViewPositionWatcher positionWatcher;
     private final GlassSourceColor sourceColor = new GlassSourceColor();
     private final GlassSourceRenderNode sourceGlass;
@@ -135,6 +136,14 @@ public class SolegramGlassPreview extends FrameLayout {
         searchField.editText.setCursorVisible(false);
         addView(searchField, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.TOP, 7, 6 + 56 + 2, 7, 0));
 
+        if (Build.VERSION.SDK_INT >= 34) {
+            composePreviewBar = MaterialGlassPreviewHost.create(this, this, () -> sourceGlass);
+            if (composePreviewBar != null) {
+                addView(composePreviewBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
+                composePreviewBar.setVisibility(LiquidGlassConfig.isMaterialGlassComposeEnabled() ? VISIBLE : GONE);
+            }
+        }
+
         setupGlass();
         updateColors();
     }
@@ -166,6 +175,10 @@ public class SolegramGlassPreview extends FrameLayout {
         actionBar.invalidate();
         searchField.invalidate();
         invalidateGlass();
+        if (composePreviewBar != null) {
+            composePreviewBar.setVisibility(LiquidGlassConfig.isMaterialGlassComposeEnabled() ? VISIBLE : GONE);
+            composePreviewBar.invalidate();
+        }
     }
 
     private final Runnable rebuild = this::setupGlass;
@@ -198,6 +211,9 @@ public class SolegramGlassPreview extends FrameLayout {
         invalidate();
         actionBar.invalidate();
         searchField.invalidate();
+        if (composePreviewBar != null && composePreviewBar.getVisibility() == VISIBLE) {
+            composePreviewBar.invalidate();
+        }
     }
 
     @Override
@@ -209,6 +225,10 @@ public class SolegramGlassPreview extends FrameLayout {
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         super.onLayout(changed, left, top, right, bottom);
         invalidateGlass();
+        if (composePreviewBar != null) {
+            composePreviewBar.setVisibility(LiquidGlassConfig.isMaterialGlassComposeEnabled() ? VISIBLE : GONE);
+            composePreviewBar.invalidate();
+        }
     }
 
     private int syncedVersion = Integer.MIN_VALUE, syncedBackground;
@@ -247,7 +267,8 @@ public class SolegramGlassPreview extends FrameLayout {
         switch (ev.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 touchStartY = lastTouchY = ev.getY();
-                ownsDrag = ev.getY() > searchField.getBottom();
+                ownsDrag = ev.getY() > searchField.getBottom()
+                        && (composePreviewBar == null || composePreviewBar.getVisibility() != VISIBLE || ev.getY() < composePreviewBar.getTop());
                 if (getParent() != null) {
                     getParent().requestDisallowInterceptTouchEvent(ownsDrag);
                 }

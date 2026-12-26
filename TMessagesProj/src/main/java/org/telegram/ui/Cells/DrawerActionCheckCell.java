@@ -93,6 +93,7 @@ public class DrawerActionCheckCell extends FrameLayout {
     public void setTextAndCheck(String text, boolean checked, boolean divider) {
         textView.setText(text);
         checkBox.setChecked(checked, false);
+        app.exteraless.glass.MaterialGlassSwitchHost.sync(this, checkBox, true);
         LayoutParams layoutParams = (LayoutParams) textView.getLayoutParams();
         layoutParams.height = LayoutParams.MATCH_PARENT;
         layoutParams.topMargin = 0;
@@ -114,9 +115,6 @@ public class DrawerActionCheckCell extends FrameLayout {
 
     @Override
     public void setPressed(boolean pressed) {
-        if (drawCheckRipple) {
-            checkBox.setDrawRipple(pressed);
-        }
         super.setPressed(pressed);
     }
 
@@ -148,6 +146,7 @@ public class DrawerActionCheckCell extends FrameLayout {
 
     public void setChecked(boolean checked) {
         checkBox.setChecked(checked, true);
+        app.exteraless.glass.MaterialGlassSwitchHost.syncChecked(this, checkBox, checked);
     }
 
     public boolean isChecked() {

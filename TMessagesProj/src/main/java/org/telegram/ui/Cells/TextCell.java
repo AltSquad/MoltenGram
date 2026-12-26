@@ -239,6 +239,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         super.setEnabled(enabled);
         if (checkBox != null) {
             checkBox.setEnabled(enabled);
+            app.exteraless.glass.MaterialGlassSwitchHost.syncEnabled(this, enabled);
         }
         if (animated) {
             textView.animate().alpha(enabled ? 1.0f : 0.5f).start();
@@ -406,6 +407,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         subtitleView.setVisibility(GONE);
         if (checkBox != null) {
             checkBox.setVisibility(GONE);
+            app.exteraless.glass.MaterialGlassSwitchHost.sync(this, checkBox, false);
         }
         imageView.setImageDrawable(null);
         iconKeyColors = false;
@@ -569,6 +571,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         setWillNotDraw(!needDivider);
         if (checkBox != null) {
             checkBox.setVisibility(GONE);
+            app.exteraless.glass.MaterialGlassSwitchHost.sync(this, checkBox, false);
         }
         if (emojiDrawable != null) {
             emojiDrawable.set((Drawable) null, false);
@@ -593,6 +596,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         setWillNotDraw(!needDivider);
         if (checkBox != null) {
             checkBox.setVisibility(GONE);
+            app.exteraless.glass.MaterialGlassSwitchHost.sync(this, checkBox, false);
         }
         if (emojiDrawable != null) {
             emojiDrawable.set((Drawable) null, false);
@@ -616,6 +620,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         if (checkBox != null) {
             checkBox.setVisibility(VISIBLE);
             checkBox.setChecked(checked, false);
+            app.exteraless.glass.MaterialGlassSwitchHost.sync(this, checkBox, true);
         }
         needDivider = divider;
         setWillNotDraw(!needDivider);
@@ -642,6 +647,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         setWillNotDraw(!needDivider);
         if (checkBox != null) {
             checkBox.setVisibility(GONE);
+            app.exteraless.glass.MaterialGlassSwitchHost.sync(this, checkBox, false);
         }
         if (emojiDrawable != null) {
             emojiDrawable.set((Drawable) null, false);
@@ -662,6 +668,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         setWillNotDraw(!needDivider);
         if (checkBox != null) {
             checkBox.setVisibility(GONE);
+            app.exteraless.glass.MaterialGlassSwitchHost.sync(this, checkBox, false);
         }
         if (emojiDrawable != null) {
             emojiDrawable.set((Drawable) null, false);
@@ -695,6 +702,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         setWillNotDraw(!needDivider);
         if (checkBox != null) {
             checkBox.setVisibility(GONE);
+            app.exteraless.glass.MaterialGlassSwitchHost.sync(this, checkBox, false);
         }
         if (emojiDrawable != null) {
             emojiDrawable.set((Drawable) null, false);
@@ -753,6 +761,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         if (checkBox != null) {
             checkBox.setVisibility(VISIBLE);
             checkBox.setChecked(checked, false);
+            app.exteraless.glass.MaterialGlassSwitchHost.sync(this, checkBox, true);
         }
         setWillNotDraw(!needDivider);
         if (emojiDrawable != null) {
@@ -771,6 +780,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         if (checkBox != null) {
             checkBox.setVisibility(VISIBLE);
             checkBox.setChecked(checked, false);
+            app.exteraless.glass.MaterialGlassSwitchHost.sync(this, checkBox, true);
         }
         imageView.setVisibility(VISIBLE);
         imageView.setPadding(0, dp(7), 0, 0);
@@ -793,6 +803,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         if (checkBox != null) {
             checkBox.setVisibility(VISIBLE);
             checkBox.setChecked(checked, false);
+            app.exteraless.glass.MaterialGlassSwitchHost.sync(this, checkBox, true);
         }
         imageView.setVisibility(VISIBLE);
         imageView.setPadding(0, dp(7), 0, 0);
@@ -820,6 +831,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         setWillNotDraw(!needDivider);
         if (checkBox != null) {
             checkBox.setVisibility(GONE);
+            app.exteraless.glass.MaterialGlassSwitchHost.sync(this, checkBox, false);
         }
         if (emojiDrawable != null) {
             emojiDrawable.set((Drawable) null, false);
@@ -841,6 +853,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         setWillNotDraw(!needDivider);
         if (checkBox != null) {
             checkBox.setVisibility(GONE);
+            app.exteraless.glass.MaterialGlassSwitchHost.sync(this, checkBox, false);
         }
         setValueSticker(document);
     }
@@ -860,6 +873,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
         setWillNotDraw(!needDivider);
         if (checkBox != null) {
             checkBox.setVisibility(GONE);
+            app.exteraless.glass.MaterialGlassSwitchHost.sync(this, checkBox, false);
         }
         setValueSticker(localPath);
     }
@@ -1001,6 +1015,7 @@ public class TextCell extends FrameLayout implements Theme.Colorable {
 
     public void setChecked(boolean checked) {
         checkBox.setChecked(checked, true);
+        app.exteraless.glass.MaterialGlassSwitchHost.syncChecked(this, checkBox, checked);
     }
 
     @Override
