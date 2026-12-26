@@ -394,7 +394,6 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
     private Runnable lockRunnable;
 
-    private List<Runnable> onUserLeaveHintListeners = new ArrayList<>();
 
     private static final int PLAY_SERVICES_REQUEST_CHECK_SETTINGS = 140;
     public static final int SCREEN_CAPTURE_REQUEST_CODE = 520;
@@ -1254,14 +1253,6 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             }
         }
         FloatingDebugController.setActive(this, SharedConfig.isFloatingDebugActive, false);
-    }
-
-    public void addOnUserLeaveHintListener(Runnable callback) {
-        onUserLeaveHintListeners.add(callback);
-    }
-
-    public void removeOnUserLeaveHintListener(Runnable callback) {
-        onUserLeaveHintListeners.remove(callback);
     }
 
     private BaseFragment getClientNotActivatedFragment() {
@@ -7856,10 +7847,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
     @Override
     protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
         PipCoordinator.getInstance().onUserLeaveHint();
-        for (Runnable callback : onUserLeaveHintListeners) {
-            callback.run();
-        }
         if (actionBarLayout != null) {
             actionBarLayout.onUserLeaveHint();
         }
