@@ -359,8 +359,6 @@
 <string name="SG_GlassMainHeaderInfo">Use Liquid Glass for top panels and the search bar in main chat list</string>
 <string name="SG_GlassFolders">Folder bar &amp; MD3 chips</string>
 <string name="SG_GlassFoldersInfo">Apply Liquid Glass to the folders panel (compatible with MD3 chips)</string>
-<string name="SG_MaterialGlassMd3">MaterialGlass for MD3</string>
-<string name="SG_MaterialGlassMd3Info">Restyle MD3 components with height-scaled glass bevels, readable thin tint, directional rims, and spring press morphing while Liquid Glass is enabled</string>
 
     <!-- NavBar & Controls Live Preview -->
     <string name="OEAppearanceNavBarStyle">Navigation Bar Style</string>

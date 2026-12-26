@@ -6,12 +6,10 @@ import android.animation.TimeInterpolator;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Outline;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
-import android.graphics.RectF;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
@@ -1719,68 +1717,6 @@ public class Md3SpeedDialView extends FrameLayout {
         private int currentCornerRadius;
         private org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable glassDrawable;
         private org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable frostedGlassDrawable;
-        private final app.exteraless.glass.MaterialGlassStyle.PressMorph materialPressMorph = new app.exteraless.glass.MaterialGlassStyle.PressMorph();
-        private final app.exteraless.glass.MaterialGlassRenderer materialGlassRenderer = new app.exteraless.glass.MaterialGlassRenderer();
-        private final android.graphics.Paint materialFallbackPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        private int materialTintColor;
-        private boolean materialLiquidActive;
-        private boolean materialPressScaleApplied;
-
-        @Override
-        public void setPressed(boolean pressed) {
-            super.setPressed(pressed);
-            materialPressMorph.setPressed(pressed, this);
-        }
-
-        @Override
-        protected void dispatchDraw(Canvas canvas) {
-            final boolean materialGlass = materialLiquidActive && app.exteraless.glass.MaterialGlassStyle.isEnabled();
-            if (materialGlass) {
-                final float p = materialPressMorph.step(this);
-                if (Math.abs(p) > 0.001f) {
-                    final float s = materialPressMorph.getScale(1.045f);
-                    if (Math.abs(getScaleX() - s) > 0.001f || Math.abs(getScaleY() - s) > 0.001f) {
-                        setScaleX(s);
-                        setScaleY(s);
-                    }
-                    materialPressScaleApplied = true;
-                } else if (materialPressScaleApplied) {
-                    materialPressScaleApplied = false;
-                    setScaleX(1f);
-                    setScaleY(1f);
-                }
-                final int w = getWidth();
-                final int h = getHeight();
-                if (w > 0 && h > 0) {
-                    final float r = materialPressMorph.getCornerRadiusPx(currentCornerRadius, 48f);
-                    final float bevel = app.exteraless.glass.MaterialGlassStyle.bevelWidthPx(h);
-                    final float extrusion = app.exteraless.glass.MaterialGlassStyle.extrusionPx(h);
-                    final float strength = app.exteraless.glass.MaterialGlassStyle.strengthPx();
-                    final float aberration = app.exteraless.glass.MaterialGlassStyle.aberrationPx();
-                    final float blur = app.exteraless.glass.MaterialGlassStyle.blurPx();
-                    final float tintA = app.exteraless.glass.MaterialGlassStyle.containerTintAlpha();
-                    final int fallbackBg = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
-                    materialGlassRenderer.resetShapes();
-                    materialGlassRenderer.addUniformShape(0f, 0f, w, h, r, materialTintColor, tintA, 0f);
-                    final boolean drew = glassDrawable != null && materialGlassRenderer.draw(
-                            canvas, w, h, bevel, extrusion, strength, aberration, blur,
-                            (rc, pad) -> {
-                                rc.drawColor(fallbackBg);
-                                glassDrawable.drawRawSource(rc, 0f, 0f, w, h, pad);
-                            }
-                    );
-                    if (!drew) {
-                        materialFallbackPaint.setColor(ColorUtils.setAlphaComponent(materialTintColor | 0xFF000000, Math.round(255f * tintA)));
-                        canvas.drawRoundRect(0f, 0f, w, h, r, r, materialFallbackPaint);
-                    }
-                }
-            } else if (materialPressScaleApplied) {
-                materialPressScaleApplied = false;
-                setScaleX(1f);
-                setScaleY(1f);
-            }
-            super.dispatchDraw(canvas);
-        }
 
         public CapsuleItemView(Context context, SpeedDialAction action) {
             super(context);
@@ -1874,7 +1810,6 @@ public class Md3SpeedDialView extends FrameLayout {
             final boolean isGlassOrOutline = itemStyle == AppearanceConfig.FAB_ITEM_STYLE_OUTLINE;
             final boolean useLiquid = liquidActive && (app.exteraless.glass.LiquidGlassConfig.glassFab || isGlassOrOutline);
             final boolean useFrosted = !useLiquid && isGlassOrOutline;
-            materialLiquidActive = useLiquid;
 
             if (useLiquid || useFrosted) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
@@ -1897,21 +1832,6 @@ public class Md3SpeedDialView extends FrameLayout {
                         frostedGlassDrawable.setLiquidGlassEffectAllowed(false);
                         activeDrawable = frostedGlassDrawable;
                     }
-                }
-                if (useLiquid && app.exteraless.glass.MaterialGlassStyle.isEnabled()) {
-                    int[] ex = new int[4];
-                    app.exteraless.appearance.MainTabsUiHelper.resolveExpressiveColors(resourcesProvider, ex);
-                    materialTintColor = ex[0];
-                    setClipToOutline(false);
-                    setBackground(null);
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                        setForeground(null);
-                    }
-                    int textColor = app.exteraless.glass.MaterialGlassStyle.ensureContrastOverTint(
-                            ex[3], ex[0], app.exteraless.glass.MaterialGlassStyle.containerTintAlpha(), themeBg);
-                    iconView.setColorFilter(new PorterDuffColorFilter(textColor, PorterDuff.Mode.SRC_IN));
-                    textView.setTextColor(textColor);
-                    return;
                 }
                 if (activeDrawable != null) {
                     activeDrawable.setBounds(0, 0, getWidth(), getHeight());

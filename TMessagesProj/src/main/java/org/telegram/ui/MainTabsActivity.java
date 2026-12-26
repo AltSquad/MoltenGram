@@ -525,7 +525,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabsViewBackground.setRadius(MainTabsUiHelper.getBackgroundRadius());
         tabsViewBackground.setPadding(MainTabsUiHelper.getBackgroundInset());
         tabsView.setBackground(MainTabsUiHelper.isExpressiveToolbar() ? null : tabsViewBackground);
-        tabsView.setExpressiveGlassDrawable(tabsViewBackground);
         if (MainTabsUiHelper.isExpressiveToolbar()) {
             tabsView.updateExpressiveColors();
         }
@@ -1817,11 +1816,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     @Nullable
     private GlassSourceRenderNode getActiveTabSource() {
         final GlassSettings settings = GlassEngine.getCurrentGlassSettings();
-        if (!settings.isBlurEnabled && !app.exteraless.glass.MaterialGlassStyle.isEnabled()) {
+        if (!settings.isBlurEnabled) {
             return null;
         }
         return app.exteraless.glass.LiquidGlassConfig.isLiquidGlassEnabled()
-                && (settings.isLiquidGlassEnabled || app.exteraless.glass.MaterialGlassStyle.isEnabled()) && Build.VERSION.SDK_INT >= 33
+                && settings.isLiquidGlassEnabled && Build.VERSION.SDK_INT >= 33
                 ? iBlur3SourceTabGlass : iBlur3SourceTabFrosted;
     }
 
@@ -1924,7 +1923,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
         if (tabsView != null && tabsViewWrapper != null) {
             tabsView.setBackground(MainTabsUiHelper.isExpressiveToolbar() ? null : tabsViewBackground);
-            tabsView.setExpressiveGlassDrawable(tabsViewBackground);
             if (MainTabsUiHelper.isExpressiveToolbar()) {
                 tabsView.updateExpressiveColors();
             }

@@ -55,14 +55,6 @@ public final class Md3ChipTabHelper {
             fillUniform(out, dp(10));
             return out;
         }
-        if (app.exteraless.glass.MaterialGlassStyle.isEnabled()) {
-            if (active) {
-                fillUniform(out, dp(app.exteraless.glass.MaterialGlassStyle.CHIP_SELECTED_CORNER_DP));
-            } else {
-                fillUniform(out, dp(20));
-            }
-            return out;
-        }
         int shape = AppearanceConfig.chipFoldersShape.Int();
         switch (shape) {
             case 0:
@@ -140,12 +132,6 @@ public final class Md3ChipTabHelper {
     }
 
     public static int getActiveFillColor(int activeThemeColor) {
-        if (app.exteraless.glass.MaterialGlassStyle.isEnabled()) {
-            int[] ex = new int[4];
-            MainTabsUiHelper.resolveExpressiveColors(null, ex);
-            return ColorUtils.setAlphaComponent(ex[1] | 0xFF000000,
-                    Math.round(255f * app.exteraless.glass.MaterialGlassStyle.activeTintAlpha()));
-        }
         boolean md3Colors = AppearanceConfig.chipFoldersMd3Colors.Bool();
         int style = AppearanceConfig.chipFoldersStyle.Int();
         if (!md3Colors && AppearanceConfig.chipFoldersColorActive.Int() != 0) {
@@ -165,12 +151,6 @@ public final class Md3ChipTabHelper {
     }
 
     public static int getInactiveFillColor(int unactiveThemeColor) {
-        if (app.exteraless.glass.MaterialGlassStyle.isEnabled()) {
-            int[] ex = new int[4];
-            MainTabsUiHelper.resolveExpressiveColors(null, ex);
-            return ColorUtils.setAlphaComponent(ex[0] | 0xFF000000,
-                    Math.round(255f * app.exteraless.glass.MaterialGlassStyle.containerTintAlpha()));
-        }
         boolean md3Colors = AppearanceConfig.chipFoldersMd3Colors.Bool();
         int style = AppearanceConfig.chipFoldersStyle.Int();
         if (!md3Colors && AppearanceConfig.chipFoldersColorInactive.Int() != 0) {
@@ -185,16 +165,6 @@ public final class Md3ChipTabHelper {
     }
 
     public static int getTextColor(boolean active, int activeThemeColor, int unactiveThemeColor) {
-        if (app.exteraless.glass.MaterialGlassStyle.isEnabled()) {
-            int[] ex = new int[4];
-            MainTabsUiHelper.resolveExpressiveColors(null, ex);
-            final int bg = Theme.getColor(Theme.key_windowBackgroundWhite);
-            return active
-                    ? app.exteraless.glass.MaterialGlassStyle.ensureContrastOverTint(
-                            ex[2], ex[1], app.exteraless.glass.MaterialGlassStyle.activeTintAlpha(), bg)
-                    : app.exteraless.glass.MaterialGlassStyle.ensureContrastOverTint(
-                            ex[3], ex[0], app.exteraless.glass.MaterialGlassStyle.containerTintAlpha(), bg);
-        }
         boolean md3Colors = AppearanceConfig.chipFoldersMd3Colors.Bool();
         int style = AppearanceConfig.chipFoldersStyle.Int();
         if (active) {
@@ -304,27 +274,6 @@ public final class Md3ChipTabHelper {
         }
         drawable.setBounds(Math.round(left), Math.round(top), Math.round(right), Math.round(bottom));
         drawable.draw(canvas);
-        if (app.exteraless.glass.MaterialGlassStyle.isEnabled() && alpha > 0.15f) {
-            drawChipGlint(canvas, left, top, right, bottom, radiiScratch[0], 0.35f * alpha);
-        }
-    }
-
-    private static final android.graphics.Paint tmpChipGlintPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-    private static final android.graphics.RectF tmpChipRect = new android.graphics.RectF();
-
-    private static void drawChipGlint(@NonNull Canvas canvas, float left, float top, float right, float bottom, float radius, float strength) {
-        tmpChipRect.set(left, top, right, bottom);
-        tmpChipRect.inset(0.6f, 0.6f);
-        final int hi = Math.round(255f * Math.max(0f, Math.min(1f, strength))) << 24 | 0xFFFFFF;
-        final int far = Math.round(120f * Math.max(0f, Math.min(1f, strength))) << 24 | 0xFFFFFF;
-        tmpChipGlintPaint.setStyle(android.graphics.Paint.Style.STROKE);
-        tmpChipGlintPaint.setStrokeWidth(Math.max(1f, dp(0.85f)));
-        tmpChipGlintPaint.setShader(new android.graphics.LinearGradient(
-                left, top, right, bottom,
-                new int[]{hi, 0x00FFFFFF, far},
-                new float[]{0f, 0.5f, 1f}, android.graphics.Shader.TileMode.CLAMP));
-        canvas.drawRoundRect(tmpChipRect, radius, radius, tmpChipGlintPaint);
-        tmpChipGlintPaint.setShader(null);
     }
 
     public static final int ANIM_NONE = 0;
@@ -627,9 +576,6 @@ public final class Md3ChipTabHelper {
             return 1f;
         }
         float p = Math.max(0f, Math.min(1f, pressProgress));
-        if (app.exteraless.glass.MaterialGlassStyle.isEnabled()) {
-            return 1f + (app.exteraless.glass.MaterialGlassStyle.CHIP_PRESS_SCALE - 1f) * p;
-        }
         switch (getAnimMode()) {
             case ANIM_JELLY:
                 return 1f + 0.065f * p;
@@ -650,9 +596,6 @@ public final class Md3ChipTabHelper {
             return 1f;
         }
         float p = Math.max(0f, Math.min(1f, pressProgress));
-        if (app.exteraless.glass.MaterialGlassStyle.isEnabled()) {
-            return 1f + (app.exteraless.glass.MaterialGlassStyle.CHIP_PRESS_SCALE - 1f) * p;
-        }
         switch (getAnimMode()) {
             case ANIM_JELLY:
                 return 1f - 0.105f * p;
@@ -706,9 +649,6 @@ public final class Md3ChipTabHelper {
         }
         selectorDrawable.setBounds(Math.round(left), Math.round(top), Math.round(right), Math.round(bottom));
         selectorDrawable.draw(canvas);
-        if (app.exteraless.glass.MaterialGlassStyle.isEnabled() && alpha > 0.15f) {
-            drawChipGlint(canvas, left, top, right, bottom, radiiOut[0], 0.45f * alpha);
-        }
         if (scaled) {
             canvas.restore();
         }

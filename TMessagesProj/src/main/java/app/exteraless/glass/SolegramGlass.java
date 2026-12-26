@@ -44,15 +44,6 @@ public final class SolegramGlass {
         return base * LiquidGlassConfig.glassThickness / 100f;
     }
 
-    /** Edge (bevel) width scaled to shape height when MaterialGlass for MD3 is enabled. */
-    public static float thicknessForShape(float base, float minSidePx) {
-        if (LiquidGlassConfig.isMaterialGlassMd3Enabled() && minSidePx > 0f) {
-            final float sized = MaterialGlassStyle.bevelWidthPx(minSidePx);
-            return sized * LiquidGlassConfig.glassThickness / 100f;
-        }
-        return thickness(base);
-    }
-
     /** Upper bound for the bevel so it never eats the whole element. */
     public static float thicknessLimit(float minSide) {
         if (!LiquidGlassConfig.glassOn) {

@@ -349,8 +349,6 @@
 <string name="SG_GlassMainHeaderInfo">Использовать Liquid Glass для верхней панели и строки поиска в списке чатов</string>
 <string name="SG_GlassFolders">Панель папок и MD3-чипсы</string>
 <string name="SG_GlassFoldersInfo">Применять Liquid Glass к панели папок (работает и с MD3-чипсами)</string>
-<string name="SG_MaterialGlassMd3">MaterialGlass для MD3</string>
-<string name="SG_MaterialGlassMd3Info">Переводит MD3-компоненты в стиль MaterialGlass при включённом Liquid Glass: фаски по высоте, читаемый тонкий тинт, контурный блик и пружинный пресс-морфинг</string>
 
     <!-- Панель навигации и живое превью контролов -->
     <string name="OEAppearanceNavBarStyle">Стиль панели навигации</string>

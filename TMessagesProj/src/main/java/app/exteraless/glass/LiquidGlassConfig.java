@@ -54,10 +54,6 @@ public final class LiquidGlassConfig {
         return Build.VERSION.SDK_INT >= 33 && glassOn && LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS);
     }
 
-    public static boolean isMaterialGlassMd3Enabled() {
-        return isLiquidGlassEnabled() && materialGlassMd3;
-    }
-
     public static boolean glassOn = false;
     public static int glassThickness = 75;
     public static int glassRefraction = 35;
@@ -83,7 +79,6 @@ public final class LiquidGlassConfig {
     public static boolean glassMessages = false;
     public static boolean glassMainHeader = false;
     public static boolean glassFolders = false;
-    public static boolean materialGlassMd3 = false;
 
     static {
         init();
@@ -152,7 +147,6 @@ public final class LiquidGlassConfig {
         glassMessages = p.getBoolean(PREFIX + "glassMessages", false);
         glassMainHeader = p.getBoolean(PREFIX + "glassMainHeader", false);
         glassFolders = p.getBoolean(PREFIX + "glassFolders", false);
-        materialGlassMd3 = p.getBoolean(PREFIX + "materialGlassMd3", false);
     }
 
     private static void writeGlassDefaults(SharedPreferences.Editor editor) {
@@ -180,8 +174,7 @@ public final class LiquidGlassConfig {
             .putBoolean(PREFIX + "glassMiniPlayer", false)
             .putBoolean(PREFIX + "glassMessages", false)
             .putBoolean(PREFIX + "glassMainHeader", false)
-            .putBoolean(PREFIX + "glassFolders", false)
-            .putBoolean(PREFIX + "materialGlassMd3", false);
+            .putBoolean(PREFIX + "glassFolders", false);
     }
 
     private static final Runnable postThemeChangedRunnable = () -> {
@@ -275,9 +268,6 @@ public final class LiquidGlassConfig {
                 .putBoolean(PREFIX + "glassMessages", enabled)
                 .putBoolean(PREFIX + "glassMainHeader", enabled)
                 .putBoolean(PREFIX + "glassFolders", enabled);
-        if (!enabled) {
-            editor.putBoolean(PREFIX + "materialGlassMd3", false);
-        }
         editor.commit();
         reload();
         if (enabled) {
