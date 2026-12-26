@@ -77,6 +77,8 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
     private boolean isFabPressed;
     private int currentIconColor = 0;
     private final app.exteraless.glass.MaterialGlassStyle.PressMorph materialPressMorph = new app.exteraless.glass.MaterialGlassStyle.PressMorph();
+    private final app.exteraless.glass.MaterialGlassRenderer materialGlassRenderer = new app.exteraless.glass.MaterialGlassRenderer();
+    private int materialTintColor = 0xFF6750A4;
     private android.animation.StateListAnimator defaultStateListAnimator;
     private float visibilityFactor = 1f;
     private boolean materialScaleApplied;
@@ -388,9 +390,20 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
 
             int customIconCode = app.exteraless.appearance.AppearanceConfig.subFabIconColor();
             boolean useGlassSub = isGlassFabActive();
-            int iconCol = useGlassSub
-                    ? resolveGlassFabIconColor(customIconCode, defIcon)
-                    : app.exteraless.utils.UIUtil.resolveFabIconColor(customBgCode, customIconCode, defIcon);
+            int subTint = customBgCode != 0 ? customBg : defBg;
+            if (useGlassSub && app.exteraless.glass.MaterialGlassStyle.isEnabled()) {
+                int[] ex = new int[4];
+                app.exteraless.appearance.MainTabsUiHelper.resolveExpressiveColors(resourcesProvider, ex);
+                subTint = customBgCode != 0 ? customBg : ex[0];
+                materialTintColor = subTint;
+                iconCol = app.exteraless.glass.MaterialGlassStyle.ensureContrastOverTint(
+                        customIconCode == 0 ? ex[3] : app.exteraless.utils.UIUtil.resolveFabIconColor(0, customIconCode, ex[3]),
+                        subTint, 0.78f, Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
+            } else {
+                iconCol = useGlassSub
+                        ? resolveGlassFabIconColor(customIconCode, defIcon)
+                        : app.exteraless.utils.UIUtil.resolveFabIconColor(customBgCode, customIconCode, defIcon);
+            }
             currentIconColor = iconCol;
 
             imageView.setColorFilter(iconCol, PorterDuff.Mode.SRC_IN);
@@ -462,9 +475,19 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
 
             int mainIconCode = app.exteraless.appearance.AppearanceConfig.fabIconColor();
             boolean useGlassFab = isGlassFabActive();
-            int iconCol = useGlassFab
-                    ? resolveGlassFabIconColor(mainIconCode, defIcon)
-                    : app.exteraless.utils.UIUtil.resolveFabIconColor(mainBgCode, mainIconCode, defIcon);
+            int iconCol;
+            if (useGlassFab && app.exteraless.glass.MaterialGlassStyle.isEnabled()) {
+                int[] ex = new int[4];
+                app.exteraless.appearance.MainTabsUiHelper.resolveExpressiveColors(resourcesProvider, ex);
+                materialTintColor = mainBgCode != 0 ? mainColor : ex[1];
+                int baseIcon = mainIconCode == 0 ? ex[2] : app.exteraless.utils.UIUtil.resolveFabIconColor(0, mainIconCode, ex[2]);
+                iconCol = app.exteraless.glass.MaterialGlassStyle.ensureContrastOverTint(
+                        baseIcon, materialTintColor, 0.78f, Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
+            } else {
+                iconCol = useGlassFab
+                        ? resolveGlassFabIconColor(mainIconCode, defIcon)
+                        : app.exteraless.utils.UIUtil.resolveFabIconColor(mainBgCode, mainIconCode, defIcon);
+            }
             if (fabGlassDrawable != null) {
                 fabGlassDrawable.setLiquidGlassEffectAllowed(useGlassFab);
                 fabGlassDrawable.setShadowAlpha(0f);
@@ -560,19 +583,43 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
         updateShapePath(w, h);
         if (glassFab) {
             configureFabGlassDrawable(w, h);
+            if (materialGlass) {
+                final float minSide = Math.min(w, h);
+                final float restCorner = effectiveShapeId() == 0
+                        ? minSide * 0.5f
+                        : dp(app.exteraless.glass.MaterialGlassStyle.FAB_BASELINE_CORNER_DP);
+                final float cornerR = materialPressMorph.getCornerRadiusPx(restCorner, minSide / Math.max(0.5f, org.telegram.messenger.AndroidUtilities.density));
+                final float bevel = app.exteraless.glass.MaterialGlassStyle.bevelWidthPx(minSide);
+                final float extrusion = app.exteraless.glass.MaterialGlassStyle.extrusionPx(minSide);
+                final float strength = app.exteraless.glass.MaterialGlassStyle.strengthPx();
+                final float aberration = app.exteraless.glass.MaterialGlassStyle.aberrationPx();
+                final float blur = app.exteraless.glass.MaterialGlassStyle.blurPx();
+                final int fallbackBg = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
+                materialGlassRenderer.resetShapes();
+                materialGlassRenderer.addUniformShape(0f, 0f, w, h, cornerR, materialTintColor, 0.78f, 0f);
+                final boolean drewShader = materialGlassRenderer.draw(
+                        canvas, w, h, bevel, extrusion, strength, aberration, blur,
+                        (rc, pad) -> {
+                            rc.drawColor(fallbackBg);
+                            fabGlassDrawable.drawRawSource(rc, 0f, 0f, w, h, pad);
+                        }
+                );
+                if (!drewShader) {
+                    fabBgPaint.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(materialTintColor | 0xFF000000, 200));
+                    canvas.drawRoundRect(0f, 0f, w, h, cornerR, cornerR, fabBgPaint);
+                }
+                super.dispatchDraw(canvas);
+                return;
+            }
             canvas.save();
             canvas.clipPath(shapePath);
             fabGlassDrawable.draw(canvas);
             drawGlassSurfaceSeparation(canvas, w, h);
-            if (isFabPressed && !materialGlass) {
+            if (isFabPressed) {
                 canvas.drawColor(isGlassDarkSurface() ? 0x22FFFFFF : 0x18000000);
             }
             super.dispatchDraw(canvas);
-            if (materialGlass) {
-                app.exteraless.glass.MaterialGlassStyle.drawGlassRimAndShade(canvas, shapePath, w, h, isGlassDarkSurface());
-            } else {
-                drawShapeGlassOutline(canvas, w, h);
-            }
+            drawShapeGlassOutline(canvas, w, h);
             canvas.restore();
             return;
         }

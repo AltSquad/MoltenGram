@@ -351,10 +351,6 @@ public final class LiquidControls {
             canvas.drawRoundRect(rect, r, r, rimPaint);
             rimPaint.setShader(null);
         }
-        if (MaterialGlassStyle.isEnabled()) {
-            rect.set(cx - width / 2f, cy - height / 2f, cx + width / 2f, cy + height / 2f);
-            MaterialGlassStyle.drawGlassRimAndShade(canvas, rect, r, org.telegram.ui.ActionBar.Theme.isCurrentThemeDark());
-        }
     }
 
     /** Thumb size of a switch for a given track height, demo proportions (146x92 thumb on a 67 high track). */

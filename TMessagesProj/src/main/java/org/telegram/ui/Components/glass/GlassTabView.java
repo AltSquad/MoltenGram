@@ -393,7 +393,6 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
         if (mainTabExpressive && expressiveSlotWidth > 0) {
             final boolean materialGlass = app.exteraless.glass.MaterialGlassStyle.isEnabled();
-            final boolean dark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
             final float pressProgress = materialGlass ? materialPressMorph.step(this) : 0f;
             final float pillScale = materialGlass ? materialPressMorph.getScale(1.06f) : 1f;
             final float pillAlpha = MathUtils.clamp(expressivePillAlpha, 0f, 1f);
@@ -407,15 +406,10 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
                 canvas.save();
                 canvas.scale(pillScale, pillScale, tmpRectF.centerX(), tmpRectF.centerY());
             }
-            if (pillAlpha > 0.004f) {
-                final int pillColor = materialGlass
-                        ? app.exteraless.glass.MaterialGlassStyle.settleTintColor(expressiveActivePillBg, dark, 0.88f)
-                        : expressiveActivePillBg;
-                expressivePillPaint.setColor(Theme.multAlpha(pillColor, pillAlpha));
+            // In MaterialGlass mode MainTabsLayout draws the unified dual-spring sliding pill across all tabs.
+            if (!materialGlass && pillAlpha > 0.004f) {
+                expressivePillPaint.setColor(Theme.multAlpha(expressiveActivePillBg, pillAlpha));
                 canvas.drawRoundRect(tmpRectF, pillR, pillR, expressivePillPaint);
-                if (materialGlass) {
-                    app.exteraless.glass.MaterialGlassStyle.drawGlassRimAndShade(canvas, tmpRectF, pillR, dark);
-                }
             }
             canvas.save();
             expressiveClipPath.rewind();
@@ -554,9 +548,18 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
             MainTabsUiHelper.resolveExpressiveColors(resourcesProvider, ex);
             expressiveContainerBg = ex[0];
             expressiveActivePillBg = ex[1];
-            colorDefault = ex[3];
-            colorSelected = ex[2];
-            colorSelectedText = ex[2];
+            if (app.exteraless.glass.MaterialGlassStyle.isEnabled()) {
+                final int bg = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
+                colorDefault = app.exteraless.glass.MaterialGlassStyle.ensureContrastOverTint(
+                        ex[3], ex[0], app.exteraless.glass.MaterialGlassStyle.containerTintAlpha(), bg);
+                colorSelected = app.exteraless.glass.MaterialGlassStyle.ensureContrastOverTint(
+                        ex[2], ex[1], app.exteraless.glass.MaterialGlassStyle.activeTintAlpha(), ex[0]);
+                colorSelectedText = colorSelected;
+            } else {
+                colorDefault = ex[3];
+                colorSelected = ex[2];
+                colorSelectedText = ex[2];
+            }
         } else {
             colorDefault = Theme.getColor(Theme.key_glass_tabUnselected, resourcesProvider);
             colorSelected = Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider);
@@ -571,7 +574,19 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
             MainTabsUiHelper.resolveExpressiveColors(resourcesProvider, ex);
             expressiveContainerBg = ex[0];
             expressiveActivePillBg = ex[1];
-            if (colorDefault != ex[3] || colorSelected != ex[2] || colorSelectedText != ex[2]) {
+            final int wantDefault;
+            final int wantSelected;
+            if (app.exteraless.glass.MaterialGlassStyle.isEnabled()) {
+                final int bg = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
+                wantDefault = app.exteraless.glass.MaterialGlassStyle.ensureContrastOverTint(
+                        ex[3], ex[0], app.exteraless.glass.MaterialGlassStyle.containerTintAlpha(), bg);
+                wantSelected = app.exteraless.glass.MaterialGlassStyle.ensureContrastOverTint(
+                        ex[2], ex[1], app.exteraless.glass.MaterialGlassStyle.activeTintAlpha(), ex[0]);
+            } else {
+                wantDefault = ex[3];
+                wantSelected = ex[2];
+            }
+            if (colorDefault != wantDefault || colorSelected != wantSelected || colorSelectedText != wantSelected) {
                 updateColorsLottie();
             }
             return;

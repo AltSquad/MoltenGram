@@ -1313,10 +1313,17 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
     private static final int SKIPII_BAR_GAP_DP = 4;
 
     private final Paint expressiveContainerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint expressiveActivePillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint expressivePillGlintPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF expressiveCapsuleRect = new RectF();
+    private final RectF expressiveActivePillRect = new RectF();
     private final Path expressiveCapsulePath = new Path();
     private boolean expressiveColorsInitialized;
     private int expressiveBaseContainerColor;
+    private int expressiveBaseActivePillColor;
+    private final app.exteraless.glass.MaterialGlassRenderer expressiveGlassRenderer = new app.exteraless.glass.MaterialGlassRenderer();
+    private final app.exteraless.glass.MaterialGlassStyle.SelectionPillSpring expressivePillSpring = new app.exteraless.glass.MaterialGlassStyle.SelectionPillSpring();
+    private int expressiveLastSelectedIndex = -1;
     @Nullable
     private BlurredBackgroundDrawable expressiveGlassDrawable;
     private int expressiveGlassL, expressiveGlassT, expressiveGlassR, expressiveGlassB;
@@ -1335,6 +1342,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
         final int[] colors = new int[4];
         MainTabsUiHelper.resolveExpressiveColors(resourcesProvider, colors);
         expressiveBaseContainerColor = colors[0];
+        expressiveBaseActivePillColor = colors[1];
         expressiveContainerPaint.setColor(colors[0]);
         expressiveContainerPaint.clearShadowLayer();
         expressiveColorsInitialized = true;
@@ -1504,42 +1512,83 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
         updateExpressivePositions(true);
 
         final boolean materialGlass = app.exteraless.glass.MaterialGlassStyle.isEnabled();
-        final boolean dark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
         if (!expressiveCapsuleRect.isEmpty()) {
             final float r = expressiveCapsuleRect.height() / 2f;
             if (materialGlass) {
-                expressiveCapsulePath.rewind();
-                expressiveCapsulePath.addRoundRect(expressiveCapsuleRect, r, r, Path.Direction.CW);
-                canvas.save();
-                canvas.clipPath(expressiveCapsulePath);
-                if (expressiveGlassDrawable != null) {
-                    final int cl = Math.round(expressiveCapsuleRect.left);
-                    final int ct = Math.round(expressiveCapsuleRect.top);
-                    final int cr = Math.round(expressiveCapsuleRect.right);
-                    final int cb = Math.round(expressiveCapsuleRect.bottom);
-                    final int ver = app.exteraless.glass.LiquidGlassConfig.version;
-                    if (expressiveGlassConfigVer != ver || expressiveGlassL != cl || expressiveGlassT != ct
-                            || expressiveGlassR != cr || expressiveGlassB != cb || Math.abs(expressiveGlassRadius - r) > 0.5f) {
-                        expressiveGlassL = cl;
-                        expressiveGlassT = ct;
-                        expressiveGlassR = cr;
-                        expressiveGlassB = cb;
-                        expressiveGlassRadius = r;
-                        expressiveGlassConfigVer = ver;
-                        expressiveGlassDrawable.setLiquidGlassEffectAllowed(true);
-                        expressiveGlassDrawable.setShadowAlpha(0f);
-                        expressiveGlassDrawable.setPadding(0);
-                        expressiveGlassDrawable.setRadius(r);
-                        expressiveGlassDrawable.setBounds(cl, ct, cr, cb);
-                        expressiveGlassDrawable.updateColors();
-                        expressiveGlassDrawable.invalidateDisplayList();
-                    }
-                    expressiveGlassDrawable.draw(canvas);
+                final float barH = expressiveCapsuleRect.height();
+                final float bevel = app.exteraless.glass.MaterialGlassStyle.bevelWidthPx(barH);
+                final float extrusion = app.exteraless.glass.MaterialGlassStyle.extrusionPx(barH);
+                final float strength = app.exteraless.glass.MaterialGlassStyle.strengthPx();
+                final float aberration = app.exteraless.glass.MaterialGlassStyle.aberrationPx();
+                final float blur = app.exteraless.glass.MaterialGlassStyle.blurPx();
+                final float tintAlpha = app.exteraless.glass.MaterialGlassStyle.containerTintAlpha();
+                final int fallbackBg = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
+
+                // Pass 1: real MaterialGlass multi-shape SDF refraction + blur for the toolbar pill (primaryContainer @ 0.75)
+                expressiveGlassRenderer.resetShapes();
+                expressiveGlassRenderer.addUniformShape(
+                        expressiveCapsuleRect.left, expressiveCapsuleRect.top,
+                        expressiveCapsuleRect.right, expressiveCapsuleRect.bottom,
+                        r, expressiveBaseContainerColor, tintAlpha, 0f
+                );
+                final boolean drewShader = expressiveGlassDrawable != null && expressiveGlassRenderer.draw(
+                        canvas, getWidth(), getHeight(),
+                        bevel, extrusion, strength, aberration, blur,
+                        (rc, pad) -> {
+                            rc.drawColor(fallbackBg);
+                            expressiveGlassDrawable.drawRawSource(rc, 0f, 0f, getWidth(), getHeight(), pad);
+                        }
+                );
+                if (!drewShader) {
+                    expressiveContainerPaint.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(
+                            expressiveBaseContainerColor | 0xFF000000, Math.round(255f * tintAlpha)));
+                    canvas.drawRoundRect(expressiveCapsuleRect, r, r, expressiveContainerPaint);
                 }
-                expressiveContainerPaint.setColor(app.exteraless.glass.MaterialGlassStyle.settleTintColor(
-                        expressiveBaseContainerColor, dark, expressiveGlassDrawable != null ? 0.52f : 0.85f));
-                canvas.drawRoundRect(expressiveCapsuleRect, r, r, expressiveContainerPaint);
-                canvas.restore();
+
+                // Pass 2: unified dual-spring sliding active pill (SelectionLeading + SelectionTrailing, primary @ 0.90)
+                int selectedIndex = -1;
+                View selectedTab = null;
+                for (int i = 0; i < getChildCount(); i++) {
+                    final View child = getChildAt(i);
+                    if (isViewVisible(child) && child instanceof GlassTabView && ((GlassTabView) child).isTabSelected()) {
+                        selectedIndex = i;
+                        selectedTab = child;
+                        break;
+                    }
+                }
+                if (selectedTab != null) {
+                    final float slotW = ((GlassTabView) selectedTab).getExpressiveSlotWidth();
+                    final float tLeft = selectedTab.getLeft() + selectedTab.getTranslationX();
+                    final float tRight = tLeft + (slotW > 0f ? slotW : selectedTab.getWidth());
+                    final boolean animateSlide = expressivePillSpring.isInitialized() && expressiveLastSelectedIndex != selectedIndex;
+                    if (!expressivePillSpring.isInitialized() || expressiveLastSelectedIndex != selectedIndex || Math.abs(expressivePillSpring.getRight() - tRight) > 0.5f || Math.abs(expressivePillSpring.getLeft() - tLeft) > 0.5f) {
+                        expressivePillSpring.setTarget(tLeft, tRight, animateSlide);
+                        expressiveLastSelectedIndex = selectedIndex;
+                    }
+                    expressivePillSpring.step(this);
+                    final float pLeft = Math.max(expressiveCapsuleRect.left + getPaddingLeft(), expressivePillSpring.getLeft());
+                    final float pRight = Math.min(expressiveCapsuleRect.right - getPaddingRight(), expressivePillSpring.getRight());
+                    final float pTop = expressiveCapsuleRect.top + getPaddingTop();
+                    final float pBottom = expressiveCapsuleRect.bottom - getPaddingBottom();
+                    if (pRight > pLeft && pBottom > pTop) {
+                        expressiveActivePillRect.set(pLeft, pTop, pRight, pBottom);
+                        final float pR = expressiveActivePillRect.height() / 2f;
+                        expressiveActivePillPaint.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(
+                                expressiveBaseActivePillColor | 0xFF000000,
+                                Math.round(255f * app.exteraless.glass.MaterialGlassStyle.activeTintAlpha())));
+                        canvas.drawRoundRect(expressiveActivePillRect, pR, pR, expressiveActivePillPaint);
+                        // Crisp specular glint along top-left arc matching MaterialGlass Fresnel light
+                        expressivePillGlintPaint.setStyle(Paint.Style.STROKE);
+                        expressivePillGlintPaint.setStrokeWidth(Math.max(1f, AndroidUtilities.dpf2(0.9f)));
+                        expressivePillGlintPaint.setShader(new LinearGradient(
+                                pLeft, pTop, pRight, pBottom,
+                                new int[]{0x70FFFFFF, 0x00FFFFFF, 0x30FFFFFF},
+                                new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+                        expressiveActivePillRect.inset(0.5f, 0.5f);
+                        canvas.drawRoundRect(expressiveActivePillRect, pR, pR, expressivePillGlintPaint);
+                        expressivePillGlintPaint.setShader(null);
+                    }
+                }
             } else {
                 expressiveContainerPaint.setColor(expressiveBaseContainerColor);
                 canvas.drawRoundRect(expressiveCapsuleRect, r, r, expressiveContainerPaint);
@@ -1547,10 +1596,6 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
         }
 
         super.dispatchDraw(canvas);
-
-        if (materialGlass && !expressiveCapsuleRect.isEmpty()) {
-            app.exteraless.glass.MaterialGlassStyle.drawGlassRimAndShade(canvas, expressiveCapsuleRect, expressiveCapsuleRect.height() / 2f, dark);
-        }
 
         if (speedDialDimProgress > 0.001f && !expressiveCapsuleRect.isEmpty()) {
             speedDialDimPaint.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(android.graphics.Color.BLACK, Math.round(140f * speedDialDimProgress)));

@@ -1720,7 +1720,9 @@ public class Md3SpeedDialView extends FrameLayout {
         private org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable glassDrawable;
         private org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable frostedGlassDrawable;
         private final app.exteraless.glass.MaterialGlassStyle.PressMorph materialPressMorph = new app.exteraless.glass.MaterialGlassStyle.PressMorph();
-        private final RectF materialRimRect = new RectF();
+        private final app.exteraless.glass.MaterialGlassRenderer materialGlassRenderer = new app.exteraless.glass.MaterialGlassRenderer();
+        private final android.graphics.Paint materialFallbackPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private int materialTintColor;
         private boolean materialLiquidActive;
         private boolean materialPressScaleApplied;
 
@@ -1747,18 +1749,37 @@ public class Md3SpeedDialView extends FrameLayout {
                     setScaleX(1f);
                     setScaleY(1f);
                 }
+                final int w = getWidth();
+                final int h = getHeight();
+                if (w > 0 && h > 0) {
+                    final float r = materialPressMorph.getCornerRadiusPx(currentCornerRadius, 48f);
+                    final float bevel = app.exteraless.glass.MaterialGlassStyle.bevelWidthPx(h);
+                    final float extrusion = app.exteraless.glass.MaterialGlassStyle.extrusionPx(h);
+                    final float strength = app.exteraless.glass.MaterialGlassStyle.strengthPx();
+                    final float aberration = app.exteraless.glass.MaterialGlassStyle.aberrationPx();
+                    final float blur = app.exteraless.glass.MaterialGlassStyle.blurPx();
+                    final float tintA = app.exteraless.glass.MaterialGlassStyle.containerTintAlpha();
+                    final int fallbackBg = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
+                    materialGlassRenderer.resetShapes();
+                    materialGlassRenderer.addUniformShape(0f, 0f, w, h, r, materialTintColor, tintA, 0f);
+                    final boolean drew = glassDrawable != null && materialGlassRenderer.draw(
+                            canvas, w, h, bevel, extrusion, strength, aberration, blur,
+                            (rc, pad) -> {
+                                rc.drawColor(fallbackBg);
+                                glassDrawable.drawRawSource(rc, 0f, 0f, w, h, pad);
+                            }
+                    );
+                    if (!drew) {
+                        materialFallbackPaint.setColor(ColorUtils.setAlphaComponent(materialTintColor | 0xFF000000, Math.round(255f * tintA)));
+                        canvas.drawRoundRect(0f, 0f, w, h, r, r, materialFallbackPaint);
+                    }
+                }
             } else if (materialPressScaleApplied) {
                 materialPressScaleApplied = false;
                 setScaleX(1f);
                 setScaleY(1f);
             }
             super.dispatchDraw(canvas);
-            if (materialGlass && getWidth() > 0 && getHeight() > 0) {
-                final float r = materialPressMorph.getCornerRadiusPx(currentCornerRadius, 48f);
-                materialRimRect.set(0f, 0f, getWidth(), getHeight());
-                boolean dark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
-                app.exteraless.glass.MaterialGlassStyle.drawGlassRimAndShade(canvas, materialRimRect, r, dark);
-            }
         }
 
         public CapsuleItemView(Context context, SpeedDialAction action) {
@@ -1876,6 +1897,21 @@ public class Md3SpeedDialView extends FrameLayout {
                         frostedGlassDrawable.setLiquidGlassEffectAllowed(false);
                         activeDrawable = frostedGlassDrawable;
                     }
+                }
+                if (useLiquid && app.exteraless.glass.MaterialGlassStyle.isEnabled()) {
+                    int[] ex = new int[4];
+                    app.exteraless.appearance.MainTabsUiHelper.resolveExpressiveColors(resourcesProvider, ex);
+                    materialTintColor = ex[0];
+                    setClipToOutline(false);
+                    setBackground(null);
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        setForeground(null);
+                    }
+                    int textColor = app.exteraless.glass.MaterialGlassStyle.ensureContrastOverTint(
+                            ex[3], ex[0], app.exteraless.glass.MaterialGlassStyle.containerTintAlpha(), themeBg);
+                    iconView.setColorFilter(new PorterDuffColorFilter(textColor, PorterDuff.Mode.SRC_IN));
+                    textView.setTextColor(textColor);
+                    return;
                 }
                 if (activeDrawable != null) {
                     activeDrawable.setBounds(0, 0, getWidth(), getHeight());

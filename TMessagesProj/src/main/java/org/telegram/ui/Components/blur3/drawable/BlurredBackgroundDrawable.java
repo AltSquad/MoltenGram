@@ -1042,6 +1042,21 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
 
     /* Drawing */
 
+    /** Draws the raw underlying glass source (un-tinted, un-refracted) aligned to local view coordinates. */
+    public boolean drawRawSource(@NonNull Canvas canvas, float left, float top, float right, float bottom, float pad) {
+        final GlassSource raw = glassSource != null ? glassSource : source;
+        if (raw == null || raw == staticSource) {
+            return false;
+        }
+        final float offX = getSourceOffsetX();
+        final float offY = getSourceOffsetY();
+        canvas.save();
+        canvas.translate(-offX, -offY);
+        raw.draw(canvas, left + offX - pad, top + offY - pad, right + offX + pad, bottom + offY + pad);
+        canvas.restore();
+        return true;
+    }
+
     @Override
     public void draw(@NonNull Canvas canvas) {
         checkThemeColors();

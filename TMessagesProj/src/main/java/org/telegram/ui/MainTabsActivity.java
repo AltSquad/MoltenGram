@@ -1817,11 +1817,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     @Nullable
     private GlassSourceRenderNode getActiveTabSource() {
         final GlassSettings settings = GlassEngine.getCurrentGlassSettings();
-        if (!settings.isBlurEnabled) {
+        if (!settings.isBlurEnabled && !app.exteraless.glass.MaterialGlassStyle.isEnabled()) {
             return null;
         }
         return app.exteraless.glass.LiquidGlassConfig.isLiquidGlassEnabled()
-                && settings.isLiquidGlassEnabled && Build.VERSION.SDK_INT >= 33
+                && (settings.isLiquidGlassEnabled || app.exteraless.glass.MaterialGlassStyle.isEnabled()) && Build.VERSION.SDK_INT >= 33
                 ? iBlur3SourceTabGlass : iBlur3SourceTabFrosted;
     }
 

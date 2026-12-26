@@ -58,8 +58,9 @@ public class PlayerMiniView extends FrameLayout implements NotificationCenter.No
     private final PlayerIcon closeIcon = PlayerIcon.stroke(PlayerIcon.CLOSE, 22);
     private PlayerColors colors;
     private org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable cardGlassDrawable;
+    private final app.exteraless.glass.MaterialGlassRenderer cardMaterialRenderer = new app.exteraless.glass.MaterialGlassRenderer();
     private final app.exteraless.glass.MaterialGlassStyle.PressMorph cardPressMorph = new app.exteraless.glass.MaterialGlassStyle.PressMorph();
-    private final RectF cardRimRect = new RectF();
+    private final android.graphics.Paint cardFallbackPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
     private static final java.util.concurrent.CopyOnWriteArrayList<java.lang.ref.WeakReference<PlayerMiniView>> instances = new java.util.concurrent.CopyOnWriteArrayList<>();
     private final app.exteraless.glass.LiquidGlassConfig.Listener glassConfigListener = this::onGlassConfigChanged;
 
@@ -131,16 +132,36 @@ public class PlayerMiniView extends FrameLayout implements NotificationCenter.No
                         setScaleX(s);
                         setScaleY(s);
                     }
+                    final int cw = getWidth();
+                    final int ch = getHeight();
+                    if (cw > 0 && ch > 0 && colors != null) {
+                        final float r = cardPressMorph.getCornerRadiusPx(dp(20), HEIGHT_DP);
+                        final float bevel = app.exteraless.glass.MaterialGlassStyle.bevelWidthPx(ch);
+                        final float extrusion = app.exteraless.glass.MaterialGlassStyle.extrusionPx(ch);
+                        final float strength = app.exteraless.glass.MaterialGlassStyle.strengthPx();
+                        final float aberration = app.exteraless.glass.MaterialGlassStyle.aberrationPx();
+                        final float blur = app.exteraless.glass.MaterialGlassStyle.blurPx();
+                        final float tintA = app.exteraless.glass.MaterialGlassStyle.containerTintAlpha();
+                        final int fallbackBg = Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider);
+                        cardMaterialRenderer.resetShapes();
+                        cardMaterialRenderer.addUniformShape(0f, 0f, cw, ch, r, colors.primaryContainer, tintA, 0f);
+                        final boolean drew = cardGlassDrawable != null && cardMaterialRenderer.draw(
+                                canvas, cw, ch, bevel, extrusion, strength, aberration, blur,
+                                (rc, pad) -> {
+                                    rc.drawColor(fallbackBg);
+                                    cardGlassDrawable.drawRawSource(rc, 0f, 0f, cw, ch, pad);
+                                }
+                        );
+                        if (!drew) {
+                            cardFallbackPaint.setColor(ColorUtils.setAlphaComponent(colors.primaryContainer | 0xFF000000, Math.round(255f * tintA)));
+                            canvas.drawRoundRect(0f, 0f, cw, ch, r, r, cardFallbackPaint);
+                        }
+                    }
                 } else if (getScaleX() != 1f || getScaleY() != 1f) {
                     setScaleX(1f);
                     setScaleY(1f);
                 }
                 super.dispatchDraw(canvas);
-                if (materialGlass && getWidth() > 0 && getHeight() > 0) {
-                    final float r = cardPressMorph.getCornerRadiusPx(dp(20), HEIGHT_DP);
-                    cardRimRect.set(0f, 0f, getWidth(), getHeight());
-                    app.exteraless.glass.MaterialGlassStyle.drawGlassRimAndShade(canvas, cardRimRect, r, dark);
-                }
             }
         };
         card.setOrientation(LinearLayout.HORIZONTAL);
@@ -648,7 +669,13 @@ public class PlayerMiniView extends FrameLayout implements NotificationCenter.No
         colors = c;
         boolean glass = app.exteraless.glass.LiquidGlassConfig.isLiquidGlassEnabled()
                 && app.exteraless.glass.LiquidGlassConfig.glassMiniPlayer;
-        if (glass && cardGlassDrawable != null) {
+        boolean materialGlass = glass && app.exteraless.glass.MaterialGlassStyle.isEnabled();
+        if (materialGlass) {
+            card.setBackground(null);
+            card.setClipToOutline(false);
+            card.setElevation(0);
+            card.invalidate();
+        } else if (glass && cardGlassDrawable != null) {
             cardGlassDrawable.setRadius(dp(20));
             cardGlassDrawable.setShadowAlpha(0f);
             cardGlassDrawable.setLiquidGlassEffectAllowed(true);
@@ -679,9 +706,11 @@ public class PlayerMiniView extends FrameLayout implements NotificationCenter.No
             card.setOutlineAmbientShadowColor(neutralShadow);
         }
         int fg = glass ? Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider) : c.onPrimaryContainer;
-        if (glass && app.exteraless.glass.MaterialGlassStyle.isEnabled()) {
-            final int approxSurface = dark ? 0xFF1E2025 : 0xFFF2F4F8;
-            fg = app.exteraless.glass.MaterialGlassStyle.ensureReadableColor(fg, app.exteraless.glass.SolegramGlass.tint(approxSurface, resourcesProvider), dark);
+        if (materialGlass) {
+            fg = app.exteraless.glass.MaterialGlassStyle.ensureContrastOverTint(
+                    c.onPrimaryContainer, c.primaryContainer,
+                    app.exteraless.glass.MaterialGlassStyle.containerTintAlpha(),
+                    Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider));
         }
         int subFg = glass ? ColorUtils.setAlphaComponent(fg, 0xBF) : c.onPrimaryContainer;
         cover.setColors(c.secondaryContainer, c.onSecondaryContainer);
