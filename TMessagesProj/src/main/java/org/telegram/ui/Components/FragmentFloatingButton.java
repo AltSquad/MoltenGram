@@ -391,6 +391,7 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
             int customIconCode = app.exteraless.appearance.AppearanceConfig.subFabIconColor();
             boolean useGlassSub = isGlassFabActive();
             int subTint = customBgCode != 0 ? customBg : defBg;
+            int iconCol;
             if (useGlassSub && app.exteraless.glass.MaterialGlassStyle.isEnabled()) {
                 int[] ex = new int[4];
                 app.exteraless.appearance.MainTabsUiHelper.resolveExpressiveColors(resourcesProvider, ex);
