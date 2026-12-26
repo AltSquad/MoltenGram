@@ -927,7 +927,7 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
             setClipChildren(false);
             setClipToPadding(false);
 
-            final int touchSlop = ViewConfiguration.get(context).scaledTouchSlop;
+            final int touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
             scrollView = new HorizontalScrollView(context) {
                 private float downX;
                 private float downY;
