@@ -537,86 +537,98 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
         return false;
     }
 
-    public synchronized void rescanPlugins() {
-        if (!PythonPluginsEngine.getInstance().isStarted()) {
-            return;
-        }
-        File[] files = getPluginsDir().listFiles();
-        if (files == null) {
-            return;
-        }
-        Set<String> seen = new HashSet<>();
-        for (File f : files) {
-            if (!f.isFile() || f.getName().startsWith(".")) {
-                continue;
+    public void rescanPlugins() {
+        List<Plugin> removed = null;
+        synchronized (this) {
+            if (!PythonPluginsEngine.getInstance().isStarted()) {
+                return;
             }
-            f = normalizeInstalledName(f);
-            String name = f.getName();
-            if (!name.endsWith(PluginsConstants.PLUGIN_EXT_PY) && !name.endsWith(PluginsConstants.PLUGIN_EXT)
-                    && !name.endsWith(PluginsConstants.PLUGIN_EXT_ELYX) && !name.endsWith(PluginsConstants.PLUGIN_EXT_EAF)) {
-                continue;
+            File[] files = getPluginsDir().listFiles();
+            if (files == null) {
+                return;
             }
-            Plugin fresh = readPluginMetadata(f);
-            if (fresh == null || fresh.id == null) {
-                continue;
-            }
-            if (!isCanonicalFile(f, fresh.id) && hasCanonicalFile(fresh.id)) {
-                FileLog.w("PluginsController: " + f.getName() + " claims the id of an installed plugin "
-                        + fresh.id + ", skipped");
-                continue;
-            }
-            seen.add(fresh.id);
-            if (!PluginPermissions.hasRecord(fresh.id)) {
-                markUnconsented(fresh.id);
-            }
-            boolean enabled = preferences.getBoolean(
-                    PluginsConstants.KEY_PLUGIN_ENABLED_PREFIX + fresh.id, true);
-            Plugin existing = plugins.get(fresh.id);
-            String freshPath = f.getAbsolutePath();
-            if (existing != null && existing.loaded && !freshPath.equals(existing.path)
-                    && existing.path != null && new File(existing.path).exists()) {
-                continue;
-            }
-            if (existing != null && existing.loaded) {
-                existing.path = freshPath;
+            Set<String> seen = new HashSet<>();
+            for (File f : files) {
+                if (!f.isFile() || f.getName().startsWith(".")) {
+                    continue;
+                }
+                f = normalizeInstalledName(f);
+                String name = f.getName();
+                if (!name.endsWith(PluginsConstants.PLUGIN_EXT_PY) && !name.endsWith(PluginsConstants.PLUGIN_EXT)
+                        && !name.endsWith(PluginsConstants.PLUGIN_EXT_ELYX) && !name.endsWith(PluginsConstants.PLUGIN_EXT_EAF)) {
+                    continue;
+                }
+                Plugin fresh = readPluginMetadata(f);
+                if (fresh == null || fresh.id == null) {
+                    continue;
+                }
+                if (!isCanonicalFile(f, fresh.id) && hasCanonicalFile(fresh.id)) {
+                    FileLog.w("PluginsController: " + f.getName() + " claims the id of an installed plugin "
+                            + fresh.id + ", skipped");
+                    continue;
+                }
+                seen.add(fresh.id);
+                if (!PluginPermissions.hasRecord(fresh.id)) {
+                    markUnconsented(fresh.id);
+                }
+                boolean enabled = preferences.getBoolean(
+                        PluginsConstants.KEY_PLUGIN_ENABLED_PREFIX + fresh.id, true);
+                Plugin existing = plugins.get(fresh.id);
+                String freshPath = f.getAbsolutePath();
+                if (existing != null && existing.loaded && !freshPath.equals(existing.path)
+                        && existing.path != null && new File(existing.path).exists()) {
+                    continue;
+                }
+                if (existing != null && existing.loaded) {
+                    existing.path = freshPath;
+                    knownPaths.put(fresh.id, freshPath);
+                    // Тот же файл, плагин исполняется — обновляем метаданные,
+                    // рантайм-состояние сохраняем.
+                    existing.name = fresh.name;
+                    existing.description = fresh.description;
+                    existing.author = fresh.author;
+                    existing.version = fresh.version;
+                    existing.icon = fresh.icon;
+                    existing.appVersion = fresh.appVersion;
+                    existing.sdkVersion = fresh.sdkVersion;
+                    existing.beta = fresh.beta;
+                    existing.requirements = fresh.requirements;
+                    existing.permissions = fresh.permissions;
+                    existing.permissionsDeclared = fresh.permissionsDeclared;
+                    existing.loadError = fresh.loadError;
+                    existing.enabled = enabled;
+                    scanPluginCommands(existing);
+                    continue;
+                }
+                fresh.enabled = enabled;
                 knownPaths.put(fresh.id, freshPath);
-                // Тот же файл, плагин исполняется — обновляем метаданные,
-                // рантайм-состояние сохраняем.
-                existing.name = fresh.name;
-                existing.description = fresh.description;
-                existing.author = fresh.author;
-                existing.version = fresh.version;
-                existing.icon = fresh.icon;
-                existing.appVersion = fresh.appVersion;
-                existing.sdkVersion = fresh.sdkVersion;
-                existing.beta = fresh.beta;
-                existing.requirements = fresh.requirements;
-                existing.permissions = fresh.permissions;
-                existing.permissionsDeclared = fresh.permissionsDeclared;
-                existing.loadError = fresh.loadError;
-                existing.enabled = enabled;
-                scanPluginCommands(existing);
-                continue;
+                plugins.put(fresh.id, fresh);
+                scanPluginCommands(fresh);
             }
-            fresh.enabled = enabled;
-            knownPaths.put(fresh.id, freshPath);
-            plugins.put(fresh.id, fresh);
-            scanPluginCommands(fresh);
+            // Файлы, которых больше нет: снять из карт под замком и выгрузить уже без него,
+            // чтобы ожидание UI-потока внутри unload не вызвало deadlock.
+            for (Iterator<Map.Entry<String, Plugin>> it = plugins.entrySet().iterator(); it.hasNext(); ) {
+                Map.Entry<String, Plugin> entry = it.next();
+                if (seen.contains(entry.getKey())) {
+                    continue;
+                }
+                Plugin gone = entry.getValue();
+                if (removed == null) {
+                    removed = new ArrayList<>();
+                }
+                removed.add(gone);
+                knownPaths.remove(entry.getKey());
+                it.remove();
+            }
         }
-        // Файлы, которых больше нет: выгрузить и забыть.
-        for (Iterator<Map.Entry<String, Plugin>> it = plugins.entrySet().iterator(); it.hasNext(); ) {
-            Map.Entry<String, Plugin> entry = it.next();
-            if (seen.contains(entry.getKey())) {
-                continue;
+        if (removed != null) {
+            for (Plugin gone : removed) {
+                if (gone.loaded) {
+                    unregisterPluginHooks(gone.id);
+                    PythonPluginsEngine.getInstance().unload(gone);
+                }
+                unregisterPluginCommands(gone.id);
             }
-            Plugin gone = entry.getValue();
-            if (gone.loaded) {
-                unregisterPluginHooks(gone.id);
-                PythonPluginsEngine.getInstance().unload(gone);
-            }
-            unregisterPluginCommands(gone.id);
-            knownPaths.remove(entry.getKey());
-            it.remove();
         }
     }
 
