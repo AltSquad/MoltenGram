@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://altsquad.github.io/MoltenGram/sitemap.xml
