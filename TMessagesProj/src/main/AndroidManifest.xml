@@ -1438,6 +1438,12 @@
             android:name="miui.continuity.policy"
             android:value="5" />
 
+        <activity
+            android:name="app.exteraless.glass.MaterialGlassShowcaseActivity"
+            android:exported="false"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+
     </application>
 
 </manifest>

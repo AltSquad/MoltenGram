@@ -3,6 +3,7 @@ import org.gradle.internal.os.OperatingSystem
 
 plugins {
     id 'com.android.application'
+    id 'org.jetbrains.kotlin.plugin.compose'
     id 'com.google.gms.google-services'
     id 'com.chaquo.python'
     id 'org.telegram.lottie-meta'
@@ -128,6 +129,7 @@ android {
     buildFeatures {
         prefab = true
         aidl = true
+        compose = true
     }
 
     // Целевые ABI. Ограничение живёт в ndk.abiFilters — этого требует Chaquopy;
@@ -489,6 +491,11 @@ dependencies {
     api "androidx.media3:media3-session:$media3Version"
     api project(':TMessagesProj_Modules:jlatexmath')
     api project(':TMessagesProj_Modules:webrtc')
+    implementation project(':TMessagesProj_Modules:materialglass')
+    implementation platform('androidx.compose:compose-bom:2026.09.00')
+    implementation 'androidx.compose.material3:material3:1.5.0'
+    implementation 'androidx.compose.material:material-icons-extended'
+    implementation 'androidx.activity:activity-compose:1.10.1'
     implementation 'androidx.collection:collection:1.4.2'
 
     compileOnly fileTree('libs')
