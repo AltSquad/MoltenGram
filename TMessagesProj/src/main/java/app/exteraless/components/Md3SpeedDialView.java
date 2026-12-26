@@ -6,10 +6,12 @@ import android.animation.TimeInterpolator;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Outline;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
+import android.graphics.RectF;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
@@ -1717,6 +1719,47 @@ public class Md3SpeedDialView extends FrameLayout {
         private int currentCornerRadius;
         private org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable glassDrawable;
         private org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable frostedGlassDrawable;
+        private final app.exteraless.glass.MaterialGlassStyle.PressMorph materialPressMorph = new app.exteraless.glass.MaterialGlassStyle.PressMorph();
+        private final RectF materialRimRect = new RectF();
+        private boolean materialLiquidActive;
+        private boolean materialPressScaleApplied;
+
+        @Override
+        public void setPressed(boolean pressed) {
+            super.setPressed(pressed);
+            materialPressMorph.setPressed(pressed, this);
+        }
+
+        @Override
+        protected void dispatchDraw(Canvas canvas) {
+            final boolean materialGlass = materialLiquidActive && app.exteraless.glass.MaterialGlassStyle.isEnabled();
+            if (materialGlass) {
+                final float p = materialPressMorph.step(this);
+                if (Math.abs(p) > 0.001f) {
+                    final float s = materialPressMorph.getScale(1.045f);
+                    if (Math.abs(getScaleX() - s) > 0.001f || Math.abs(getScaleY() - s) > 0.001f) {
+                        setScaleX(s);
+                        setScaleY(s);
+                    }
+                    materialPressScaleApplied = true;
+                } else if (materialPressScaleApplied) {
+                    materialPressScaleApplied = false;
+                    setScaleX(1f);
+                    setScaleY(1f);
+                }
+            } else if (materialPressScaleApplied) {
+                materialPressScaleApplied = false;
+                setScaleX(1f);
+                setScaleY(1f);
+            }
+            super.dispatchDraw(canvas);
+            if (materialGlass && getWidth() > 0 && getHeight() > 0) {
+                final float r = materialPressMorph.getCornerRadiusPx(currentCornerRadius, 48f);
+                materialRimRect.set(0f, 0f, getWidth(), getHeight());
+                boolean dark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
+                app.exteraless.glass.MaterialGlassStyle.drawGlassRimAndShade(canvas, materialRimRect, r, dark);
+            }
+        }
 
         public CapsuleItemView(Context context, SpeedDialAction action) {
             super(context);
@@ -1810,6 +1853,7 @@ public class Md3SpeedDialView extends FrameLayout {
             final boolean isGlassOrOutline = itemStyle == AppearanceConfig.FAB_ITEM_STYLE_OUTLINE;
             final boolean useLiquid = liquidActive && (app.exteraless.glass.LiquidGlassConfig.glassFab || isGlassOrOutline);
             final boolean useFrosted = !useLiquid && isGlassOrOutline;
+            materialLiquidActive = useLiquid;
 
             if (useLiquid || useFrosted) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {

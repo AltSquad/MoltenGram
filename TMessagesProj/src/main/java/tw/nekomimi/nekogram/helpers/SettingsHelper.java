@@ -1411,6 +1411,7 @@ public class SettingsHelper {
                 R.string.SG_GlassShadow,
                 R.string.SG_GlassVibrancy,
                 R.string.SG_LiquidControls,
+                R.string.SG_MaterialGlassMd3,
                 R.string.SG_HeaderButtons,
                 R.string.SG_FrostedHeaders,
                 R.string.SG_GlassMainHeader,

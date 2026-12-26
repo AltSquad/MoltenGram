@@ -525,6 +525,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabsViewBackground.setRadius(MainTabsUiHelper.getBackgroundRadius());
         tabsViewBackground.setPadding(MainTabsUiHelper.getBackgroundInset());
         tabsView.setBackground(MainTabsUiHelper.isExpressiveToolbar() ? null : tabsViewBackground);
+        tabsView.setExpressiveGlassDrawable(tabsViewBackground);
         if (MainTabsUiHelper.isExpressiveToolbar()) {
             tabsView.updateExpressiveColors();
         }
@@ -1923,6 +1924,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
         if (tabsView != null && tabsViewWrapper != null) {
             tabsView.setBackground(MainTabsUiHelper.isExpressiveToolbar() ? null : tabsViewBackground);
+            tabsView.setExpressiveGlassDrawable(tabsViewBackground);
             if (MainTabsUiHelper.isExpressiveToolbar()) {
                 tabsView.updateExpressiveColors();
             }

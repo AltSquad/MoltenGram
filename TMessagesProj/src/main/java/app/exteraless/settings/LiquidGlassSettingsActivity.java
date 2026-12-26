@@ -57,6 +57,7 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
     public static final int ID_GLASS_MAIN_HEADER = 17;
     public static final int ID_GLASS_FOLDERS = 18;
     public static final int ID_STYLE_PRESET = 19;
+    public static final int ID_MATERIAL_GLASS_MD3 = 20;
     private static final int ID_GLASS_PREVIEW = 100;
     private static final int ID_SLIDER_THICKNESS = 101;
     private static final int ID_SLIDER_REFRACTION = 102;
@@ -149,6 +150,8 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
             items.add(UItem.asHeader(getString(R.string.SG_GlassElsewhere)));
             items.add(UItem.asButtonCheck(ID_LIQUID_CONTROLS, getString(R.string.SG_LiquidControls), getString(R.string.SG_LiquidControlsInfo))
                     .setChecked(LiquidGlassConfig.liquidControls));
+            items.add(UItem.asButtonCheck(ID_MATERIAL_GLASS_MD3, getString(R.string.SG_MaterialGlassMd3), getString(R.string.SG_MaterialGlassMd3Info))
+                    .setChecked(LiquidGlassConfig.materialGlassMd3));
             items.add(UItem.asButtonCheck(ID_GLASS_FAB, getString(R.string.SG_GlassFab), getString(R.string.SG_GlassFabInfo))
                     .setChecked(LiquidGlassConfig.glassFab));
             items.add(UItem.asButtonCheck(ID_GLASS_MINI_PLAYER, getString(R.string.SG_GlassMiniPlayer), getString(R.string.SG_GlassMiniPlayerInfo))
@@ -224,6 +227,11 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
                 break;
             case ID_LIQUID_CONTROLS:
                 LiquidGlassConfig.putBoolean("liquidControls", !LiquidGlassConfig.liquidControls);
+                refreshList();
+                break;
+            case ID_MATERIAL_GLASS_MD3:
+                LiquidGlassConfig.putBoolean("materialGlassMd3", !LiquidGlassConfig.materialGlassMd3);
+                app.exteraless.player.PlayerMiniView.styleChanged();
                 refreshList();
                 break;
             case ID_HEADER_BUTTONS:

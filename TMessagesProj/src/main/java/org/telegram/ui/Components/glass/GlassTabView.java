@@ -161,6 +161,15 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     private float expressiveLabelWidth;
     private final Paint expressivePillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path expressiveClipPath = new Path();
+    private final app.exteraless.glass.MaterialGlassStyle.PressMorph materialPressMorph = new app.exteraless.glass.MaterialGlassStyle.PressMorph();
+
+    @Override
+    public void setPressed(boolean pressed) {
+        super.setPressed(pressed);
+        if (mainTabExpressive) {
+            materialPressMorph.setPressed(pressed, this);
+        }
+    }
 
     private long expressiveAnimStartMs = -1L;
     private boolean expressiveAnimActive;
@@ -383,13 +392,30 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         }
 
         if (mainTabExpressive && expressiveSlotWidth > 0) {
+            final boolean materialGlass = app.exteraless.glass.MaterialGlassStyle.isEnabled();
+            final boolean dark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
+            final float pressProgress = materialGlass ? materialPressMorph.step(this) : 0f;
+            final float pillScale = materialGlass ? materialPressMorph.getScale(1.06f) : 1f;
             final float pillAlpha = MathUtils.clamp(expressivePillAlpha, 0f, 1f);
             final float pillH = getHeight();
-            final float pillR = pillH / 2f;
+            final float pillR = materialGlass && pressProgress > 0.01f
+                    ? materialPressMorph.getCornerRadiusPx(pillH / 2f, pillH / Math.max(0.5f, AndroidUtilities.density))
+                    : pillH / 2f;
             tmpRectF.set(0f, 0f, Math.max(0f, expressiveSlotWidth), pillH);
+            final boolean scaled = Math.abs(pillScale - 1f) > 0.001f;
+            if (scaled) {
+                canvas.save();
+                canvas.scale(pillScale, pillScale, tmpRectF.centerX(), tmpRectF.centerY());
+            }
             if (pillAlpha > 0.004f) {
-                expressivePillPaint.setColor(Theme.multAlpha(expressiveActivePillBg, pillAlpha));
+                final int pillColor = materialGlass
+                        ? app.exteraless.glass.MaterialGlassStyle.settleTintColor(expressiveActivePillBg, dark, 0.88f)
+                        : expressiveActivePillBg;
+                expressivePillPaint.setColor(Theme.multAlpha(pillColor, pillAlpha));
                 canvas.drawRoundRect(tmpRectF, pillR, pillR, expressivePillPaint);
+                if (materialGlass) {
+                    app.exteraless.glass.MaterialGlassStyle.drawGlassRimAndShade(canvas, tmpRectF, pillR, dark);
+                }
             }
             canvas.save();
             expressiveClipPath.rewind();
@@ -397,6 +423,9 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
             canvas.clipPath(expressiveClipPath);
             super.dispatchDraw(canvas);
             canvas.restore();
+            if (scaled) {
+                canvas.restore();
+            }
         } else {
             super.dispatchDraw(canvas);
         }

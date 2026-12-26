@@ -129,7 +129,7 @@ public class LiquidGlassEffect {
         int downsample,
         boolean disableRim
     ) {
-        thickness = Math.max(1, Math.min(app.exteraless.glass.SolegramGlass.thickness(thickness),
+        thickness = Math.max(1, Math.min(app.exteraless.glass.SolegramGlass.thicknessForShape(thickness, Math.min(width, height)),
             app.exteraless.glass.SolegramGlass.thicknessLimit(Math.min(width, height))));
         intensity = app.exteraless.glass.SolegramGlass.intensity(intensity);
         index = app.exteraless.glass.SolegramGlass.index(index);

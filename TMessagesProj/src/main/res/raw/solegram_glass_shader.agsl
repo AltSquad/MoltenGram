@@ -36,6 +36,11 @@ half4 main(in float2 fragCoord) {
   float edge = 0.0;
   float maxRadius = max(max(radius.x, radius.y), max(radius.z, radius.w));
   float safeThickness = max(thickness, 0.001);
+  // MaterialGlass (MIT, Copyright (c) 2026 Rikin Marfatia): flat interior bypass skips SDF gradients,
+  // refraction, dispersion, and rim passes past the bevel + rim fade distance (identical output).
+  if (rim >= 0.0 && maxRadius >= 2.0 && sdRaw < -max(safeThickness + 3.0, 3.0)) {
+    return srcOver(half4(foreground_color_premultiplied), img.eval(fragCoord));
+  }
   if (rim < 0.0) {
     // Custom vector contour clipped externally by Path: full refractive bevel dome driven by Liquid Glass sliders without a fixed circular halo seam.
     float2 halfSize = max(size, float2(1.0));

@@ -135,33 +135,46 @@ public final class Md3ChipTabHelper {
         boolean md3Colors = AppearanceConfig.chipFoldersMd3Colors.Bool();
         int style = AppearanceConfig.chipFoldersStyle.Int();
         if (!md3Colors && AppearanceConfig.chipFoldersColorActive.Int() != 0) {
-            return AppearanceConfig.chipFoldersColorActive.Int();
+            return app.exteraless.glass.MaterialGlassStyle.isEnabled()
+                    ? app.exteraless.glass.MaterialGlassStyle.settleTintColor(AppearanceConfig.chipFoldersColorActive.Int(), Theme.isCurrentThemeDark(), 1.05f)
+                    : AppearanceConfig.chipFoldersColorActive.Int();
         }
         if (style == 1) {
             return 0;
         }
+        final int base;
         if (md3Colors) {
             // M3 Filter Chip active container uses secondaryContainer in both filled and tonal styles.
-            return AppearanceConfig.resolveThemeToken("secondary_container", activeThemeColor);
+            base = AppearanceConfig.resolveThemeToken("secondary_container", activeThemeColor);
+        } else if (style == 2) {
+            base = Theme.multAlpha(activeThemeColor, 0.18f);
+        } else {
+            base = activeThemeColor;
         }
-        if (style == 2) {
-            return Theme.multAlpha(activeThemeColor, 0.18f);
+        if (app.exteraless.glass.MaterialGlassStyle.isEnabled()) {
+            return app.exteraless.glass.MaterialGlassStyle.settleTintColor(base, Theme.isCurrentThemeDark(), style == 2 ? 0.85f : 1.05f);
         }
-        return activeThemeColor;
+        return base;
     }
 
     public static int getInactiveFillColor(int unactiveThemeColor) {
         boolean md3Colors = AppearanceConfig.chipFoldersMd3Colors.Bool();
         int style = AppearanceConfig.chipFoldersStyle.Int();
         if (!md3Colors && AppearanceConfig.chipFoldersColorInactive.Int() != 0) {
-            return AppearanceConfig.chipFoldersColorInactive.Int();
+            return app.exteraless.glass.MaterialGlassStyle.isEnabled()
+                    ? app.exteraless.glass.MaterialGlassStyle.settleTintColor(AppearanceConfig.chipFoldersColorInactive.Int(), Theme.isCurrentThemeDark(), 0.55f)
+                    : AppearanceConfig.chipFoldersColorInactive.Int();
         }
         if (style == 1 || style == 2) {
             return 0;
         }
-        return md3Colors
+        final int base = md3Colors
                 ? AppearanceConfig.resolveThemeToken("surface_container_high", Theme.multAlpha(unactiveThemeColor, 0.14f))
                 : Theme.multAlpha(unactiveThemeColor, 0.14f);
+        if (app.exteraless.glass.MaterialGlassStyle.isEnabled()) {
+            return app.exteraless.glass.MaterialGlassStyle.settleTintColor(base, Theme.isCurrentThemeDark(), 0.55f);
+        }
+        return base;
     }
 
     public static int getTextColor(boolean active, int activeThemeColor, int unactiveThemeColor) {
@@ -274,7 +287,13 @@ public final class Md3ChipTabHelper {
         }
         drawable.setBounds(Math.round(left), Math.round(top), Math.round(right), Math.round(bottom));
         drawable.draw(canvas);
+        if (app.exteraless.glass.MaterialGlassStyle.isEnabled() && alpha > 0.15f) {
+            tmpChipRect.set(left, top, right, bottom);
+            app.exteraless.glass.MaterialGlassStyle.drawGlassRimAndShade(canvas, tmpChipRect, radiiScratch[0], Theme.isCurrentThemeDark());
+        }
     }
+
+    private static final android.graphics.RectF tmpChipRect = new android.graphics.RectF();
 
     public static final int ANIM_NONE = 0;
     public static final int ANIM_JELLY = 1;
@@ -576,6 +595,9 @@ public final class Md3ChipTabHelper {
             return 1f;
         }
         float p = Math.max(0f, Math.min(1f, pressProgress));
+        if (app.exteraless.glass.MaterialGlassStyle.isEnabled()) {
+            return 1f + (app.exteraless.glass.MaterialGlassStyle.CHIP_PRESS_SCALE - 1f) * p;
+        }
         switch (getAnimMode()) {
             case ANIM_JELLY:
                 return 1f + 0.065f * p;
@@ -596,6 +618,9 @@ public final class Md3ChipTabHelper {
             return 1f;
         }
         float p = Math.max(0f, Math.min(1f, pressProgress));
+        if (app.exteraless.glass.MaterialGlassStyle.isEnabled()) {
+            return 1f + (app.exteraless.glass.MaterialGlassStyle.CHIP_PRESS_SCALE - 1f) * p;
+        }
         switch (getAnimMode()) {
             case ANIM_JELLY:
                 return 1f - 0.105f * p;
@@ -649,6 +674,10 @@ public final class Md3ChipTabHelper {
         }
         selectorDrawable.setBounds(Math.round(left), Math.round(top), Math.round(right), Math.round(bottom));
         selectorDrawable.draw(canvas);
+        if (app.exteraless.glass.MaterialGlassStyle.isEnabled() && alpha > 0.15f) {
+            tmpChipRect.set(left, top, right, bottom);
+            app.exteraless.glass.MaterialGlassStyle.drawGlassRimAndShade(canvas, tmpChipRect, radiiOut[0], Theme.isCurrentThemeDark());
+        }
         if (scaled) {
             canvas.restore();
         }

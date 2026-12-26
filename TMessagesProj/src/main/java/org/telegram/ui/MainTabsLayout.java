@@ -1314,14 +1314,31 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
 
     private final Paint expressiveContainerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF expressiveCapsuleRect = new RectF();
+    private final Path expressiveCapsulePath = new Path();
     private boolean expressiveColorsInitialized;
+    private int expressiveBaseContainerColor;
+    @Nullable
+    private BlurredBackgroundDrawable expressiveGlassDrawable;
+    private int expressiveGlassL, expressiveGlassT, expressiveGlassR, expressiveGlassB;
+    private float expressiveGlassRadius = -1f;
+    private int expressiveGlassConfigVer = -1;
+
+    public void setExpressiveGlassDrawable(@Nullable BlurredBackgroundDrawable drawable) {
+        if (expressiveGlassDrawable != drawable) {
+            expressiveGlassDrawable = drawable;
+            expressiveGlassConfigVer = -1;
+            invalidate();
+        }
+    }
 
     public void updateExpressiveColors() {
         final int[] colors = new int[4];
         MainTabsUiHelper.resolveExpressiveColors(resourcesProvider, colors);
+        expressiveBaseContainerColor = colors[0];
         expressiveContainerPaint.setColor(colors[0]);
         expressiveContainerPaint.clearShadowLayer();
         expressiveColorsInitialized = true;
+        expressiveGlassConfigVer = -1;
         for (int i = 0; i < getChildCount(); i++) {
             final View child = getChildAt(i);
             if (child instanceof GlassTabView tab) {
@@ -1486,12 +1503,54 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
         }
         updateExpressivePositions(true);
 
+        final boolean materialGlass = app.exteraless.glass.MaterialGlassStyle.isEnabled();
+        final boolean dark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
         if (!expressiveCapsuleRect.isEmpty()) {
             final float r = expressiveCapsuleRect.height() / 2f;
-            canvas.drawRoundRect(expressiveCapsuleRect, r, r, expressiveContainerPaint);
+            if (materialGlass) {
+                expressiveCapsulePath.rewind();
+                expressiveCapsulePath.addRoundRect(expressiveCapsuleRect, r, r, Path.Direction.CW);
+                canvas.save();
+                canvas.clipPath(expressiveCapsulePath);
+                if (expressiveGlassDrawable != null) {
+                    final int cl = Math.round(expressiveCapsuleRect.left);
+                    final int ct = Math.round(expressiveCapsuleRect.top);
+                    final int cr = Math.round(expressiveCapsuleRect.right);
+                    final int cb = Math.round(expressiveCapsuleRect.bottom);
+                    final int ver = app.exteraless.glass.LiquidGlassConfig.version;
+                    if (expressiveGlassConfigVer != ver || expressiveGlassL != cl || expressiveGlassT != ct
+                            || expressiveGlassR != cr || expressiveGlassB != cb || Math.abs(expressiveGlassRadius - r) > 0.5f) {
+                        expressiveGlassL = cl;
+                        expressiveGlassT = ct;
+                        expressiveGlassR = cr;
+                        expressiveGlassB = cb;
+                        expressiveGlassRadius = r;
+                        expressiveGlassConfigVer = ver;
+                        expressiveGlassDrawable.setLiquidGlassEffectAllowed(true);
+                        expressiveGlassDrawable.setShadowAlpha(0f);
+                        expressiveGlassDrawable.setPadding(0);
+                        expressiveGlassDrawable.setRadius(r);
+                        expressiveGlassDrawable.setBounds(cl, ct, cr, cb);
+                        expressiveGlassDrawable.updateColors();
+                        expressiveGlassDrawable.invalidateDisplayList();
+                    }
+                    expressiveGlassDrawable.draw(canvas);
+                }
+                expressiveContainerPaint.setColor(app.exteraless.glass.MaterialGlassStyle.settleTintColor(
+                        expressiveBaseContainerColor, dark, expressiveGlassDrawable != null ? 0.52f : 0.85f));
+                canvas.drawRoundRect(expressiveCapsuleRect, r, r, expressiveContainerPaint);
+                canvas.restore();
+            } else {
+                expressiveContainerPaint.setColor(expressiveBaseContainerColor);
+                canvas.drawRoundRect(expressiveCapsuleRect, r, r, expressiveContainerPaint);
+            }
         }
 
         super.dispatchDraw(canvas);
+
+        if (materialGlass && !expressiveCapsuleRect.isEmpty()) {
+            app.exteraless.glass.MaterialGlassStyle.drawGlassRimAndShade(canvas, expressiveCapsuleRect, expressiveCapsuleRect.height() / 2f, dark);
+        }
 
         if (speedDialDimProgress > 0.001f && !expressiveCapsuleRect.isEmpty()) {
             speedDialDimPaint.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(android.graphics.Color.BLACK, Math.round(140f * speedDialDimProgress)));

@@ -76,6 +76,10 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
     private boolean cachedSubGlassDefaultFill;
     private boolean isFabPressed;
     private int currentIconColor = 0;
+    private final app.exteraless.glass.MaterialGlassStyle.PressMorph materialPressMorph = new app.exteraless.glass.MaterialGlassStyle.PressMorph();
+    private android.animation.StateListAnimator defaultStateListAnimator;
+    private float visibilityFactor = 1f;
+    private boolean materialScaleApplied;
 
     public FragmentFloatingButton(@NonNull Context context, Theme.ResourcesProvider resourcesProvider) {
         this(context, resourcesProvider, false);
@@ -112,6 +116,9 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
         setAnimatedVisibility(progressView, 0);
 
         ScaleStateListAnimator.apply(this);
+        if (android.os.Build.VERSION.SDK_INT >= 21) {
+            defaultStateListAnimator = getStateListAnimator();
+        }
         setOutlineProvider(new android.view.ViewOutlineProvider() {
             @Override
             public void getOutline(View view, android.graphics.Outline outline) {
@@ -167,6 +174,7 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
     @Override
     public void onFactorChanged(int id, float factor, float fraction, FactorAnimator callee) {
         if (id == ANIMATOR_ID_BUTTON_VISIBLE) {
+            visibilityFactor = factor;
             setAnimatedVisibility(this, factor);
             setClickable(factor >= 0.99f);
             setAdditionalTranslationY(dp(isSubButton ? 64 : 40) * (1f - factor));
@@ -486,6 +494,16 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
             invalidate();
         }
 
+        if (android.os.Build.VERSION.SDK_INT >= 21) {
+            final boolean useMaterialPress = app.exteraless.glass.MaterialGlassStyle.isEnabled() && isGlassFabActive();
+            if (useMaterialPress) {
+                if (getStateListAnimator() != null) {
+                    setStateListAnimator(null);
+                }
+            } else if (getStateListAnimator() != defaultStateListAnimator) {
+                setStateListAnimator(defaultStateListAnimator);
+            }
+        }
         // Synchronize layout params with updated size and alignment settings
         android.view.ViewGroup.LayoutParams lp = getLayoutParams();
         if (lp instanceof FrameLayout.LayoutParams) {
@@ -501,6 +519,7 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
     @Override
     public void setPressed(boolean pressed) {
         super.setPressed(pressed);
+        materialPressMorph.setPressed(pressed, this);
         if (isFabPressed != pressed) {
             isFabPressed = pressed;
             invalidate();
@@ -513,6 +532,24 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
             updateColors();
         }
         final boolean glassFab = isGlassFabActive();
+        final boolean materialGlass = glassFab && app.exteraless.glass.MaterialGlassStyle.isEnabled();
+        if (materialGlass) {
+            materialPressMorph.step(this);
+            if (visibilityFactor >= 0.99f) {
+                final float s = materialPressMorph.getScale(app.exteraless.glass.MaterialGlassStyle.PRESS_SCALE);
+                if (Math.abs(getScaleX() - s) > 0.001f || Math.abs(getScaleY() - s) > 0.001f) {
+                    setScaleX(s);
+                    setScaleY(s);
+                }
+                materialScaleApplied = true;
+            }
+        } else if (materialScaleApplied) {
+            materialScaleApplied = false;
+            if (visibilityFactor >= 0.99f) {
+                setScaleX(1f);
+                setScaleY(1f);
+            }
+        }
         int w = getWidth();
         int h = getHeight();
         if (w <= 0 || h <= 0) {
@@ -527,11 +564,15 @@ public class FragmentFloatingButton extends FrameLayout implements FactorAnimato
             canvas.clipPath(shapePath);
             fabGlassDrawable.draw(canvas);
             drawGlassSurfaceSeparation(canvas, w, h);
-            if (isFabPressed) {
+            if (isFabPressed && !materialGlass) {
                 canvas.drawColor(isGlassDarkSurface() ? 0x22FFFFFF : 0x18000000);
             }
             super.dispatchDraw(canvas);
-            drawShapeGlassOutline(canvas, w, h);
+            if (materialGlass) {
+                app.exteraless.glass.MaterialGlassStyle.drawGlassRimAndShade(canvas, shapePath, w, h, isGlassDarkSurface());
+            } else {
+                drawShapeGlassOutline(canvas, w, h);
+            }
             canvas.restore();
             return;
         }
