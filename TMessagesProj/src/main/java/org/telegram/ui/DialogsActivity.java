@@ -9674,7 +9674,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void syncMaterialGlassFab() {
-        if (contentView == null || initialDialogsType != DIALOGS_TYPE_DEFAULT || isArchive()) {
+        final FrameLayout rootView = fragmentView instanceof FrameLayout ? (FrameLayout) fragmentView : null;
+        if (rootView == null || initialDialogsType != DIALOGS_TYPE_DEFAULT || isArchive()) {
             return;
         }
         final boolean enabled = Build.VERSION.SDK_INT >= 34
@@ -9691,9 +9692,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             return;
         }
         if (materialGlassFab == null) {
+            final View backdropList = viewPages != null && viewPages.length > 0 && viewPages[0] != null ? viewPages[0].listView : null;
             materialGlassFab = app.exteraless.glass.MaterialGlassFabHost.create(
-                    contentView,
-                    listView,
+                    rootView,
+                    backdropList,
                     key -> {
                         if (speedDialView != null) {
                             speedDialView.performActionByKey(key);
@@ -9709,7 +9711,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     app.exteraless.appearance.AppearanceConfig.md3FabSpeedDial()
             );
             if (materialGlassFab != null) {
-                contentView.addView(materialGlassFab.getView(), LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+                rootView.addView(materialGlassFab.getView(), LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
             }
         }
         if (materialGlassFab != null) {
@@ -9719,7 +9721,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 entries.add(new app.exteraless.glass.MaterialGlassFabHost.ActionEntry(a.key, a.getTitle()));
             }
             materialGlassFab.updateActions(entries);
-            contentView.bringChildToFront(materialGlassFab.getView());
+            rootView.bringChildToFront(materialGlassFab.getView());
             materialGlassFab.getView().setVisibility(View.VISIBLE);
             if (floatingButton3 != null) {
                 floatingButton3.setVisibility(View.INVISIBLE);
