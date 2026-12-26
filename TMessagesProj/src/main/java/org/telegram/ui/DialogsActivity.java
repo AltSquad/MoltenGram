@@ -567,6 +567,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private FragmentFloatingButton floatingButton3;
     private FragmentFloatingButton floatingButtonStories;
     private app.exteraless.components.Md3SpeedDialView speedDialView;
+    private app.exteraless.glass.MaterialGlassFabHost.Controller materialGlassFab;
     private BlurredBackgroundDrawable searchTabsViewBackground;
     private BlurredBackgroundDrawable topPanelLayoutBackground;
     private BlurredBackgroundDrawable filterTabsViewBackground;
@@ -5118,6 +5119,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         contentView.addView(speedDialView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
         contentView.addView(floatingButton3, FragmentFloatingButton.createDefaultLayoutParams());
+        syncMaterialGlassFab();
         floatingButton3.setOnClickListener(v -> {
             app.exteraless.haptics.MoltenHaptics.perform(v, app.exteraless.haptics.MoltenHaptics.GESTURE_START);
             if (parentLayout != null && parentLayout.isInPreviewMode()) {
@@ -7585,6 +7587,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (speedDialView != null) {
             speedDialView.updateColors();
         }
+        syncMaterialGlassFab();
         additionNavigationBarHeight = hasMainTabs && MainTabsLayout.isBottomNavigationVisible() && !MainTabsLayout.isBottomNavigationFloating() && !MainTabsLayout.isBottomNavigationExpressive() ? dp(app.exteraless.appearance.MainTabsUiHelper.getTabsViewHeightDp()) : 0;
         additionFloatingButtonOffset = hasMainTabs && MainTabsLayout.isBottomNavigationVisible() ? dp(app.exteraless.appearance.MainTabsUiHelper.getTabsFabOffsetDp()) : 0;
         updateDrawerButton();
@@ -7913,6 +7916,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (speedDialView != null && speedDialView.isOpen()) {
             if (invoked) {
                 speedDialView.close(true);
+            }
+            return false;
+        }
+        if (materialGlassFab != null && materialGlassFab.isExpanded()) {
+            if (invoked) {
+                materialGlassFab.setExpanded(false);
             }
             return false;
         }
@@ -9546,8 +9555,15 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (speedDialView != null && !isVisible && speedDialView.isOpen()) {
             speedDialView.close(false);
         }
+        syncMaterialGlassFab();
+        if (materialGlassFab != null && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()) {
+            materialGlassFab.getView().setVisibility(isVisible ? View.VISIBLE : View.GONE);
+            if (!isVisible) {
+                materialGlassFab.setExpanded(false);
+            }
+        }
         if (floatingButton3 != null) {
-            floatingButton3.setButtonVisible(isVisible, animated);
+            floatingButton3.setButtonVisible(isVisible && !isMaterialGlassFabActive(), animated);
         }
         if (floatingButtonStories != null) {
             floatingButtonStories.setButtonVisible(
@@ -9635,6 +9651,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (floatingButton3 != null) {
             floatingButton3.setTranslationY(baseTranslationY);
         }
+        if (materialGlassFab != null) {
+            materialGlassFab.updateBottomOffset(Math.max(0, Math.round(-baseTranslationY)));
+        }
         if (floatingButtonStories != null) {
             int mainFabSize = app.exteraless.appearance.AppearanceConfig.fabSize();
             float storiesOffset = dp(mainFabSize + 12);
@@ -9644,6 +9663,74 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
         }
         glassEngine.invalidate();
+    }
+
+    private boolean isMaterialGlassFabActive() {
+        return materialGlassFab != null
+                && Build.VERSION.SDK_INT >= 34
+                && initialDialogsType == DIALOGS_TYPE_DEFAULT
+                && !isArchive()
+                && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled();
+    }
+
+    private void syncMaterialGlassFab() {
+        if (contentView == null || initialDialogsType != DIALOGS_TYPE_DEFAULT || isArchive()) {
+            return;
+        }
+        final boolean enabled = Build.VERSION.SDK_INT >= 34
+                && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled();
+        if (!enabled) {
+            if (materialGlassFab != null) {
+                materialGlassFab.setExpanded(false);
+                materialGlassFab.getView().setVisibility(View.GONE);
+            }
+            if (floatingButton3 != null) {
+                floatingButton3.setVisibility(View.VISIBLE);
+            }
+            updateStoriesPosting();
+            return;
+        }
+        if (materialGlassFab == null) {
+            materialGlassFab = app.exteraless.glass.MaterialGlassFabHost.create(
+                    contentView,
+                    listView,
+                    key -> {
+                        if (speedDialView != null) {
+                            speedDialView.performActionByKey(key);
+                        }
+                    },
+                    () -> {
+                        if (MessagesController.getInstance(currentAccount).isFrozen()) {
+                            AccountFrozenAlert.show(currentAccount);
+                        } else {
+                            openWriteContacts();
+                        }
+                    },
+                    app.exteraless.appearance.AppearanceConfig.md3FabSpeedDial()
+            );
+            if (materialGlassFab != null) {
+                contentView.addView(materialGlassFab.getView(), LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+            }
+        }
+        if (materialGlassFab != null) {
+            java.util.List<app.exteraless.components.Md3SpeedDialView.SpeedDialAction> all = app.exteraless.components.Md3SpeedDialView.getAllActions();
+            java.util.ArrayList<app.exteraless.glass.MaterialGlassFabHost.ActionEntry> entries = new java.util.ArrayList<>();
+            for (app.exteraless.components.Md3SpeedDialView.SpeedDialAction a : all) {
+                entries.add(new app.exteraless.glass.MaterialGlassFabHost.ActionEntry(a.key, a.getTitle()));
+            }
+            materialGlassFab.updateActions(entries);
+            contentView.bringChildToFront(materialGlassFab.getView());
+            materialGlassFab.getView().setVisibility(View.VISIBLE);
+            if (floatingButton3 != null) {
+                floatingButton3.setVisibility(View.INVISIBLE);
+            }
+            if (floatingButtonStories != null) {
+                floatingButtonStories.setVisibility(View.INVISIBLE);
+            }
+            if (speedDialView != null && speedDialView.isOpen()) {
+                speedDialView.close(false);
+            }
+        }
     }
 
     public boolean storiesEnabled = !NaConfig.INSTANCE.getDisableStories().Bool();
@@ -15290,6 +15377,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (speedDialView != null) {
             speedDialView.updateColors();
         }
+        syncMaterialGlassFab();
         if (filterTabsView != null) {
             filterTabsView.updateColors();
         }

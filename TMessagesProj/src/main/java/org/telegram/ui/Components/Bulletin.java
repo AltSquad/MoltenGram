@@ -364,6 +364,7 @@ public class Bulletin {
                             // over a simple glass screen: on its glass, unless the delegate gave a background
                             fragment.setupBulletinGlass(Bulletin.this);
                         }
+                        tryAttachMaterialGlassSnackbar(top);
                         if (isTransitionsEnabled() && !skipShowAnimation) {
                             ensureLayoutTransitionCreated();
                             layout.transitionRunningEnter = true;
@@ -465,7 +466,60 @@ public class Bulletin {
         hide(isTransitionsEnabled(), duration);
     }
 
+    private app.exteraless.glass.MaterialGlassSnackbarHost.Controller composeSnackbar;
+
+    private void tryAttachMaterialGlassSnackbar(boolean top) {
+        if (top || composeSnackbar != null || containerLayout == null || layout == null
+                || !app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()
+                || Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            return;
+        }
+        CharSequence messageText = null;
+        if (layout instanceof SimpleLayout) {
+            messageText = ((SimpleLayout) layout).textView.getText();
+        } else if (layout instanceof TwoLineLayout) {
+            TwoLineLayout tl = (TwoLineLayout) layout;
+            messageText = tl.titleTextView.getText();
+        } else if (layout instanceof MultiLineLayout) {
+            messageText = ((MultiLineLayout) layout).textView.getText();
+        }
+        if (messageText == null || messageText.length() == 0) {
+            return;
+        }
+        String actionLabel = null;
+        Runnable actionRun = null;
+        if (layout instanceof ButtonLayout) {
+            Button btn = ((ButtonLayout) layout).getButton();
+            if (btn instanceof UndoButton) {
+                UndoButton ub = (UndoButton) btn;
+                if (ub.undoTextView != null && ub.undoTextView.getText() != null) {
+                    actionLabel = ub.undoTextView.getText().toString();
+                } else {
+                    actionLabel = LocaleController.getString(R.string.UndoNoCaps);
+                }
+                actionRun = ub::undo;
+            }
+        }
+        final Runnable finalAction = actionRun;
+        composeSnackbar = app.exteraless.glass.MaterialGlassSnackbarHost.create(
+                parentLayout,
+                containerLayout,
+                messageText,
+                actionLabel,
+                finalAction != null ? finalAction::run : null,
+                this::hide
+        );
+        if (composeSnackbar != null) {
+            layout.setVisibility(View.INVISIBLE);
+            parentLayout.addView(composeSnackbar.getView(), app.exteraless.glass.MaterialGlassSnackbarHost.defaultParams());
+            composeSnackbar.show(messageText.toString(), actionLabel);
+        }
+    }
+
     public void hide(boolean animated, long duration) {
+        if (composeSnackbar != null) {
+            composeSnackbar.hide();
+        }
         if (layout == null) {
             return;
         }

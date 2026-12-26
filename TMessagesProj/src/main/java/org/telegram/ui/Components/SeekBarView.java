@@ -295,11 +295,17 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
 
     @Override
     public boolean onInterceptTouchEvent(MotionEvent ev) {
+        if (app.exteraless.glass.MaterialGlassSliderHost.isActive(this)) {
+            return false;
+        }
         return onTouch(ev);
     }
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
+        if (app.exteraless.glass.MaterialGlassSliderHost.isActive(this)) {
+            return false;
+        }
         return onTouch(event);
     }
 
@@ -317,6 +323,48 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
 
     public void setDelegate(SeekBarViewDelegate seekBarViewDelegate) {
         delegate = seekBarViewDelegate;
+        syncMaterialGlassSlider();
+    }
+
+    private boolean canUseMaterialGlassSlider() {
+        return delegate != null
+                && !twoSided
+                && minProgress <= 0f
+                && bufferedProgress <= 0f
+                && !isPlayerMediaMode
+                && (timestamps == null || timestamps.isEmpty());
+    }
+
+    private void syncMaterialGlassSlider() {
+        if (getMeasuredWidth() <= 0 && progressToSet == -100) {
+            app.exteraless.glass.MaterialGlassSliderHost.sync(this, 0f, 0, isEnabled(), false, null);
+            return;
+        }
+        final boolean allowed = canUseMaterialGlassSlider();
+        if (!allowed) {
+            app.exteraless.glass.MaterialGlassSliderHost.sync(this, 0f, 0, isEnabled(), false, null);
+            return;
+        }
+        final float frac = progressToSet != -100 ? progressToSet : (getMeasuredWidth() > selectorWidth ? getProgress() : 0f);
+        final int rawSteps = delegate != null ? delegate.getStepsCount() : 0;
+        final int count = rawSteps > 1 ? rawSteps : separatorsCount;
+        final int intermediateSteps = count > 2 ? count - 2 : 0;
+        app.exteraless.glass.MaterialGlassSliderHost.sync(
+                this,
+                frac,
+                intermediateSteps,
+                isEnabled(),
+                true,
+                (f, finished) -> {
+                    if (getMeasuredWidth() > selectorWidth) {
+                        thumbX = Math.round(f * (getMeasuredWidth() - selectorWidth));
+                    } else {
+                        progressToSet = f;
+                    }
+                    setSeekBarDrag(finished, f);
+                    invalidate();
+                }
+        );
     }
 
     boolean captured;
@@ -513,6 +561,9 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
             } else if (thumbX > getMeasuredWidth() - selectorWidth) {
                 thumbX = getMeasuredWidth() - selectorWidth;
             }
+            if (getMeasuredWidth() > selectorWidth) {
+                app.exteraless.glass.MaterialGlassSliderHost.syncValue(this, getProgress());
+            }
             invalidate();
         }
     }
@@ -552,6 +603,7 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
         int l = (selectorWidth / 2 + (lastDuration > 1000L * 60 * 10 ? AndroidUtilities.dp(42) : 0)) + AndroidUtilities.dp(25) + AndroidUtilities.dp(8) /*+ AndroidUtilities.dp(16)*/;
 
         textViewSwitcher.layout(l, b - textViewSwitcher.getMeasuredHeight(), l + textViewSwitcher.getMeasuredWidth(), b);
+        syncMaterialGlassSlider();
     }
 
     @Override
@@ -640,6 +692,10 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
 
     @Override
     protected void onDraw(Canvas canvas) {
+        if (app.exteraless.glass.MaterialGlassSliderHost.isActive(this)) {
+            drawTimestampLabel(canvas);
+            return;
+        }
         int thumbX = this.thumbX;
 
         updateModernState();

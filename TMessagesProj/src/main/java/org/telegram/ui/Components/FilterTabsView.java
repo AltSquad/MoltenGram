@@ -1537,6 +1537,7 @@ public class FilterTabsView extends FrameLayout implements NotificationCenter.No
         previousId = selectedTabId;
         currentPosition = position;
         selectedTabId = tab.id;
+        app.exteraless.glass.MaterialGlassFilterChipsHost.syncSelected(this, selectedTabId);
 
         if (animatingIndicator) {
             removeCallbacks(animationRunnable);
@@ -1748,11 +1749,48 @@ public class FilterTabsView extends FrameLayout implements NotificationCenter.No
     public void finishAddingTabs(boolean animated) {
         listView.setItemAnimator(animated ? itemAnimator : null);
         adapter.notifyDataSetChanged();
+        syncMaterialGlassChips();
         Tab currentTab = getTab(currentPosition);
         if (delegate != null && currentTab != null) {
             delegate.onTabSelected(currentTab, false, false);
             oldAnimatedTab = currentPosition;
         }
+    }
+
+    private void syncMaterialGlassChips() {
+        final boolean allowed = !isEditing && delegate != null && !tabs.isEmpty();
+        java.util.ArrayList<app.exteraless.glass.MaterialGlassFilterChipsHost.ChipEntry> entries = new java.util.ArrayList<>(tabs.size());
+        for (int i = 0; i < tabs.size(); i++) {
+            Tab tab = tabs.get(i);
+            if (tab == null) continue;
+            CharSequence label = tab.realTitle != null ? tab.realTitle : tab.title;
+            int cnt = delegate != null ? delegate.getTabCounter(tab.id) : tab.counter;
+            entries.add(new app.exteraless.glass.MaterialGlassFilterChipsHost.ChipEntry(tab.id, label != null ? label.toString() : "", Math.max(0, cnt)));
+        }
+        boolean active = app.exteraless.glass.MaterialGlassFilterChipsHost.sync(
+                this,
+                entries,
+                selectedTabId,
+                allowed,
+                (position, id) -> {
+                    if (delegate == null || position < 0 || position >= tabs.size()) return;
+                    Tab clicked = tabs.get(position);
+                    if (clicked == null) return;
+                    boolean same = position == currentPosition;
+                    TabView tv = null;
+                    RecyclerView.ViewHolder vh = listView.findViewHolderForAdapterPosition(position);
+                    if (vh != null && vh.itemView instanceof TabView) {
+                        tv = (TabView) vh.itemView;
+                    } else {
+                        tv = new TabView(getContext());
+                        tv.setTab(clicked, position);
+                    }
+                    if (delegate.didSelectTab(tv, same)) {
+                        scrollToTab(clicked, position);
+                    }
+                }
+        );
+        listView.setVisibility(active ? View.INVISIBLE : View.VISIBLE);
     }
 
     public void setColors(int line, int active, int unactive, int selector, int background) {

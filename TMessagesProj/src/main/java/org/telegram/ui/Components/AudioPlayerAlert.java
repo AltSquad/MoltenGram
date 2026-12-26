@@ -199,6 +199,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
     private ActionBarMenuSubItem shuffleListItem;
     private ActionBarMenuSubItem reverseOrderItem;
     private ImageView playButton;
+    private app.exteraless.glass.MaterialGlassMediaControlsHost.TransportController composeMediaControls;
     private PlayPauseDrawable playPauseDrawable;
     private FrameLayout blurredView;
     private BackupImageView bigAlbumConver;
@@ -873,6 +874,34 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         }
 
         playerLayout.addView(bottomView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 66, Gravity.TOP | Gravity.LEFT, 0, 111, 0, 0));
+        if (Build.VERSION.SDK_INT >= 34 && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()) {
+            composeMediaControls = app.exteraless.glass.MaterialGlassMediaControlsHost.createTransportController(
+                    playerLayout,
+                    null,
+                    play -> {
+                        MessageObject mo = MediaController.getInstance().getPlayingMessageObject();
+                        if (mo == null || MediaController.getInstance().isDownloadingCurrentMessage()) {
+                            return;
+                        }
+                        if (play) {
+                            MediaController.getInstance().playMessage(mo);
+                        } else {
+                            MediaController.getInstance().pauseMessage(mo);
+                        }
+                    },
+                    () -> MediaController.getInstance().seekShift(-10_000),
+                    () -> MediaController.getInstance().seekShift(10_000)
+            );
+            if (composeMediaControls != null) {
+                composeMediaControls.updatePlaying(!MediaController.getInstance().isMessagePaused());
+                if (prevButton != null) prevButton.setVisibility(View.INVISIBLE);
+                if (playButton != null) playButton.setVisibility(View.INVISIBLE);
+                if (nextButton != null) nextButton.setVisibility(View.INVISIBLE);
+                if (backwardButton != null) backwardButton.setVisibility(View.INVISIBLE);
+                if (forwardButton != null) forwardButton.setVisibility(View.INVISIBLE);
+                playerLayout.addView(composeMediaControls.getView(), LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 112, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 88, 0, 0));
+            }
+        }
 
         buttons[0] = repeatButton = new ActionBarMenuItem(context, null, 0, 0, false, resourcesProvider);
         repeatButton.setLongClickEnabled(false);
@@ -2422,9 +2451,11 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             if (MediaController.getInstance().isMessagePaused()) {
                 playPauseDrawable.setPause(false);
                 playButton.setContentDescription(LocaleController.getString(R.string.AccActionPlay));
+                if (composeMediaControls != null) composeMediaControls.updatePlaying(false);
             } else {
                 playPauseDrawable.setPause(true);
                 playButton.setContentDescription(LocaleController.getString(R.string.AccActionPause));
+                if (composeMediaControls != null) composeMediaControls.updatePlaying(true);
             }
             String title = messageObject.getMusicTitle();
             String author = messageObject.getMusicAuthor();

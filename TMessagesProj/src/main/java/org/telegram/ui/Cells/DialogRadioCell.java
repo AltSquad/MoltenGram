@@ -135,6 +135,7 @@ public class DialogRadioCell extends FrameLayout {
         needDivider = divider;
         updateLayout();
         setWillNotDraw(!divider);
+        app.exteraless.glass.MaterialGlassRadioHost.sync(this, radioButton, checked, radioButton.getVisibility() != View.GONE);
     }
 
     public void setTextAndValue(CharSequence text, CharSequence value, boolean checked, boolean divider) {
@@ -145,6 +146,7 @@ public class DialogRadioCell extends FrameLayout {
         needDivider = divider;
         updateLayout();
         setWillNotDraw(!divider);
+        app.exteraless.glass.MaterialGlassRadioHost.sync(this, radioButton, checked, radioButton.getVisibility() != View.GONE);
     }
 
     public boolean isChecked() {
@@ -153,6 +155,7 @@ public class DialogRadioCell extends FrameLayout {
 
     public void setChecked(boolean checked, boolean animated) {
         radioButton.setChecked(checked, animated);
+        app.exteraless.glass.MaterialGlassRadioHost.syncSelected(this, checked);
     }
 
     public void setEnabled(boolean value, boolean animated) {
@@ -166,6 +169,7 @@ public class DialogRadioCell extends FrameLayout {
             valueTextView.setAlpha(value ? 1.0f : 0.5f);
             radioButton.setAlpha(value ? 1.0f : 0.5f);
         }
+        app.exteraless.glass.MaterialGlassRadioHost.syncEnabled(this, value);
     }
 
    public void setEnabled(boolean value, ArrayList<Animator> animators) {

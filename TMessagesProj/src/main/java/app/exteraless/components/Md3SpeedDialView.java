@@ -742,6 +742,16 @@ public class Md3SpeedDialView extends FrameLayout {
         }
     }
 
+    public void performActionByKey(String key) {
+        if (key == null) return;
+        for (SpeedDialAction a : getAllActions()) {
+            if (key.equals(a.key)) {
+                performAction(a);
+                return;
+            }
+        }
+    }
+
     private void performAction(SpeedDialAction action) {
         if (activity == null) return;
         if (action.isCustom()) {

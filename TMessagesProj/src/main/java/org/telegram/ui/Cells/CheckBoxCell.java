@@ -414,6 +414,7 @@ public class CheckBoxCell extends FrameLayout {
         valueTextView.setText(value);
         needDivider = divider;
         setWillNotDraw(!divider);
+        app.exteraless.glass.MaterialGlassCheckboxHost.sync(this, checkBox, checked, checkBox.getVisibility() == View.VISIBLE || app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled());
     }
 
     public void setUserOrChat(TLObject userOrChat) {
@@ -440,6 +441,7 @@ public class CheckBoxCell extends FrameLayout {
         int offset = dp(pad * 40 * (LocaleController.isRTL ? -1 : 1));
         if (checkBox != null) {
             checkBox.setTranslationX(offset);
+            app.exteraless.glass.MaterialGlassCheckboxHost.syncTranslationX(this, offset);
         }
         textView.setTranslationX(offset);
         if (avatarImageView != null) {
@@ -491,6 +493,7 @@ public class CheckBoxCell extends FrameLayout {
         }
         textView.setLayoutParams(layoutParams);
         checkBox.setLayoutParams(layoutParams1);
+        app.exteraless.glass.MaterialGlassCheckboxHost.sync(this, checkBox, isChecked(), true);
     }
 
     @Override
@@ -499,6 +502,7 @@ public class CheckBoxCell extends FrameLayout {
         textView.setAlpha(enabled ? 1.0f : 0.5f);
         valueTextView.setAlpha(enabled ? 1.0f : 0.5f);
         checkBox.setAlpha(enabled ? 1.0f : 0.5f);
+        app.exteraless.glass.MaterialGlassCheckboxHost.syncEnabled(this, enabled);
     }
 
     public void setChecked(boolean checked, boolean animated) {
@@ -507,6 +511,7 @@ public class CheckBoxCell extends FrameLayout {
         } else {
             checkBoxSquare.setChecked(checked, animated);
         }
+        app.exteraless.glass.MaterialGlassCheckboxHost.syncChecked(this, checked);
     }
 
     public boolean isChecked() {

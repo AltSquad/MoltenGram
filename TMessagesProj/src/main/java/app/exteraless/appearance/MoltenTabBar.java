@@ -156,6 +156,28 @@ public class MoltenTabBar extends FrameLayout {
         updateStylePadding();
     }
 
+    private void syncMaterialGlassSegmented() {
+        ArrayList<CharSequence> titles = new ArrayList<>(items.size());
+        for (TabItem item : items) {
+            titles.add(item.title != null ? item.title : "");
+        }
+        boolean active = app.exteraless.glass.MaterialGlassSegmentedHost.sync(
+                this,
+                titles,
+                Math.max(0, selectedIndex),
+                equalWidth,
+                index -> {
+                    if (index >= 0 && index < items.size()) {
+                        setSelectedIndex(index, true);
+                        if (listener != null) {
+                            listener.onTabSelected(index, items.get(index));
+                        }
+                    }
+                }
+        );
+        scrollView.setVisibility(active ? View.INVISIBLE : View.VISIBLE);
+    }
+
     public void setEqualWidth(boolean equalWidth) {
         if (this.equalWidth == equalWidth) {
             return;
@@ -207,6 +229,7 @@ public class MoltenTabBar extends FrameLayout {
         updateStylePadding();
         rebuildViews();
         pendingLayoutInvalidate = true;
+        syncMaterialGlassSegmented();
         if (selectedIndex >= 0) {
             pendingScrollToSelected = true;
             post(() -> {
@@ -254,6 +277,7 @@ public class MoltenTabBar extends FrameLayout {
         int prevSelected = selectedIndex;
         fromIndex = prevSelected >= 0 ? prevSelected : clamped;
         selectedIndex = clamped;
+        app.exteraless.glass.MaterialGlassSegmentedHost.syncSelected(this, selectedIndex);
 
         boolean md3 = Md3ChipTabHelper.isEnabled();
         boolean snapNoAnim = md3 && Md3ChipTabHelper.getAnimMode() == Md3ChipTabHelper.ANIM_NONE;

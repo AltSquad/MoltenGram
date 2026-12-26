@@ -4,7 +4,6 @@ import android.os.Build
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,9 +26,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
@@ -98,9 +94,6 @@ object MaterialGlassTabsHost {
         val tabsState = mutableStateOf<List<TabEntry>>(emptyList())
         val selectedState = mutableIntStateOf(0)
         val extraInsetState = mutableIntStateOf(0)
-        val locView = IntArray(2)
-        val locRoot = IntArray(2)
-        var drawingBackdrop = false
 
         val composeView = ComposeView(parent.context).apply {
             clipChildren = false
@@ -135,34 +128,10 @@ object MaterialGlassTabsHost {
                             .height(GlassFloatingToolbarDefaults.ContainerHeight + extraBottomDp),
                         appearance = appearance,
                     ) {
-                        Spacer(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .drawBehind {
-                                    drawRect(Color(Theme.getColor(Theme.key_windowBackgroundWhite)))
-                                    val nc = drawContext.canvas.nativeCanvas
-                                    if (!drawingBackdrop
-                                        && nc.isHardwareAccelerated
-                                        && backdropRoot.visibility == View.VISIBLE
-                                        && backdropRoot.width > 0
-                                        && backdropRoot.height > 0
-                                    ) {
-                                        this@apply.getLocationInWindow(locView)
-                                        backdropRoot.getLocationInWindow(locRoot)
-                                        val dx = (locRoot[0] - locView[0]).toFloat()
-                                        val dy = (locRoot[1] - locView[1]).toFloat()
-                                        drawingBackdrop = true
-                                        nc.save()
-                                        try {
-                                            nc.clipRect(0f, 0f, size.width, size.height)
-                                            nc.translate(dx, dy)
-                                            backdropRoot.draw(nc)
-                                        } finally {
-                                            nc.restore()
-                                            drawingBackdrop = false
-                                        }
-                                    }
-                                },
+                        GlassCapturedBackdrop(
+                            hostView = this@apply,
+                            backdropRoot = backdropRoot,
+                            fallbackColor = Theme.getColor(Theme.key_windowBackgroundWhite),
                         )
                         Box(
                             modifier = Modifier

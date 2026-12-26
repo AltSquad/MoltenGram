@@ -103,6 +103,7 @@ public class ButtonWithCounterView extends FrameLayout implements Loadable, Them
             text.setTypeface(AndroidUtilities.regular());
         }
         updateColors();
+        syncMaterialGlassButton();
     }
 
     public ButtonWithCounterView(Context context, boolean filled, Theme.ResourcesProvider resourcesProvider) {
@@ -303,6 +304,7 @@ public class ButtonWithCounterView extends FrameLayout implements Loadable, Them
         }
         text.setText(newText, animated, moveDown);
         setContentDescription(newText);
+        syncMaterialGlassButton();
         invalidate();
     }
 
@@ -401,6 +403,7 @@ public class ButtonWithCounterView extends FrameLayout implements Loadable, Them
             loadingAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
             loadingAnimator.start();
         }
+        syncMaterialGlassButton();
     }
 
     // [AI-ALWAYS] opt-in: label scales 1 -> .8 + fades, centred spinner scales .6 -> 1 + fades in (no vertical slide)
@@ -501,6 +504,35 @@ public class ButtonWithCounterView extends FrameLayout implements Loadable, Them
             enabledAnimator.start();
         }
         super.setEnabled(enabled);
+        syncMaterialGlassButton();
+    }
+
+    private boolean composeGlassHiddenLegacyBg;
+
+    private void syncMaterialGlassButton() {
+        final boolean allowed = !loading && !flickeringLoading && lastCount <= 0 && !withCounterIcon && !customBackgroundColor && !useWrapContent && !wrapWidth;
+        final boolean active = app.exteraless.glass.MaterialGlassButtonHost.sync(
+                this,
+                text != null ? text.getText() : null,
+                subTextVisible && subText != null ? subText.getText() : null,
+                filled,
+                neutral,
+                enabled,
+                allowed
+        );
+        if (active) {
+            if (!composeGlassHiddenLegacyBg) {
+                composeGlassHiddenLegacyBg = true;
+                setBackground(null);
+            }
+        } else if (composeGlassHiddenLegacyBg) {
+            composeGlassHiddenLegacyBg = false;
+            if (filled) {
+                setFilledBackground();
+            } else {
+                setBackground(null);
+            }
+        }
     }
 
     @Override
@@ -515,7 +547,7 @@ public class ButtonWithCounterView extends FrameLayout implements Loadable, Them
 
     @Override
     protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
-        return false;
+        return child != rippleView && super.drawChild(canvas, child, drawingTime);
     }
 
     private CircularProgressDrawable loadingDrawable;
@@ -529,6 +561,9 @@ public class ButtonWithCounterView extends FrameLayout implements Loadable, Them
 
     @Override
     protected void onDraw(Canvas canvas) {
+        if (app.exteraless.glass.MaterialGlassButtonHost.isActive(this)) {
+            return;
+        }
         rippleView.draw(canvas);
 
         if (flickeringLoading) {
@@ -735,6 +770,9 @@ public class ButtonWithCounterView extends FrameLayout implements Loadable, Them
 
     @Override
     public boolean onInterceptTouchEvent(MotionEvent ev) {
+        if (app.exteraless.glass.MaterialGlassButtonHost.isActive(this)) {
+            return false;
+        }
         if (filled && isClickable() && getParent() != null) {
             getParent().requestDisallowInterceptTouchEvent(true);
         }

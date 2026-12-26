@@ -138,6 +138,7 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
                     }
                 }
                 checkCloseButtonVisible();
+                app.exteraless.glass.MaterialGlassSearchHost.syncText(FragmentSearchField.this, s);
             }
         });
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
@@ -191,20 +192,56 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
         setWillNotDraw(false);
         checkUi_editTextPaddings();
         updateColors();
+        syncMaterialGlassSearch();
+    }
+
+    private void syncMaterialGlassSearch() {
+        final boolean allowed = currentSearchFilters.isEmpty()
+                && pillStackController == null
+                && additionalIconsLayout.getChildCount() == 0;
+        final boolean active = app.exteraless.glass.MaterialGlassSearchHost.sync(
+                this,
+                null,
+                editText.getText(),
+                editText.getHint(),
+                allowed,
+                text -> {
+                    if (!android.text.TextUtils.equals(editText.getText(), text)) {
+                        editText.setText(text);
+                        editText.setSelection(text.length());
+                    }
+                },
+                () -> {
+                    if (onCloseSearch != null) {
+                        onCloseSearch.run();
+                    } else if (editText.getText() != null) {
+                        editText.getText().clear();
+                    }
+                }
+        );
+        editText.setVisibility(active ? View.INVISIBLE : View.VISIBLE);
+        searchIcon.setVisibility(active ? View.INVISIBLE : View.VISIBLE);
+        closeIcon.setVisibility(active ? View.INVISIBLE : (isCloseButtonVisible() ? View.VISIBLE : View.GONE));
     }
 
     public void setHintText(CharSequence text, boolean animated) {
         editText.setHintText(text, animated);
+        syncMaterialGlassSearch();
     }
 
     public void addAdditionalIcon(View icon) {
         additionalIconsLayout.addView(icon);
+        syncMaterialGlassSearch();
     }
 
     private Drawable bg;
 
     @Override
     protected void dispatchDraw(@NonNull Canvas canvas) {
+        if (app.exteraless.glass.MaterialGlassSearchHost.isActive(this)) {
+            super.dispatchDraw(canvas);
+            return;
+        }
         canvas.save();
         if (bg != null) {
             bg.setBounds(
@@ -326,6 +363,7 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
         if (pillStackController != null) {
             pillStackController.updateColors();
         }
+        syncMaterialGlassSearch();
 
         invalidate();
     }

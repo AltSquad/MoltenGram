@@ -1,7 +1,15 @@
 package app.exteraless.glass
 
+import android.content.Context
 import android.os.Build
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.widget.FrameLayout
 import androidx.annotation.RequiresApi
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LocalContentColor
@@ -19,7 +27,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
@@ -27,9 +38,107 @@ import androidx.compose.ui.unit.dp
 import app.exteraless.appearance.AppearanceConfig
 import com.google.android.material.color.utilities.Hct
 import dev.supergooey.materialglass.glass.GlassAppearance
+import dev.supergooey.materialglass.glass.GlassScope
 import dev.supergooey.materialglass.glass.sizedFor
 import org.telegram.ui.ActionBar.Theme
 import tw.nekomimi.nekogram.helpers.MonetHelper
+import kotlin.math.abs
+
+/**
+ * Prevents `ActionBarLayout` swipe-back and `RecyclerListView` interception while pressing or
+ * horizontally dragging an inline Compose control (both OFF -> ON and ON -> OFF), while still
+ * releasing clearly vertical drags back to the scrolling list.
+ */
+internal class TouchLockFrameLayout(
+    context: Context,
+    private val releaseVertical: Boolean = true,
+) : FrameLayout(context) {
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private var downX = 0f
+    private var downY = 0f
+    private var lockedHorizontal = false
+    private var releasedVertical = false
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = ev.rawX
+                downY = ev.rawY
+                lockedHorizontal = false
+                releasedVertical = false
+                parent?.requestDisallowInterceptTouchEvent(true)
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = abs(ev.rawX - downX)
+                val dy = abs(ev.rawY - downY)
+                if (!lockedHorizontal && !releasedVertical) {
+                    if (dx > touchSlop * 0.4f && dx >= dy) {
+                        lockedHorizontal = true
+                        parent?.requestDisallowInterceptTouchEvent(true)
+                    } else if (releaseVertical && dy > touchSlop && dy > dx * 1.4f) {
+                        releasedVertical = true
+                        parent?.requestDisallowInterceptTouchEvent(false)
+                    }
+                } else if (lockedHorizontal) {
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                lockedHorizontal = false
+                releasedVertical = false
+                parent?.requestDisallowInterceptTouchEvent(false)
+            }
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+}
+
+/**
+ * Draws the live clipped pixels of [backdropRoot] into a [GlassScope]'s content layer over a
+ * solid theme background, avoiding nested `GlassSourceRenderNode` RenderEffects and recursion.
+ */
+@Composable
+internal fun GlassScope.GlassCapturedBackdrop(
+    hostView: View,
+    backdropRoot: View?,
+    modifier: Modifier = Modifier,
+    fallbackColor: Int = Theme.getColor(Theme.key_windowBackgroundWhite),
+) {
+    val locView = remember { IntArray(2) }
+    val locRoot = remember { IntArray(2) }
+    val guard = remember { BooleanArray(1) }
+    Spacer(
+        modifier = modifier
+            .fillMaxSize()
+            .drawBehind {
+                drawRect(Color(fallbackColor))
+                val root = backdropRoot ?: return@drawBehind
+                val nc = drawContext.canvas.nativeCanvas
+                if (!guard[0]
+                    && nc.isHardwareAccelerated
+                    && root !== hostView
+                    && root.visibility == View.VISIBLE
+                    && root.width > 0
+                    && root.height > 0
+                ) {
+                    hostView.getLocationInWindow(locView)
+                    root.getLocationInWindow(locRoot)
+                    val dx = (locRoot[0] - locView[0]).toFloat()
+                    val dy = (locRoot[1] - locView[1]).toFloat()
+                    guard[0] = true
+                    nc.save()
+                    try {
+                        nc.clipRect(0f, 0f, size.width, size.height)
+                        nc.translate(dx, dy)
+                        root.draw(nc)
+                    } finally {
+                        nc.restore()
+                        guard[0] = false
+                    }
+                }
+            },
+    )
+}
 
 @Composable
 internal fun rememberGlassConfigVersion(): Int {

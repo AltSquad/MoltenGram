@@ -54,6 +54,7 @@ public class PlayerMiniView extends FrameLayout implements NotificationCenter.No
     private final RingPlayButton playButton;
     private final ImageView nextButton;
     private final ImageView closeButton;
+    private app.exteraless.glass.MaterialGlassMediaControlsHost.MiniButtonsController composeMiniButtons;
     private final PlayerIcon nextIcon = PlayerIcon.fill(PlayerIcon.NEXT, 24);
     private final PlayerIcon closeIcon = PlayerIcon.stroke(PlayerIcon.CLOSE, 22);
     private PlayerColors colors;
@@ -201,6 +202,31 @@ public class PlayerMiniView extends FrameLayout implements NotificationCenter.No
         closeButton.setOnClickListener(v -> MediaController.getInstance().cleanupPlayer(true, true));
         card.addView(closeButton, LayoutHelper.createLinear(44, 48));
 
+        if (!preview && Build.VERSION.SDK_INT >= 34) {
+            composeMiniButtons = app.exteraless.glass.MaterialGlassMediaControlsHost.createMiniButtons(
+                    card,
+                    null,
+                    () -> {
+                        MediaController mc = MediaController.getInstance();
+                        MessageObject mo = mc.getPlayingMessageObject();
+                        if (mo == null || mc.isDownloadingCurrentMessage()) {
+                            return;
+                        }
+                        if (mc.isMessagePaused()) {
+                            mc.playMessage(mo);
+                        } else {
+                            mc.pauseMessage(mo);
+                        }
+                    },
+                    () -> MediaController.getInstance().playNextMessage(),
+                    () -> MediaController.getInstance().cleanupPlayer(true, true)
+            );
+            if (composeMiniButtons != null) {
+                card.addView(composeMiniButtons.getView(), LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 48, Gravity.CENTER_VERTICAL));
+            }
+        }
+        syncComposeMiniButtons();
+
         applyColors(colors);
         if (preview) {
             shown = true;
@@ -325,6 +351,7 @@ public class PlayerMiniView extends FrameLayout implements NotificationCenter.No
         }
         cover.setShapeId(PlayerArt.getOrCycleMiniShape(current), animated);
         playButton.invalidate();
+        syncComposeMiniButtons();
     }
 
     public void setTopState(float anchor, float zone, float shift, float visibility) {
@@ -581,6 +608,19 @@ public class PlayerMiniView extends FrameLayout implements NotificationCenter.No
         cover.setMessage(mo);
         playButton.setMessage(mo);
         playButton.setContentDescription(getString(MediaController.getInstance().isMessagePaused() ? R.string.AccActionPlay : R.string.AccActionPause));
+        syncComposeMiniButtons();
+    }
+
+    private void syncComposeMiniButtons() {
+        if (composeMiniButtons == null) {
+            return;
+        }
+        boolean useCompose = app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled() && speedDialMorphProgress < 0.2f;
+        composeMiniButtons.getView().setVisibility(useCompose ? VISIBLE : GONE);
+        playButton.setVisibility(useCompose ? GONE : VISIBLE);
+        nextButton.setVisibility(useCompose ? GONE : VISIBLE);
+        closeButton.setVisibility(useCompose ? GONE : VISIBLE);
+        composeMiniButtons.updatePlaying(!MediaController.getInstance().isMessagePaused());
     }
 
     private void setShown(boolean value, boolean animated) {

@@ -350,7 +350,7 @@
 <string name="SG_GlassFolders">Панель папок и MD3-чипсы</string>
 <string name="SG_GlassFoldersInfo">Применять Liquid Glass к панели папок (работает и с MD3-чипсами)</string>
 <string name="SG_MaterialGlassCompose">MaterialGlass (Compose)</string>
-<string name="SG_MaterialGlassComposeInfo">Настоящие Compose-компоненты MaterialGlass для тумблеров и нижней панели с живым преломлением (Android 14+)</string>
+<string name="SG_MaterialGlassComposeInfo">Настоящие Compose-компоненты MaterialGlass: тумблеры, слайдеры, чекбоксы, радио, кнопки, поиск, чипсы папок, сегменты, FAB-меню, плеер, снэкбары и нижняя панель (Android 14+)</string>
 <string name="SG_GlassClarity">Прозрачность стекла</string>
 <string name="SG_GlassClarityClear">Прозрачное</string>
 <string name="SG_GlassClarityBalanced">Баланс</string>

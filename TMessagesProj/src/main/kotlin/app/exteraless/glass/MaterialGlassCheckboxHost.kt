@@ -1,0 +1,167 @@
+package app.exteraless.glass
+
+import android.os.Build
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import androidx.annotation.RequiresApi
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.unit.dp
+import dev.supergooey.materialglass.components.GlassCheckbox
+import dev.supergooey.materialglass.glass.InlineGlass
+import org.telegram.messenger.AndroidUtilities
+import org.telegram.messenger.LocaleController
+import org.telegram.ui.Components.LayoutHelper
+import java.util.WeakHashMap
+
+/**
+ * Attaches a real Compose `:materialglass` [GlassCheckbox] inside [InlineGlass] over a
+ * `CheckBoxCell`'s legacy checkbox view when MaterialGlass (Compose) is enabled on Android 14+.
+ * Clicks pass through to the cell so existing `onItemClick` / section click logic keeps working.
+ */
+object MaterialGlassCheckboxHost {
+
+    const val TAG = "MG_COMPOSE_CHECKBOX"
+
+    private class StateHolder {
+        val checked: MutableState<Boolean> = mutableStateOf(false)
+        val enabled: MutableState<Boolean> = mutableStateOf(true)
+    }
+
+    private val states = WeakHashMap<View, StateHolder>()
+
+    @JvmStatic
+    fun sync(cell: FrameLayout, legacyCheck: View?, checked: Boolean, visible: Boolean) {
+        if (legacyCheck == null) {
+            return
+        }
+        val composeEnabled = LiquidGlassConfig.isMaterialGlassComposeEnabled()
+            && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+        val existing = findHost(cell)
+        if (!composeEnabled || !visible) {
+            existing?.visibility = View.GONE
+            if (visible && legacyCheck.visibility == View.INVISIBLE) {
+                legacyCheck.visibility = View.VISIBLE
+            }
+            return
+        }
+        legacyCheck.visibility = View.INVISIBLE
+        val host = existing ?: createHost(cell, legacyCheck)
+        val state = states.getOrPut(host) { StateHolder() }
+        state.checked.value = checked
+        state.enabled.value = cell.isEnabled && legacyCheck.isEnabled
+        host.visibility = View.VISIBLE
+        host.translationX = legacyCheck.translationX
+        syncLayout(host, legacyCheck)
+    }
+
+    @JvmStatic
+    fun syncChecked(cell: FrameLayout, checked: Boolean) {
+        val host = findHost(cell) ?: return
+        states[host]?.checked?.value = checked
+    }
+
+    @JvmStatic
+    fun syncEnabled(cell: FrameLayout, enabled: Boolean) {
+        val host = findHost(cell) ?: return
+        states[host]?.enabled?.value = enabled
+        host.alpha = if (enabled) 1f else 0.5f
+    }
+
+    @JvmStatic
+    fun syncTranslationX(cell: FrameLayout, translationX: Float) {
+        findHost(cell)?.translationX = translationX
+    }
+
+    private fun findHost(cell: FrameLayout): View? {
+        for (i in 0 until cell.childCount) {
+            val child = cell.getChildAt(i)
+            if (TAG == child.tag) {
+                return child
+            }
+        }
+        return null
+    }
+
+    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    private fun createHost(cell: FrameLayout, legacyCheck: View): View {
+        val state = StateHolder()
+        return ComposeView(cell.context).apply {
+            tag = TAG
+            states[this] = state
+            isClickable = false
+            isFocusable = false
+            clipChildren = false
+            clipToPadding = false
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
+            setContent {
+                val version = rememberGlassConfigVersion()
+                MoltenMaterialGlassTheme(version = version) {
+                    val appearance = remember(version) {
+                        currentGlassAppearance(24.dp, isSwitch = true)
+                    }
+                    val tintAlpha = remember(version) {
+                        currentGlassTintAlpha()
+                    }
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        InlineGlass {
+                            GlassCheckbox(
+                                checked = state.checked.value,
+                                onCheckedChange = null,
+                                enabled = state.enabled.value,
+                                appearance = appearance,
+                                tintAlpha = tintAlpha,
+                            )
+                        }
+                    }
+                }
+            }
+            cell.clipChildren = false
+            cell.addView(this, createParams(legacyCheck))
+        }
+    }
+
+    private fun createParams(legacyCheck: View): FrameLayout.LayoutParams {
+        val lp = legacyCheck.layoutParams as? FrameLayout.LayoutParams
+        val sizePx = AndroidUtilities.dp(32f)
+        val gravity = lp?.gravity ?: ((if (LocaleController.isRTL) Gravity.RIGHT else Gravity.LEFT) or Gravity.CENTER_VERTICAL)
+        val p = FrameLayout.LayoutParams(sizePx, sizePx, gravity)
+        if (lp != null) {
+            val extraH = ((sizePx - lp.width) / 2).coerceAtLeast(0)
+            val extraV = ((sizePx - lp.height) / 2).coerceAtLeast(0)
+            p.leftMargin = (lp.leftMargin - extraH).coerceAtLeast(0)
+            p.rightMargin = (lp.rightMargin - extraH).coerceAtLeast(0)
+            p.topMargin = (lp.topMargin - extraV).coerceAtLeast(0)
+            p.bottomMargin = (lp.bottomMargin - extraV).coerceAtLeast(0)
+        }
+        return p
+    }
+
+    private fun syncLayout(host: View, legacyCheck: View) {
+        val lp = legacyCheck.layoutParams as? FrameLayout.LayoutParams ?: return
+        val hlp = host.layoutParams as? FrameLayout.LayoutParams ?: return
+        val sizePx = AndroidUtilities.dp(32f)
+        val extraH = ((sizePx - lp.width) / 2).coerceAtLeast(0)
+        val extraV = ((sizePx - lp.height) / 2).coerceAtLeast(0)
+        val left = (lp.leftMargin - extraH).coerceAtLeast(0)
+        val right = (lp.rightMargin - extraH).coerceAtLeast(0)
+        val top = (lp.topMargin - extraV).coerceAtLeast(0)
+        val bottom = (lp.bottomMargin - extraV).coerceAtLeast(0)
+        if (hlp.gravity != lp.gravity || hlp.leftMargin != left || hlp.rightMargin != right || hlp.topMargin != top || hlp.bottomMargin != bottom) {
+            hlp.gravity = lp.gravity
+            hlp.leftMargin = left
+            hlp.rightMargin = right
+            hlp.topMargin = top
+            hlp.bottomMargin = bottom
+            host.layoutParams = hlp
+        }
+    }
+}
