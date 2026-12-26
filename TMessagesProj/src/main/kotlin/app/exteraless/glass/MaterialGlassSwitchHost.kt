@@ -1,8 +1,11 @@
 package app.exteraless.glass
 
+import android.content.Context
 import android.os.Build
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.annotation.RequiresApi
@@ -15,7 +18,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.compose.ui.unit.dp
 import dev.supergooey.materialglass.components.GlassSwitch
 import dev.supergooey.materialglass.components.GlassSwitchDefaults
 import dev.supergooey.materialglass.glass.InlineGlass
@@ -25,6 +27,7 @@ import org.telegram.ui.Components.LayoutHelper
 import org.telegram.ui.Components.RecyclerListView
 import org.telegram.ui.Components.Switch
 import java.util.WeakHashMap
+import kotlin.math.abs
 
 /**
  * Attaches a real Compose `:materialglass` [GlassSwitch] inside [InlineGlass] over a cell's legacy
@@ -42,7 +45,54 @@ object MaterialGlassSwitchHost {
         val enabled: MutableState<Boolean> = mutableStateOf(true)
     }
 
-    private val states = WeakHashMap<ComposeView, StateHolder>()
+    private val states = WeakHashMap<View, StateHolder>()
+
+    /**
+     * Prevents `ActionBarLayout` swipe-back and `RecyclerListView` interception while pressing or
+     * horizontally dragging a switch (both OFF -> ON and ON -> OFF), while still releasing clearly
+     * vertical drags back to the scrolling list.
+     */
+    private class TouchLockFrameLayout(context: Context) : FrameLayout(context) {
+        private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+        private var downX = 0f
+        private var downY = 0f
+        private var lockedHorizontal = false
+        private var releasedVertical = false
+
+        override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = ev.rawX
+                    downY = ev.rawY
+                    lockedHorizontal = false
+                    releasedVertical = false
+                    // Cancel ActionBarLayout's slide-back tracker immediately (it triggers at 0.15cm).
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = abs(ev.rawX - downX)
+                    val dy = abs(ev.rawY - downY)
+                    if (!lockedHorizontal && !releasedVertical) {
+                        if (dx > touchSlop * 0.4f && dx >= dy) {
+                            lockedHorizontal = true
+                            parent?.requestDisallowInterceptTouchEvent(true)
+                        } else if (dy > touchSlop && dy > dx * 1.4f) {
+                            releasedVertical = true
+                            parent?.requestDisallowInterceptTouchEvent(false)
+                        }
+                    } else if (lockedHorizontal) {
+                        parent?.requestDisallowInterceptTouchEvent(true)
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    lockedHorizontal = false
+                    releasedVertical = false
+                    parent?.requestDisallowInterceptTouchEvent(false)
+                }
+            }
+            return super.dispatchTouchEvent(ev)
+        }
+    }
 
     @JvmStatic
     fun sync(cell: FrameLayout, legacySwitch: Switch?, visible: Boolean) {
@@ -85,25 +135,31 @@ object MaterialGlassSwitchHost {
         host.alpha = if (enabled) 1f else 0.5f
     }
 
-    private fun findHost(cell: FrameLayout): ComposeView? {
+    private fun findHost(cell: FrameLayout): View? {
         for (i in 0 until cell.childCount) {
             val child = cell.getChildAt(i)
-            if (child is ComposeView && TAG == child.tag) {
+            if (TAG == child.tag) {
                 return child
             }
         }
         return null
     }
 
-    private fun getState(host: ComposeView): StateHolder =
+    private fun getState(host: View): StateHolder =
         states.getOrPut(host) { StateHolder() }
 
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-    private fun createHost(cell: FrameLayout, legacySwitch: Switch): ComposeView {
+    private fun createHost(cell: FrameLayout, legacySwitch: Switch): View {
         val state = StateHolder()
-        return ComposeView(cell.context).apply {
+        val wrapper = TouchLockFrameLayout(cell.context).apply {
             tag = TAG
             states[this] = state
+            isClickable = true
+            isFocusable = false
+            clipChildren = false
+            clipToPadding = false
+        }
+        val composeView = ComposeView(cell.context).apply {
             isClickable = true
             isFocusable = false
             clipChildren = false
@@ -133,9 +189,11 @@ object MaterialGlassSwitchHost {
                     }
                 }
             }
-            cell.clipChildren = false
-            cell.addView(this, createParams(legacySwitch))
         }
+        wrapper.addView(composeView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT))
+        cell.clipChildren = false
+        cell.addView(wrapper, createParams(legacySwitch))
+        return wrapper
     }
 
     private fun createParams(legacySwitch: Switch): FrameLayout.LayoutParams {
@@ -154,7 +212,7 @@ object MaterialGlassSwitchHost {
         return p
     }
 
-    private fun syncLayout(host: ComposeView, legacySwitch: Switch) {
+    private fun syncLayout(host: View, legacySwitch: Switch) {
         val lp = legacySwitch.layoutParams as? FrameLayout.LayoutParams ?: return
         val hlp = host.layoutParams as? FrameLayout.LayoutParams ?: return
         if (hlp.gravity != lp.gravity) {

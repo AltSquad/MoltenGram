@@ -847,7 +847,7 @@ public class Switch extends View implements Theme.Colorable {
             canvasToDraw.drawRoundRect(rectF, AndroidUtilities.dpf2(7), AndroidUtilities.dpf2(7), paint);
             canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dpf2(10), paint);
 
-            if (a == 0 && rippleDrawable != null) {
+            if (a == 0 && rippleDrawable != null && canvasToDraw.isHardwareAccelerated()) {
                 rippleDrawable.setBounds(tx - AndroidUtilities.dp(18), ty - AndroidUtilities.dp(18), tx + AndroidUtilities.dp(18), ty + AndroidUtilities.dp(18));
                 rippleDrawable.draw(canvasToDraw);
             } else if (a == 1) {
@@ -1028,7 +1028,7 @@ public class Switch extends View implements Theme.Colorable {
             googleBorderPaint.setColor(lerpColor(originalColor1, color2, colorProgress));
             canvasToDraw.drawRoundRect(rectF, dpf2(15), dpf2(15), googleBorderPaint);
 
-            if (a == 0 && rippleDrawable != null) {
+            if (a == 0 && rippleDrawable != null && canvasToDraw.isHardwareAccelerated()) {
                 rippleDrawable.setBounds(thumbTx - dp(18), ty - dp(18), thumbTx + dp(18), ty + dp(18));
                 rippleDrawable.draw(canvasToDraw);
             } else if (a == 1) {
@@ -1231,7 +1231,7 @@ public class Switch extends View implements Theme.Colorable {
         final float thumbY = midY;
 
         // State layer halo / ripple feedback (official 40dp diameter / 20dp radius)
-        if (rippleDrawable != null) {
+        if (rippleDrawable != null && canvas.isHardwareAccelerated()) {
             int ripR = (int) (dp(20) * scale);
             rippleDrawable.setBounds((int) (thumbX - ripR), (int) (thumbY - ripR), (int) (thumbX + ripR), (int) (thumbY + ripR));
             rippleDrawable.draw(canvas);

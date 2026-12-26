@@ -631,8 +631,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (materialGlassTabs == null) {
             materialGlassTabs = app.exteraless.glass.MaterialGlassTabsHost.create(
                 tabsViewWrapper,
-                contentView,
-                () -> iBlur3SourceTabGlass,
+                viewPager != null ? viewPager : contentView,
                 this::onMaterialGlassTabClick
             );
             if (materialGlassTabs != null) {
@@ -643,8 +642,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             }
         }
         if (materialGlassTabs != null) {
+            tabsViewWrapper.bringChildToFront(materialGlassTabs.getView());
             materialGlassTabs.getView().setVisibility(View.VISIBLE);
-            materialGlassTabs.updateBottomInset(navigationBarHeight);
+            updateMaterialGlassTabsInset();
             updateMaterialGlassTabsData();
             if (viewPager != null) {
                 materialGlassTabs.updateSelected(viewPager.getCurrentPosition());
@@ -655,6 +655,13 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 tabsView.setEnabled(false);
             }
         }
+    }
+
+    private void updateMaterialGlassTabsInset() {
+        if (materialGlassTabs == null || tabsViewWrapper == null) {
+            return;
+        }
+        materialGlassTabs.updateBottomInset(Math.max(0, navigationBarHeight + dp(6) - tabsViewWrapper.getPaddingBottom()));
     }
 
     private void onMaterialGlassTabClick(int tabIndex, int position) {
@@ -1268,6 +1275,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             tabs[index].setGestureSelectedOverride(visibility, allow);
         }
         tabsView.invalidate();
+        if (materialGlassTabs != null && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()) {
+            materialGlassTabs.invalidateBackdrop();
+        }
     }
 
 
@@ -1409,9 +1419,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         // В M3 системный отступ
         // уходит внутрь панели, а обёртка его не держит
         MainTabsUiHelper.applyTabsBottomInset(tabsView, tabsViewWrapper, navigationBarHeight, systemInsets.left, systemInsets.right);
-        if (materialGlassTabs != null) {
-            materialGlassTabs.updateBottomInset(navigationBarHeight);
-        }
+        updateMaterialGlassTabsInset();
 
         final WindowInsetsCompat consumed = isUpdateLayoutVisible ?
             insets.inset(0, 0, 0, navigationBarHeight) : insets;
@@ -1628,7 +1636,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         final float isProfile = 1f - MathUtils.clamp(Math.abs(getPositionProfile() - animatedPosition), 0, 1);
         final float hide = 1f - AndroidUtilities.getNavigationBarThirdButtonsFactor(0, 1f, navigationBarHeight);
         float alpha = (1f - isProfile * hide) * animatorTabsVisible.getFloatValue() * (1f - speedDialDimProgress);
-        if (tabletLayout || MainTabsUiHelper.isExpressiveToolbar()) {
+        if (tabletLayout || MainTabsUiHelper.isExpressiveToolbar() || app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()) {
             alpha = 0.0f;
         }
 
@@ -2073,6 +2081,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             }
             MainTabsUiHelper.applyTabsLayoutStyle(tabsView, dp(328 + DialogsActivity.MAIN_TABS_MARGIN * 2));
             MainTabsUiHelper.applyTabsBottomInset(tabsView, tabsViewWrapper, navigationBarHeight, insetLeft, insetRight);
+            updateMaterialGlassTabsInset();
         }
         if (fadeView != null && updateLayoutWrapper != null) {
             final int updateLayoutHeight = updateLayoutWrapper.isUpdateLayoutVisible() ? dp(UpdateLayoutWrapper.HEIGHT) : 0;

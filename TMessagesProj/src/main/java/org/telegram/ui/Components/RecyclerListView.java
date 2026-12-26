@@ -1185,6 +1185,9 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                 pressedSwitchView.clearDragProgress();
                 pressedSwitchView.setPressed(false);
                 pressedSwitchView = null;
+                if (getParent() != null) {
+                    getParent().requestDisallowInterceptTouchEvent(false);
+                }
             }
             pressedSwitchHost = null;
             pressedSwitchPosition = -1;
@@ -1359,6 +1362,9 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                             switchDragged = false;
                             switchStartProgress = pressedSwitchView.isChecked() ? 1f : 0f;
                             pressedSwitchView.setPressed(true);
+                            if (getParent() != null) {
+                                getParent().requestDisallowInterceptTouchEvent(true);
+                            }
                             selectorRect.setEmpty();
                             currentChildView = null;
                             return false;

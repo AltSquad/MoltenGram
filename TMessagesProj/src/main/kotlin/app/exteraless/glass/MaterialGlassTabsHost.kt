@@ -3,7 +3,6 @@ package app.exteraless.glass
 import android.os.Build
 import android.view.View
 import android.view.ViewGroup
-import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.People
@@ -34,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.dp
 import dev.supergooey.materialglass.components.GlassBadge
@@ -42,14 +41,14 @@ import dev.supergooey.materialglass.components.GlassHorizontalFloatingToolbar
 import dev.supergooey.materialglass.components.GlassToolbarItem
 import dev.supergooey.materialglass.glass.GlassScope
 import org.telegram.ui.ActionBar.Theme
-import org.telegram.utils.glass.source.GlassSourceRenderNode
 
 /**
  * Live Compose `:materialglass` floating toolbar hosted inside `MainTabsActivity`'s bottom bar
  * wrapper when MaterialGlass (Compose) is enabled on Android 14+.
  *
- * Draws the real [GlassSourceRenderNode] (`iBlur3SourceTabGlass`) inside [GlassScope] so the
- * toolbar genuinely refracts, disperses, and blurs the live scrolling chats underneath.
+ * Captures the live strip of `viewPager` directly into [GlassScope]'s content layer so refraction,
+ * dispersion, and blur work whether legacy Liquid Glass is enabled or disabled and without nesting
+ * `GlassSourceRenderNode` RenderEffects inside Compose's `GraphicsLayer`.
  */
 object MaterialGlassTabsHost {
 
@@ -64,7 +63,7 @@ object MaterialGlassTabsHost {
         val view: ComposeView,
         private val tabs: MutableState<List<TabEntry>>,
         private val selectedPosition: MutableIntState,
-        private val bottomInsetPx: MutableIntState,
+        private val extraBottomInsetPx: MutableIntState,
     ) {
         fun updateTabs(list: List<TabEntry>) {
             tabs.value = list
@@ -74,17 +73,13 @@ object MaterialGlassTabsHost {
             selectedPosition.intValue = position
         }
 
-        fun updateBottomInset(px: Int) {
-            bottomInsetPx.intValue = px
+        fun updateBottomInset(extraPx: Int) {
+            extraBottomInsetPx.intValue = extraPx.coerceAtLeast(0)
         }
 
         fun invalidateBackdrop() {
             view.invalidate()
         }
-    }
-
-    fun interface BackdropProvider {
-        fun get(): GlassSourceRenderNode?
     }
 
     fun interface TabClickListener {
@@ -95,7 +90,6 @@ object MaterialGlassTabsHost {
     fun create(
         parent: ViewGroup,
         backdropRoot: View,
-        backdropSource: BackdropProvider,
         onTabClick: TabClickListener,
     ): Controller? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -103,9 +97,10 @@ object MaterialGlassTabsHost {
         }
         val tabsState = mutableStateOf<List<TabEntry>>(emptyList())
         val selectedState = mutableIntStateOf(0)
-        val insetState = mutableIntStateOf(0)
+        val extraInsetState = mutableIntStateOf(0)
         val locView = IntArray(2)
         val locRoot = IntArray(2)
+        var drawingBackdrop = false
 
         val composeView = ComposeView(parent.context).apply {
             clipChildren = false
@@ -122,8 +117,8 @@ object MaterialGlassTabsHost {
                     }
                     val dark = remember(version) { Theme.isCurrentThemeDark() }
                     val scheme = MaterialTheme.colorScheme
-                    val bottomPadDp = with(androidx.compose.ui.platform.LocalDensity.current) {
-                        insetState.intValue.toDp()
+                    val extraBottomDp = with(LocalDensity.current) {
+                        extraInsetState.intValue.toDp()
                     }
                     val pillColor = remember(version, dark, scheme) {
                         currentGlassSurfaceTint(dark, scheme)
@@ -137,40 +132,42 @@ object MaterialGlassTabsHost {
                     GlassScope(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(84.dp + bottomPadDp),
+                            .height(GlassFloatingToolbarDefaults.ContainerHeight + extraBottomDp),
                         appearance = appearance,
                     ) {
-                        // Replay the live scrolling chat source into GlassScope's contentLayer.
                         Spacer(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .drawBehind {
-                                    val src = backdropSource.get()
+                                    drawRect(Color(Theme.getColor(Theme.key_windowBackgroundWhite)))
                                     val nc = drawContext.canvas.nativeCanvas
-                                    if (src != null && nc.isHardwareAccelerated && !src.inRecording()) {
+                                    if (!drawingBackdrop
+                                        && nc.isHardwareAccelerated
+                                        && backdropRoot.visibility == View.VISIBLE
+                                        && backdropRoot.width > 0
+                                        && backdropRoot.height > 0
+                                    ) {
                                         this@apply.getLocationInWindow(locView)
                                         backdropRoot.getLocationInWindow(locRoot)
                                         val dx = (locRoot[0] - locView[0]).toFloat()
                                         val dy = (locRoot[1] - locView[1]).toFloat()
+                                        drawingBackdrop = true
                                         nc.save()
-                                        nc.translate(dx, dy)
-                                        src.draw(
-                                            nc,
-                                            -dx,
-                                            -dy,
-                                            -dx + size.width,
-                                            -dy + size.height,
-                                        )
-                                        nc.restore()
-                                    } else {
-                                        drawRect(Color(Theme.getColor(Theme.key_windowBackgroundWhite)))
+                                        try {
+                                            nc.clipRect(0f, 0f, size.width, size.height)
+                                            nc.translate(dx, dy)
+                                            backdropRoot.draw(nc)
+                                        } finally {
+                                            nc.restore()
+                                            drawingBackdrop = false
+                                        }
                                     }
                                 },
                         )
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(bottom = bottomPadDp + 6.dp),
+                                .padding(bottom = extraBottomDp),
                             contentAlignment = Alignment.BottomCenter,
                         ) {
                             val entries = tabsState.value
@@ -198,7 +195,7 @@ object MaterialGlassTabsHost {
                 }
             }
         }
-        return Controller(composeView, tabsState, selectedState, insetState)
+        return Controller(composeView, tabsState, selectedState, extraInsetState)
     }
 
     @Composable
