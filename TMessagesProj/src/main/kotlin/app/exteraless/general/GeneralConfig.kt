@@ -122,6 +122,15 @@ object GeneralConfig {
         return keepDownloadsOnChatLeave.Bool()
     }
 
+    @JvmField
+    val disableAutoPauseDownloads = addConfig("OEGeneralDisableAutoPauseDownloads", ConfigItem.configTypeBool, false)
+
+    @JvmStatic
+    fun disableAutoPauseDownloads(): Boolean {
+        ensureLoaded()
+        return disableAutoPauseDownloads.Bool()
+    }
+
     private fun ensureLoaded() {
         if (!configLoaded) loadConfig(false)
     }

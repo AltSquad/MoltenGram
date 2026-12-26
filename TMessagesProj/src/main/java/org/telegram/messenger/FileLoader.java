@@ -1084,6 +1084,10 @@ public class FileLoader extends BaseController {
 
             @Override
             public void didFinishLoadingFile(FileLoadOperation operation, File finalFile) {
+                FileLoadOperation currentOperation = loadOperationPaths.get(fileName);
+                if (currentOperation != null && currentOperation != operation) {
+                    return;
+                }
                 if (!operation.isPreloadVideoOperation() && operation.isPreloadFinished()) {
                     checkDownloadQueue(operation, operation.getQueue(), 0);
                     return;
@@ -1111,6 +1115,10 @@ public class FileLoader extends BaseController {
 
             @Override
             public void didFailedLoadingFile(FileLoadOperation operation, int reason) {
+                FileLoadOperation currentOperation = loadOperationPaths.get(fileName);
+                if (currentOperation != null && currentOperation != operation) {
+                    return;
+                }
                 loadOperationPathsUI.remove(fileName);
                 checkDownloadQueue(operation, operation.getQueue());
                 if (delegate != null) {

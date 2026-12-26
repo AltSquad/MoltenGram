@@ -1611,9 +1611,13 @@ public class DownloadController extends BaseController implements NotificationCe
 
         getMessagesStorage().getStorageQueue().postRunnable(() -> {
             try {
+                TLRPC.Document doc = parentObject.getDocument();
+                if (doc == null) {
+                    return;
+                }
                 SQLitePreparedStatement state = getMessagesStorage().getDatabase().executeFast("DELETE FROM downloading_documents WHERE hash = ? AND id = ?");
-                state.bindInteger(1, parentObject.getDocument().dc_id);
-                state.bindLong(2, parentObject.getDocument().id);
+                state.bindInteger(1, doc.dc_id);
+                state.bindLong(2, doc.id);
                 state.step();
                 state.dispose();
             } catch (Exception e) {

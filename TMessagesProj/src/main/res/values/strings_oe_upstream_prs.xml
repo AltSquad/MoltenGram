@@ -4,6 +4,8 @@
     <string name="OEGeneralNoBlurMediaInfo">Show spoiler photos and videos without blur overlay</string>
     <string name="OEGeneralKeepDownloadsOnChatLeave">Keep downloads on chat leave</string>
     <string name="OEGeneralKeepDownloadsOnChatLeaveInfo">Do not cancel active media downloads when leaving a chat</string>
+    <string name="OEGeneralDisableAutoPauseDownloads">Disable auto-pause of downloads</string>
+    <string name="OEGeneralDisableAutoPauseDownloadsInfo">Do not automatically pause active file downloads when other media loads</string>
     <string name="OEAppearanceHideMuteIcon">Hide mute icon</string>
     <string name="OEAppearanceHideFloatingDate">Hide floating date</string>
     <string name="OEAppearanceHidePinnedByDefault">Hide pinned messages by default</string>

@@ -106,9 +106,10 @@ public class FileLoaderPriorityQueue {
         for (int i = 0; i < allOperations.size(); i++) {
             FileLoadOperation prevOperation = i > 0 ? allOperations.get(i - 1) : null;
             FileLoadOperation operation = allOperations.get(i);
+            boolean disableAutoPause = app.exteraless.general.GeneralConfig.disableAutoPauseDownloads();
             // On a fast connection the visible story's own thumbnail and video load together.
             if (visibleStory != null && operation != visibleStory && !(operation.parentObject == visibleStory.parentObject && DownloadSpeedEstimator.isFast())) {
-                if (operation.wasStarted()) {
+                if (!disableAutoPause && operation.wasStarted()) {
                     operation.pause();
                 }
                 continue;
@@ -130,7 +131,7 @@ public class FileLoaderPriorityQueue {
 //                if (BuildVars.DEBUG_PRIVATE_VERSION)
 //                    FileLog.d("{"+name+"}.checkLoadingOperationInternal: #" + i + " "+operation.getFileName()+" priority="+operation.getPriority()+" isStory="+operation.isStory+" preFinished="+ operation.preFinished+" pauseAllNextOperations=" + pauseAllNextOperations + " max=" + max + " => skip");
                 continue;
-            } else if (!pauseAllNextOperations && i < max) {
+            } else if ((!pauseAllNextOperations && i < max) || disableAutoPause) {
 //                if (BuildVars.DEBUG_PRIVATE_VERSION)
 //                    FileLog.d("{"+name+"}.checkLoadingOperationInternal: #" + i + " " +operation.getFileName()+" priority="+operation.getPriority()+" isStory="+operation.isStory+" preFinished="+ operation.preFinished+" pauseAllNextOperations=" + pauseAllNextOperations + " max=" + max + " => start");
                 tmpListOperations.add(operation);

@@ -121,6 +121,7 @@ public class SettingsHelper {
         SEARCH_TITLE_ALIASES.put("OEChats:replaceEdited", "OEChatsReplaceEditedWithIcon");
         SEARCH_TITLE_ALIASES.put("OEOther:noBlurMedia", "OEGeneralNoBlurMedia");
         SEARCH_TITLE_ALIASES.put("OEGeneral:keepDownloadsOnChatLeave", "OEGeneralKeepDownloadsOnChatLeave");
+        SEARCH_TITLE_ALIASES.put("OEGeneral:disableAutoPauseDownloads", "OEGeneralDisableAutoPauseDownloads");
         SEARCH_TITLE_ALIASES.put("OEHiding:hideMuteIcon", "OEAppearanceHideMuteIcon");
         SEARCH_TITLE_ALIASES.put("OEHiding:hideFloatingDate", "OEAppearanceHideFloatingDate");
         SEARCH_TITLE_ALIASES.put("OEHiding:hidePinnedByDefault", "OEAppearanceHidePinnedByDefault");

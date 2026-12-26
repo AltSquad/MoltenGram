@@ -1731,7 +1731,7 @@ public class FileLoadOperation {
                             try {
                                 renameResult = AndroidUtilities.copyFile(cacheFileTempLocal, cacheFileFinal);
                                 if (renameResult) {
-                                    cacheFileFinal.delete();
+                                    cacheFileTempLocal.delete();
                                 }
                             } catch (Throwable e) {
                                 FileLog.e(e);

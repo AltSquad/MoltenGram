@@ -6321,6 +6321,12 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
             }
         }
 
+        if (file == null && selectedObject != null && selectedObject.messageOwner != null) {
+            File resolved = FileLoader.getInstance(selectedObject.currentAccount).getPathToMessage(selectedObject.messageOwner);
+            if (resolved != null && resolved.exists()) {
+                file = resolved;
+            }
+        }
         if (file == null) {
             return;
         }
@@ -6695,14 +6701,42 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                 contentValues.put(MediaStore.Audio.Media.DISPLAY_NAME, filename);
             }
 
+            if (TextUtils.isEmpty(mimeType)) {
+                mimeType = selectedType == 0 ? "image/*" : selectedType == 1 ? "video/*" : selectedType == 3 ? "audio/*" : "application/octet-stream";
+            }
             contentValues.put(MediaStore.MediaColumns.MIME_TYPE, mimeType);
+            if (Build.VERSION.SDK_INT >= 29) {
+                contentValues.put(MediaStore.MediaColumns.IS_PENDING, 1);
+            }
 
-            Uri dstUri = ApplicationLoader.applicationContext.getContentResolver().insert(uriToInsert, contentValues);
+            android.content.ContentResolver resolver = ApplicationLoader.applicationContext.getContentResolver();
+            Uri dstUri = resolver.insert(uriToInsert, contentValues);
             if (dstUri != null) {
-                FileInputStream fileInputStream = new FileInputStream(sourceFile);
-                OutputStream outputStream = ApplicationLoader.applicationContext.getContentResolver().openOutputStream(dstUri);
-                AndroidUtilities.copyFile(fileInputStream, outputStream);
-                fileInputStream.close();
+                boolean copied = false;
+                try (FileInputStream fileInputStream = new FileInputStream(sourceFile);
+                     OutputStream outputStream = resolver.openOutputStream(dstUri)) {
+                    if (outputStream != null) {
+                        copied = AndroidUtilities.copyFile(fileInputStream, outputStream);
+                    }
+                } catch (Exception copyEx) {
+                    FileLog.e(copyEx);
+                    copied = false;
+                }
+                if (!copied) {
+                    try {
+                        resolver.delete(dstUri, null, null);
+                    } catch (Exception ignore) {
+                    }
+                    return null;
+                }
+                if (Build.VERSION.SDK_INT >= 29) {
+                    try {
+                        ContentValues done = new ContentValues();
+                        done.put(MediaStore.MediaColumns.IS_PENDING, 0);
+                        resolver.update(dstUri, done, null, null);
+                    } catch (Exception ignore) {
+                    }
+                }
             }
             return dstUri;
         } catch (Exception e) {

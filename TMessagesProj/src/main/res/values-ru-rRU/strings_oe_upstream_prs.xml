@@ -4,6 +4,8 @@
     <string name="OEGeneralNoBlurMediaInfo">Показывать фото и видео со спойлером без размытия</string>
     <string name="OEGeneralKeepDownloadsOnChatLeave">Не прерывать загрузки при выходе</string>
     <string name="OEGeneralKeepDownloadsOnChatLeaveInfo">Не отменять активные загрузки медиа при выходе из чата</string>
+    <string name="OEGeneralDisableAutoPauseDownloads">Отключить автопаузу загрузок</string>
+    <string name="OEGeneralDisableAutoPauseDownloadsInfo">Не приостанавливать активные загрузки файлов автоматически при загрузке другого медиа</string>
     <string name="OEAppearanceHideMuteIcon">Скрыть значок без звука</string>
     <string name="OEAppearanceHideFloatingDate">Скрыть плавающую дату</string>
     <string name="OEAppearanceHidePinnedByDefault">Скрывать закреплённые по умолчанию</string>

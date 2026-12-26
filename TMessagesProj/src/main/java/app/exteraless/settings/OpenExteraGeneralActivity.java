@@ -130,6 +130,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
     private int downloadSpeedRow;
     private int uploadBoostRow;
     private int keepDownloadsOnChatLeaveRow;
+    private int disableAutoPauseDownloadsRow;
     private int speedDividerRow;
 
     private int networkHeaderRow = -1;
@@ -236,6 +237,7 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
         downloadSpeedRow = addRow("downloadSpeed");
         uploadBoostRow = addRow("uploadBoost");
         keepDownloadsOnChatLeaveRow = addRow("keepDownloadsOnChatLeave");
+        disableAutoPauseDownloadsRow = addRow("disableAutoPauseDownloads");
         useIPv6Row = addRow("IPv6");
         dnsTypeRow = addRow("dnsType", "DnsType");
         customDoHRow = NekoConfig.dnsType.Int() == NekoConfig.DNS_TYPE_CUSTOM_DOH ? addRow("customDoH", "CustomDoH") : -1;
@@ -562,6 +564,8 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
             item = NekoConfig.uploadBoost;
         } else if (position == keepDownloadsOnChatLeaveRow) {
             item = GeneralConfig.keepDownloadsOnChatLeave;
+        } else if (position == disableAutoPauseDownloadsRow) {
+            item = GeneralConfig.disableAutoPauseDownloads;
         } else if (position == hidePhoneRow) {
             item = NekoConfig.hidePhone;
         } else if (position == hideArchiveRow) {
@@ -1615,6 +1619,10 @@ public class OpenExteraGeneralActivity extends BaseNekoSettingsActivity {
                     } else if (position == keepDownloadsOnChatLeaveRow) {
                         cell.setTextAndCheck(getString(R.string.OEGeneralKeepDownloadsOnChatLeave),
                                 GeneralConfig.keepDownloadsOnChatLeave.Bool(), true);
+                    } else if (position == disableAutoPauseDownloadsRow) {
+                        cell.setTextAndValueAndCheck(getString(R.string.OEGeneralDisableAutoPauseDownloads),
+                                getString(R.string.OEGeneralDisableAutoPauseDownloadsInfo),
+                                GeneralConfig.disableAutoPauseDownloads.Bool(), true, true);
                     } else if (position == translateInSheetRow) {
                         cell.setTextAndCheck(getString(R.string.OEChatsTranslateInSheet),
                                 ChatsConfig.translateInSheet.Bool(), false);

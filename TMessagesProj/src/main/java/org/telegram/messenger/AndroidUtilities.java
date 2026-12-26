@@ -2029,7 +2029,49 @@ public class AndroidUtilities {
         if (pathString.endsWith(".attheme")) {
             return false;
         }
-        return pathString != null && pathString.toLowerCase().contains("/data/data/" + ApplicationLoader.applicationContext.getPackageName());
+        if (pathString == null) {
+            return false;
+        }
+        final String lowerPath = pathString.toLowerCase(Locale.ROOT);
+        final String pkg = ApplicationLoader.applicationContext.getPackageName().toLowerCase(Locale.ROOT);
+        if (isUnderAppDataPrefix(lowerPath, "/data/data/" + pkg)) {
+            return true;
+        }
+        if (matchesUserAppDataPath(lowerPath, "/data/user/", pkg) || matchesUserAppDataPath(lowerPath, "/data/user_de/", pkg)) {
+            return true;
+        }
+        try {
+            android.content.pm.ApplicationInfo appInfo = ApplicationLoader.applicationContext.getApplicationInfo();
+            if (appInfo != null && !TextUtils.isEmpty(appInfo.dataDir)) {
+                if (isUnderAppDataPrefix(lowerPath, appInfo.dataDir.toLowerCase(Locale.ROOT))) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+        return false;
+    }
+
+    private static boolean isUnderAppDataPrefix(String lowerPath, String lowerPrefix) {
+        return lowerPath.equals(lowerPrefix) || lowerPath.startsWith(lowerPrefix + "/");
+    }
+
+    private static boolean matchesUserAppDataPath(String lowerPath, String basePrefix, String lowerPkg) {
+        if (!lowerPath.startsWith(basePrefix)) {
+            return false;
+        }
+        int uidStart = basePrefix.length();
+        int uidEnd = lowerPath.indexOf('/', uidStart);
+        if (uidEnd <= uidStart) {
+            return false;
+        }
+        for (int i = uidStart; i < uidEnd; i++) {
+            char ch = lowerPath.charAt(i);
+            if (ch < '0' || ch > '9') {
+                return false;
+            }
+        }
+        return isUnderAppDataPrefix(lowerPath, lowerPath.substring(0, uidEnd) + "/" + lowerPkg);
     }
 
     @SuppressLint("WrongConstant")
@@ -4335,10 +4377,9 @@ public class AndroidUtilities {
     }
 
     public static boolean copyFile(InputStream sourceFile, OutputStream out) throws IOException {
-        byte[] buf = new byte[4096];
+        byte[] buf = new byte[262144];
         int len;
         while ((len = sourceFile.read(buf)) > 0) {
-            Thread.yield();
             out.write(buf, 0, len);
         }
         out.close();

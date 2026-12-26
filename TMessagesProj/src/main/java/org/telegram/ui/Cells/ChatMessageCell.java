@@ -16194,7 +16194,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     void didPressMiniButton(boolean animated) {
         if (miniButtonState == 0) {
             miniButtonState = 1;
-            radialProgress.setProgress(0, false);
+            Float existingProgress = documentAttach != null ? ImageLoader.getInstance().getFileProgress(FileLoader.getAttachFileName(documentAttach)) : null;
+            radialProgress.setProgress(existingProgress != null && existingProgress > 0f ? Math.min(existingProgress, 0.99f) : 0f, false);
             if (currentMessageObject != null && !currentMessageObject.isAnyKindOfSticker()) {
                 currentMessageObject.putInDownloadsStore = true;
                 if (app.exteraless.general.GeneralConfig.keepDownloadsOnChatLeave() && currentMessageObject.getDocument() != null) {
@@ -16221,7 +16222,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             currentMessageObject.loadingCancelled = true;
             if (currentMessageObject != null) {
                 currentMessageObject.putInDownloadsStore = false;
-                DownloadController.getInstance(currentAccount).onDownloadFail(currentMessageObject, 0);
+                DownloadController.getInstance(currentAccount).onDownloadFail(currentMessageObject, 1);
             }
             FileLoader.getInstance(currentAccount).cancelLoadFile(documentAttach);
             radialProgress.setMiniIcon(getMiniIconForCurrentState(), false, true);
@@ -16258,10 +16259,12 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     invalidate();
                 }
             } else {
+                Float resumeProgress = documentAttach != null ? ImageLoader.getInstance().getFileProgress(FileLoader.getAttachFileName(documentAttach)) : null;
+                float initialProgress = resumeProgress != null && resumeProgress > 0f ? Math.min(resumeProgress, 0.99f) : 0f;
                 if (video) {
-                    videoRadialProgress.setProgress(0, false);
+                    videoRadialProgress.setProgress(initialProgress, false);
                 } else {
-                    radialProgress.setProgress(0, false);
+                    radialProgress.setProgress(initialProgress, false);
                 }
                 TLRPC.PhotoSize thumb;
                 String thumbFilter;
@@ -16346,7 +16349,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     currentMessageObject.loadingCancelled = true;
                     if (currentMessageObject != null) {
                         currentMessageObject.putInDownloadsStore = false;
-                        DownloadController.getInstance(currentAccount).onDownloadFail(currentMessageObject, 0);
+                        DownloadController.getInstance(currentAccount).onDownloadFail(currentMessageObject, 1);
                     }
                     if (
                         documentAttachType == DOCUMENT_ATTACH_TYPE_GIF ||
@@ -16440,7 +16443,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     currentMessageObject.loadingCancelled = true;
                     if (currentMessageObject != null) {
                         currentMessageObject.putInDownloadsStore = false;
-                        DownloadController.getInstance(currentAccount).onDownloadFail(currentMessageObject, 0);
+                        DownloadController.getInstance(currentAccount).onDownloadFail(currentMessageObject, 1);
                     }
                     FileLoader.getInstance(currentAccount).cancelLoadFile(documentAttach);
                     buttonState = 2;
