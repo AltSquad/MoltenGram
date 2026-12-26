@@ -1,6 +1,8 @@
 package app.exteraless.plugins;
 
 import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 
 import com.chaquo.python.PyException;
@@ -18,8 +20,11 @@ import app.exteraless.plugins.models.CustomSetting;
 
 import java.io.File;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import app.exteraless.debug.PluginToggleTrace;
 
@@ -398,6 +403,8 @@ public class PythonPluginsEngine extends com.exteragram.messenger.plugins.Python
 
     private final java.util.concurrent.ConcurrentHashMap<String, Plugin> unloadingPlugins = new java.util.concurrent.ConcurrentHashMap<>();
 
+    private static final long UNLOAD_UI_TIMEOUT_MS = 5_000L;
+
     public void unloadPlugin(String pluginId) {
         if (PluginSinkGate.refuseForeign(pluginId, "unloadPlugin")) {
             return;
@@ -417,24 +424,72 @@ public class PythonPluginsEngine extends com.exteragram.messenger.plugins.Python
         if (!started) {
             return;
         }
-        PluginsWatchdog watchdog = PluginsController.getInstance().getWatchdog();
-        watchdog.notePluginEnter(plugin.id);
+        final String targetId = plugin.id;
+        final PyObject loaderRef = loader;
+        if (loaderRef == null) {
+            plugin.loaded = false;
+            pluginInstances.remove(targetId);
+            PluginsController.getInstance().notifyMenuItemsUpdated();
+            return;
+        }
+        final PluginsWatchdog watchdog = PluginsController.getInstance().getWatchdog();
         final PluginToggleTrace trace = PluginToggleTrace.current();
-        try {
-            if (trace != null) {
-                trace.beforePython();
+        final Runnable runUnload = () -> {
+            watchdog.notePluginEnter(targetId);
+            try {
+                if (trace != null) {
+                    trace.beforePython();
+                }
+                PyObject result = loaderRef.callAttr("unload_plugin", targetId);
+                if (trace != null) {
+                    trace.afterPython(result == null ? null : result.toString());
+                }
+            } catch (Throwable t) {
+                FileLog.e("PluginsEngine: unload failed for " + targetId, t);
+            } finally {
+                watchdog.notePluginExit(targetId);
             }
-            PyObject result = loader.callAttr("unload_plugin", plugin.id);
-            if (trace != null) {
-                trace.afterPython(result == null ? null : result.toString());
+        };
+        // on_plugin_unload / cleanup can detach Android views (e.g. removeView),
+        // which throws CalledFromWrongThreadException off the main thread and
+        // leaves parent ViewGroups corrupted during display list traversal.
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            runUnload.run();
+        } else {
+            final CountDownLatch done = new CountDownLatch(1);
+            final AtomicBoolean claimed = new AtomicBoolean(false);
+            final Handler mainHandler = new Handler(Looper.getMainLooper());
+            final boolean posted = mainHandler.post(() -> {
+                if (!claimed.compareAndSet(false, true)) {
+                    done.countDown();
+                    return;
+                }
+                try {
+                    runUnload.run();
+                } finally {
+                    done.countDown();
+                }
+            });
+            if (posted) {
+                boolean finished = false;
+                try {
+                    finished = done.await(UNLOAD_UI_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                if (!finished) {
+                    if (claimed.compareAndSet(false, true)) {
+                        FileLog.w("PluginsEngine: cancelled UI-thread unload for " + targetId + " after timeout");
+                    } else {
+                        FileLog.w("PluginsEngine: timed out waiting for running UI-thread unload of " + targetId);
+                    }
+                }
+            } else {
+                FileLog.w("PluginsEngine: failed to post UI-thread unload for " + targetId);
             }
-        } catch (Throwable t) {
-            FileLog.e("PluginsEngine: unload failed for " + plugin.id, t);
-        } finally {
-            watchdog.notePluginExit(plugin.id);
         }
         plugin.loaded = false;
-        pluginInstances.remove(plugin.id);
+        pluginInstances.remove(targetId);
         // Пункты меню плагина сняты вместе с ним — подменю надо пересобрать.
         PluginsController.getInstance().notifyMenuItemsUpdated();
     }
