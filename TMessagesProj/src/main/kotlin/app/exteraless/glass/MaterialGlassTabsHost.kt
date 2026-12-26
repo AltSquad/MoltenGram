@@ -202,7 +202,7 @@ object MaterialGlassTabsHost {
     }
 
     @Composable
-    private fun ToolbarIcon(entry: TabEntry) {
+    private fun GlassScope.ToolbarIcon(entry: TabEntry) {
         val icon = iconForIndex(entry.index)
         if (entry.badgeCount > 0) {
             BadgedBox(badge = { GlassBadge(count = entry.badgeCount) }) {
