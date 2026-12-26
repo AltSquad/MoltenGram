@@ -60,9 +60,11 @@ object MaterialGlassSwitchHost {
         val host = existing ?: createHost(cell, legacySwitch)
         val state = getState(host)
         state.checked.value = legacySwitch.isChecked
-        state.enabled.value = cell.isEnabled && legacySwitch.isEnabled
+        val isEnabled = cell.isEnabled && legacySwitch.isEnabled
+        state.enabled.value = isEnabled
+        host.alpha = if (isEnabled) 1f else 0.5f
         host.visibility = View.VISIBLE
-        syncLayout(host, legacySwitch)
+        syncLayout(cell, host, legacySwitch)
     }
 
     @JvmStatic
@@ -118,7 +120,7 @@ object MaterialGlassSwitchHost {
                         currentGlassAppearance(GlassSwitchDefaults.TrackHeight, isSwitch = true)
                     }
                     val tintAlpha = remember(version) {
-                        currentGlassTintAlpha()
+                        currentGlassTintAlpha().coerceAtLeast(0.62f)
                     }
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         InlineGlass {
@@ -146,24 +148,65 @@ object MaterialGlassSwitchHost {
         val lp = legacySwitch.layoutParams as? FrameLayout.LayoutParams
         val widthDp = 56
         val heightDp = 40
+        val widthPx = AndroidUtilities.dp(widthDp.toFloat())
+        val heightPx = AndroidUtilities.dp(heightDp.toFloat())
         val gravity = lp?.gravity ?: ((if (LocaleController.isRTL) Gravity.LEFT else Gravity.RIGHT) or Gravity.CENTER_VERTICAL)
         val p = LayoutHelper.createFrame(widthDp, heightDp, gravity)
         if (lp != null) {
-            val extraH = ((AndroidUtilities.dp(widthDp.toFloat()) - lp.width) / 2).coerceAtLeast(0)
+            val legacyW = if (lp.width > 0) lp.width else AndroidUtilities.dp(37f)
+            val legacyH = if (lp.height > 0) lp.height else AndroidUtilities.dp(32f)
+            val extraH = ((widthPx - legacyW) / 2).coerceAtLeast(0)
+            val extraV = ((heightPx - legacyH) / 2).coerceAtLeast(0)
             p.leftMargin = (lp.leftMargin - extraH).coerceAtLeast(0)
             p.rightMargin = (lp.rightMargin - extraH).coerceAtLeast(0)
-            p.topMargin = lp.topMargin
-            p.bottomMargin = lp.bottomMargin
+            p.topMargin = (lp.topMargin - extraV).coerceAtLeast(0)
+            p.bottomMargin = (lp.bottomMargin - extraV).coerceAtLeast(0)
         }
         return p
     }
 
-    private fun syncLayout(host: View, legacySwitch: Switch) {
-        val lp = legacySwitch.layoutParams as? FrameLayout.LayoutParams ?: return
-        val hlp = host.layoutParams as? FrameLayout.LayoutParams ?: return
-        if (hlp.gravity != lp.gravity) {
-            hlp.gravity = lp.gravity
-            host.layoutParams = hlp
+    private fun syncLayout(cell: FrameLayout, host: View, legacySwitch: Switch) {
+        val lp = legacySwitch.layoutParams as? FrameLayout.LayoutParams
+        val hlp = host.layoutParams as? FrameLayout.LayoutParams
+        if (lp != null && hlp != null) {
+            val desired = createParams(legacySwitch)
+            if (hlp.gravity != desired.gravity
+                || hlp.width != desired.width
+                || hlp.height != desired.height
+                || hlp.leftMargin != desired.leftMargin
+                || hlp.rightMargin != desired.rightMargin
+                || hlp.topMargin != desired.topMargin
+                || hlp.bottomMargin != desired.bottomMargin
+            ) {
+                hlp.gravity = desired.gravity
+                hlp.width = desired.width
+                hlp.height = desired.height
+                hlp.leftMargin = desired.leftMargin
+                hlp.rightMargin = desired.rightMargin
+                hlp.topMargin = desired.topMargin
+                hlp.bottomMargin = desired.bottomMargin
+                host.layoutParams = hlp
+            }
+        }
+        if (cell.width > 0 && cell.height > 0 && hlp != null
+            && (host.width != hlp.width || host.height != hlp.height || host.isLayoutRequested)
+        ) {
+            host.measure(
+                View.MeasureSpec.makeMeasureSpec(hlp.width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(hlp.height, View.MeasureSpec.EXACTLY),
+            )
+            val absGravity = Gravity.getAbsoluteGravity(hlp.gravity, cell.layoutDirection)
+            val left = when (absGravity and Gravity.HORIZONTAL_GRAVITY_MASK) {
+                Gravity.CENTER_HORIZONTAL -> (cell.width - hlp.width) / 2 + hlp.leftMargin - hlp.rightMargin
+                Gravity.RIGHT -> cell.width - hlp.rightMargin - hlp.width
+                else -> hlp.leftMargin
+            }
+            val top = when (absGravity and Gravity.VERTICAL_GRAVITY_MASK) {
+                Gravity.CENTER_VERTICAL -> (cell.height - hlp.height) / 2 + hlp.topMargin - hlp.bottomMargin
+                Gravity.BOTTOM -> cell.height - hlp.bottomMargin - hlp.height
+                else -> hlp.topMargin
+            }
+            host.layout(left, top, left + hlp.width, top + hlp.height)
         }
     }
 

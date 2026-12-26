@@ -1757,6 +1757,8 @@ public class FilterTabsView extends FrameLayout implements NotificationCenter.No
         }
     }
 
+    private TabView composeMenuAnchor;
+
     private void syncMaterialGlassChips() {
         final boolean allowed = !isEditing && delegate != null && !tabs.isEmpty();
         java.util.ArrayList<app.exteraless.glass.MaterialGlassFilterChipsHost.ChipEntry> entries = new java.util.ArrayList<>(tabs.size());
@@ -1773,21 +1775,53 @@ public class FilterTabsView extends FrameLayout implements NotificationCenter.No
                 selectedTabId,
                 allowed,
                 (position, id) -> {
-                    if (delegate == null || position < 0 || position >= tabs.size()) return;
+                    if (delegate == null || isEditing || !delegate.canPerformActions() || position < 0 || position >= tabs.size()) {
+                        return;
+                    }
                     Tab clicked = tabs.get(position);
                     if (clicked == null) return;
-                    boolean same = position == currentPosition;
-                    TabView tv = null;
-                    RecyclerView.ViewHolder vh = listView.findViewHolderForAdapterPosition(position);
-                    if (vh != null && vh.itemView instanceof TabView) {
-                        tv = (TabView) vh.itemView;
-                    } else {
-                        tv = new TabView(getContext());
-                        tv.setTab(clicked, position);
+                    if (position == currentPosition) {
+                        delegate.onSamePageSelected();
+                        return;
                     }
-                    if (delegate.didSelectTab(tv, same)) {
-                        scrollToTab(clicked, position);
+                    scrollToTab(clicked, position);
+                },
+                (position, id, windowBounds) -> {
+                    if (delegate == null || isEditing || !delegate.canPerformActions() || position < 0 || position >= tabs.size()) {
+                        return;
                     }
+                    Tab clicked = tabs.get(position);
+                    if (clicked == null) return;
+                    if (composeMenuAnchor == null) {
+                        composeMenuAnchor = new TabView(getContext());
+                        composeMenuAnchor.setVisibility(View.INVISIBLE);
+                        composeMenuAnchor.setClickable(false);
+                        composeMenuAnchor.setFocusable(false);
+                        addView(composeMenuAnchor, LayoutHelper.createFrame(0, 0, Gravity.LEFT | Gravity.TOP));
+                    }
+                    composeMenuAnchor.setTab(clicked, position);
+                    if (windowBounds != null && windowBounds.length >= 4 && windowBounds[2] > 0 && windowBounds[3] > 0) {
+                        int[] hostLoc = new int[2];
+                        getLocationInWindow(hostLoc);
+                        int relLeft = windowBounds[0] - hostLoc[0];
+                        int relTop = windowBounds[1] - hostLoc[1];
+                        int w = windowBounds[2];
+                        int h = windowBounds[3];
+                        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) composeMenuAnchor.getLayoutParams();
+                        if (lp != null) {
+                            lp.width = w;
+                            lp.height = h;
+                            lp.leftMargin = relLeft;
+                            lp.topMargin = relTop;
+                            composeMenuAnchor.setLayoutParams(lp);
+                        }
+                        composeMenuAnchor.measure(
+                                MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY),
+                                MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY)
+                        );
+                        composeMenuAnchor.layout(relLeft, relTop, relLeft + w, relTop + h);
+                    }
+                    delegate.didSelectTab(composeMenuAnchor, position == currentPosition);
                 }
         );
         listView.setVisibility(active ? View.INVISIBLE : View.VISIBLE);
@@ -1876,12 +1910,13 @@ public class FilterTabsView extends FrameLayout implements NotificationCenter.No
 
     @Override
     protected boolean drawChild(@NonNull Canvas canvas, View child, long drawingTime) {
-        boolean md3Chips = child == listView && Md3ChipTabHelper.isEnabled();
+        boolean composeChipsActive = app.exteraless.glass.MaterialGlassFilterChipsHost.isActive(this);
+        boolean md3Chips = child == listView && !composeChipsActive && Md3ChipTabHelper.isEnabled();
         if (md3Chips) {
             drawMd3ChipLayer(canvas);
         }
         boolean result = super.drawChild(canvas, child, drawingTime);
-        if (child == listView && !md3Chips) {
+        if (child == listView && !composeChipsActive && !md3Chips) {
             drawSelector(canvas);
         }
         long newTime = SystemClock.elapsedRealtime();
@@ -2199,11 +2234,23 @@ public class FilterTabsView extends FrameLayout implements NotificationCenter.No
 
     @Override
     protected void dispatchDraw(@NonNull Canvas canvas) {
-        if (blurredBackgroundDrawable != null && getBackground() != blurredBackgroundDrawable
+        boolean composeChipsActive = app.exteraless.glass.MaterialGlassFilterChipsHost.isActive(this);
+        if (!composeChipsActive && blurredBackgroundDrawable != null && getBackground() != blurredBackgroundDrawable
                 && !app.exteraless.appearance.AppearanceConfig.chipFoldersEnabled.Bool()
                 && app.exteraless.glass.LiquidGlassConfig.isLiquidGlassEnabled() && app.exteraless.glass.LiquidGlassConfig.glassFolders) {
             blurredBackgroundDrawable.setBounds(0, 0, getWidth(), getHeight());
             blurredBackgroundDrawable.draw(canvas);
+        }
+        if (composeChipsActive) {
+            super.dispatchDraw(canvas);
+            if (unreadOnlyBannerProgress > 0 && unreadOnlyBanner != null) {
+                final int wasAlpha = Theme.dividerPaint.getAlpha();
+                Theme.dividerPaint.setAlpha((int) (wasAlpha * unreadOnlyBannerProgress));
+                final float y = unreadOnlyBanner.getTop();
+                canvas.drawLine(dp(9), y, getMeasuredWidth() - dp(9), y, Theme.dividerPaint);
+                Theme.dividerPaint.setAlpha(wasAlpha);
+            }
+            return;
         }
         canvas.save();
         canvas.clipPath(clipPath);
@@ -2239,6 +2286,7 @@ public class FilterTabsView extends FrameLayout implements NotificationCenter.No
         if (unreadOnlyBanner != null) {
             unreadOnlyBanner.updateColors();
         }
+        syncMaterialGlassChips();
         invalidate();
     }
 
@@ -2368,6 +2416,7 @@ public class FilterTabsView extends FrameLayout implements NotificationCenter.No
             manualScrollingToId = -1;
             currentPosition = position;
             selectedTabId = id;
+            app.exteraless.glass.MaterialGlassFilterChipsHost.syncSelected(this, selectedTabId);
             if (NekoConfig.hideAllTab.Bool() && showAllChatsTab) {
                 toggleAllTabs(false);
             }
@@ -2414,6 +2463,7 @@ public class FilterTabsView extends FrameLayout implements NotificationCenter.No
         listView.invalidateViews();
         listView.invalidate();
         adapter.notifyDataSetChanged();
+        syncMaterialGlassChips();
         invalidate();
         if (!isEditing && orderChanged) {
             MessagesStorage.getInstance(UserConfig.selectedAccount).saveDialogFiltersOrder();
@@ -2461,6 +2511,7 @@ public class FilterTabsView extends FrameLayout implements NotificationCenter.No
         if (changed) {
             listView.setItemAnimator(itemAnimator);
             adapter.notifyDataSetChanged();
+            syncMaterialGlassChips();
         }
     }
 
@@ -2476,6 +2527,7 @@ public class FilterTabsView extends FrameLayout implements NotificationCenter.No
         listView.invalidateViews();
         int oldWidth = positionToWidth.get(position);
         int width = tab.getWidth(true);
+        syncMaterialGlassChips();
         if (oldWidth != width || invalidated) {
             invalidated = true;
             requestLayout();

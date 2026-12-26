@@ -19,7 +19,12 @@ import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
+import android.view.View;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
+
+import androidx.annotation.DrawableRes;
+import androidx.core.content.ContextCompat;
 
 import org.checkerframework.checker.units.qual.A;
 import org.telegram.messenger.AndroidUtilities;
@@ -47,7 +52,16 @@ public class SlideIntChooseView extends FrameLayout implements Theme.Colorable {
             if (options == null || maxText == null) {
                 return;
             }
-            maxText.setTextColor(Theme.getColor(value >= options.getMax() ? Theme.key_windowBackgroundWhiteValueText : Theme.key_windowBackgroundWhiteGrayText, resourcesProvider), false);
+            if (maxText != null) {
+                maxText.setTextColor(Theme.getColor(value >= options.getMax() ? Theme.key_windowBackgroundWhiteValueText : Theme.key_windowBackgroundWhiteGrayText, resourcesProvider), false);
+            }
+            final int iconColor = Theme.getColor(Theme.key_windowBackgroundWhiteGrayIcon, resourcesProvider);
+            if (leftIconView != null) {
+                leftIconView.setColorFilter(new PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN));
+            }
+            if (rightIconView != null) {
+                rightIconView.setColorFilter(new PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN));
+            }
         } catch (Exception e) {
             FileLog.e(e);
         }
@@ -59,6 +73,11 @@ public class SlideIntChooseView extends FrameLayout implements Theme.Colorable {
     private final AnimatedTextView valueText;
     private final AnimatedTextView maxText;
     private final SeekBarView seekBarView;
+    private ImageView leftIconView;
+    private ImageView rightIconView;
+    private int leftIconRes;
+    private int rightIconRes;
+    private boolean compactMode;
 
     public SlideIntChooseView(Context context, Theme.ResourcesProvider resourcesProvider) {
         super(context);
@@ -98,8 +117,15 @@ public class SlideIntChooseView extends FrameLayout implements Theme.Colorable {
         seekBarView = new SeekBarView(context, resourcesProvider) {
             @Override
             public boolean onTouchEvent(MotionEvent event) {
-                if (event.getAction() == MotionEvent.ACTION_DOWN) {
-                    getParent().requestDisallowInterceptTouchEvent(true);
+                final int action = event.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN) {
+                    if (event.getX() >= dp(36) && event.getRawX() >= dp(40) && getParent() != null) {
+                        getParent().requestDisallowInterceptTouchEvent(true);
+                    }
+                } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    if (getParent() != null) {
+                        getParent().requestDisallowInterceptTouchEvent(false);
+                    }
                 }
                 return super.onTouchEvent(event);
             }
@@ -154,6 +180,90 @@ public class SlideIntChooseView extends FrameLayout implements Theme.Colorable {
 
     public void setLabel(CharSequence label) {
         this.label = label;
+    }
+
+    /**
+     * Shows optional Apple iOS 26.1-style side icons flanking the slider (`[icon] ---(o)--- [icon]`).
+     * Pass `0` to hide either icon.
+     */
+    public void setSideIcons(@DrawableRes int leftIconRes, @DrawableRes int rightIconRes) {
+        this.leftIconRes = leftIconRes;
+        this.rightIconRes = rightIconRes;
+        final int iconColor = Theme.getColor(Theme.key_windowBackgroundWhiteGrayIcon, resourcesProvider);
+        if (leftIconRes != 0) {
+            if (leftIconView == null) {
+                leftIconView = new ImageView(getContext());
+                leftIconView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+                leftIconView.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+                addView(leftIconView, LayoutHelper.createFrame(20, 20, Gravity.LEFT | Gravity.TOP, 18, 59, 0, 0));
+            }
+            leftIconView.setImageDrawable(ContextCompat.getDrawable(getContext(), leftIconRes));
+            leftIconView.setColorFilter(new PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN));
+            leftIconView.setVisibility(View.VISIBLE);
+        } else if (leftIconView != null) {
+            leftIconView.setVisibility(View.GONE);
+        }
+        if (rightIconRes != 0) {
+            if (rightIconView == null) {
+                rightIconView = new ImageView(getContext());
+                rightIconView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+                rightIconView.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+                addView(rightIconView, LayoutHelper.createFrame(20, 20, Gravity.RIGHT | Gravity.TOP, 0, 59, 18, 0));
+            }
+            rightIconView.setImageDrawable(ContextCompat.getDrawable(getContext(), rightIconRes));
+            rightIconView.setColorFilter(new PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN));
+            rightIconView.setVisibility(View.VISIBLE);
+        } else if (rightIconView != null) {
+            rightIconView.setVisibility(View.GONE);
+        }
+        applyCompactAndIconLayout();
+    }
+
+    /**
+     * Toggles compact mode: hides the three text labels and centers the slider inside a 56dp row.
+     */
+    public void setCompactMode(boolean compact) {
+        if (this.compactMode == compact) {
+            return;
+        }
+        this.compactMode = compact;
+        applyCompactAndIconLayout();
+    }
+
+    private void applyCompactAndIconLayout() {
+        final int labelVisibility = compactMode ? View.GONE : View.VISIBLE;
+        minText.setVisibility(labelVisibility);
+        valueText.setVisibility(labelVisibility);
+        maxText.setVisibility(labelVisibility);
+
+        final int leftMarginDp = leftIconRes != 0 ? 44 : 16;
+        final int rightMarginDp = rightIconRes != 0 ? 44 : 16;
+        final FrameLayout.LayoutParams seekLp = (FrameLayout.LayoutParams) seekBarView.getLayoutParams();
+        if (seekLp != null) {
+            seekLp.gravity = (compactMode ? Gravity.CENTER_VERTICAL : Gravity.TOP) | Gravity.FILL_HORIZONTAL;
+            seekLp.leftMargin = dp(leftMarginDp);
+            seekLp.rightMargin = dp(rightMarginDp);
+            seekLp.topMargin = compactMode ? 0 : dp(48);
+            seekLp.bottomMargin = compactMode ? 0 : dp(12);
+            seekBarView.setLayoutParams(seekLp);
+        }
+        if (leftIconView != null) {
+            final FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) leftIconView.getLayoutParams();
+            if (lp != null) {
+                lp.gravity = Gravity.LEFT | (compactMode ? Gravity.CENTER_VERTICAL : Gravity.TOP);
+                lp.topMargin = compactMode ? 0 : dp(59);
+                leftIconView.setLayoutParams(lp);
+            }
+        }
+        if (rightIconView != null) {
+            final FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) rightIconView.getLayoutParams();
+            if (lp != null) {
+                lp.gravity = Gravity.RIGHT | (compactMode ? Gravity.CENTER_VERTICAL : Gravity.TOP);
+                lp.topMargin = compactMode ? 0 : dp(59);
+                rightIconView.setLayoutParams(lp);
+            }
+        }
+        requestLayout();
     }
 
     private CharSequence buildAccessibilityDescription() {
@@ -308,7 +418,7 @@ public class SlideIntChooseView extends FrameLayout implements Theme.Colorable {
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         super.onMeasure(
             MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY),
-            MeasureSpec.makeMeasureSpec(dp(100), MeasureSpec.EXACTLY)
+            MeasureSpec.makeMeasureSpec(dp(compactMode ? 56 : 100), MeasureSpec.EXACTLY)
         );
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

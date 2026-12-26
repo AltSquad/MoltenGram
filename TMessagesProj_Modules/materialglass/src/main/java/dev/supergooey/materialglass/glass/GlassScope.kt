@@ -168,19 +168,25 @@ class GlassGroup(mergeRadius: Dp = 24.dp) {
 }
 
 /**
- * Hosts glass: draws [content] as the backdrop, then every glass element
- * declared inside it (via [GlassScope.glass]) on top, refracting that backdrop.
+ * Hosts glass: captures [content] as the backdrop, then draws every glass
+ * element declared inside it (via [GlassScope.glass]) on top, refracting that
+ * backdrop.
  *
  * @param appearance the look of any glass that doesn't set its own.
+ * @param drawBackdropToScreen whether non-glass backdrop [content] is also
+ * painted directly onto the screen. Set `false` for overlay hosts whose
+ * backdrop only captures views underneath so areas outside glass shapes stay
+ * transparent.
  */
 @Composable
 fun GlassScope(
     modifier: Modifier = Modifier,
     appearance: GlassAppearance = GlassAppearance(),
+    drawBackdropToScreen: Boolean = true,
     content: @Composable GlassScope.() -> Unit,
 ) {
     val scope = remember { GlassScopeImpl() }
-    Box(modifier = modifier.then(GlassScopeElement(scope, appearance))) {
+    Box(modifier = modifier.then(GlassScopeElement(scope, appearance, drawBackdropToScreen))) {
         scope.content()
     }
 }

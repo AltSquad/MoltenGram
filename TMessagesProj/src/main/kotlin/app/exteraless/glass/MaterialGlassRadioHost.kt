@@ -55,7 +55,9 @@ object MaterialGlassRadioHost {
         val host = existing ?: createHost(cell, legacyRadio)
         val state = states.getOrPut(host) { StateHolder() }
         state.selected.value = selected
-        state.enabled.value = cell.isEnabled && legacyRadio.isEnabled
+        val isEnabled = cell.isEnabled && legacyRadio.isEnabled
+        state.enabled.value = isEnabled
+        host.alpha = if (isEnabled) 1f else 0.5f
         host.visibility = View.VISIBLE
         syncLayout(host, legacyRadio)
     }
@@ -101,7 +103,7 @@ object MaterialGlassRadioHost {
                         currentGlassAppearance(24.dp, isSwitch = true)
                     }
                     val tintAlpha = remember(version) {
-                        currentGlassTintAlpha()
+                        currentGlassTintAlpha().coerceAtLeast(0.62f)
                     }
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         InlineGlass {
@@ -118,6 +120,13 @@ object MaterialGlassRadioHost {
             }
             cell.clipChildren = false
             cell.addView(this, createParams(legacyRadio))
+            // RadioCell and DialogRadioCell skip super.onMeasure, so keep the Compose radio
+            // explicitly measured and centered over legacyRadio.
+            legacyRadio.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                if (this.visibility == View.VISIBLE) {
+                    layoutHostFromLegacy(this, legacyRadio)
+                }
+            }
         }
     }
 
@@ -127,8 +136,10 @@ object MaterialGlassRadioHost {
         val gravity = lp?.gravity ?: ((if (LocaleController.isRTL) Gravity.LEFT else Gravity.RIGHT) or Gravity.CENTER_VERTICAL)
         val p = FrameLayout.LayoutParams(sizePx, sizePx, gravity)
         if (lp != null) {
-            val extraH = ((sizePx - lp.width) / 2).coerceAtLeast(0)
-            val extraV = ((sizePx - lp.height) / 2).coerceAtLeast(0)
+            val legacyW = if (lp.width > 0) lp.width else AndroidUtilities.dp(22f)
+            val legacyH = if (lp.height > 0) lp.height else AndroidUtilities.dp(22f)
+            val extraH = ((sizePx - legacyW) / 2).coerceAtLeast(0)
+            val extraV = ((sizePx - legacyH) / 2).coerceAtLeast(0)
             p.leftMargin = (lp.leftMargin - extraH).coerceAtLeast(0)
             p.rightMargin = (lp.rightMargin - extraH).coerceAtLeast(0)
             p.topMargin = (lp.topMargin - extraV).coerceAtLeast(0)
@@ -138,22 +149,48 @@ object MaterialGlassRadioHost {
     }
 
     private fun syncLayout(host: View, legacyRadio: View) {
-        val lp = legacyRadio.layoutParams as? FrameLayout.LayoutParams ?: return
-        val hlp = host.layoutParams as? FrameLayout.LayoutParams ?: return
+        val lp = legacyRadio.layoutParams as? FrameLayout.LayoutParams
+        val hlp = host.layoutParams as? FrameLayout.LayoutParams
+        if (lp != null && hlp != null) {
+            val desired = createParams(legacyRadio)
+            if (hlp.gravity != desired.gravity
+                || hlp.leftMargin != desired.leftMargin
+                || hlp.rightMargin != desired.rightMargin
+                || hlp.topMargin != desired.topMargin
+                || hlp.bottomMargin != desired.bottomMargin
+            ) {
+                hlp.gravity = desired.gravity
+                hlp.leftMargin = desired.leftMargin
+                hlp.rightMargin = desired.rightMargin
+                hlp.topMargin = desired.topMargin
+                hlp.bottomMargin = desired.bottomMargin
+                host.layoutParams = hlp
+            }
+        }
+        layoutHostFromLegacy(host, legacyRadio)
+    }
+
+    private fun layoutHostFromLegacy(host: View, legacyRadio: View) {
+        if (legacyRadio.width <= 0 || legacyRadio.height <= 0) {
+            return
+        }
         val sizePx = AndroidUtilities.dp(32f)
-        val extraH = ((sizePx - lp.width) / 2).coerceAtLeast(0)
-        val extraV = ((sizePx - lp.height) / 2).coerceAtLeast(0)
-        val left = (lp.leftMargin - extraH).coerceAtLeast(0)
-        val right = (lp.rightMargin - extraH).coerceAtLeast(0)
-        val top = (lp.topMargin - extraV).coerceAtLeast(0)
-        val bottom = (lp.bottomMargin - extraV).coerceAtLeast(0)
-        if (hlp.gravity != lp.gravity || hlp.leftMargin != left || hlp.rightMargin != right || hlp.topMargin != top || hlp.bottomMargin != bottom) {
-            hlp.gravity = lp.gravity
-            hlp.leftMargin = left
-            hlp.rightMargin = right
-            hlp.topMargin = top
-            hlp.bottomMargin = bottom
-            host.layoutParams = hlp
+        val cx = (legacyRadio.left + legacyRadio.right) / 2
+        val cy = (legacyRadio.top + legacyRadio.bottom) / 2
+        val l = cx - sizePx / 2
+        val t = cy - sizePx / 2
+        if (host.measuredWidth != sizePx
+            || host.measuredHeight != sizePx
+            || host.left != l
+            || host.top != t
+            || host.right != l + sizePx
+            || host.bottom != t + sizePx
+        ) {
+            host.measure(
+                View.MeasureSpec.makeMeasureSpec(sizePx, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(sizePx, View.MeasureSpec.EXACTLY),
+            )
+            host.layout(l, t, l + sizePx, t + sizePx)
         }
     }
 }

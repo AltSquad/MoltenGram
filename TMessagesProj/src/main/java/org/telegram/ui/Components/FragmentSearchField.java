@@ -196,32 +196,20 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
     }
 
     private void syncMaterialGlassSearch() {
-        final boolean allowed = currentSearchFilters.isEmpty()
-                && pillStackController == null
-                && additionalIconsLayout.getChildCount() == 0;
         final boolean active = app.exteraless.glass.MaterialGlassSearchHost.sync(
                 this,
                 null,
                 editText.getText(),
                 editText.getHint(),
-                allowed,
-                text -> {
-                    if (!android.text.TextUtils.equals(editText.getText(), text)) {
-                        editText.setText(text);
-                        editText.setSelection(text.length());
-                    }
-                },
-                () -> {
-                    if (onCloseSearch != null) {
-                        onCloseSearch.run();
-                    } else if (editText.getText() != null) {
-                        editText.getText().clear();
-                    }
-                }
+                true,
+                null,
+                null
         );
-        editText.setVisibility(active ? View.INVISIBLE : View.VISIBLE);
-        searchIcon.setVisibility(active ? View.INVISIBLE : View.VISIBLE);
-        closeIcon.setVisibility(active ? View.INVISIBLE : (isCloseButtonVisible() ? View.VISIBLE : View.GONE));
+        editText.setVisibility(View.VISIBLE);
+        searchIcon.setVisibility(View.VISIBLE);
+        if (!active) {
+            closeIcon.setVisibility(isCloseButtonVisible() ? View.VISIBLE : View.GONE);
+        }
     }
 
     public void setHintText(CharSequence text, boolean animated) {

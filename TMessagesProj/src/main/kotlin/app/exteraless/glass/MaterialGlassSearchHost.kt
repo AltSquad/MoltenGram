@@ -7,50 +7,28 @@ import android.widget.FrameLayout
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Icon
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import dev.supergooey.materialglass.components.GlassSearchBar
-import dev.supergooey.materialglass.components.GlassSearchBarDefaults
+import androidx.compose.ui.unit.dp
+import dev.supergooey.materialglass.glass.GlassCorners
 import dev.supergooey.materialglass.glass.GlassScope
-import org.telegram.messenger.LocaleController
-import org.telegram.messenger.R
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Components.LayoutHelper
-import java.util.WeakHashMap
 
 /**
- * Attaches a real Compose `:materialglass` [GlassSearchBar] inside [GlassScope] to
- * `FragmentSearchField` when MaterialGlass (Compose) is enabled on Android 14+ (and no
- * filter chips or pill-stack overlay occupy the field).
+ * Attaches a real Compose `:materialglass` stadium glass pill inside [GlassScope]
+ * (`drawBackdropToScreen = false`) behind `FragmentSearchField`'s native `editText`,
+ * icons, `additionalIconsLayout`, and `PillStackController` ping pill so search stays
+ * true refractive glass without hiding trailing badges or intercepting touches/back-swipes.
  */
 object MaterialGlassSearchHost {
 
     const val TAG = "MG_COMPOSE_SEARCH"
-
-    private class StateHolder {
-        val textState = TextFieldState()
-        val hint: MutableState<String> = mutableStateOf("")
-        val expanded: MutableState<Boolean> = mutableStateOf(true)
-        var onTextChanged: ((String) -> Unit)? = null
-        var onClose: (() -> Unit)? = null
-        var syncingFromLegacy = false
-    }
-
-    private val states = WeakHashMap<View, StateHolder>()
 
     fun interface TextCallback {
         fun onText(text: String)
@@ -73,11 +51,11 @@ object MaterialGlassSearchHost {
     fun sync(
         field: FrameLayout,
         backdropRoot: View?,
-        legacyText: CharSequence?,
-        hintText: CharSequence?,
+        @Suppress("UNUSED_PARAMETER") legacyText: CharSequence?,
+        @Suppress("UNUSED_PARAMETER") hintText: CharSequence?,
         allowed: Boolean,
-        onTextChanged: TextCallback?,
-        onClose: CloseCallback?,
+        @Suppress("UNUSED_PARAMETER") onTextChanged: TextCallback?,
+        @Suppress("UNUSED_PARAMETER") onClose: CloseCallback?,
     ): Boolean {
         val composeEnabled = LiquidGlassConfig.isMaterialGlassComposeEnabled()
             && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
@@ -87,45 +65,16 @@ object MaterialGlassSearchHost {
             return false
         }
         val host = existing ?: createHost(field, backdropRoot)
-        val state = states.getOrPut(host) { StateHolder() }
-        state.onTextChanged = if (onTextChanged != null) {
-            { s -> onTextChanged.onText(s) }
-        } else {
-            null
-        }
-        state.onClose = if (onClose != null) {
-            { onClose.onClose() }
-        } else {
-            null
-        }
-        state.hint.value = hintText?.toString().orEmpty()
-        val target = legacyText?.toString().orEmpty()
-        if (state.textState.text.toString() != target) {
-            state.syncingFromLegacy = true
-            try {
-                state.textState.setTextAndPlaceCursorAtEnd(target)
-            } finally {
-                state.syncingFromLegacy = false
-            }
-        }
-        state.expanded.value = true
         host.visibility = View.VISIBLE
         return true
     }
 
     @JvmStatic
-    fun syncText(field: FrameLayout, legacyText: CharSequence?) {
-        val host = findHost(field) ?: return
-        val state = states[host] ?: return
-        val target = legacyText?.toString().orEmpty()
-        if (state.textState.text.toString() != target) {
-            state.syncingFromLegacy = true
-            try {
-                state.textState.setTextAndPlaceCursorAtEnd(target)
-            } finally {
-                state.syncingFromLegacy = false
-            }
-        }
+    fun syncText(
+        @Suppress("UNUSED_PARAMETER") field: FrameLayout,
+        @Suppress("UNUSED_PARAMETER") legacyText: CharSequence?,
+    ) {
+        // Native EditText remains the single source of truth on top of the glass backdrop pill.
     }
 
     private fun findHost(parent: FrameLayout): View? {
@@ -140,73 +89,58 @@ object MaterialGlassSearchHost {
 
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     private fun createHost(field: FrameLayout, backdropRoot: View?): View {
-        val state = StateHolder()
         return ComposeView(field.context).apply {
             tag = TAG
-            states[this] = state
             clipChildren = false
             clipToPadding = false
+            elevation = 0f
+            isClickable = false
+            isFocusable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 val version = rememberGlassConfigVersion()
                 MoltenMaterialGlassTheme(version = version) {
+                    val dark = remember(version) { Theme.isCurrentThemeDark() }
+                    val scheme = MaterialTheme.colorScheme
                     val appearance = remember(version) {
-                        currentGlassAppearance(GlassSearchBarDefaults.Height)
+                        currentGlassAppearance(40.dp)
                     }
                     val tintAlpha = remember(version) {
                         currentGlassTintAlpha()
                     }
-                    val fallbackBg = remember(version) {
-                        Theme.getColor(Theme.key_windowBackgroundWhite)
-                    }
-                    LaunchedEffect(state.textState) {
-                        snapshotFlow { state.textState.text.toString() }.collect { text ->
-                            if (!state.syncingFromLegacy) {
-                                state.onTextChanged?.invoke(text)
-                            }
+                    val surfaceTint = remember(version, dark, scheme) {
+                        val raw = currentGlassSurfaceTint(dark, scheme)
+                        if (dark) {
+                            raw
+                        } else if (SolegramGlass.tintColor(null) != 0 && LiquidGlassConfig.glassTintAmount > 0) {
+                            raw
+                        } else {
+                            lerp(Color.White, scheme.surfaceContainerHighest, 0.30f)
                         }
                     }
                     GlassScope(
                         modifier = Modifier.fillMaxSize(),
                         appearance = appearance,
+                        drawBackdropToScreen = false,
                     ) {
                         GlassCapturedBackdrop(
                             hostView = this@apply,
                             backdropRoot = backdropRoot,
-                            fallbackColor = fallbackBg,
                         )
                         Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            GlassSearchBar(
-                                expanded = state.expanded.value,
-                                onExpandedChange = { exp ->
-                                    if (!exp) {
-                                        if (state.textState.text.isNotEmpty()) {
-                                            state.textState.clearText()
-                                        }
-                                        state.onClose?.invoke()
-                                    } else {
-                                        state.expanded.value = true
-                                    }
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .glass(appearance = appearance) {
+                                    corners = GlassCorners((size.height / 2f).coerceAtLeast(0f).toDp())
+                                    tint = surfaceTint.copy(alpha = surfaceTint.alpha * tintAlpha)
                                 },
-                                state = state.textState,
-                                openDescription = LocaleController.getString(R.string.Search),
-                                closeDescription = LocaleController.getString(R.string.Close),
-                                placeholder = state.hint.value,
-                                appearance = appearance,
-                                tintAlpha = tintAlpha,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Icon(Icons.Filled.Search, contentDescription = null)
-                            }
-                        }
+                        )
                     }
                 }
             }
             field.clipChildren = false
-            field.addView(this, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER))
+            field.addView(this, 0, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER))
         }
     }
 }

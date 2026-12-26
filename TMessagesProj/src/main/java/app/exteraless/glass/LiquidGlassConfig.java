@@ -28,7 +28,7 @@ public final class LiquidGlassConfig {
 
     private static final String PREFIX = "MG_";
     private static final String KEY_DEFAULTS_VERSION = PREFIX + "glassDefaultsVersion";
-    private static final int GLASS_DEFAULTS_VERSION = 4;
+    private static final int GLASS_DEFAULTS_VERSION = 5;
 
     public static volatile int version = 1;
 
@@ -59,22 +59,22 @@ public final class LiquidGlassConfig {
     }
 
     public static boolean materialGlassCompose = false;
-    public static int glassClarity = 50; // 0 = Clear, 100 = Tinted (iOS 26.1 style)
+    public static int glassClarity = 40; // 0 = Clear, 100 = Tinted (iOS 26.1 style)
     public static boolean glassAdvancedOpen = false;
     public static boolean glassOn = false;
-    public static int glassThickness = 75;
-    public static int glassRefraction = 35;
-    public static int glassIndex = 130;
-    public static int glassDispersion = 40;
+    public static int glassThickness = 100;
+    public static int glassRefraction = 85;
+    public static int glassIndex = 150;
+    public static int glassDispersion = 38;
     public static int glassRim = 0;
-    public static int glassOpacity = 35;
-    public static int glassBlur = 0;
+    public static int glassOpacity = 38;
+    public static int glassBlur = 44;
     public static int glassHighlight = 0;
     public static int glassTint = 0;
     public static int glassTintAmount = 25;
     public static boolean glassShadow = false;
     public static boolean glassVibrancy = false;
-    public static boolean glassPreviewLook = true;
+    public static boolean glassPreviewLook = false;
     public static boolean liquidControls = false;
     public static boolean glassHeaderButtons = false;
     public static boolean frostedHeaders = false;
@@ -117,6 +117,10 @@ public final class LiquidGlassConfig {
                         editor.putInt(PREFIX + "glassBlur", 0);
                         editor.putBoolean(PREFIX + "glassShadow", false);
                     }
+                    if (savedVer < 5) {
+                        editor.putBoolean(PREFIX + "glassShadow", false);
+                        editor.putBoolean(PREFIX + "glassPreviewLook", false);
+                    }
                 }
                 editor.putInt(KEY_DEFAULTS_VERSION, GLASS_DEFAULTS_VERSION).commit();
             }
@@ -132,21 +136,21 @@ public final class LiquidGlassConfig {
     public static void reload() {
         final SharedPreferences p = prefs();
         materialGlassCompose = p.getBoolean(PREFIX + "materialGlassCompose", false);
-        glassClarity = p.getInt(PREFIX + "glassClarity", 50);
+        glassClarity = p.getInt(PREFIX + "glassClarity", 40);
         glassOn = p.getBoolean(PREFIX + "glassOn", false);
-        glassThickness = p.getInt(PREFIX + "glassThickness", 75);
-        glassRefraction = p.getInt(PREFIX + "glassRefraction", 35);
-        glassIndex = p.getInt(PREFIX + "glassIndex", 130);
-        glassDispersion = p.getInt(PREFIX + "glassDispersion", 40);
+        glassThickness = p.getInt(PREFIX + "glassThickness", 100);
+        glassRefraction = p.getInt(PREFIX + "glassRefraction", 85);
+        glassIndex = p.getInt(PREFIX + "glassIndex", 150);
+        glassDispersion = p.getInt(PREFIX + "glassDispersion", 38);
         glassRim = p.getInt(PREFIX + "glassRim", 0);
-        glassOpacity = p.getInt(PREFIX + "glassOpacity", 35);
-        glassBlur = p.getInt(PREFIX + "glassBlur", 0);
+        glassOpacity = p.getInt(PREFIX + "glassOpacity", 38);
+        glassBlur = p.getInt(PREFIX + "glassBlur", 44);
         glassHighlight = p.getInt(PREFIX + "glassHighlight", 0);
         glassTint = p.getInt(PREFIX + "glassTint", 0);
         glassTintAmount = p.getInt(PREFIX + "glassTintAmount", 25);
-        glassShadow = p.getBoolean(PREFIX + "glassShadow", false);
-        glassVibrancy = p.getBoolean(PREFIX + "glassVibrancy", false);
-        glassPreviewLook = p.getBoolean(PREFIX + "glassPreviewLook", true);
+        glassShadow = false;
+        glassVibrancy = false;
+        glassPreviewLook = false;
         liquidControls = p.getBoolean(PREFIX + "liquidControls", false);
         glassHeaderButtons = p.getBoolean(PREFIX + "glassHeaderButtons", false);
         frostedHeaders = p.getBoolean(PREFIX + "frostedHeaders", false);
@@ -162,21 +166,21 @@ public final class LiquidGlassConfig {
 
     private static void writeGlassDefaults(SharedPreferences.Editor editor) {
         editor.putBoolean(PREFIX + "materialGlassCompose", false)
-            .putInt(PREFIX + "glassClarity", 50)
+            .putInt(PREFIX + "glassClarity", 40)
             .putBoolean(PREFIX + "glassOn", false)
-            .putInt(PREFIX + "glassThickness", 75)
-            .putInt(PREFIX + "glassRefraction", 35)
-            .putInt(PREFIX + "glassIndex", 130)
-            .putInt(PREFIX + "glassDispersion", 40)
+            .putInt(PREFIX + "glassThickness", 100)
+            .putInt(PREFIX + "glassRefraction", 85)
+            .putInt(PREFIX + "glassIndex", 150)
+            .putInt(PREFIX + "glassDispersion", 38)
             .putInt(PREFIX + "glassRim", 0)
-            .putInt(PREFIX + "glassOpacity", 35)
-            .putInt(PREFIX + "glassBlur", 0)
+            .putInt(PREFIX + "glassOpacity", 38)
+            .putInt(PREFIX + "glassBlur", 44)
             .putInt(PREFIX + "glassHighlight", 0)
             .putInt(PREFIX + "glassTint", 0)
             .putInt(PREFIX + "glassTintAmount", 25)
             .putBoolean(PREFIX + "glassShadow", false)
             .putBoolean(PREFIX + "glassVibrancy", false)
-            .putBoolean(PREFIX + "glassPreviewLook", true)
+            .putBoolean(PREFIX + "glassPreviewLook", false)
             .putBoolean(PREFIX + "liquidControls", false)
             .putBoolean(PREFIX + "glassHeaderButtons", false)
             .putBoolean(PREFIX + "frostedHeaders", false)
@@ -221,12 +225,11 @@ public final class LiquidGlassConfig {
     public static void applyGlassClarity(int clarity) {
         final int c = Math.max(0, Math.min(100, clarity));
         final float t = c / 100f;
-        final int opacity = Math.round(18f + (82f - 18f) * t);
-        final int blur = Math.round(15f + (180f - 15f) * t);
-        final int refraction = Math.round(140f + (55f - 140f) * t);
-        final int thickness = Math.round(105f + (70f - 105f) * t);
-        final int dispersion = Math.round(65f + (15f - 65f) * t);
-        final int rim = Math.round(35f + (15f - 35f) * t);
+        final int opacity = Math.round(16f + (82f - 16f) * t);
+        final int blur = Math.round(12f + (176f - 12f) * t);
+        final int refraction = Math.round(135f + (55f - 135f) * t);
+        final int thickness = Math.round(105f + (75f - 105f) * t);
+        final int dispersion = Math.round(55f + (15f - 55f) * t);
         prefs().edit()
                 .putInt(PREFIX + "glassClarity", c)
                 .putInt(PREFIX + "glassOpacity", opacity)
@@ -234,7 +237,9 @@ public final class LiquidGlassConfig {
                 .putInt(PREFIX + "glassRefraction", refraction)
                 .putInt(PREFIX + "glassThickness", thickness)
                 .putInt(PREFIX + "glassDispersion", dispersion)
-                .putInt(PREFIX + "glassRim", rim)
+                .putInt(PREFIX + "glassRim", 0)
+                .putBoolean(PREFIX + "glassShadow", false)
+                .putBoolean(PREFIX + "glassPreviewLook", false)
                 .apply();
         reload();
         notifyChanged();
@@ -262,6 +267,9 @@ public final class LiquidGlassConfig {
     }
 
     public static void putBoolean(String key, boolean value) {
+        if ("glassShadow".equals(key) || "glassPreviewLook".equals(key) || "glassVibrancy".equals(key)) {
+            value = false;
+        }
         prefs().edit().putBoolean(PREFIX + key, value).apply();
         if ("glassMessages".equals(key)) {
             try {
@@ -314,9 +322,9 @@ public final class LiquidGlassConfig {
     public static void setAllGlassEnabled(boolean enabled) {
         final SharedPreferences.Editor editor = prefs().edit();
         editor.putBoolean(PREFIX + "glassOn", enabled)
-                .putBoolean(PREFIX + "glassPreviewLook", enabled)
-                .putBoolean(PREFIX + "glassShadow", enabled)
-                .putBoolean(PREFIX + "glassVibrancy", enabled)
+                .putBoolean(PREFIX + "glassPreviewLook", false)
+                .putBoolean(PREFIX + "glassShadow", false)
+                .putBoolean(PREFIX + "glassVibrancy", false)
                 .putBoolean(PREFIX + "liquidControls", enabled)
                 .putBoolean(PREFIX + "glassHeaderButtons", enabled)
                 .putBoolean(PREFIX + "frostedHeaders", enabled)
@@ -346,19 +354,20 @@ public final class LiquidGlassConfig {
     public static void applyPresetDefaults() {
         final SharedPreferences.Editor editor = prefs().edit();
         editor.putBoolean(PREFIX + "glassOn", true)
-                .putInt(PREFIX + "glassThickness", 70)
-                .putInt(PREFIX + "glassRefraction", 35)
-                .putInt(PREFIX + "glassIndex", 135)
-                .putInt(PREFIX + "glassDispersion", 35)
-                .putInt(PREFIX + "glassRim", 40)
+                .putInt(PREFIX + "glassClarity", 40)
+                .putInt(PREFIX + "glassThickness", 100)
+                .putInt(PREFIX + "glassRefraction", 85)
+                .putInt(PREFIX + "glassIndex", 150)
+                .putInt(PREFIX + "glassDispersion", 38)
+                .putInt(PREFIX + "glassRim", 0)
                 .putInt(PREFIX + "glassOpacity", 38)
-                .putInt(PREFIX + "glassBlur", 45)
-                .putInt(PREFIX + "glassHighlight", 35)
+                .putInt(PREFIX + "glassBlur", 44)
+                .putInt(PREFIX + "glassHighlight", 0)
                 .putInt(PREFIX + "glassTint", 0)
-                .putInt(PREFIX + "glassTintAmount", 20)
-                .putBoolean(PREFIX + "glassPreviewLook", true)
-                .putBoolean(PREFIX + "glassShadow", true)
-                .putBoolean(PREFIX + "glassVibrancy", true)
+                .putInt(PREFIX + "glassTintAmount", 25)
+                .putBoolean(PREFIX + "glassPreviewLook", false)
+                .putBoolean(PREFIX + "glassShadow", false)
+                .putBoolean(PREFIX + "glassVibrancy", false)
                 .putBoolean(PREFIX + "liquidControls", true)
                 .putBoolean(PREFIX + "glassHeaderButtons", true)
                 .putBoolean(PREFIX + "frostedHeaders", true)

@@ -560,13 +560,14 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabsViewWrapper = new FrameLayout(context) {
             @Override
             public boolean onTouchEvent(MotionEvent event) {
-                if (MainTabsUiHelper.isExpressiveToolbar()) {
+                if (MainTabsUiHelper.isExpressiveToolbar() || app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()) {
                     return false;
                 }
                 return super.onTouchEvent(event);
             }
         };
         tabsViewWrapper.setOnClickListener(v -> {});
+        tabsViewWrapper.setClickable(!MainTabsUiHelper.isExpressiveToolbar() && !app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled());
         tabsView.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
             if (MainTabsUiHelper.isExpressiveToolbar()) {
                 checkUi_expressiveToolbarShift();
@@ -618,16 +619,19 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (tabsViewWrapper == null || contentView == null) {
             return;
         }
-        final boolean enabled = app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled();
+        final boolean hidden = NaConfig.INSTANCE.getHideBottomNavigationBar().Bool();
+        final boolean enabled = !hidden && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled();
         if (!enabled) {
             if (materialGlassTabs != null) {
                 materialGlassTabs.getView().setVisibility(View.GONE);
             }
-            if (tabsView != null && !NaConfig.INSTANCE.getHideBottomNavigationBar().Bool()) {
+            tabsViewWrapper.setClickable(!hidden && !MainTabsUiHelper.isExpressiveToolbar());
+            if (tabsView != null && !hidden) {
                 tabsView.setVisibility(View.VISIBLE);
             }
             return;
         }
+        tabsViewWrapper.setClickable(false);
         if (materialGlassTabs == null) {
             materialGlassTabs = app.exteraless.glass.MaterialGlassTabsHost.create(
                 tabsViewWrapper,
@@ -642,8 +646,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             }
         }
         if (materialGlassTabs != null) {
-            tabsViewWrapper.bringChildToFront(materialGlassTabs.getView());
-            materialGlassTabs.getView().setVisibility(View.VISIBLE);
+            if (tabsViewWrapper.indexOfChild(materialGlassTabs.getView()) != tabsViewWrapper.getChildCount() - 1) {
+                tabsViewWrapper.bringChildToFront(materialGlassTabs.getView());
+            }
+            final float factor = animatorTabsVisible.getFloatValue();
+            materialGlassTabs.getView().setClickable(false);
+            materialGlassTabs.getView().setVisibility(factor > 0f ? View.VISIBLE : View.GONE);
             updateMaterialGlassTabsInset();
             updateMaterialGlassTabsData();
             if (viewPager != null) {
@@ -1465,6 +1473,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             }
         } else if (id == NotificationCenter.needSetDayNightTheme) {
             clearAllHiddenFragments();
+            if (fragmentView != null) {
+                blur3_updateColors();
+            }
 
         } else if (id == NotificationCenter.mainUserInfoChanged) {
             if (tabs != null && tabs[INDEX_PROFILE] != null) {
@@ -1761,6 +1772,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (tabsView == null) return;
         if (NaConfig.INSTANCE.getHideBottomNavigationBar().Bool()) {
             tabsView.setVisibility(View.GONE);
+            if (materialGlassTabs != null) {
+                materialGlassTabs.getView().setVisibility(View.GONE);
+            }
+            if (tabsViewWrapper != null) {
+                tabsViewWrapper.setVisibility(View.GONE);
+            }
             return;
         }
         final boolean isUpdateLayoutVisible = updateLayoutWrapper.isUpdateLayoutVisible();
@@ -1769,24 +1786,35 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         final int hiddenY = normalY + dp(MainTabsHelper.isMainTabsHideTitleStyle() ? 30 : 40);
 
         final float factor = animatorTabsVisible.getFloatValue();
-        final float scale = lerp(0.85f, 1f, factor);
 
-        syncMaterialGlassTabs();
-        final boolean useComposeGlass = materialGlassTabs != null && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled();
+        final boolean wantComposeGlass = app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled();
+        if ((wantComposeGlass && materialGlassTabs == null)
+                || (factor > 0f && materialGlassTabs != null && wantComposeGlass != (materialGlassTabs.getView().getVisibility() == View.VISIBLE))) {
+            syncMaterialGlassTabs();
+        }
+        final boolean useComposeGlass = materialGlassTabs != null && wantComposeGlass;
         tabsViewWrapper.setTranslationY(lerp(hiddenY, normalY, factor));
+        tabsViewWrapper.setVisibility(factor > 0f ? View.VISIBLE : View.GONE);
         if (useComposeGlass) {
+            tabsViewWrapper.setClickable(false);
             tabsView.setClickable(false);
             tabsView.setEnabled(false);
             tabsView.setVisibility(View.INVISIBLE);
             materialGlassTabs.getView().setAlpha(factor);
-            materialGlassTabs.getView().setVisibility(factor > 0 ? View.VISIBLE : View.GONE);
-            materialGlassTabs.getView().setClickable(factor > 0.5f);
-            materialGlassTabs.invalidateBackdrop();
+            materialGlassTabs.getView().setVisibility(factor > 0f ? View.VISIBLE : View.GONE);
+            materialGlassTabs.getView().setClickable(false);
+            if (factor > 0f) {
+                materialGlassTabs.invalidateBackdrop();
+            }
         } else {
+            if (materialGlassTabs != null) {
+                materialGlassTabs.getView().setVisibility(View.GONE);
+            }
+            tabsViewWrapper.setClickable(!MainTabsUiHelper.isExpressiveToolbar());
             tabsView.setClickable(factor > 1);
             tabsView.setEnabled(factor > 1);
             tabsView.setAlpha(factor);
-            tabsView.setVisibility(factor > 0 ? View.VISIBLE : View.GONE);
+            tabsView.setVisibility(factor > 0f ? View.VISIBLE : View.GONE);
         }
     }
 
@@ -1989,7 +2017,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (tabsViewWrapper != null) {
             tabsViewWrapper.invalidate();
         }
-        if (materialGlassTabs != null && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()) {
+        if (materialGlassTabs != null && materialGlassTabs.getView().getVisibility() == View.VISIBLE && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()) {
             materialGlassTabs.invalidateBackdrop();
         }
     }
@@ -2005,8 +2033,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             if (miniPlayer != null && miniPlayer.getVisibility() == View.VISIBLE) {
                 miniPlayer.invalidateGlass();
             }
-            if (materialGlassTabs != null && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()) {
-                materialGlassTabs.invalidateBackdrop();
+            if (materialGlassTabs != null && materialGlassTabs.getView().getVisibility() == View.VISIBLE && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()) {
+                materialGlassTabs.invalidateBackdropSoft();
             }
         }
     }
@@ -2099,6 +2127,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
         invalidateTabsGlass();
         blur3_onFragmentGlassCaptured();
+        syncMaterialGlassTabs();
+        if (materialGlassTabs != null && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()) {
+            materialGlassTabs.refreshTheme();
+        }
         checkUi_tabsPosition();
         checkUi_fadeView();
         if (fadeView != null) {

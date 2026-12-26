@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
@@ -17,13 +20,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.supergooey.materialglass.components.GlassSegmentedControl
 import dev.supergooey.materialglass.components.GlassSegmentedControlDefaults
 import dev.supergooey.materialglass.glass.InlineGlass
+import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Components.LayoutHelper
 import java.util.WeakHashMap
 
@@ -37,7 +44,9 @@ object MaterialGlassSegmentedHost {
 
     private class StateHolder {
         val labels: MutableState<List<String>> = mutableStateOf(emptyList())
+        val iconResIds: MutableState<List<Int>> = mutableStateOf(emptyList())
         val selectedIndex: MutableIntState = mutableIntStateOf(0)
+        val edgePaddingDp: MutableIntState = mutableIntStateOf(-1)
         var onSelect: ((Int) -> Unit)? = null
     }
 
@@ -48,12 +57,15 @@ object MaterialGlassSegmentedHost {
     }
 
     @JvmStatic
+    @JvmOverloads
     fun sync(
         host: FrameLayout,
         titles: List<CharSequence>?,
         selectedIndex: Int,
         equalWidth: Boolean,
         listener: SelectListener?,
+        iconResIds: IntArray? = null,
+        edgePaddingDp: Int = -1,
     ): Boolean {
         val composeEnabled = LiquidGlassConfig.isMaterialGlassComposeEnabled()
             && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
@@ -63,10 +75,17 @@ object MaterialGlassSegmentedHost {
             existing?.visibility = View.GONE
             return false
         }
+        val icons = if (iconResIds != null && iconResIds.size == list.size) {
+            iconResIds.toList()
+        } else {
+            List(list.size) { 0 }
+        }
         val wrapper = existing ?: createHost(host)
         val state = states.getOrPut(wrapper) { StateHolder() }
         state.labels.value = list
-        state.selectedIndex.intValue = selectedIndex.coerceIn(0, list.size - 1)
+        state.iconResIds.value = icons
+        state.edgePaddingDp.intValue = edgePaddingDp
+        state.selectedIndex.intValue = if (selectedIndex in list.indices) selectedIndex else -1
         state.onSelect = if (listener != null) {
             { idx -> listener.onSelect(idx) }
         } else {
@@ -81,7 +100,9 @@ object MaterialGlassSegmentedHost {
         val wrapper = findHost(host) ?: return
         val state = states[wrapper] ?: return
         val size = state.labels.value.size
-        if (size > 0 && selectedIndex in 0 until size) {
+        if (selectedIndex < 0) {
+            state.selectedIndex.intValue = -1
+        } else if (size > 0 && selectedIndex in 0 until size) {
             state.selectedIndex.intValue = selectedIndex
         }
     }
@@ -99,50 +120,90 @@ object MaterialGlassSegmentedHost {
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     private fun createHost(parent: FrameLayout): View {
         val state = StateHolder()
-        val wrapper = TouchLockFrameLayout(parent.context).apply {
+        val wrapper = TouchLockFrameLayout(parent.context, releaseVertical = true).apply {
             tag = TAG
             states[this] = state
             clipChildren = false
             clipToPadding = false
+            elevation = 0f
         }
         val composeView = ComposeView(parent.context).apply {
             clipChildren = false
             clipToPadding = false
+            elevation = 0f
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
             setContent {
                 val version = rememberGlassConfigVersion()
                 MoltenMaterialGlassTheme(version = version) {
+                    val dark = remember(version) { Theme.isCurrentThemeDark() }
+                    val scheme = MaterialTheme.colorScheme
                     val appearance = remember(version) {
                         currentGlassAppearance(GlassSegmentedControlDefaults.Height, isSwitch = true)
                     }
                     val tintAlpha = remember(version) {
                         currentGlassTintAlpha()
                     }
+                    val surfaceTint = remember(version, dark, scheme) {
+                        val raw = currentGlassSurfaceTint(dark, scheme)
+                        if (dark) {
+                            raw
+                        } else if (SolegramGlass.tintColor(null) != 0 && LiquidGlassConfig.glassTintAmount > 0) {
+                            raw
+                        } else {
+                            lerp(Color.White, scheme.surfaceContainerHighest, 0.35f)
+                        }
+                    }
+                    val controlColors = GlassSegmentedControlDefaults.colors(
+                        containerColor = surfaceTint,
+                        contentColor = scheme.onSurface,
+                        selectedContainerColor = scheme.primary,
+                        selectedContentColor = scheme.onPrimary,
+                    )
                     val labels = state.labels.value
+                    val icons = state.iconResIds.value
+                    val hasIcons = icons.any { it != 0 }
+                    val hPad = if (state.edgePaddingDp.intValue >= 0) state.edgePaddingDp.intValue.dp else 12.dp
+                    val segPad = if (hasIcons || labels.size >= 4) 8.dp else 12.dp
                     if (labels.size >= 2) {
+                        val activeIdx = state.selectedIndex.intValue.let {
+                            if (it in labels.indices) it else -1
+                        }
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = 12.dp),
+                                .padding(horizontal = hPad),
                             contentAlignment = Alignment.Center,
                         ) {
                             InlineGlass {
                                 GlassSegmentedControl(
-                                    selectedIndex = state.selectedIndex.intValue.coerceIn(0, labels.lastIndex),
+                                    selectedIndex = activeIdx,
                                     onSelect = { idx ->
                                         state.selectedIndex.intValue = idx
                                         state.onSelect?.invoke(idx)
                                     },
                                     count = labels.size,
+                                    colors = controlColors,
                                     appearance = appearance,
                                     tintAlpha = tintAlpha,
+                                    segmentPadding = segPad,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) { idx ->
-                                    Text(
-                                        text = labels[idx],
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                                    val iconRes = icons.getOrNull(idx) ?: 0
+                                    val label = labels[idx]
+                                    if (iconRes != 0) {
+                                        Icon(
+                                            painter = painterResource(iconRes),
+                                            contentDescription = label.ifEmpty { null },
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                    if (label.isNotEmpty()) {
+                                        Text(
+                                            text = label,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
                             }
                         }

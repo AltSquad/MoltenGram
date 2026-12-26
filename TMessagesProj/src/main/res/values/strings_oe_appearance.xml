@@ -369,6 +369,23 @@
 <string name="SG_GlassAdvanced">Fine-tuning</string>
 <string name="SG_Show">Show</string>
 <string name="SG_Hide">Hide</string>
+<string name="SG_TabOpacity">Opacity</string>
+<string name="SG_TabOptics">Optics</string>
+<string name="SG_TabTint">Tint</string>
+<string name="SG_TabSurfaces">Surfaces</string>
+<string name="SG_GlassOptBlur">Blur</string>
+<string name="SG_GlassOptThickness">Thickness</string>
+<string name="SG_GlassOptRefraction">Refraction</string>
+<string name="SG_GlassOptDispersion">Dispersion</string>
+<string name="SG_GlassOptTintStrength">Intensity</string>
+<string name="SG_SurfaceHeader">Header &amp; search</string>
+<string name="SG_SurfaceFolders">Folders</string>
+<string name="SG_SurfaceFab">Floating button</string>
+<string name="SG_SurfaceMiniPlayer">Mini-player</string>
+<string name="SG_SurfaceMessages">Messages</string>
+<string name="SG_SurfaceMenus">Menus</string>
+<string name="SG_SurfaceDialogs">Dialogs</string>
+<string name="SG_SurfaceSheets">Bottom sheets</string>
 
     <!-- NavBar & Controls Live Preview -->
     <string name="OEAppearanceNavBarStyle">Navigation Bar Style</string>

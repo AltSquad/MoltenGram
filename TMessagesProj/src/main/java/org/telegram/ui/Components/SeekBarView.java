@@ -102,6 +102,7 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
 
     public void setPlayerMediaMode(boolean value) {
         isPlayerMediaMode = value;
+        syncMaterialGlassSlider();
     }
 
     public void setPlayerPlaying(boolean value) {
@@ -260,6 +261,7 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
 
     public void setSeparatorsCount(int separatorsCount) {
         this.separatorsCount = separatorsCount;
+        syncMaterialGlassSlider();
     }
 
     public void setColors(int inner, int outer) {
@@ -274,6 +276,7 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
 
     public void setTwoSided(boolean value) {
         twoSided = value;
+        syncMaterialGlassSlider();
     }
 
     public boolean isTwoSided() {
@@ -318,6 +321,7 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
         if (getProgress() < minProgress) {
             setProgress(minProgress, false);
         }
+        syncMaterialGlassSlider();
         invalidate();
     }
 
@@ -325,6 +329,8 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
         delegate = seekBarViewDelegate;
         syncMaterialGlassSlider();
     }
+
+    private boolean lastMaterialGlassComposeEnabled;
 
     private boolean canUseMaterialGlassSlider() {
         return delegate != null
@@ -336,18 +342,17 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
     }
 
     private void syncMaterialGlassSlider() {
-        if (getMeasuredWidth() <= 0 && progressToSet == -100) {
-            app.exteraless.glass.MaterialGlassSliderHost.sync(this, 0f, 0, isEnabled(), false, null);
-            return;
-        }
+        lastMaterialGlassComposeEnabled = app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled();
         final boolean allowed = canUseMaterialGlassSlider();
-        if (!allowed) {
+        if (!allowed || !lastMaterialGlassComposeEnabled) {
             app.exteraless.glass.MaterialGlassSliderHost.sync(this, 0f, 0, isEnabled(), false, null);
             return;
         }
         final float frac = progressToSet != -100 ? progressToSet : (getMeasuredWidth() > selectorWidth ? getProgress() : 0f);
         final int rawSteps = delegate != null ? delegate.getStepsCount() : 0;
-        final int count = rawSteps > 1 ? rawSteps : separatorsCount;
+        final boolean showDelegateSteps = delegate != null && delegate.needVisuallyDivideSteps() && rawSteps > 2 && rawSteps <= 20;
+        final boolean showSeparators = separatorsCount > 2 && separatorsCount <= 20;
+        final int count = showDelegateSteps ? rawSteps : (showSeparators ? separatorsCount : 0);
         final int intermediateSteps = count > 2 ? count - 2 : 0;
         app.exteraless.glass.MaterialGlassSliderHost.sync(
                 this,
@@ -356,20 +361,31 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
                 isEnabled(),
                 true,
                 (f, finished) -> {
+                    final float clamped = Utilities.clamp01(f);
                     if (getMeasuredWidth() > selectorWidth) {
-                        thumbX = Math.round(f * (getMeasuredWidth() - selectorWidth));
+                        thumbX = Math.round(clamped * (getMeasuredWidth() - selectorWidth));
                     } else {
-                        progressToSet = f;
+                        progressToSet = clamped;
                     }
-                    setSeekBarDrag(finished, f);
+                    setSeekBarDrag(finished, clamped);
                     invalidate();
                 }
         );
     }
 
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        syncMaterialGlassSlider();
+    }
+
     boolean captured;
     private boolean solegramLiquidThumb() {
-        return app.exteraless.glass.LiquidControls.enabled() && !twoSided;
+        return !app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()
+                && app.exteraless.glass.LiquidControls.enabled()
+                && !twoSided
+                && !isPlayerMediaMode
+                && needCustomDraw() != SLIDER_STYLE_MD3;
     }
 
     private int solegramGrabHalf() {
@@ -383,7 +399,7 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
         return thumbX - additionWidth <= x && x <= thumbX + thumbSize + additionWidth;
     }
 
-    float sx, sy;
+    float sx, sy, sRawX;
     boolean onTouch(MotionEvent ev) {
         if (delegate == null) {
             return false;
@@ -392,9 +408,13 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
         if (ev.getAction() == MotionEvent.ACTION_DOWN) {
             sx = ev.getX();
             sy = ev.getY();
+            sRawX = ev.getRawX();
             return true;
         } else if (ev.getAction() == MotionEvent.ACTION_UP || ev.getAction() == MotionEvent.ACTION_CANCEL) {
             captured = false;
+            if (getParent() != null) {
+                getParent().requestDisallowInterceptTouchEvent(false);
+            }
             if (ev.getAction() == MotionEvent.ACTION_UP) {
                 final ViewConfiguration vc = ViewConfiguration.get(getContext());
                 if (Math.abs(ev.getY() - sy) < vc.getScaledTouchSlop()) {
@@ -440,8 +460,13 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
                     return false;
                 }
                 if (Math.abs(ev.getX() - sx) > vc.getScaledTouchSlop()) {
+                    if (sx < dp(36) || sRawX < dp(40)) {
+                        return false;
+                    }
                     captured = true;
-                    getParent().requestDisallowInterceptTouchEvent(true);
+                    if (getParent() != null) {
+                        getParent().requestDisallowInterceptTouchEvent(true);
+                    }
                     int additionWidth = (getMeasuredHeight() - thumbSize) / 2;
                     if (ev.getY() >= 0 && ev.getY() <= getMeasuredHeight()) {
                         if (!solegramOnThumb(ev.getX(), additionWidth)) {
@@ -561,15 +586,16 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
             } else if (thumbX > getMeasuredWidth() - selectorWidth) {
                 thumbX = getMeasuredWidth() - selectorWidth;
             }
-            if (getMeasuredWidth() > selectorWidth) {
-                app.exteraless.glass.MaterialGlassSliderHost.syncValue(this, getProgress());
-            }
             invalidate();
+        }
+        if (getMeasuredWidth() > selectorWidth) {
+            app.exteraless.glass.MaterialGlassSliderHost.syncValue(this, getProgress());
         }
     }
 
     public void setBufferedProgress(float progress) {
         bufferedProgress = progress;
+        syncMaterialGlassSlider();
         invalidate();
     }
 
@@ -692,6 +718,11 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
 
     @Override
     protected void onDraw(Canvas canvas) {
+        final boolean composeNow = app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled();
+        if (composeNow != lastMaterialGlassComposeEnabled && canUseMaterialGlassSlider()) {
+            lastMaterialGlassComposeEnabled = composeNow;
+            post(this::syncMaterialGlassSlider);
+        }
         if (app.exteraless.glass.MaterialGlassSliderHost.isActive(this)) {
             drawTimestampLabel(canvas);
             return;
@@ -700,7 +731,11 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
 
         updateModernState();
 
-        final boolean solegramLiquid = app.exteraless.glass.LiquidControls.enabled() && !twoSided && !isPlayerMediaMode;
+        final boolean solegramLiquid = !composeNow
+                && app.exteraless.glass.LiquidControls.enabled()
+                && !twoSided
+                && !isPlayerMediaMode
+                && needCustomDraw() != SLIDER_STYLE_MD3;
         if (isPlayerMediaMode && app.exteraless.appearance.AppearanceConfig.classicPlayerSeekbarEnabled()) {
             drawPlayerMediaSeekbar(canvas, thumbX);
             drawTimestampLabel(canvas);
@@ -1166,6 +1201,7 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
         }
         lastCaption = null;
         lastDuration = -1;
+        syncMaterialGlassSlider();
     }
 
     public void updateTimestamps(MessageObject messageObject, Long duration) {
@@ -1255,10 +1291,15 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
                 return 0;
             }
         });
+        syncMaterialGlassSlider();
     }
 
     private void drawProgressBar(Canvas canvas, RectF rect, Paint paint) {
-        final boolean solegramLiquid = app.exteraless.glass.LiquidControls.enabled() && !twoSided && !isPlayerMediaMode;
+        final boolean solegramLiquid = !app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()
+                && app.exteraless.glass.LiquidControls.enabled()
+                && !twoSided
+                && !isPlayerMediaMode
+                && needCustomDraw() != SLIDER_STYLE_MD3;
         float radius = solegramLiquid ? Math.max(rect.height() * 0.5f, AndroidUtilities.dp(2)) : AndroidUtilities.dp(isModern ? 10 : 2);
         //float radius = AndroidUtilities.dp(2);
         if (timestamps == null || timestamps.isEmpty()) {

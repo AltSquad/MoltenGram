@@ -7,13 +7,16 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.dp
@@ -35,6 +38,7 @@ object MaterialGlassSnackbarHost {
         private val actionLabel: MutableState<String?>,
     ) {
         fun show(text: String, action: String?) {
+            view.visibility = View.VISIBLE
             message.value = text
             actionLabel.value = action
             visible.value = true
@@ -42,6 +46,12 @@ object MaterialGlassSnackbarHost {
 
         fun hide() {
             visible.value = false
+        }
+
+        fun detach() {
+            visible.value = false
+            view.visibility = View.GONE
+            (view.parent as? ViewGroup)?.removeView(view)
         }
     }
 
@@ -72,30 +82,48 @@ object MaterialGlassSnackbarHost {
         val composeView = ComposeView(parent.context).apply {
             clipChildren = false
             clipToPadding = false
+            elevation = 0f
+            isClickable = false
+            isFocusable = false
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 val version = rememberGlassConfigVersion()
                 MoltenMaterialGlassTheme(version = version) {
+                    val dark = remember(version) { Theme.isCurrentThemeDark() }
+                    val scheme = MaterialTheme.colorScheme
                     val appearance = remember(version) {
                         currentGlassAppearance(GlassSnackbarDefaults.MinHeight)
                     }
                     val tintAlpha = remember(version) {
                         currentGlassTintAlpha()
                     }
-                    val fallbackBg = remember(version) {
-                        Theme.getColor(Theme.key_windowBackgroundWhite)
+                    val surfaceTint = remember(version, dark, scheme) {
+                        val raw = currentGlassSurfaceTint(dark, scheme)
+                        if (dark) {
+                            raw
+                        } else if (SolegramGlass.tintColor(null) != 0 && LiquidGlassConfig.glassTintAmount > 0) {
+                            raw
+                        } else {
+                            lerp(Color.White, scheme.surfaceContainerHighest, 0.35f)
+                        }
                     }
+                    val snackbarColors = GlassSnackbarDefaults.colors(
+                        containerColor = surfaceTint,
+                        contentColor = scheme.onSurface,
+                        actionContainerColor = scheme.primary,
+                        actionContentColor = scheme.onPrimary,
+                    )
                     GlassScope(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(72.dp),
+                            .heightIn(min = 72.dp),
                         appearance = appearance,
+                        drawBackdropToScreen = false,
                     ) {
                         if (visibleState.value) {
                             GlassCapturedBackdrop(
                                 hostView = this@apply,
                                 backdropRoot = backdropRoot,
-                                fallbackColor = fallbackBg,
                             )
                         }
                         Box(
@@ -113,6 +141,7 @@ object MaterialGlassSnackbarHost {
                                 },
                                 actionLabel = actionState.value,
                                 onAction = { onAction?.run() },
+                                colors = snackbarColors,
                                 appearance = appearance,
                                 tintAlpha = tintAlpha,
                             )

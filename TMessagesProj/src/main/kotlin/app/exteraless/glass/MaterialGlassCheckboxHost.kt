@@ -19,7 +19,6 @@ import dev.supergooey.materialglass.components.GlassCheckbox
 import dev.supergooey.materialglass.glass.InlineGlass
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.LocaleController
-import org.telegram.ui.Components.LayoutHelper
 import java.util.WeakHashMap
 
 /**
@@ -57,7 +56,9 @@ object MaterialGlassCheckboxHost {
         val host = existing ?: createHost(cell, legacyCheck)
         val state = states.getOrPut(host) { StateHolder() }
         state.checked.value = checked
-        state.enabled.value = cell.isEnabled && legacyCheck.isEnabled
+        val isEnabled = cell.isEnabled && legacyCheck.isEnabled
+        state.enabled.value = isEnabled
+        host.alpha = if (isEnabled) 1f else 0.5f
         host.visibility = View.VISIBLE
         host.translationX = legacyCheck.translationX
         syncLayout(host, legacyCheck)
@@ -109,7 +110,7 @@ object MaterialGlassCheckboxHost {
                         currentGlassAppearance(24.dp, isSwitch = true)
                     }
                     val tintAlpha = remember(version) {
-                        currentGlassTintAlpha()
+                        currentGlassTintAlpha().coerceAtLeast(0.62f)
                     }
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         InlineGlass {
@@ -126,6 +127,13 @@ object MaterialGlassCheckboxHost {
             }
             cell.clipChildren = false
             cell.addView(this, createParams(legacyCheck))
+            // CheckBoxCell.onMeasure skips super.onMeasure in standard modes, so keep the
+            // Compose checkbox explicitly measured and centered over legacyCheck.
+            legacyCheck.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                if (this.visibility == View.VISIBLE) {
+                    layoutHostFromLegacy(this, legacyCheck)
+                }
+            }
         }
     }
 
@@ -135,8 +143,10 @@ object MaterialGlassCheckboxHost {
         val gravity = lp?.gravity ?: ((if (LocaleController.isRTL) Gravity.RIGHT else Gravity.LEFT) or Gravity.CENTER_VERTICAL)
         val p = FrameLayout.LayoutParams(sizePx, sizePx, gravity)
         if (lp != null) {
-            val extraH = ((sizePx - lp.width) / 2).coerceAtLeast(0)
-            val extraV = ((sizePx - lp.height) / 2).coerceAtLeast(0)
+            val legacyW = if (lp.width > 0) lp.width else AndroidUtilities.dp(22f)
+            val legacyH = if (lp.height > 0) lp.height else AndroidUtilities.dp(22f)
+            val extraH = ((sizePx - legacyW) / 2).coerceAtLeast(0)
+            val extraV = ((sizePx - legacyH) / 2).coerceAtLeast(0)
             p.leftMargin = (lp.leftMargin - extraH).coerceAtLeast(0)
             p.rightMargin = (lp.rightMargin - extraH).coerceAtLeast(0)
             p.topMargin = (lp.topMargin - extraV).coerceAtLeast(0)
@@ -146,22 +156,48 @@ object MaterialGlassCheckboxHost {
     }
 
     private fun syncLayout(host: View, legacyCheck: View) {
-        val lp = legacyCheck.layoutParams as? FrameLayout.LayoutParams ?: return
-        val hlp = host.layoutParams as? FrameLayout.LayoutParams ?: return
+        val lp = legacyCheck.layoutParams as? FrameLayout.LayoutParams
+        val hlp = host.layoutParams as? FrameLayout.LayoutParams
+        if (lp != null && hlp != null) {
+            val desired = createParams(legacyCheck)
+            if (hlp.gravity != desired.gravity
+                || hlp.leftMargin != desired.leftMargin
+                || hlp.rightMargin != desired.rightMargin
+                || hlp.topMargin != desired.topMargin
+                || hlp.bottomMargin != desired.bottomMargin
+            ) {
+                hlp.gravity = desired.gravity
+                hlp.leftMargin = desired.leftMargin
+                hlp.rightMargin = desired.rightMargin
+                hlp.topMargin = desired.topMargin
+                hlp.bottomMargin = desired.bottomMargin
+                host.layoutParams = hlp
+            }
+        }
+        layoutHostFromLegacy(host, legacyCheck)
+    }
+
+    private fun layoutHostFromLegacy(host: View, legacyCheck: View) {
+        if (legacyCheck.width <= 0 || legacyCheck.height <= 0) {
+            return
+        }
         val sizePx = AndroidUtilities.dp(32f)
-        val extraH = ((sizePx - lp.width) / 2).coerceAtLeast(0)
-        val extraV = ((sizePx - lp.height) / 2).coerceAtLeast(0)
-        val left = (lp.leftMargin - extraH).coerceAtLeast(0)
-        val right = (lp.rightMargin - extraH).coerceAtLeast(0)
-        val top = (lp.topMargin - extraV).coerceAtLeast(0)
-        val bottom = (lp.bottomMargin - extraV).coerceAtLeast(0)
-        if (hlp.gravity != lp.gravity || hlp.leftMargin != left || hlp.rightMargin != right || hlp.topMargin != top || hlp.bottomMargin != bottom) {
-            hlp.gravity = lp.gravity
-            hlp.leftMargin = left
-            hlp.rightMargin = right
-            hlp.topMargin = top
-            hlp.bottomMargin = bottom
-            host.layoutParams = hlp
+        val cx = (legacyCheck.left + legacyCheck.right) / 2
+        val cy = (legacyCheck.top + legacyCheck.bottom) / 2
+        val l = cx - sizePx / 2
+        val t = cy - sizePx / 2
+        if (host.measuredWidth != sizePx
+            || host.measuredHeight != sizePx
+            || host.left != l
+            || host.top != t
+            || host.right != l + sizePx
+            || host.bottom != t + sizePx
+        ) {
+            host.measure(
+                View.MeasureSpec.makeMeasureSpec(sizePx, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(sizePx, View.MeasureSpec.EXACTLY),
+            )
+            host.layout(l, t, l + sizePx, t + sizePx)
         }
     }
 }

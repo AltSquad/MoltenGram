@@ -873,35 +873,9 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             });
         }
 
+        playerLayout.setClipChildren(false);
+        playerLayout.setClipToPadding(false);
         playerLayout.addView(bottomView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 66, Gravity.TOP | Gravity.LEFT, 0, 111, 0, 0));
-        if (Build.VERSION.SDK_INT >= 34 && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()) {
-            composeMediaControls = app.exteraless.glass.MaterialGlassMediaControlsHost.createTransportController(
-                    playerLayout,
-                    null,
-                    play -> {
-                        MessageObject mo = MediaController.getInstance().getPlayingMessageObject();
-                        if (mo == null || MediaController.getInstance().isDownloadingCurrentMessage()) {
-                            return;
-                        }
-                        if (play) {
-                            MediaController.getInstance().playMessage(mo);
-                        } else {
-                            MediaController.getInstance().pauseMessage(mo);
-                        }
-                    },
-                    () -> MediaController.getInstance().seekShift(-10_000),
-                    () -> MediaController.getInstance().seekShift(10_000)
-            );
-            if (composeMediaControls != null) {
-                composeMediaControls.updatePlaying(!MediaController.getInstance().isMessagePaused());
-                if (prevButton != null) prevButton.setVisibility(View.INVISIBLE);
-                if (playButton != null) playButton.setVisibility(View.INVISIBLE);
-                if (nextButton != null) nextButton.setVisibility(View.INVISIBLE);
-                if (backwardButton != null) backwardButton.setVisibility(View.INVISIBLE);
-                if (forwardButton != null) forwardButton.setVisibility(View.INVISIBLE);
-                playerLayout.addView(composeMediaControls.getView(), LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 112, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 88, 0, 0));
-            }
-        }
 
         buttons[0] = repeatButton = new ActionBarMenuItem(context, null, 0, 0, false, resourcesProvider);
         repeatButton.setLongClickEnabled(false);
@@ -1242,6 +1216,43 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         optionsButton.setOnClickListener(this::showMenuOptions);
 
         bottomView.addView(optionsButton, LayoutHelper.createFrame(48, 48, Gravity.LEFT | Gravity.TOP));
+
+        if (Build.VERSION.SDK_INT >= 34 && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()) {
+            composeMediaControls = app.exteraless.glass.MaterialGlassMediaControlsHost.createTransportController(
+                    playerLayout,
+                    null,
+                    play -> {
+                        MessageObject mo = MediaController.getInstance().getPlayingMessageObject();
+                        if (mo == null || MediaController.getInstance().isDownloadingCurrentMessage()) {
+                            return;
+                        }
+                        if (play) {
+                            MediaController.getInstance().playMessage(mo);
+                        } else {
+                            MediaController.getInstance().pauseMessage(mo);
+                        }
+                    },
+                    () -> MediaController.getInstance().seekShift(-10_000),
+                    () -> MediaController.getInstance().seekShift(10_000)
+            );
+            if (composeMediaControls != null) {
+                composeMediaControls.updatePlaying(!MediaController.getInstance().isMessagePaused());
+                if (prevButton != null) prevButton.setVisibility(View.GONE);
+                if (playButton != null) playButton.setVisibility(View.GONE);
+                if (nextButton != null) nextButton.setVisibility(View.GONE);
+                if (backwardButton != null) backwardButton.setVisibility(View.GONE);
+                if (forwardButton != null) forwardButton.setVisibility(View.GONE);
+                View composeView = composeMediaControls.getView();
+                composeView.setElevation(0f);
+                composeView.setOutlineProvider(null);
+                int bottomIdx = playerLayout.indexOfChild(bottomView);
+                playerLayout.addView(
+                        composeView,
+                        bottomIdx >= 0 ? bottomIdx : playerLayout.getChildCount(),
+                        LayoutHelper.createFrame(296, 112, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 88, 0, 0)
+                );
+            }
+        }
 
         castItemButton = new CastMediaRouteButton(context) {
             @Override

@@ -7,7 +7,6 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.widget.FrameLayout
 import androidx.annotation.RequiresApi
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ColorScheme
@@ -30,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -40,14 +40,16 @@ import com.google.android.material.color.utilities.Hct
 import dev.supergooey.materialglass.glass.GlassAppearance
 import dev.supergooey.materialglass.glass.GlassScope
 import dev.supergooey.materialglass.glass.sizedFor
+import org.telegram.messenger.AndroidUtilities
+import org.telegram.messenger.NotificationCenter
 import org.telegram.ui.ActionBar.Theme
 import tw.nekomimi.nekogram.helpers.MonetHelper
 import kotlin.math.abs
 
 /**
- * Prevents `ActionBarLayout` swipe-back and `RecyclerListView` interception while pressing or
- * horizontally dragging an inline Compose control (both OFF -> ON and ON -> OFF), while still
- * releasing clearly vertical drags back to the scrolling list.
+ * Prevents `ActionBarLayout` swipe-back and `RecyclerListView` interception only during active
+ * non-edge horizontal drags on an inline Compose control (both OFF -> ON and ON -> OFF), while
+ * preserving left-edge back swipes, taps, and vertical list scrolling.
  */
 internal class TouchLockFrameLayout(
     context: Context,
@@ -56,53 +58,73 @@ internal class TouchLockFrameLayout(
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private var downX = 0f
     private var downY = 0f
+    private var isLeftEdgeDown = false
     private var lockedHorizontal = false
     private var releasedVertical = false
+
+    val isLeftEdge: Boolean
+        get() = isLeftEdgeDown
+
+    private fun releaseParentLock() {
+        lockedHorizontal = false
+        releasedVertical = false
+        isLeftEdgeDown = false
+        parent?.requestDisallowInterceptTouchEvent(false)
+    }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downX = ev.rawX
                 downY = ev.rawY
+                isLeftEdgeDown = ev.rawX < AndroidUtilities.dp(40f)
                 lockedHorizontal = false
                 releasedVertical = false
-                parent?.requestDisallowInterceptTouchEvent(true)
             }
             MotionEvent.ACTION_MOVE -> {
-                val dx = abs(ev.rawX - downX)
-                val dy = abs(ev.rawY - downY)
-                if (!lockedHorizontal && !releasedVertical) {
-                    if (dx > touchSlop * 0.4f && dx >= dy) {
-                        lockedHorizontal = true
+                if (!isLeftEdgeDown) {
+                    val dx = abs(ev.rawX - downX)
+                    val dy = abs(ev.rawY - downY)
+                    if (!lockedHorizontal && !releasedVertical) {
+                        if (dx > touchSlop * 0.5f && dx >= dy) {
+                            lockedHorizontal = true
+                            parent?.requestDisallowInterceptTouchEvent(true)
+                        } else if (releaseVertical && dy > touchSlop && dy > dx * 1.4f) {
+                            releasedVertical = true
+                            parent?.requestDisallowInterceptTouchEvent(false)
+                        }
+                    } else if (lockedHorizontal) {
                         parent?.requestDisallowInterceptTouchEvent(true)
-                    } else if (releaseVertical && dy > touchSlop && dy > dx * 1.4f) {
-                        releasedVertical = true
-                        parent?.requestDisallowInterceptTouchEvent(false)
                     }
-                } else if (lockedHorizontal) {
-                    parent?.requestDisallowInterceptTouchEvent(true)
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                lockedHorizontal = false
-                releasedVertical = false
-                parent?.requestDisallowInterceptTouchEvent(false)
+                releaseParentLock()
             }
         }
         return super.dispatchTouchEvent(ev)
+    }
+
+    override fun onDetachedFromWindow() {
+        releaseParentLock()
+        super.onDetachedFromWindow()
     }
 }
 
 /**
  * Draws the live clipped pixels of [backdropRoot] into a [GlassScope]'s content layer over a
- * solid theme background, avoiding nested `GlassSourceRenderNode` RenderEffects and recursion.
+ * live theme background, avoiding nested `GlassSourceRenderNode` RenderEffects and recursion.
+ *
+ * When neither [fallbackColorProvider] nor [fallbackColor] is specified, reads
+ * `Theme.getColor(Theme.key_windowBackgroundWhite)` freshly inside `drawBehind` on every frame.
  */
 @Composable
 internal fun GlassScope.GlassCapturedBackdrop(
     hostView: View,
     backdropRoot: View?,
     modifier: Modifier = Modifier,
-    fallbackColor: Int = Theme.getColor(Theme.key_windowBackgroundWhite),
+    fallbackColor: Int? = null,
+    fallbackColorProvider: (() -> Int)? = null,
 ) {
     val locView = remember { IntArray(2) }
     val locRoot = remember { IntArray(2) }
@@ -111,7 +133,10 @@ internal fun GlassScope.GlassCapturedBackdrop(
         modifier = modifier
             .fillMaxSize()
             .drawBehind {
-                drawRect(Color(fallbackColor))
+                val bg = fallbackColorProvider?.invoke()
+                    ?: fallbackColor
+                    ?: Theme.getColor(Theme.key_windowBackgroundWhite)
+                drawRect(Color(bg))
                 val root = backdropRoot ?: return@drawBehind
                 val nc = drawContext.canvas.nativeCanvas
                 if (!guard[0]
@@ -145,41 +170,53 @@ internal fun rememberGlassConfigVersion(): Int {
     var ver by remember { mutableIntStateOf(LiquidGlassConfig.version) }
     DisposableEffect(Unit) {
         val listener = LiquidGlassConfig.Listener {
-            ver = LiquidGlassConfig.version
+            ver++
+        }
+        val themeDelegate = object : NotificationCenter.NotificationCenterDelegate {
+            override fun didReceivedNotification(id: Int, account: Int, vararg args: Any?) {
+                if (id == NotificationCenter.didSetNewTheme) {
+                    ver++
+                }
+            }
         }
         LiquidGlassConfig.addListener(listener)
-        onDispose { LiquidGlassConfig.removeListener(listener) }
+        NotificationCenter.getGlobalInstance().addObserver(themeDelegate, NotificationCenter.didSetNewTheme)
+        onDispose {
+            LiquidGlassConfig.removeListener(listener)
+            NotificationCenter.getGlobalInstance().removeObserver(themeDelegate, NotificationCenter.didSetNewTheme)
+        }
     }
     return ver
 }
 
 internal fun currentGlassAppearance(height: Dp, isSwitch: Boolean = false): GlassAppearance {
     val base = GlassAppearance().sizedFor(height)
-    val bevelScale = LiquidGlassConfig.materialGlassBevelScale()
-    val strength = LiquidGlassConfig.materialGlassStrength()
-    val aberration = LiquidGlassConfig.materialGlassAberration()
-    val blurDp = LiquidGlassConfig.materialGlassBlurDp().dp
+    val bevelScale = LiquidGlassConfig.materialGlassBevelScale().coerceIn(0.45f, 1.75f)
+    val strength = LiquidGlassConfig.materialGlassStrength().coerceIn(0f, 200f)
+    val aberration = LiquidGlassConfig.materialGlassAberration().coerceIn(0f, 64f)
+    val blurDp = LiquidGlassConfig.materialGlassBlurDp().coerceIn(0f, 12f).dp
     return base.copy(
         bevelWidth = (base.bevelWidth * bevelScale).coerceIn(3.dp, height * 0.45f),
-        extrusion = (base.extrusion * bevelScale).coerceIn(1.5.dp, 12.dp),
-        strength = if (isSwitch) (strength * 0.55f).coerceIn(10f, 120f) else strength,
+        extrusion = (base.extrusion * bevelScale).coerceIn(1.5.dp, 10.dp),
+        strength = if (isSwitch) (strength * 0.55f).coerceIn(0f, 110f) else strength,
         aberration = if (isSwitch) (aberration * 0.35f).coerceIn(0f, 24f) else aberration,
         blurRadius = if (isSwitch) (blurDp * 0.5f) else blurDp,
     )
 }
 
-internal fun currentGlassTintAlpha(): Float = LiquidGlassConfig.materialGlassTintAlpha()
+internal fun currentGlassTintAlpha(): Float {
+    val t = LiquidGlassConfig.glassOpacity.coerceIn(0, 100) / 100f
+    return (0.14f + t * 0.64f).coerceIn(0.14f, 0.78f)
+}
 
 internal fun currentGlassSurfaceTint(dark: Boolean, scheme: ColorScheme): Color {
+    val base = if (dark) scheme.surfaceContainerHigh else Color.White
     val tintColor = SolegramGlass.tintColor(null)
     if (tintColor != 0 && LiquidGlassConfig.glassTintAmount > 0) {
-        return Color(tintColor or 0xFF000000.toInt())
+        val amount = (LiquidGlassConfig.glassTintAmount / 60f).coerceIn(0.18f, 0.85f)
+        return lerp(base, Color(tintColor or 0xFF000000.toInt()), amount)
     }
-    return if (dark) {
-        scheme.surfaceContainerHigh
-    } else {
-        Color.White
-    }
+    return base
 }
 
 @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
@@ -190,9 +227,9 @@ internal fun MoltenMaterialGlassTheme(
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    val dark = remember(version) { Theme.isCurrentThemeDark() }
-    val useMonet = remember(version) { MonetHelper.useMonetMd3Colors() }
-    val accentInt = remember(version) { Theme.getColor(Theme.key_featuredStickers_addButton) }
+    val dark = Theme.isCurrentThemeDark()
+    val useMonet = MonetHelper.useMonetMd3Colors()
+    val accentInt = Theme.getColor(Theme.key_featuredStickers_addButton)
     val colorScheme = remember(version, dark, useMonet, accentInt, context) {
         if (useMonet) {
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)

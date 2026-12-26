@@ -44,22 +44,25 @@ internal data class GlassBounds(
 internal data class GlassScopeElement(
     val scope: GlassScopeImpl,
     val appearance: GlassAppearance,
+    val drawBackdropToScreen: Boolean,
 ) : ModifierNodeElement<GlassScopeNode>() {
-    override fun create() = GlassScopeNode(scope, appearance)
+    override fun create() = GlassScopeNode(scope, appearance, drawBackdropToScreen)
 
-    override fun update(node: GlassScopeNode) = node.update(scope, appearance)
+    override fun update(node: GlassScopeNode) = node.update(scope, appearance, drawBackdropToScreen)
 }
 
 /**
  * The [GlassScope]'s root. Draws, in order:
  * 1. the scope's content, captured as the backdrop (glass elements draw
- *    nothing in place, so they aren't in it);
+ *    nothing in place, so they aren't in it), and painted to screen when
+ *    [drawBackdropToScreen] is `true`;
  * 2. per batch (a [GlassGroup], or a lone element): the batch's glass, then
  *    each member's content layer on top.
  */
 internal class GlassScopeNode(
     private var scope: GlassScopeImpl,
     private var appearance: GlassAppearance,
+    private var drawBackdropToScreen: Boolean,
 ) : Modifier.Node(),
     DrawModifierNode,
     LayoutAwareModifierNode,
@@ -82,13 +85,14 @@ internal class GlassScopeNode(
         backdrop = null
     }
 
-    fun update(scope: GlassScopeImpl, appearance: GlassAppearance) {
+    fun update(scope: GlassScopeImpl, appearance: GlassAppearance, drawBackdropToScreen: Boolean) {
         if (scope !== this.scope) {
             if (this.scope.root === this) this.scope.root = null
             this.scope = scope
             scope.root = this
         }
         this.appearance = appearance
+        this.drawBackdropToScreen = drawBackdropToScreen
         invalidateDraw()
     }
 
@@ -99,7 +103,7 @@ internal class GlassScopeNode(
     override fun ContentDrawScope.draw() {
         val backdrop = backdrop
             ?: createGlassBackdrop(currentValueOf(LocalGraphicsContext)).also { backdrop = it }
-        with(backdrop) { drawScopeContent() }
+        with(backdrop) { drawScopeContent(drawBackdropToScreen) }
 
         val root = coordinates?.takeIf { it.isAttached } ?: return
         val batches = batchElements(root)

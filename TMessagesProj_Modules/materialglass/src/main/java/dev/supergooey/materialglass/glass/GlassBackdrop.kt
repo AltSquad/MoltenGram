@@ -21,8 +21,12 @@ import androidx.compose.ui.unit.IntRect
  * the glass effect, filtering whatever the window has already drawn there.
  */
 internal interface GlassBackdrop {
-    /** Draws the scope's content, capturing it if this backdrop needs to. */
-    fun ContentDrawScope.drawScopeContent()
+    /**
+     * Draws the scope's content, capturing it if this backdrop needs to.
+     * When [drawToScreen] is `false`, the content is still captured for glass
+     * shaders to sample, while non-glass areas stay transparent on screen.
+     */
+    fun ContentDrawScope.drawScopeContent(drawToScreen: Boolean = true)
 
     /** Creates a surface that draws one glass batch. */
     fun createSurface(): Surface
@@ -44,18 +48,20 @@ internal fun createGlassBackdrop(graphicsContext: GraphicsContext): GlassBackdro
     CapturedGlassBackdrop(graphicsContext)
 
 /**
- * Records the scope's content into a layer (drawing it to screen as well) and
- * has each surface replay the part of that layer under its bounds through the
- * glass effect.
+ * Records the scope's content into a layer (optionally drawing it to screen as
+ * well) and has each surface replay the part of that layer under its bounds
+ * through the glass effect.
  */
 private class CapturedGlassBackdrop(
     private val graphicsContext: GraphicsContext,
 ) : GlassBackdrop {
     private val contentLayer = graphicsContext.createGraphicsLayer()
 
-    override fun ContentDrawScope.drawScopeContent() {
+    override fun ContentDrawScope.drawScopeContent(drawToScreen: Boolean) {
         contentLayer.record { this@drawScopeContent.drawContent() }
-        drawLayer(contentLayer)
+        if (drawToScreen) {
+            drawLayer(contentLayer)
+        }
     }
 
     override fun createSurface(): GlassBackdrop.Surface = object : GlassBackdrop.Surface {

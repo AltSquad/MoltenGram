@@ -9678,6 +9678,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (rootView == null || initialDialogsType != DIALOGS_TYPE_DEFAULT || isArchive()) {
             return;
         }
+        final boolean shouldBeVisible = !(onlySelect && initialDialogsType != 10 || folderId != 0 || communityId != 0 || inPreviewMode || (searching && !onlySelect) || floatingButtonHidden);
         final boolean enabled = Build.VERSION.SDK_INT >= 34
                 && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled();
         if (!enabled) {
@@ -9686,7 +9687,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 materialGlassFab.getView().setVisibility(View.GONE);
             }
             if (floatingButton3 != null) {
-                floatingButton3.setVisibility(View.VISIBLE);
+                floatingButton3.setVisibility(shouldBeVisible ? View.VISIBLE : View.INVISIBLE);
             }
             updateStoriesPosting();
             return;
@@ -9712,6 +9713,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             );
             if (materialGlassFab != null) {
                 rootView.addView(materialGlassFab.getView(), LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+                updateFloatingButtonOffset();
             }
         }
         if (materialGlassFab != null) {
@@ -9722,7 +9724,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
             materialGlassFab.updateActions(entries);
             rootView.bringChildToFront(materialGlassFab.getView());
-            materialGlassFab.getView().setVisibility(View.VISIBLE);
+            materialGlassFab.getView().setVisibility(shouldBeVisible ? View.VISIBLE : View.GONE);
+            if (!shouldBeVisible) {
+                materialGlassFab.setExpanded(false);
+            }
+            materialGlassFab.invalidateBackdrop();
             if (floatingButton3 != null) {
                 floatingButton3.setVisibility(View.INVISIBLE);
             }
@@ -15925,6 +15931,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     }
                     if (floatingButton3 != null) {
                         floatingButton3.updateColors();
+                    }
+                    if (materialGlassFab != null) {
+                        materialGlassFab.invalidateBackdrop();
                     }
                     if (floatingButtonStories != null) {
                         floatingButtonStories.updateColors();

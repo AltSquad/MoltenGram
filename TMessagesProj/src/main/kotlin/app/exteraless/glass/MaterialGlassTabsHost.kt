@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
@@ -27,12 +28,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.dp
 import dev.supergooey.materialglass.components.GlassBadge
+import dev.supergooey.materialglass.components.GlassBadgeDefaults
 import dev.supergooey.materialglass.components.GlassFloatingToolbarDefaults
 import dev.supergooey.materialglass.components.GlassHorizontalFloatingToolbar
 import dev.supergooey.materialglass.components.GlassToolbarItem
@@ -61,20 +65,39 @@ object MaterialGlassTabsHost {
         private val tabs: MutableState<List<TabEntry>>,
         private val selectedPosition: MutableIntState,
         private val extraBottomInsetPx: MutableIntState,
+        private val themeVersion: MutableIntState,
+        private val backdropTick: MutableIntState,
     ) {
         fun updateTabs(list: List<TabEntry>) {
-            tabs.value = list
+            if (tabs.value != list) {
+                tabs.value = list
+            }
         }
 
         fun updateSelected(position: Int) {
-            selectedPosition.intValue = position
+            if (selectedPosition.intValue != position) {
+                selectedPosition.intValue = position
+            }
         }
 
         fun updateBottomInset(extraPx: Int) {
-            extraBottomInsetPx.intValue = extraPx.coerceAtLeast(0)
+            val clamped = extraPx.coerceAtLeast(0)
+            if (extraBottomInsetPx.intValue != clamped) {
+                extraBottomInsetPx.intValue = clamped
+            }
+        }
+
+        fun refreshTheme() {
+            themeVersion.intValue++
+            invalidateBackdrop()
         }
 
         fun invalidateBackdrop() {
+            backdropTick.intValue++
+            view.invalidate()
+        }
+
+        fun invalidateBackdropSoft() {
             view.invalidate()
         }
     }
@@ -95,13 +118,17 @@ object MaterialGlassTabsHost {
         val tabsState = mutableStateOf<List<TabEntry>>(emptyList())
         val selectedState = mutableIntStateOf(0)
         val extraInsetState = mutableIntStateOf(0)
+        val themeVersionState = mutableIntStateOf(0)
+        val backdropTickState = mutableIntStateOf(0)
 
         val composeView = ComposeView(parent.context).apply {
             clipChildren = false
             clipToPadding = false
+            isClickable = false
+            isFocusable = false
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                val version = rememberGlassConfigVersion()
+                val version = rememberGlassConfigVersion() + themeVersionState.intValue
                 MoltenMaterialGlassTheme(version = version) {
                     val appearance = remember(version) {
                         currentGlassAppearance(GlassFloatingToolbarDefaults.PillHeight)
@@ -109,7 +136,7 @@ object MaterialGlassTabsHost {
                     val tintAlpha = remember(version) {
                         currentGlassTintAlpha()
                     }
-                    val dark = remember(version) { Theme.isCurrentThemeDark() }
+                    val dark = Theme.isCurrentThemeDark()
                     val scheme = MaterialTheme.colorScheme
                     val extraBottomDp = with(LocalDensity.current) {
                         extraInsetState.intValue.toDp()
@@ -117,9 +144,20 @@ object MaterialGlassTabsHost {
                     val pillColor = remember(version, dark, scheme) {
                         currentGlassSurfaceTint(dark, scheme)
                     }
+                    val unselectedContentColor = if (dark) {
+                        Color.White.copy(alpha = 0.84f)
+                    } else {
+                        scheme.onSurface.copy(alpha = 0.82f)
+                    }
+                    val selectedPillColor = if (dark) {
+                        Color.White.copy(alpha = 0.16f)
+                    } else {
+                        Color.Black.copy(alpha = 0.08f)
+                    }
+                    val selectedIconColor = scheme.primary
                     val toolbarColors = GlassFloatingToolbarDefaults.colors(
                         toolbarContainerColor = pillColor,
-                        toolbarContentColor = scheme.onSurface,
+                        toolbarContentColor = unselectedContentColor,
                         fabContainerColor = scheme.primary,
                         fabContentColor = scheme.onPrimary,
                     )
@@ -128,11 +166,16 @@ object MaterialGlassTabsHost {
                             .fillMaxWidth()
                             .height(GlassFloatingToolbarDefaults.ContainerHeight + extraBottomDp),
                         appearance = appearance,
+                        drawBackdropToScreen = false,
                     ) {
                         GlassCapturedBackdrop(
                             hostView = this@apply,
                             backdropRoot = backdropRoot,
-                            fallbackColor = Theme.getColor(Theme.key_windowBackgroundWhite),
+                            modifier = Modifier.drawBehind {
+                                @Suppress("UNUSED_EXPRESSION")
+                                backdropTickState.intValue
+                            },
+                            fallbackColorProvider = { Theme.getColor(Theme.key_windowBackgroundWhite) },
                         )
                         Box(
                             modifier = Modifier
@@ -154,6 +197,9 @@ object MaterialGlassTabsHost {
                                         GlassToolbarItem(
                                             selected = entry.position == activePos,
                                             onClick = { onTabClick.onClick(entry.index, entry.position) },
+                                            selectedContainerColor = selectedPillColor,
+                                            selectedContentColor = selectedIconColor,
+                                            contentColor = unselectedContentColor,
                                         ) {
                                             ToolbarIcon(entry)
                                         }
@@ -165,14 +211,27 @@ object MaterialGlassTabsHost {
                 }
             }
         }
-        return Controller(composeView, tabsState, selectedState, extraInsetState)
+        return Controller(composeView, tabsState, selectedState, extraInsetState, themeVersionState, backdropTickState)
     }
 
     @Composable
     private fun GlassScope.ToolbarIcon(entry: TabEntry) {
         val icon = iconForIndex(entry.index)
+        val scheme = MaterialTheme.colorScheme
         if (entry.badgeCount > 0) {
-            BadgedBox(badge = { GlassBadge(count = entry.badgeCount) }) {
+            BadgedBox(
+                badge = {
+                    GlassBadge(
+                        count = entry.badgeCount,
+                        modifier = Modifier.offset(x = 3.dp, y = (-3).dp),
+                        colors = GlassBadgeDefaults.colors(
+                            containerColor = scheme.primary,
+                            contentColor = scheme.onPrimary,
+                        ),
+                        tintAlpha = 0.96f,
+                    )
+                },
+            ) {
                 Icon(icon, contentDescription = entry.label)
             }
         } else {

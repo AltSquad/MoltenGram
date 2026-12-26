@@ -62,12 +62,26 @@ public class PlayerMiniView extends FrameLayout implements NotificationCenter.No
     private static final java.util.concurrent.CopyOnWriteArrayList<java.lang.ref.WeakReference<PlayerMiniView>> instances = new java.util.concurrent.CopyOnWriteArrayList<>();
     private final app.exteraless.glass.LiquidGlassConfig.Listener glassConfigListener = this::onGlassConfigChanged;
 
+    private boolean isGlassCardActive() {
+        return (app.exteraless.glass.LiquidGlassConfig.isLiquidGlassEnabled()
+                && app.exteraless.glass.LiquidGlassConfig.glassMiniPlayer)
+                || app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled();
+    }
+
+    private float cardPillRadiusPx() {
+        if (isGlassCardActive()) {
+            int h = card != null && card.getHeight() > 0 ? card.getHeight() : dp(58);
+            return h / 2f;
+        }
+        return dp(20);
+    }
+
     public void setGlassFactory(org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory factory) {
         if (preview || factory == null) {
             return;
         }
         cardGlassDrawable = factory.create(card, org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl.topPanel(resourcesProvider));
-        cardGlassDrawable.setRadius(dp(20));
+        cardGlassDrawable.setRadius(cardPillRadiusPx());
         cardGlassDrawable.setShadowAlpha(0f);
         cardGlassDrawable.setLiquidGlassEffectAllowed(true);
         applyColors(colors);
@@ -115,8 +129,8 @@ public class PlayerMiniView extends FrameLayout implements NotificationCenter.No
         card = new LinearLayout(context);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(dp(10), 0, dp(6), 0);
-        cardBg.setCornerRadius(dp(20));
+        card.setPadding(dp(10), 0, dp(8), 0);
+        cardBg.setCornerRadius(cardPillRadiusPx());
         card.setBackground(cardBg);
         card.setOutlineProvider(new ViewOutlineProvider() {
             @Override
@@ -126,27 +140,28 @@ public class PlayerMiniView extends FrameLayout implements NotificationCenter.No
                 if (w <= 0 || h <= 0) {
                     return;
                 }
+                float baseRadius = isGlassCardActive() ? (h / 2f) : dp(20);
                 if (speedDialMorphProgress > 0.001f) {
-                    int compactSize = dp(HEIGHT_DP);
+                    int compactSize = h;
                     int curW = Math.max(compactSize, Math.round(w - (w - compactSize) * speedDialMorphProgress));
-                    float radius = dp(20) + dp(4) * speedDialMorphProgress;
+                    float radius = baseRadius + (h / 2f - baseRadius) * speedDialMorphProgress;
                     outline.setRoundRect(0, 0, curW, h, radius);
                 } else {
-                    outline.setRoundRect(0, 0, w, h, dp(20));
+                    outline.setRoundRect(0, 0, w, h, baseRadius);
                 }
             }
         });
         card.setClipToOutline(true);
-        card.setElevation(dp(3));
+        card.setElevation(isGlassCardActive() ? 0f : dp(3));
         if (preview) {
             card.setClickable(false);
         }
         card.setContentDescription(getString(R.string.OEPlayerOpen));
-        addView(card, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, HEIGHT_DP, Gravity.BOTTOM, 12, 0, 12, 12));
+        addView(card, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, isGlassCardActive() ? 58 : HEIGHT_DP, Gravity.BOTTOM, 12, 0, 12, 12));
 
         cover = new CoverImage(context, 22);
-        cover.setRadius(dp(12));
-        card.addView(cover, LayoutHelper.createLinear(44, 44));
+        cover.setRadius(dp(10));
+        card.addView(cover, LayoutHelper.createLinear(40, 40));
 
         texts = new LinearLayout(context);
         texts.setOrientation(LinearLayout.VERTICAL);
@@ -222,7 +237,10 @@ public class PlayerMiniView extends FrameLayout implements NotificationCenter.No
                     () -> MediaController.getInstance().cleanupPlayer(true, true)
             );
             if (composeMiniButtons != null) {
-                card.addView(composeMiniButtons.getView(), LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 48, Gravity.CENTER_VERTICAL));
+                View composeView = composeMiniButtons.getView();
+                composeView.setElevation(0f);
+                composeView.setOutlineProvider(null);
+                card.addView(composeView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 48, Gravity.CENTER_VERTICAL));
             }
         }
         syncComposeMiniButtons();
@@ -258,11 +276,11 @@ public class PlayerMiniView extends FrameLayout implements NotificationCenter.No
     }
 
     public float getCardRadius() {
-        return dp(20);
+        return cardPillRadiusPx();
     }
 
     public float getCoverRadius() {
-        return dp(12);
+        return dp(10);
     }
 
     public int getCardColor() {
@@ -446,7 +464,8 @@ public class PlayerMiniView extends FrameLayout implements NotificationCenter.No
         if (card == null) {
             return;
         }
-        final int compactSize = dp(HEIGHT_DP);
+        final int compactSize = card.getHeight() > 0 ? card.getHeight() : dp(HEIGHT_DP);
+        final float baseRadius = isGlassCardActive() ? (compactSize / 2f) : dp(20);
         final float contentAlpha = Math.max(0f, 1f - progress * 2.2f);
         final float contentScale = 1f - progress * 0.25f;
 
@@ -482,11 +501,12 @@ public class PlayerMiniView extends FrameLayout implements NotificationCenter.No
             }
         }
 
-        cardBg.setCornerRadius(dp(20) + dp(4) * progress);
+        cardBg.setCornerRadius(baseRadius + (compactSize / 2f - baseRadius) * progress);
         card.setContentDescription(progress >= 0.8f && playButton != null
                 ? playButton.getContentDescription()
                 : getString(R.string.OEPlayerOpen));
 
+        syncComposeMiniButtons();
         card.invalidateOutline();
         card.invalidate();
     }
@@ -655,26 +675,38 @@ public class PlayerMiniView extends FrameLayout implements NotificationCenter.No
             return;
         }
         colors = c;
-        boolean glass = app.exteraless.glass.LiquidGlassConfig.isLiquidGlassEnabled()
+        boolean nativeGlass = app.exteraless.glass.LiquidGlassConfig.isLiquidGlassEnabled()
                 && app.exteraless.glass.LiquidGlassConfig.glassMiniPlayer;
-        if (glass && cardGlassDrawable != null) {
-            cardGlassDrawable.setRadius(dp(20));
+        boolean composeGlass = app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled();
+        boolean glass = nativeGlass || composeGlass;
+        int targetHeight = dp(glass ? 58 : HEIGHT_DP);
+        if (card.getLayoutParams() != null && card.getLayoutParams().height != targetHeight) {
+            card.getLayoutParams().height = targetHeight;
+            card.requestLayout();
+        }
+        float pillRadius = targetHeight / 2f;
+        float cornerRadius = glass ? pillRadius : dp(20);
+        cardBg.setCornerRadius(cornerRadius);
+        if (nativeGlass && cardGlassDrawable != null) {
+            cardGlassDrawable.setRadius(cornerRadius);
             cardGlassDrawable.setShadowAlpha(0f);
             cardGlassDrawable.setLiquidGlassEffectAllowed(true);
             cardGlassDrawable.updateColors();
             cardGlassDrawable.invalidateDisplayList();
             card.setBackground(cardGlassDrawable);
             card.setClipToOutline(true);
-            card.setElevation(0);
+            card.setElevation(0f);
             card.invalidateOutline();
             card.invalidate();
         } else if (glass) {
-            int fallbackBg = androidx.core.graphics.ColorUtils.setAlphaComponent(dark ? 0xFF1E2025 : 0xFFF2F4F8, 0xCC);
-            cardBg.setColor(app.exteraless.glass.SolegramGlass.tint(fallbackBg, resourcesProvider));
-            cardBg.setStroke(dp(1), dark ? 0x33FFFFFF : 0x55FFFFFF);
+            int baseBg = dark ? 0x991C1E24 : 0xB8F8F9FC;
+            cardBg.setColor(nativeGlass ? app.exteraless.glass.SolegramGlass.tint(baseBg, resourcesProvider) : baseBg);
+            cardBg.setStroke(Math.max(1, dp(0.75f)), dark ? 0x38FFFFFF : 0x80FFFFFF);
             card.setBackground(cardBg);
             card.setClipToOutline(true);
-            card.setElevation(dp(3));
+            card.setElevation(0f);
+            card.invalidateOutline();
+            card.invalidate();
         } else {
             cardBg.setStroke(0, 0);
             cardBg.setColor(c.primaryContainer);
@@ -683,12 +715,12 @@ public class PlayerMiniView extends FrameLayout implements NotificationCenter.No
             card.setElevation(dp(3));
         }
         if (Build.VERSION.SDK_INT >= 28) {
-            int neutralShadow = 0x22000000;
-            card.setOutlineSpotShadowColor(neutralShadow);
-            card.setOutlineAmbientShadowColor(neutralShadow);
+            int shadowColor = glass ? 0x00000000 : 0x22000000;
+            card.setOutlineSpotShadowColor(shadowColor);
+            card.setOutlineAmbientShadowColor(shadowColor);
         }
         int fg = glass ? Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider) : c.onPrimaryContainer;
-        int subFg = glass ? ColorUtils.setAlphaComponent(fg, 0xBF) : c.onPrimaryContainer;
+        int subFg = glass ? ColorUtils.setAlphaComponent(fg, 0xB3) : c.onPrimaryContainer;
         cover.setColors(c.secondaryContainer, c.onSecondaryContainer);
         titleView.setTextColor(fg);
         artistView.setTextColor(subFg);

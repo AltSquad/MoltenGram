@@ -1,9 +1,15 @@
 package app.exteraless.glass
 
+import android.content.Context
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.os.Build
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageView
+import androidx.annotation.DrawableRes
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,11 +25,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.core.content.ContextCompat
 import dev.supergooey.materialglass.components.GlassSlider
 import dev.supergooey.materialglass.components.GlassSliderDefaults
 import dev.supergooey.materialglass.glass.InlineGlass
-import org.telegram.ui.Components.LayoutHelper
+import org.telegram.messenger.AndroidUtilities
+import org.telegram.ui.ActionBar.Theme
 import java.util.WeakHashMap
+import kotlin.math.abs
 
 /**
  * Attaches a real Compose `:materialglass` [GlassSlider] inside [InlineGlass] to `SeekBarView`
@@ -33,6 +42,7 @@ import java.util.WeakHashMap
 object MaterialGlassSliderHost {
 
     const val TAG = "MG_COMPOSE_SLIDER"
+    private const val MAX_VISUAL_STEPS = 18
 
     private class StateHolder {
         val value: MutableFloatState = mutableFloatStateOf(0f)
@@ -53,7 +63,11 @@ object MaterialGlassSliderHost {
             return false
         }
         val child = findHost(host) ?: return false
-        return child.visibility == View.VISIBLE
+        if (child.visibility != View.VISIBLE || !child.isAttachedToWindow || child.width <= 0 || child.height <= 0) {
+            return false
+        }
+        val compose = (child as? ViewGroup)?.getChildAt(0) as? ComposeView ?: return false
+        return compose.isAttachedToWindow && compose.width > 0 && compose.height > 0
     }
 
     @JvmStatic
@@ -75,8 +89,10 @@ object MaterialGlassSliderHost {
         val wrapper = existing ?: createHost(host)
         val state = states.getOrPut(wrapper) { StateHolder() }
         val safeFraction = if (fraction.isNaN()) 0f else fraction.coerceIn(0f, 1f)
-        state.value.floatValue = safeFraction
-        state.steps.intValue = steps.coerceAtLeast(0)
+        if (abs(state.value.floatValue - safeFraction) > 1e-4f) {
+            state.value.floatValue = safeFraction
+        }
+        state.steps.intValue = if (steps in 1..MAX_VISUAL_STEPS) steps else 0
         state.enabled.value = enabled
         state.onChange = if (listener != null) {
             { f, done -> listener.onChange(f, done) }
@@ -85,6 +101,7 @@ object MaterialGlassSliderHost {
         }
         wrapper.visibility = View.VISIBLE
         wrapper.alpha = if (enabled) 1f else 0.5f
+        ensureSizedToParent(host, wrapper)
         return true
     }
 
@@ -92,7 +109,114 @@ object MaterialGlassSliderHost {
     fun syncValue(host: FrameLayout, fraction: Float) {
         if (fraction.isNaN()) return
         val wrapper = findHost(host) ?: return
-        states[wrapper]?.value?.floatValue = fraction.coerceIn(0f, 1f)
+        val safe = fraction.coerceIn(0f, 1f)
+        val state = states[wrapper] ?: return
+        if (abs(state.value.floatValue - safe) > 1e-4f) {
+            state.value.floatValue = safe
+        }
+    }
+
+    /**
+     * Creates a standalone Apple iOS 26.1-style icon-flanked slider view:
+     * `[leftIcon] ---(o)--- [rightIcon]`.
+     * Returns `null` when Compose MaterialGlass is disabled or below Android 14 so callers
+     * can fall back cleanly to a `SeekBarView` layout.
+     */
+    @JvmStatic
+    fun createIconSliderView(
+        context: Context,
+        @DrawableRes leftIconRes: Int,
+        @DrawableRes rightIconRes: Int,
+        initialFraction: Float,
+        steps: Int,
+        enabled: Boolean,
+        listener: ChangeListener?,
+    ): View? {
+        if (!LiquidGlassConfig.isMaterialGlassComposeEnabled() || Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            return null
+        }
+        val state = StateHolder().apply {
+            value.floatValue = if (initialFraction.isNaN()) 0f else initialFraction.coerceIn(0f, 1f)
+            this.steps.intValue = if (steps in 1..MAX_VISUAL_STEPS) steps else 0
+            this.enabled.value = enabled
+            onChange = if (listener != null) {
+                { f, done -> listener.onChange(f, done) }
+            } else {
+                null
+            }
+        }
+        val container = TouchLockFrameLayout(context).apply {
+            tag = TAG
+            states[this] = state
+            isClickable = true
+            isFocusable = false
+            clipChildren = false
+            clipToPadding = false
+            alpha = if (enabled) 1f else 0.5f
+        }
+        val iconColor = Theme.getColor(Theme.key_windowBackgroundWhiteGrayIcon)
+        val iconSizePx = AndroidUtilities.dp(20f)
+        val iconMarginPx = AndroidUtilities.dp(18f)
+        if (leftIconRes != 0) {
+            val leftIcon = ImageView(context).apply {
+                scaleType = ImageView.ScaleType.CENTER_INSIDE
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                ContextCompat.getDrawable(context, leftIconRes)?.let { setImageDrawable(it.mutate()) }
+                colorFilter = PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN)
+            }
+            val lp = FrameLayout.LayoutParams(iconSizePx, iconSizePx, Gravity.LEFT or Gravity.CENTER_VERTICAL).apply {
+                leftMargin = iconMarginPx
+            }
+            container.addView(leftIcon, lp)
+        }
+        if (rightIconRes != 0) {
+            val rightIcon = ImageView(context).apply {
+                scaleType = ImageView.ScaleType.CENTER_INSIDE
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                ContextCompat.getDrawable(context, rightIconRes)?.let { setImageDrawable(it.mutate()) }
+                colorFilter = PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN)
+            }
+            val lp = FrameLayout.LayoutParams(iconSizePx, iconSizePx, Gravity.RIGHT or Gravity.CENTER_VERTICAL).apply {
+                rightMargin = iconMarginPx
+            }
+            container.addView(rightIcon, lp)
+        }
+        val composeView = createSliderComposeView(context, state)
+        val sliderLp = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            Gravity.CENTER,
+        ).apply {
+            leftMargin = AndroidUtilities.dp(if (leftIconRes != 0) 48f else 16f)
+            rightMargin = AndroidUtilities.dp(if (rightIconRes != 0) 48f else 16f)
+        }
+        container.addView(composeView, sliderLp)
+        return container
+    }
+
+    @JvmStatic
+    fun updateIconSliderValue(view: View, fraction: Float) {
+        if (fraction.isNaN()) return
+        val safe = fraction.coerceIn(0f, 1f)
+        val state = states[view] ?: return
+        if (abs(state.value.floatValue - safe) > 1e-4f) {
+            state.value.floatValue = safe
+        }
+    }
+
+    @JvmStatic
+    fun updateIconSliderEnabled(view: View, enabled: Boolean) {
+        states[view]?.enabled?.value = enabled
+        view.alpha = if (enabled) 1f else 0.5f
+    }
+
+    @JvmStatic
+    fun updateIconSliderColors(view: View, iconColor: Int) {
+        val group = view as? ViewGroup ?: return
+        val filter = PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN)
+        for (i in 0 until group.childCount) {
+            (group.getChildAt(i) as? ImageView)?.colorFilter = filter
+        }
     }
 
     private fun findHost(parent: FrameLayout): View? {
@@ -105,18 +229,29 @@ object MaterialGlassSliderHost {
         return null
     }
 
-    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-    private fun createHost(parent: FrameLayout): View {
-        val state = StateHolder()
-        val wrapper = TouchLockFrameLayout(parent.context).apply {
-            tag = TAG
-            states[this] = state
-            isClickable = true
-            isFocusable = false
-            clipChildren = false
-            clipToPadding = false
+    private fun ensureSizedToParent(parent: ViewGroup, wrapper: View) {
+        val pw = parent.width
+        val ph = parent.height
+        if (pw <= 0 || ph <= 0) {
+            return
         }
-        val composeView = ComposeView(parent.context).apply {
+        if (wrapper.width != pw
+            || wrapper.height != ph
+            || wrapper.measuredWidth != pw
+            || wrapper.measuredHeight != ph
+            || wrapper.isLayoutRequested
+        ) {
+            wrapper.measure(
+                View.MeasureSpec.makeMeasureSpec(pw, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(ph, View.MeasureSpec.EXACTLY),
+            )
+            wrapper.layout(0, 0, pw, ph)
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    private fun createSliderComposeView(context: Context, state: StateHolder): ComposeView {
+        return ComposeView(context).apply {
             isClickable = true
             isFocusable = false
             clipChildren = false
@@ -149,9 +284,37 @@ object MaterialGlassSliderHost {
                 }
             }
         }
-        wrapper.addView(composeView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER))
+    }
+
+    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    private fun createHost(parent: FrameLayout): View {
+        val state = StateHolder()
+        val wrapper = TouchLockFrameLayout(parent.context).apply {
+            tag = TAG
+            states[this] = state
+            isClickable = true
+            isFocusable = false
+            clipChildren = false
+            clipToPadding = false
+        }
+        val composeView = createSliderComposeView(parent.context, state)
+        wrapper.addView(
+            composeView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                Gravity.CENTER,
+            ),
+        )
         parent.clipChildren = false
-        parent.addView(wrapper, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER))
+        parent.addView(
+            wrapper,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                Gravity.CENTER,
+            ),
+        )
         return wrapper
     }
 }

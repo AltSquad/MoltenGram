@@ -59,7 +59,11 @@ import java.util.ArrayList;
 @SuppressLint("ViewConstructor")
 public class SolegramGlassPreview extends FrameLayout {
 
-    private static final int HEIGHT_DP = 200;
+    private static final int HEIGHT_DP = 188;
+    private static final float CORNER_RADIUS_DP = 22f;
+
+    private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF borderRect = new RectF();
 
     private final RecyclerListView listView;
     private final LinearLayoutManager layoutManager;
@@ -79,8 +83,19 @@ public class SolegramGlassPreview extends FrameLayout {
 
     public SolegramGlassPreview(Context context) {
         super(context);
-        // the pills and the search field cast their shadow a little past their views; the settings row clips anyway
-        setClipChildren(false);
+        setClipChildren(true);
+        setElevation(0f);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            setOutlineProvider(new android.view.ViewOutlineProvider() {
+                @Override
+                public void getOutline(View view, android.graphics.Outline outline) {
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), AndroidUtilities.dpf2(CORNER_RADIUS_DP));
+                }
+            });
+            setClipToOutline(true);
+        }
+        borderPaint.setStyle(Paint.Style.STROKE);
+        borderPaint.setStrokeWidth(AndroidUtilities.dpf2(1f));
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             sourceGlass = new GlassSourceRenderNode(null);
@@ -114,6 +129,8 @@ public class SolegramGlassPreview extends FrameLayout {
         actionBar = new ActionBar(context);
         actionBar.setOccupyStatusBar(false);
         actionBar.setAddToContainer(false);
+        actionBar.setCastShadows(false);
+        actionBar.setElevation(0f);
         actionBar.setBackButtonDrawable(new BackDrawable(false));
         actionBar.setTitle("MoltenGram");
         actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
@@ -128,6 +145,7 @@ public class SolegramGlassPreview extends FrameLayout {
         addView(actionBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP, 0, 6, 0, 0));
 
         searchField = new FragmentSearchField(context, null);
+        searchField.setElevation(0f);
         searchField.setPadding(dp(4), dp(4), dp(4), dp(4)); // as on the chats screen: a 40dp pill in a 48dp field
         searchField.setHintText(LocaleController.getString(R.string.Search), false);
         searchField.editText.setFocusable(false);
@@ -235,6 +253,13 @@ public class SolegramGlassPreview extends FrameLayout {
             sourceGlass.endRecording();
         }
         super.dispatchDraw(canvas);
+        if (getWidth() > 0 && getHeight() > 0) {
+            final float half = borderPaint.getStrokeWidth() * 0.5f;
+            borderRect.set(half, half, getWidth() - half, getHeight() - half);
+            borderPaint.setColor(Theme.isCurrentThemeDark() ? 0x1EFFFFFF : 0x14000000);
+            final float r = AndroidUtilities.dpf2(CORNER_RADIUS_DP) - half;
+            canvas.drawRoundRect(borderRect, r, r, borderPaint);
+        }
     }
 
     private float touchStartY, lastTouchY;

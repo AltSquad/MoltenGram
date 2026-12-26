@@ -18,11 +18,15 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.dp
@@ -37,6 +41,8 @@ import org.telegram.ui.ActionBar.Theme
  * Live Compose `:materialglass` media controls:
  * - [createTransportController] hosts morphing [GlassMediaControls] (play/pause + replay/forward 10s)
  *   for full player sheets (`AudioPlayerAlert`).
+ * - [createArtworkTransportController] hosts translucent white liquid-glass [GlassMediaControls]
+ *   directly over full-bleed album artwork (`PlayerSheet`), refracting [backdropRoot].
  * - [createMiniButtons] hosts compact [GlassIconButton]s (play/pause, next, close) for `PlayerMiniView`.
  */
 object MaterialGlassMediaControlsHost {
@@ -44,12 +50,14 @@ object MaterialGlassMediaControlsHost {
     class TransportController internal constructor(
         val view: ComposeView,
         private val playing: MutableState<Boolean>,
+        private val backdropTick: MutableIntState,
     ) {
         fun updatePlaying(isPlaying: Boolean) {
             playing.value = isPlaying
         }
 
         fun invalidateBackdrop() {
+            backdropTick.intValue++
             view.invalidate()
         }
     }
@@ -78,14 +86,50 @@ object MaterialGlassMediaControlsHost {
         onPlayingChange: PlayingToggle,
         onReplay: TransportAction,
         onForward: TransportAction,
+    ): TransportController? = buildTransportController(
+        parent = parent,
+        backdropRoot = backdropRoot,
+        onArtwork = false,
+        onPlayingChange = onPlayingChange,
+        onReplay = onReplay,
+        onForward = onForward,
+    )
+
+    @JvmStatic
+    fun createArtworkTransportController(
+        parent: ViewGroup,
+        backdropRoot: View?,
+        onPlayingChange: PlayingToggle,
+        onReplay: TransportAction,
+        onForward: TransportAction,
+    ): TransportController? = buildTransportController(
+        parent = parent,
+        backdropRoot = backdropRoot,
+        onArtwork = true,
+        onPlayingChange = onPlayingChange,
+        onReplay = onReplay,
+        onForward = onForward,
+    )
+
+    private fun buildTransportController(
+        parent: ViewGroup,
+        backdropRoot: View?,
+        onArtwork: Boolean,
+        onPlayingChange: PlayingToggle,
+        onReplay: TransportAction,
+        onForward: TransportAction,
     ): TransportController? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             return null
         }
         val playingState = mutableStateOf(false)
+        val backdropTick = mutableIntStateOf(0)
         val composeView = ComposeView(parent.context).apply {
             clipChildren = false
             clipToPadding = false
+            elevation = 0f
+            outlineProvider = null
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 val version = rememberGlassConfigVersion()
@@ -93,22 +137,43 @@ object MaterialGlassMediaControlsHost {
                     val appearance = remember(version) {
                         currentGlassAppearance(GlassMediaControlsDefaults.Height)
                     }
-                    val tintAlpha = remember(version) {
+                    val rawTintAlpha = remember(version) {
                         currentGlassTintAlpha()
                     }
-                    val bgColor = remember(version) {
-                        Theme.getColor(Theme.key_dialogBackground)
+                    val colors = if (onArtwork) {
+                        GlassMediaControlsDefaults.colors(
+                            sideContainerColor = Color.White,
+                            sideContentColor = Color.White,
+                            pausedContainerColor = Color.White,
+                            pausedContentColor = Color.White,
+                            playingContainerColor = Color.White,
+                            playingContentColor = Color.White,
+                        )
+                    } else {
+                        GlassMediaControlsDefaults.colors()
+                    }
+                    val tintAlpha = if (onArtwork) {
+                        (rawTintAlpha * 0.42f).coerceIn(0.16f, 0.30f)
+                    } else {
+                        rawTintAlpha
                     }
                     GlassScope(
                         modifier = Modifier
                             .width(296.dp)
                             .height(GlassMediaControlsDefaults.Height + 16.dp),
                         appearance = appearance,
+                        drawBackdropToScreen = false,
                     ) {
                         GlassCapturedBackdrop(
                             hostView = this@apply,
                             backdropRoot = backdropRoot,
-                            fallbackColor = bgColor,
+                            modifier = Modifier.drawBehind {
+                                // Read tick in draw phase so artwork/drag changes re-record contentLayer.
+                                backdropTick.intValue
+                            },
+                            fallbackColorProvider = {
+                                if (onArtwork) 0xFF101218.toInt() else Theme.getColor(Theme.key_dialogBackground)
+                            },
                         )
                         Box(
                             modifier = Modifier.fillMaxSize(),
@@ -122,6 +187,7 @@ object MaterialGlassMediaControlsHost {
                                 },
                                 onReplay = { onReplay.run() },
                                 onForward = { onForward.run() },
+                                colors = colors,
                                 appearance = appearance,
                                 tintAlpha = tintAlpha,
                             )
@@ -130,7 +196,7 @@ object MaterialGlassMediaControlsHost {
                 }
             }
         }
-        return TransportController(composeView, playingState)
+        return TransportController(composeView, playingState, backdropTick)
     }
 
     @JvmStatic
@@ -148,33 +214,41 @@ object MaterialGlassMediaControlsHost {
         val composeView = ComposeView(parent.context).apply {
             clipChildren = false
             clipToPadding = false
+            elevation = 0f
+            outlineProvider = null
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 val version = rememberGlassConfigVersion()
                 MoltenMaterialGlassTheme(version = version) {
+                    val dark = remember(version) { Theme.isCurrentThemeDark() }
                     val appearance = remember(version) {
                         currentGlassAppearance(GlassButtonSize.Small.height)
                     }
-                    val tintAlpha = remember(version) {
+                    val rawTintAlpha = remember(version) {
                         currentGlassTintAlpha()
                     }
+                    val playTintAlpha = (rawTintAlpha * 0.85f).coerceIn(0.45f, 0.78f)
+                    val secondaryTintAlpha = if (dark) 0.16f else 0.35f
                     val scheme = MaterialTheme.colorScheme
-                    val bgColor = remember(version) {
-                        Theme.getColor(Theme.key_windowBackgroundWhite)
-                    }
+                    val secondaryContainer = if (dark) Color.White else scheme.surfaceContainerHighest
                     GlassScope(
                         modifier = Modifier
                             .width(136.dp)
                             .height(48.dp),
                         appearance = appearance,
+                        drawBackdropToScreen = false,
                     ) {
                         GlassCapturedBackdrop(
                             hostView = this@apply,
                             backdropRoot = backdropRoot,
-                            fallbackColor = bgColor,
+                            fallbackColorProvider = {
+                                Theme.getColor(Theme.key_windowBackgroundWhite)
+                            },
                         )
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             GlassIconButton(
@@ -182,7 +256,7 @@ object MaterialGlassMediaControlsHost {
                                 size = GlassButtonSize.Small,
                                 containerColor = scheme.primary,
                                 contentColor = scheme.onPrimary,
-                                tintAlpha = tintAlpha,
+                                tintAlpha = playTintAlpha,
                                 appearance = appearance,
                             ) {
                                 Icon(
@@ -193,7 +267,9 @@ object MaterialGlassMediaControlsHost {
                             GlassIconButton(
                                 onClick = { onNext.run() },
                                 size = GlassButtonSize.Small,
-                                tintAlpha = tintAlpha,
+                                containerColor = secondaryContainer,
+                                contentColor = scheme.onSurface,
+                                tintAlpha = secondaryTintAlpha,
                                 appearance = appearance,
                             ) {
                                 Icon(Icons.Filled.SkipNext, contentDescription = "Next")
@@ -201,7 +277,9 @@ object MaterialGlassMediaControlsHost {
                             GlassIconButton(
                                 onClick = { onClose.run() },
                                 size = GlassButtonSize.Small,
-                                tintAlpha = tintAlpha,
+                                containerColor = secondaryContainer,
+                                contentColor = scheme.onSurface,
+                                tintAlpha = secondaryTintAlpha,
                                 appearance = appearance,
                             ) {
                                 Icon(Icons.Filled.Close, contentDescription = "Close")

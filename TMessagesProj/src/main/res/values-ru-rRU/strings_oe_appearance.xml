@@ -359,6 +359,23 @@
 <string name="SG_GlassAdvanced">Тонкая настройка</string>
 <string name="SG_Show">Показать</string>
 <string name="SG_Hide">Скрыть</string>
+<string name="SG_TabOpacity">Прозрачность</string>
+<string name="SG_TabOptics">Оптика</string>
+<string name="SG_TabTint">Цвет</string>
+<string name="SG_TabSurfaces">Элементы</string>
+<string name="SG_GlassOptBlur">Размытие</string>
+<string name="SG_GlassOptThickness">Толщина</string>
+<string name="SG_GlassOptRefraction">Преломление</string>
+<string name="SG_GlassOptDispersion">Дисперсия</string>
+<string name="SG_GlassOptTintStrength">Насыщенность</string>
+<string name="SG_SurfaceHeader">Шапка и поиск</string>
+<string name="SG_SurfaceFolders">Папки</string>
+<string name="SG_SurfaceFab">Кнопка FAB</string>
+<string name="SG_SurfaceMiniPlayer">Мини-плеер</string>
+<string name="SG_SurfaceMessages">Сообщения</string>
+<string name="SG_SurfaceMenus">Меню</string>
+<string name="SG_SurfaceDialogs">Диалоги</string>
+<string name="SG_SurfaceSheets">Нижние панели</string>
 
     <!-- Панель навигации и живое превью контролов -->
     <string name="OEAppearanceNavBarStyle">Стиль панели навигации</string>

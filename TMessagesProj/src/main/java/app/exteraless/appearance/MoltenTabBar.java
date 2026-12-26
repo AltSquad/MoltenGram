@@ -158,22 +158,27 @@ public class MoltenTabBar extends FrameLayout {
 
     private void syncMaterialGlassSegmented() {
         ArrayList<CharSequence> titles = new ArrayList<>(items.size());
-        for (TabItem item : items) {
+        int[] iconResIds = new int[items.size()];
+        for (int i = 0; i < items.size(); i++) {
+            TabItem item = items.get(i);
             titles.add(item.title != null ? item.title : "");
+            iconResIds[i] = item.iconRes;
         }
         boolean active = app.exteraless.glass.MaterialGlassSegmentedHost.sync(
                 this,
                 titles,
-                Math.max(0, selectedIndex),
+                selectedIndex,
                 equalWidth,
                 index -> {
-                    if (index >= 0 && index < items.size()) {
+                    if (index >= 0 && index < items.size() && index != selectedIndex) {
                         setSelectedIndex(index, true);
                         if (listener != null) {
                             listener.onTabSelected(index, items.get(index));
                         }
                     }
-                }
+                },
+                iconResIds,
+                customEdgePaddingDp
         );
         scrollView.setVisibility(active ? View.INVISIBLE : View.VISIBLE);
     }
@@ -186,6 +191,7 @@ public class MoltenTabBar extends FrameLayout {
         scrollView.setFillViewport(equalWidth);
         updateStylePadding();
         rebuildViews();
+        syncMaterialGlassSegmented();
     }
 
     public void setShowBottomDivider(boolean show) {
@@ -199,6 +205,7 @@ public class MoltenTabBar extends FrameLayout {
         updateStylePadding();
         tabsStrip.requestLayout();
         tabsStrip.invalidate();
+        syncMaterialGlassSegmented();
     }
 
     public void setOnTabSelectedListener(@Nullable OnTabSelectedListener listener) {
@@ -258,6 +265,7 @@ public class MoltenTabBar extends FrameLayout {
             selectedIndex = -1;
             fromIndex = -1;
             transitionProgress = 1f;
+            app.exteraless.glass.MaterialGlassSegmentedHost.syncSelected(this, -1);
             updateTabColors();
             tabsStrip.invalidate();
             return;
@@ -317,6 +325,7 @@ public class MoltenTabBar extends FrameLayout {
 
     public void updateColors() {
         updateTabColors();
+        syncMaterialGlassSegmented();
         tabsStrip.invalidate();
         invalidate();
     }
@@ -327,6 +336,7 @@ public class MoltenTabBar extends FrameLayout {
             applyTabItemLayout(tabViews.get(i), i);
         }
         updateTabColors();
+        syncMaterialGlassSegmented();
         tabsStrip.requestLayout();
         tabsStrip.invalidate();
         invalidate();

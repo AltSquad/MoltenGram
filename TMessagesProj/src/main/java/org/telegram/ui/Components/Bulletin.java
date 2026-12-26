@@ -468,8 +468,15 @@ public class Bulletin {
 
     private app.exteraless.glass.MaterialGlassSnackbarHost.Controller composeSnackbar;
 
+    private void detachComposeSnackbar() {
+        if (composeSnackbar != null) {
+            composeSnackbar.detach();
+            composeSnackbar = null;
+        }
+    }
+
     private void tryAttachMaterialGlassSnackbar(boolean top) {
-        if (top || composeSnackbar != null || containerLayout == null || layout == null
+        if (top || composeSnackbar != null || containerLayout == null || parentLayout == null || layout == null
                 || !app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()
                 || Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             return;
@@ -512,6 +519,8 @@ public class Bulletin {
         if (composeSnackbar != null) {
             layout.setVisibility(View.INVISIBLE);
             parentLayout.addView(composeSnackbar.getView(), app.exteraless.glass.MaterialGlassSnackbarHost.defaultParams());
+            int bottomOff = currentDelegate != null ? currentDelegate.getBottomOffset(tag) : currentBottomOffset;
+            composeSnackbar.getView().setTranslationY(-bottomOff);
             composeSnackbar.show(messageText.toString(), actionLabel);
         }
     }
@@ -521,6 +530,7 @@ public class Bulletin {
             composeSnackbar.hide();
         }
         if (layout == null) {
+            detachComposeSnackbar();
             return;
         }
         if (showing) {
@@ -554,9 +564,12 @@ public class Bulletin {
                         layout.transitionRunningExit = false;
                         layout.onExitTransitionEnd();
                         layout.onHide();
-                        containerLayout.removeView(parentLayout);
-                        containerLayout.removeOnLayoutChangeListener(containerLayoutListener);
+                        if (containerLayout != null) {
+                            containerLayout.removeView(parentLayout);
+                            containerLayout.removeOnLayoutChangeListener(containerLayoutListener);
+                        }
                         layout.onDetach();
+                        detachComposeSnackbar();
 
                         if (onHideListener != null) {
                             onHideListener.run();
@@ -577,6 +590,7 @@ public class Bulletin {
             layout.onExitTransitionStart();
             layout.onExitTransitionEnd();
             layout.onHide();
+            detachComposeSnackbar();
             if (containerLayout != null) {
                 AndroidUtilities.runOnUIThread(() -> {
                     containerLayout.removeView(parentLayout);
@@ -588,6 +602,8 @@ public class Bulletin {
             if (onHideListener != null) {
                 onHideListener.run();
             }
+        } else {
+            detachComposeSnackbar();
         }
     }
 
@@ -717,6 +733,9 @@ public class Bulletin {
 
         @Override
         public boolean onTouchEvent(MotionEvent event) {
+            if (layout.bulletin != null && layout.bulletin.composeSnackbar != null) {
+                return false;
+            }
             if (pressed || inLayoutHitRect(event.getX(), event.getY())) {
                 gestureDetector.onTouchEvent(event);
                 final int actionMasked = event.getActionMasked();
@@ -1075,6 +1094,9 @@ public class Bulletin {
 
         @CallSuper
         protected void onDetach() {
+            if (this.bulletin != null) {
+                this.bulletin.detachComposeSnackbar();
+            }
             this.bulletin = null;
             removeGlassBackground();
             for (int i = 0, size = callbacks.size(); i < size; i++) {
@@ -1146,6 +1168,9 @@ public class Bulletin {
                 }
             }
             setTranslationY(-translation + inOutOffset * (top ? -1 : 1));
+            if (!top && bulletin != null && bulletin.composeSnackbar != null) {
+                bulletin.composeSnackbar.getView().setTranslationY(-translation);
+            }
         }
 
         public float getTopOffset() {

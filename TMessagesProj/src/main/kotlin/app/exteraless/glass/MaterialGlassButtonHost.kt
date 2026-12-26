@@ -3,10 +3,12 @@ package app.exteraless.glass
 import android.os.Build
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,7 +26,7 @@ import dev.supergooey.materialglass.components.GlassButton
 import dev.supergooey.materialglass.components.GlassButtonDefaults
 import dev.supergooey.materialglass.components.GlassButtonSize
 import dev.supergooey.materialglass.glass.InlineGlass
-import org.telegram.ui.Components.LayoutHelper
+import org.telegram.messenger.AndroidUtilities
 import java.util.WeakHashMap
 
 /**
@@ -42,6 +44,7 @@ object MaterialGlassButtonHost {
         val filled: MutableState<Boolean> = mutableStateOf(true)
         val neutral: MutableState<Boolean> = mutableStateOf(false)
         val enabled: MutableState<Boolean> = mutableStateOf(true)
+        val compact: MutableState<Boolean> = mutableStateOf(false)
     }
 
     private val states = WeakHashMap<View, StateHolder>()
@@ -53,6 +56,9 @@ object MaterialGlassButtonHost {
         }
         val host = findHost(button) ?: return false
         return host.visibility == View.VISIBLE
+            && host.isAttachedToWindow
+            && host.width > 0
+            && host.height > 0
     }
 
     @JvmStatic
@@ -80,8 +86,31 @@ object MaterialGlassButtonHost {
         state.filled.value = filled
         state.neutral.value = neutral
         state.enabled.value = enabled
+        val buttonHeight = if (button.height > 0) button.height else button.measuredHeight
+        state.compact.value = buttonHeight in 1..AndroidUtilities.dp(36f)
         host.visibility = View.VISIBLE
+        ensureSizedToParent(button, host)
         return true
+    }
+
+    private fun ensureSizedToParent(button: ViewGroup, host: View) {
+        val pw = button.width
+        val ph = button.height
+        if (pw <= 0 || ph <= 0) {
+            return
+        }
+        if (host.width != pw
+            || host.height != ph
+            || host.measuredWidth != pw
+            || host.measuredHeight != ph
+            || host.isLayoutRequested
+        ) {
+            host.measure(
+                View.MeasureSpec.makeMeasureSpec(pw, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(ph, View.MeasureSpec.EXACTLY),
+            )
+            host.layout(0, 0, pw, ph)
+        }
     }
 
     private fun findHost(parent: FrameLayout): View? {
@@ -108,26 +137,34 @@ object MaterialGlassButtonHost {
             setContent {
                 val version = rememberGlassConfigVersion()
                 MoltenMaterialGlassTheme(version = version) {
-                    val appearance = remember(version) {
-                        currentGlassAppearance(GlassButtonSize.Small.height, isSwitch = true)
+                    val buttonSize = if (state.compact.value) GlassButtonSize.ExtraSmall else GlassButtonSize.Small
+                    val appearance = remember(version, buttonSize) {
+                        currentGlassAppearance(buttonSize.height, isSwitch = true)
                     }
-                    val tintAlpha = remember(version) {
-                        currentGlassTintAlpha()
+                    val isAccent = state.filled.value && !state.neutral.value
+                    val tintAlpha = remember(version, isAccent) {
+                        currentGlassTintAlpha().coerceAtLeast(if (isAccent) 0.74f else 0.62f)
                     }
-                    val colors = if (state.filled.value && !state.neutral.value) {
+                    val colors = if (isAccent) {
                         GlassButtonDefaults.accentColors()
                     } else {
                         GlassButtonDefaults.colors()
+                    }
+                    val contentPadding = if (state.compact.value) {
+                        PaddingValues(horizontal = 12.dp)
+                    } else {
+                        GlassButtonDefaults.contentPadding(buttonSize)
                     }
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         InlineGlass {
                             GlassButton(
                                 onClick = { button.performClick() },
-                                size = GlassButtonSize.Small,
+                                size = buttonSize,
                                 enabled = state.enabled.value,
                                 colors = colors,
                                 tintAlpha = tintAlpha,
                                 appearance = appearance,
+                                contentPadding = contentPadding,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Row(
@@ -154,7 +191,21 @@ object MaterialGlassButtonHost {
                 }
             }
             button.clipChildren = false
-            button.addView(this, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER))
+            button.addView(
+                this,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    Gravity.CENTER,
+                ),
+            )
+            button.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                if (this.visibility == View.VISIBLE) {
+                    val h = button.height
+                    state.compact.value = h in 1..AndroidUtilities.dp(36f)
+                    ensureSizedToParent(button, this)
+                }
+            }
         }
     }
 }

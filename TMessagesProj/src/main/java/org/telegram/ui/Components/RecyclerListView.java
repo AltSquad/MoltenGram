@@ -1177,7 +1177,9 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         private int pressedSwitchPosition = -1;
         private float switchDownX;
         private float switchDownY;
+        private float switchDownRawX;
         private boolean switchDragged;
+        private boolean switchDisallowedParent;
         private float switchStartProgress;
 
         private void cancelSwitchPress() {
@@ -1185,10 +1187,11 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                 pressedSwitchView.clearDragProgress();
                 pressedSwitchView.setPressed(false);
                 pressedSwitchView = null;
-                if (getParent() != null) {
-                    getParent().requestDisallowInterceptTouchEvent(false);
-                }
             }
+            if (switchDisallowedParent && getParent() != null) {
+                getParent().requestDisallowInterceptTouchEvent(false);
+            }
+            switchDisallowedParent = false;
             pressedSwitchHost = null;
             pressedSwitchPosition = -1;
             switchDragged = false;
@@ -1359,12 +1362,11 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                                     : view.getChildAdapterPosition(currentChildView);
                             switchDownX = ex;
                             switchDownY = ey;
+                            switchDownRawX = event.getRawX();
                             switchDragged = false;
+                            switchDisallowedParent = false;
                             switchStartProgress = pressedSwitchView.isChecked() ? 1f : 0f;
                             pressedSwitchView.setPressed(true);
-                            if (getParent() != null) {
-                                getParent().requestDisallowInterceptTouchEvent(true);
-                            }
                             selectorRect.setEmpty();
                             currentChildView = null;
                             return false;
@@ -1413,7 +1415,15 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                             return false;
                         }
                         if (Math.abs(dx) > Math.max(AndroidUtilities.dp(6), slop * 0.6f) && Math.abs(dx) > Math.abs(dy)) {
+                            if (switchDownRawX < AndroidUtilities.dp(40) || switchDownX < AndroidUtilities.dp(40)) {
+                                cancelSwitchPress();
+                                return false;
+                            }
                             switchDragged = true;
+                            if (!switchDisallowedParent && getParent() != null) {
+                                getParent().requestDisallowInterceptTouchEvent(true);
+                                switchDisallowedParent = true;
+                            }
                             pressedSwitchView.setDragProgress(switchStartProgress + dx / AndroidUtilities.dp(24f));
                             return true;
                         }
@@ -2477,7 +2487,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
         if (!isEnabled()) {
             return false;
         }
-        if (disallowInterceptTouchEvents) {
+        if (disallowInterceptTouchEvents && e.getRawX() >= AndroidUtilities.dp(40)) {
             requestDisallowInterceptTouchEvent(this, true);
         }
         return onInterceptTouchListener != null && onInterceptTouchListener.onInterceptTouchEvent(e) || super.onInterceptTouchEvent(e);
@@ -3209,8 +3219,10 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
             if (event.getAction() == MotionEvent.ACTION_DOWN) {
                 x = event.getX();
                 y = event.getY();
-                onFocus = true;
-                parent.requestDisallowInterceptTouchEvent(true);
+                if (event.getRawX() >= AndroidUtilities.dp(40)) {
+                    onFocus = true;
+                    parent.requestDisallowInterceptTouchEvent(true);
+                }
             }
             if (event.getAction() == MotionEvent.ACTION_MOVE) {
                 float dx = (x - event.getX());
