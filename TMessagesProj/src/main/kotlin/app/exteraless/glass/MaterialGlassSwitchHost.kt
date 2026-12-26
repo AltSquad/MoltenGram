@@ -136,7 +136,7 @@ object MaterialGlassSwitchHost {
                 }
             }
         }
-        wrapper.addView(composeView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT))
+        wrapper.addView(composeView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         cell.clipChildren = false
         cell.addView(wrapper, createParams(legacySwitch))
         return wrapper
