@@ -3,6 +3,7 @@ package app.exteraless.glass
 import android.os.Build
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Box
@@ -36,6 +37,19 @@ object MaterialGlassRadioHost {
     }
 
     private val states = WeakHashMap<View, StateHolder>()
+
+    @JvmStatic
+    fun isActive(cell: FrameLayout): Boolean {
+        if (!LiquidGlassConfig.isMaterialGlassComposeEnabled() || Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            return false
+        }
+        val host = findHost(cell) ?: return false
+        if (host.visibility != View.VISIBLE || !host.isAttachedToWindow || host.width <= 0 || host.height <= 0) {
+            return false
+        }
+        val compose = (host as? ViewGroup)?.getChildAt(0) as? ComposeView ?: return false
+        return compose.isAttachedToWindow && compose.width > 0 && compose.height > 0
+    }
 
     @JvmStatic
     fun sync(cell: FrameLayout, legacyRadio: View?, selected: Boolean, visible: Boolean) {
@@ -89,9 +103,15 @@ object MaterialGlassRadioHost {
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     private fun createHost(cell: FrameLayout, legacyRadio: View): View {
         val state = StateHolder()
-        return ComposeView(cell.context).apply {
+        val wrapper = GlassGuardFrameLayout(cell.context).apply {
             tag = TAG
             states[this] = state
+            isClickable = false
+            isFocusable = false
+            clipChildren = false
+            clipToPadding = false
+        }
+        val composeView = ComposeView(cell.context).apply {
             isClickable = false
             isFocusable = false
             clipChildren = false
@@ -101,7 +121,7 @@ object MaterialGlassRadioHost {
                 val version = rememberGlassConfigVersion()
                 MoltenMaterialGlassTheme(version = version) {
                     val appearance = remember(version) {
-                        currentGlassAppearance(24.dp, isSwitch = true)
+                        currentGlassAppearance(24.dp)
                     }
                     val tintAlpha = remember(version) {
                         currentGlassTintAlpha().coerceAtLeast(0.62f)
@@ -119,28 +139,36 @@ object MaterialGlassRadioHost {
                     }
                 }
             }
-            cell.clipChildren = false
-            cell.addView(this, createParams(legacyRadio))
-            // RadioCell and DialogRadioCell skip super.onMeasure, so keep the Compose radio
-            // explicitly measured and centered over legacyRadio.
-            legacyRadio.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-                if (this.visibility == View.VISIBLE) {
-                    layoutHostFromLegacy(this, legacyRadio)
-                }
+        }
+        wrapper.addView(
+            composeView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                Gravity.CENTER,
+            ),
+        )
+        cell.clipChildren = false
+        cell.addView(wrapper, createParams(legacyRadio))
+        // RadioCell and DialogRadioCell skip super.onMeasure, so keep the Compose radio
+        // explicitly measured and centered over legacyRadio.
+        legacyRadio.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (wrapper.visibility == View.VISIBLE) {
+                layoutHostFromLegacy(wrapper, legacyRadio)
             }
-            val compose = this
-            compose.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-                override fun onViewAttachedToWindow(v: View) {
-                    v.post {
-                        if (compose.isAttachedToWindow && compose.visibility == View.VISIBLE) {
-                            layoutHostFromLegacy(compose, legacyRadio)
-                        }
+        }
+        composeView.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                v.post {
+                    if (v.isAttachedToWindow && wrapper.visibility == View.VISIBLE) {
+                        layoutHostFromLegacy(wrapper, legacyRadio)
                     }
                 }
+            }
 
-                override fun onViewDetachedFromWindow(v: View) = Unit
-            })
-        }
+            override fun onViewDetachedFromWindow(v: View) = Unit
+        })
+        return wrapper
     }
 
     private fun createParams(legacyRadio: View): FrameLayout.LayoutParams {
@@ -187,10 +215,13 @@ object MaterialGlassRadioHost {
         if (legacyRadio.width <= 0 || legacyRadio.height <= 0) {
             return
         }
-        if (!host.isAttachedToWindow
-            || host.windowToken == null
-            || !host.rootView.isAttachedToWindow
-            || (!ensureComposeOwners(host) && host.findViewTreeLifecycleOwner() == null)
+        val compose = (host as? ViewGroup)?.getChildAt(0) as? ComposeView
+        if (compose == null
+            || !host.isAttachedToWindow
+            || !compose.isAttachedToWindow
+            || compose.windowToken == null
+            || !compose.rootView.isAttachedToWindow
+            || (!ensureComposeOwners(compose) && compose.findViewTreeLifecycleOwner() == null)
         ) {
             if (!host.isLayoutRequested) {
                 host.requestLayout()
@@ -208,6 +239,7 @@ object MaterialGlassRadioHost {
             || host.top != t
             || host.right != l + sizePx
             || host.bottom != t + sizePx
+            || host.isLayoutRequested
         ) {
             host.measure(
                 View.MeasureSpec.makeMeasureSpec(sizePx, View.MeasureSpec.EXACTLY),

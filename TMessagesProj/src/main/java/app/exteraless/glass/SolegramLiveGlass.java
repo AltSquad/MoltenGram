@@ -217,7 +217,7 @@ public final class SolegramLiveGlass implements GlassSource, org.telegram.ui.Com
 
         @Nullable
         private Canvas begin(Canvas canvas) {
-            if (Build.VERSION.SDK_INT < 33 || recording || !attached || !available() || !canvas.isHardwareAccelerated() || GlassCaptureGuard.isCapturing) {
+            if (Build.VERSION.SDK_INT < 33 || recording || !attached || !available() || !canvas.isHardwareAccelerated() || GlassCaptureGuard.isCapturing()) {
                 return null;
             }
             final int w = view.getWidth(), h = view.getHeight();
@@ -902,7 +902,7 @@ public final class SolegramLiveGlass implements GlassSource, org.telegram.ui.Com
 
     @RequiresApi(33)
     private void drawLive(Canvas canvas, float left, float top, float right, float bottom) {
-        if (recordingBlur || GlassCaptureGuard.isCapturing) {
+        if (recordingBlur || GlassCaptureGuard.isCapturing()) {
             drawFallback(canvas, left, top, right, bottom);
             return;
         }

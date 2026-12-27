@@ -359,6 +359,7 @@
 <string name="SG_GlassMainHeaderInfo">Use Liquid Glass for top panels and the search bar in main chat list</string>
 <string name="SG_GlassFolders">Folder bar &amp; MD3 chips</string>
 <string name="SG_GlassFoldersInfo">Apply Liquid Glass to the folders panel (compatible with MD3 chips)</string>
+<string name="SG_MaterialGlassDemo">MaterialGlass Demo (Compose)</string>
 <string name="SG_MaterialGlassCompose">MaterialGlass (Compose)</string>
 <string name="SG_MaterialGlassComposeInfo">Real Compose MaterialGlass switches, sliders, checkboxes, radios, buttons, search, folder chips, segments, FAB menu, media controls, snackbars and bottom bar (Android 14+)</string>
 <string name="SG_GlassClarity">Appearance</string>

@@ -124,8 +124,9 @@ internal val GlassShaderSource = """
 
     float sceneHeight(float2 point) {
         float d = sceneSDF(point);
-        float t = clamp(d / bevelWidth, 0.0, 1.0);
-        return extrusion * sqrt(1.0 - (1.0 - t) * (1.0 - t));
+        float bw = max(bevelWidth, 1e-4);
+        float t = clamp(d / bw, 0.0, 1.0);
+        return extrusion * sqrt(max(1.0 - (1.0 - t) * (1.0 - t), 0.0));
     }
 
     float3 sceneNormal(float2 point) {
@@ -151,7 +152,7 @@ internal val GlassShaderSource = """
         // the four SDF passes sceneNormal takes. Same output as below.
         if (d > bevelWidth + eps) {
             half3 seen = background.eval(point).rgb;
-            return half4(mix(seen, half3(tint.rgb), tint.a), 1.0);
+            return mix(half4(0.0), half4(mix(seen, half3(tint.rgb), tint.a), 1.0), mask);
         }
 
         float3 n = sceneNormal(point);
@@ -172,7 +173,8 @@ internal val GlassShaderSource = """
         // Angled, mirrored rim lighting (0 when rimStrength == 0, branch-free for AdrenoVK AGSL).
         float fresnel = pow(max(1.0 - dot(n, viewDir), 1e-5), fresnelPower);
         float2 lightDir = float2(cos(lightAngle), sin(lightAngle));
-        float2 rimDir = normalize(n.xy + float2(1e-5, 0.0)); // adding epsilon nudge to avoid NaN
+        float l2 = dot(n.xy, n.xy);
+        float2 rimDir = l2 > 1e-8 ? n.xy * inversesqrt(l2) : float2(1.0, 0.0);
         float axis = dot(rimDir, lightDir);
         float directional = pow(max(abs(axis), 1e-5), rimSharpness);
         float rim = fresnel * (rimFloor + (1.0 - rimFloor) * directional) * rimStrength;
@@ -235,7 +237,7 @@ internal fun RuntimeShader.setGlassGeometryUniforms(shapes: List<GlassBounds>, o
 // How far past its shapes a glass surface can draw (the merge fillet) or
 // sample (refraction, aberration, blur), in px. A surface's backdrop must
 // cover its shapes grown by this much to never sample past its own edge.
-internal fun glassSampleReach(
+fun glassSampleReach(
     appearance: GlassAppearance,
     mergeRadiusPx: Float,
     blurRadiusPx: Float,

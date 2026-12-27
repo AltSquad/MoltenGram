@@ -79,6 +79,7 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
     public static final int ID_GLASS_MAIN_HEADER = 17;
     public static final int ID_GLASS_FOLDERS = 18;
     public static final int ID_STYLE_PRESET = 19;
+    public static final int ID_MATERIAL_GLASS_DEMO = 20;
     public static final int ID_MATERIAL_GLASS_COMPOSE = 21;
 
     private static final int ID_SLIDER_CLARITY = 110;
@@ -524,6 +525,8 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
         if (Build.VERSION.SDK_INT >= 34) {
             items.add(UItem.asCheck(ID_MATERIAL_GLASS_COMPOSE, getString(R.string.SG_MaterialGlassCompose))
                     .setChecked(LiquidGlassConfig.materialGlassCompose));
+            items.add(UItem.asButton(ID_MATERIAL_GLASS_DEMO, R.drawable.msg_photo_blur,
+                    getString(R.string.SG_MaterialGlassDemo)));
         }
         items.add(UItem.asCheck(ID_GLASS_ON, getString(R.string.SG_Glass))
                 .setChecked(LiquidGlassConfig.glassOn));
@@ -546,6 +549,13 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
                 UiStylePresetHelper.dispatchLiveStyleRefresh(this);
                 refreshList();
                 break;
+            case ID_MATERIAL_GLASS_DEMO: {
+                Activity activity = getParentActivity();
+                if (activity != null && Build.VERSION.SDK_INT >= 34) {
+                    activity.startActivity(new Intent(activity, app.exteraless.glass.MaterialGlassShowcaseActivity.class));
+                }
+                break;
+            }
             case ID_GLASS_ON:
                 LiquidGlassConfig.putBoolean("glassOn", !LiquidGlassConfig.glassOn);
                 UiStylePresetHelper.dispatchLiveStyleRefresh(this);

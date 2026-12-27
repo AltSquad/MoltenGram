@@ -1,8 +1,10 @@
 package app.exteraless.glass
 
 import android.os.Build
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -61,7 +63,8 @@ object MaterialGlassTabsHost {
     )
 
     class Controller internal constructor(
-        val view: ComposeView,
+        val view: View,
+        private val composeView: ComposeView,
         private val tabs: MutableState<List<TabEntry>>,
         private val selectedPosition: MutableIntState,
         private val extraBottomInsetPx: MutableIntState,
@@ -93,11 +96,13 @@ object MaterialGlassTabsHost {
         }
 
         fun invalidateBackdrop() {
-            backdropTick.intValue++
+            backdropTick.intValue = if (backdropTick.intValue == Int.MAX_VALUE) 0 else backdropTick.intValue + 1
+            composeView.invalidate()
             view.invalidate()
         }
 
         fun invalidateBackdropSoft() {
+            composeView.invalidate()
             view.invalidate()
         }
     }
@@ -124,6 +129,12 @@ object MaterialGlassTabsHost {
         val themeVersionState = mutableIntStateOf(0)
         val backdropTickState = mutableIntStateOf(0)
 
+        val wrapper = GlassGuardFrameLayout(parent.context).apply {
+            clipChildren = false
+            clipToPadding = false
+            isClickable = false
+            isFocusable = false
+        }
         val composeView = ComposeView(parent.context).apply {
             clipChildren = false
             clipToPadding = false
@@ -214,7 +225,15 @@ object MaterialGlassTabsHost {
                 }
             }
         }
-        return Controller(composeView, tabsState, selectedState, extraInsetState, themeVersionState, backdropTickState)
+        wrapper.addView(
+            composeView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                Gravity.FILL,
+            ),
+        )
+        return Controller(wrapper, composeView, tabsState, selectedState, extraInsetState, themeVersionState, backdropTickState)
     }
 
     @Composable

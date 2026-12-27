@@ -56,10 +56,11 @@ object MaterialGlassButtonHost {
             return false
         }
         val host = findHost(button) ?: return false
-        return host.visibility == View.VISIBLE
-            && host.isAttachedToWindow
-            && host.width > 0
-            && host.height > 0
+        if (host.visibility != View.VISIBLE || !host.isAttachedToWindow || host.width <= 0 || host.height <= 0) {
+            return false
+        }
+        val compose = (host as? ViewGroup)?.getChildAt(0) as? ComposeView ?: return false
+        return compose.isAttachedToWindow && compose.width > 0 && compose.height > 0
     }
 
     @JvmStatic
@@ -106,10 +107,13 @@ object MaterialGlassButtonHost {
             || host.measuredHeight != ph
             || host.isLayoutRequested
         ) {
-            if (!host.isAttachedToWindow
-                || host.windowToken == null
-                || !host.rootView.isAttachedToWindow
-                || (!ensureComposeOwners(host) && host.findViewTreeLifecycleOwner() == null)
+            val compose = (host as? ViewGroup)?.getChildAt(0) as? ComposeView
+            if (compose == null
+                || !host.isAttachedToWindow
+                || !compose.isAttachedToWindow
+                || compose.windowToken == null
+                || !compose.rootView.isAttachedToWindow
+                || (!ensureComposeOwners(compose) && compose.findViewTreeLifecycleOwner() == null)
             ) {
                 if (!host.isLayoutRequested) {
                     host.requestLayout()
@@ -137,9 +141,15 @@ object MaterialGlassButtonHost {
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     private fun createHost(button: FrameLayout): View {
         val state = StateHolder()
-        return ComposeView(button.context).apply {
+        val wrapper = GlassGuardFrameLayout(button.context).apply {
             tag = TAG
             states[this] = state
+            isClickable = false
+            isFocusable = false
+            clipChildren = false
+            clipToPadding = false
+        }
+        val composeView = ComposeView(button.context).apply {
             isClickable = false
             isFocusable = false
             clipChildren = false
@@ -150,7 +160,7 @@ object MaterialGlassButtonHost {
                 MoltenMaterialGlassTheme(version = version) {
                     val buttonSize = if (state.compact.value) GlassButtonSize.ExtraSmall else GlassButtonSize.Small
                     val appearance = remember(version, buttonSize) {
-                        currentGlassAppearance(buttonSize.height, isSwitch = true)
+                        currentGlassAppearance(buttonSize.height)
                     }
                     val isAccent = state.filled.value && !state.neutral.value
                     val tintAlpha = remember(version, isAccent) {
@@ -201,36 +211,44 @@ object MaterialGlassButtonHost {
                     }
                 }
             }
-            button.clipChildren = false
-            button.addView(
-                this,
-                FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    Gravity.CENTER,
-                ),
-            )
-            button.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-                if (this.visibility == View.VISIBLE) {
-                    val h = button.height
-                    state.compact.value = h in 1..AndroidUtilities.dp(36f)
-                    ensureSizedToParent(button, this)
-                }
+        }
+        wrapper.addView(
+            composeView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                Gravity.CENTER,
+            ),
+        )
+        button.clipChildren = false
+        button.addView(
+            wrapper,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                Gravity.CENTER,
+            ),
+        )
+        button.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (wrapper.visibility == View.VISIBLE) {
+                val h = button.height
+                state.compact.value = h in 1..AndroidUtilities.dp(36f)
+                ensureSizedToParent(button, wrapper)
             }
-            val compose = this
-            compose.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-                override fun onViewAttachedToWindow(v: View) {
-                    v.post {
-                        if (compose.isAttachedToWindow && compose.visibility == View.VISIBLE) {
-                            val h = button.height
-                            state.compact.value = h in 1..AndroidUtilities.dp(36f)
-                            ensureSizedToParent(button, compose)
-                        }
+        }
+        composeView.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                v.post {
+                    if (v.isAttachedToWindow && wrapper.visibility == View.VISIBLE) {
+                        val h = button.height
+                        state.compact.value = h in 1..AndroidUtilities.dp(36f)
+                        ensureSizedToParent(button, wrapper)
                     }
                 }
+            }
 
-                override fun onViewDetachedFromWindow(v: View) = Unit
-            })
-        }
+            override fun onViewDetachedFromWindow(v: View) = Unit
+        })
+        return wrapper
     }
 }

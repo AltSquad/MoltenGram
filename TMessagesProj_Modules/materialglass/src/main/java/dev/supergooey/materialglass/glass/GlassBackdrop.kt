@@ -73,6 +73,8 @@ private class CapturedGlassBackdrop(
 
     override fun createSurface(): GlassBackdrop.Surface = object : GlassBackdrop.Surface {
         private val layer = graphicsContext.createGraphicsLayer()
+        private var cachedEffect: RenderEffect? = null
+        private var cachedComposeEffect: androidx.compose.ui.graphics.RenderEffect? = null
 
         override fun DrawScope.draw(bounds: IntRect, effect: RenderEffect) {
             val left = bounds.left.toFloat()
@@ -80,11 +82,23 @@ private class CapturedGlassBackdrop(
             layer.record(size = bounds.size) {
                 translate(-left, -top) { drawLayer(contentLayer) }
             }
-            layer.renderEffect = effect.asComposeRenderEffect()
+            val composeEffect = if (cachedEffect === effect && cachedComposeEffect != null) {
+                cachedComposeEffect!!
+            } else {
+                effect.asComposeRenderEffect().also {
+                    cachedEffect = effect
+                    cachedComposeEffect = it
+                }
+            }
+            layer.renderEffect = composeEffect
             translate(left, top) { drawLayer(layer) }
         }
 
-        override fun release() = graphicsContext.releaseGraphicsLayer(layer)
+        override fun release() {
+            cachedEffect = null
+            cachedComposeEffect = null
+            graphicsContext.releaseGraphicsLayer(layer)
+        }
     }
 
     override fun release() = graphicsContext.releaseGraphicsLayer(contentLayer)

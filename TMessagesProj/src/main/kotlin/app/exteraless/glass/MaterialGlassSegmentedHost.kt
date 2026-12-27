@@ -3,7 +3,9 @@ package app.exteraless.glass
 import android.os.Build
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
+import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -57,6 +59,19 @@ object MaterialGlassSegmentedHost {
     }
 
     @JvmStatic
+    fun isActive(host: FrameLayout): Boolean {
+        if (!LiquidGlassConfig.isMaterialGlassComposeEnabled() || Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            return false
+        }
+        val wrapper = findHost(host) ?: return false
+        if (wrapper.visibility != View.VISIBLE || !wrapper.isAttachedToWindow || wrapper.width <= 0 || wrapper.height <= 0) {
+            return false
+        }
+        val compose = (wrapper as? ViewGroup)?.getChildAt(0) as? ComposeView ?: return false
+        return compose.isAttachedToWindow && compose.width > 0 && compose.height > 0
+    }
+
+    @JvmStatic
     @JvmOverloads
     fun sync(
         host: FrameLayout,
@@ -96,7 +111,41 @@ object MaterialGlassSegmentedHost {
             null
         }
         wrapper.visibility = View.VISIBLE
+        ensureSizedToParent(host, wrapper)
         return true
+    }
+
+    private fun ensureSizedToParent(parent: ViewGroup, wrapper: View) {
+        val pw = parent.width
+        val ph = parent.height
+        if (pw <= 0 || ph <= 0) {
+            return
+        }
+        if (wrapper.width != pw
+            || wrapper.height != ph
+            || wrapper.measuredWidth != pw
+            || wrapper.measuredHeight != ph
+            || wrapper.isLayoutRequested
+        ) {
+            val compose = (wrapper as? ViewGroup)?.getChildAt(0) as? ComposeView
+            if (compose == null
+                || !wrapper.isAttachedToWindow
+                || !compose.isAttachedToWindow
+                || compose.windowToken == null
+                || !compose.rootView.isAttachedToWindow
+                || (!ensureComposeOwners(compose) && compose.findViewTreeLifecycleOwner() == null)
+            ) {
+                if (!wrapper.isLayoutRequested) {
+                    wrapper.requestLayout()
+                }
+                return
+            }
+            wrapper.measure(
+                View.MeasureSpec.makeMeasureSpec(pw, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(ph, View.MeasureSpec.EXACTLY),
+            )
+            wrapper.layout(0, 0, pw, ph)
+        }
     }
 
     @JvmStatic
@@ -216,6 +265,17 @@ object MaterialGlassSegmentedHost {
             }
         }
         wrapper.addView(composeView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER))
+        composeView.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                v.post {
+                    if (v.isAttachedToWindow && wrapper.visibility == View.VISIBLE) {
+                        ensureSizedToParent(parent, wrapper)
+                    }
+                }
+            }
+
+            override fun onViewDetachedFromWindow(v: View) = Unit
+        })
         parent.addView(wrapper, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER))
         return wrapper
     }

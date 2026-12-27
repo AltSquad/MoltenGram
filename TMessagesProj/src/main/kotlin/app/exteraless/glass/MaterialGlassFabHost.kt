@@ -52,6 +52,7 @@ import dev.supergooey.materialglass.components.GlassFabMenuDefaults
 import dev.supergooey.materialglass.components.GlassFabMenuItem
 import dev.supergooey.materialglass.components.GlassFabSize
 import dev.supergooey.materialglass.glass.GlassScope
+import dev.supergooey.materialglass.glass.glassSampleReach
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.ui.ActionBar.Theme
 
@@ -239,7 +240,10 @@ object MaterialGlassFabHost {
                         currentGlassTintAlpha().coerceIn(0.32f, 0.85f)
                     }
                     val density = LocalDensity.current
-                    val fabClipPx = with(density) { (fabSize.containerSize + 48.dp).toPx() }
+                    val fabClipPx = with(density) {
+                        val capPadPx = glassSampleReach(appearance, 0f, appearance.blurRadius.toPx())
+                        fabSize.containerSize.toPx() + capPadPx
+                    }
                     val items = actionsState.value
                     val open = expandedState.value
                     val scrimInteraction = remember { MutableInteractionSource() }
@@ -306,12 +310,13 @@ object MaterialGlassFabHost {
                                             && this@apply.rootView.isAttachedToWindow
                                             && root.width > 0
                                             && root.height > 0
+                                            && !root.hasWindowBoundContent()
                                         ) {
                                             this@apply.getLocationInWindow(locView)
                                             root.getLocationInWindow(locRoot)
                                             val dx = (locRoot[0] - locView[0]).toFloat()
                                             val dy = (locRoot[1] - locView[1]).toFloat()
-                                            GlassCaptureGuard.isCapturing = true
+                                            GlassCaptureGuard.enter()
                                             val saveCount = nc.save()
                                             try {
                                                 nc.clipRect(capLeft, capTop, capLeft + capW, capTop + capH)
@@ -319,7 +324,7 @@ object MaterialGlassFabHost {
                                                 root.draw(nc)
                                             } finally {
                                                 nc.restoreToCount(saveCount)
-                                                GlassCaptureGuard.isCapturing = false
+                                                GlassCaptureGuard.exit()
                                             }
                                         }
                                     },

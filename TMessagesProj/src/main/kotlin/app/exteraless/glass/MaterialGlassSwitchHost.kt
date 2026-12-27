@@ -42,6 +42,19 @@ object MaterialGlassSwitchHost {
     private val states = WeakHashMap<View, StateHolder>()
 
     @JvmStatic
+    fun isActive(cell: FrameLayout): Boolean {
+        if (!LiquidGlassConfig.isMaterialGlassComposeEnabled() || Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            return false
+        }
+        val host = findHost(cell) ?: return false
+        if (host.visibility != View.VISIBLE || !host.isAttachedToWindow || host.width <= 0 || host.height <= 0) {
+            return false
+        }
+        val compose = (host as? ViewGroup)?.getChildAt(0) as? ComposeView ?: return false
+        return compose.isAttachedToWindow && compose.width > 0 && compose.height > 0
+    }
+
+    @JvmStatic
     fun sync(cell: FrameLayout, legacySwitch: Switch?, visible: Boolean) {
         if (legacySwitch == null) {
             return

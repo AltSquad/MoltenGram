@@ -87,7 +87,9 @@ internal val InlineGlassShaderSource = """
         color = tint + color * (1.0 - tint.a);
 
         if (shadeStrength > 0.001 || rimStrength > 0.001) {
-            float axis = dot(normalize(n.xy + float2(1.0e-5, 0.0)), LIGHT);
+            float l2 = dot(n.xy, n.xy);
+            float2 rimDir = l2 > 1e-8 ? n.xy * inversesqrt(l2) : float2(1.0, 0.0);
+            float axis = dot(rimDir, LIGHT);
             float directional = axis * axis * axis * axis;
             float tilt = 1.0 - n.z;
             if (shadeStrength > 0.001) {

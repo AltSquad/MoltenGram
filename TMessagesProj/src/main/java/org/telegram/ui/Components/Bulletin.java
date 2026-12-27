@@ -517,11 +517,36 @@ public class Bulletin {
                 this::hide
         );
         if (composeSnackbar != null) {
-            layout.setVisibility(View.INVISIBLE);
-            parentLayout.addView(composeSnackbar.getView(), app.exteraless.glass.MaterialGlassSnackbarHost.defaultParams());
+            final app.exteraless.glass.MaterialGlassSnackbarHost.Controller ctrl = composeSnackbar;
+            final View snackView = ctrl.getView();
+            final Layout targetLayout = layout;
+            parentLayout.addView(snackView, app.exteraless.glass.MaterialGlassSnackbarHost.defaultParams());
             int bottomOff = currentDelegate != null ? currentDelegate.getBottomOffset(tag) : currentBottomOffset;
-            composeSnackbar.getView().setTranslationY(-bottomOff);
-            composeSnackbar.show(messageText.toString(), actionLabel);
+            snackView.setTranslationY(-bottomOff);
+            ctrl.show(messageText.toString(), actionLabel);
+            final Runnable hideLegacyWhenReady = () -> {
+                if (composeSnackbar == ctrl && snackView.isAttachedToWindow() && snackView.getWidth() > 0 && snackView.getHeight() > 0) {
+                    targetLayout.setVisibility(View.INVISIBLE);
+                }
+            };
+            if (snackView.isAttachedToWindow() && snackView.getWidth() > 0 && snackView.getHeight() > 0) {
+                hideLegacyWhenReady.run();
+            } else {
+                snackView.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+                    @Override
+                    public void onLayoutChange(View v, int left, int top, int right, int bottom, int oldLeft, int oldTop, int oldRight, int oldBottom) {
+                        if (composeSnackbar != ctrl) {
+                            v.removeOnLayoutChangeListener(this);
+                            return;
+                        }
+                        if (v.isAttachedToWindow() && v.getWidth() > 0 && v.getHeight() > 0) {
+                            v.removeOnLayoutChangeListener(this);
+                            targetLayout.setVisibility(View.INVISIBLE);
+                        }
+                    }
+                });
+                snackView.post(hideLegacyWhenReady);
+            }
         }
     }
 

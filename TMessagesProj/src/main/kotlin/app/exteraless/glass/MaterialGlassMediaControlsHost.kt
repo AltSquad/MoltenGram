@@ -48,7 +48,8 @@ import org.telegram.ui.ActionBar.Theme
 object MaterialGlassMediaControlsHost {
 
     class TransportController internal constructor(
-        val view: ComposeView,
+        val view: View,
+        private val composeView: ComposeView,
         private val playing: MutableState<Boolean>,
         private val backdropTick: MutableIntState,
     ) {
@@ -57,17 +58,26 @@ object MaterialGlassMediaControlsHost {
         }
 
         fun invalidateBackdrop() {
-            backdropTick.intValue++
+            backdropTick.intValue = if (backdropTick.intValue == Int.MAX_VALUE) 0 else backdropTick.intValue + 1
+            composeView.invalidate()
             view.invalidate()
         }
     }
 
     class MiniButtonsController internal constructor(
-        val view: ComposeView,
+        val view: View,
+        private val composeView: ComposeView,
         private val playing: MutableState<Boolean>,
+        private val backdropTick: MutableIntState,
     ) {
         fun updatePlaying(isPlaying: Boolean) {
             playing.value = isPlaying
+        }
+
+        fun invalidateBackdrop() {
+            backdropTick.intValue = if (backdropTick.intValue == Int.MAX_VALUE) 0 else backdropTick.intValue + 1
+            composeView.invalidate()
+            view.invalidate()
         }
     }
 
@@ -124,6 +134,13 @@ object MaterialGlassMediaControlsHost {
         }
         val playingState = mutableStateOf(false)
         val backdropTick = mutableIntStateOf(0)
+        val wrapper = GlassGuardFrameLayout(parent.context).apply {
+            clipChildren = false
+            clipToPadding = false
+            elevation = 0f
+            outlineProvider = null
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        }
         val composeView = ComposeView(parent.context).apply {
             clipChildren = false
             clipToPadding = false
@@ -197,7 +214,15 @@ object MaterialGlassMediaControlsHost {
                 }
             }
         }
-        return TransportController(composeView, playingState, backdropTick)
+        wrapper.addView(
+            composeView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                Gravity.CENTER,
+            ),
+        )
+        return TransportController(wrapper, composeView, playingState, backdropTick)
     }
 
     @JvmStatic
@@ -212,6 +237,14 @@ object MaterialGlassMediaControlsHost {
             return null
         }
         val playingState = mutableStateOf(false)
+        val backdropTick = mutableIntStateOf(0)
+        val wrapper = GlassGuardFrameLayout(parent.context).apply {
+            clipChildren = false
+            clipToPadding = false
+            elevation = 0f
+            outlineProvider = null
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        }
         val composeView = ComposeView(parent.context).apply {
             clipChildren = false
             clipToPadding = false
@@ -243,6 +276,10 @@ object MaterialGlassMediaControlsHost {
                         GlassCapturedBackdrop(
                             hostView = this@apply,
                             backdropRoot = backdropRoot,
+                            modifier = Modifier.drawBehind {
+                                @Suppress("UNUSED_EXPRESSION")
+                                backdropTick.intValue
+                            },
                             fallbackColorProvider = {
                                 Theme.getColor(Theme.key_windowBackgroundWhite)
                             },
@@ -290,7 +327,15 @@ object MaterialGlassMediaControlsHost {
                 }
             }
         }
-        return MiniButtonsController(composeView, playingState)
+        wrapper.addView(
+            composeView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER,
+            ),
+        )
+        return MiniButtonsController(wrapper, composeView, playingState, backdropTick)
     }
 
     @JvmStatic

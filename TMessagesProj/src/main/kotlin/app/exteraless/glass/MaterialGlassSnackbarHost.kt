@@ -10,11 +10,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.ComposeView
@@ -32,20 +35,29 @@ import org.telegram.ui.ActionBar.Theme
 object MaterialGlassSnackbarHost {
 
     class Controller internal constructor(
-        val view: ComposeView,
+        val view: View,
+        private val composeView: ComposeView,
         private val visible: MutableState<Boolean>,
         private val message: MutableState<String>,
         private val actionLabel: MutableState<String?>,
+        private val backdropTick: MutableIntState,
     ) {
         fun show(text: String, action: String?) {
             view.visibility = View.VISIBLE
             message.value = text
             actionLabel.value = action
             visible.value = true
+            invalidateBackdrop()
         }
 
         fun hide() {
             visible.value = false
+        }
+
+        fun invalidateBackdrop() {
+            backdropTick.intValue = if (backdropTick.intValue == Int.MAX_VALUE) 0 else backdropTick.intValue + 1
+            composeView.invalidate()
+            view.invalidate()
         }
 
         fun detach() {
@@ -78,6 +90,15 @@ object MaterialGlassSnackbarHost {
         val visibleState = mutableStateOf(false)
         val messageState = mutableStateOf(msg)
         val actionState = mutableStateOf<String?>(initialActionLabel?.toString()?.trim()?.takeIf { it.isNotEmpty() })
+        val backdropTick = mutableIntStateOf(0)
+
+        val wrapper = GlassGuardFrameLayout(parent.context).apply {
+            clipChildren = false
+            clipToPadding = false
+            elevation = 0f
+            isClickable = false
+            isFocusable = false
+        }
 
         val composeView = ComposeView(parent.context).apply {
             clipChildren = false
@@ -120,12 +141,14 @@ object MaterialGlassSnackbarHost {
                         appearance = appearance,
                         drawBackdropToScreen = false,
                     ) {
-                        if (visibleState.value) {
-                            GlassCapturedBackdrop(
-                                hostView = this@apply,
-                                backdropRoot = backdropRoot,
-                            )
-                        }
+                        GlassCapturedBackdrop(
+                            hostView = this@apply,
+                            backdropRoot = backdropRoot,
+                            modifier = Modifier.drawBehind {
+                                @Suppress("UNUSED_EXPRESSION")
+                                backdropTick.intValue
+                            },
+                        )
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -150,7 +173,15 @@ object MaterialGlassSnackbarHost {
                 }
             }
         }
-        return Controller(composeView, visibleState, messageState, actionState)
+        wrapper.addView(
+            composeView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
+            ),
+        )
+        return Controller(wrapper, composeView, visibleState, messageState, actionState, backdropTick)
     }
 
     @JvmStatic

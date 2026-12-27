@@ -5,9 +5,12 @@ import android.content.ContextWrapper
 import android.graphics.Canvas
 import android.os.Build
 import android.view.MotionEvent
+import android.view.SurfaceView
+import android.view.TextureView
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.webkit.WebView
 import android.widget.FrameLayout
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Spacer
@@ -185,13 +188,55 @@ internal class TouchLockFrameLayout(
 }
 
 /**
- * Process-wide re-entrancy guard shared by every [GlassCapturedBackdrop] and custom overlay draw
- * so capturing `viewPager` / `fragmentView` never recurses into nested Compose glass hosts.
+ * Lightweight wrapper that skips drawing nested Compose glass hosts while a backdrop capture is
+ * active on the current thread.
+ */
+internal class GlassGuardFrameLayout(context: Context) : FrameLayout(context) {
+    override fun dispatchDraw(canvas: Canvas) {
+        if (GlassCaptureGuard.isCapturing) return
+        super.dispatchDraw(canvas)
+    }
+}
+
+/**
+ * Thread-local depth counter re-entrancy guard shared by every [GlassCapturedBackdrop] and custom
+ * overlay draw so capturing `viewPager` / `fragmentView` never recurses into nested Compose glass
+ * hosts.
  */
 object GlassCaptureGuard {
-    @JvmField
-    @Volatile
-    var isCapturing: Boolean = false
+    private val depth = object : ThreadLocal<Int>() {
+        override fun initialValue(): Int = 0
+    }
+
+    @JvmStatic
+    @get:JvmName("isCapturing")
+    val isCapturing: Boolean
+        get() = (depth.get() ?: 0) > 0
+
+    @JvmStatic
+    fun enter() {
+        depth.set((depth.get() ?: 0) + 1)
+    }
+
+    @JvmStatic
+    fun exit() {
+        val next = (depth.get() ?: 0) - 1
+        depth.set(if (next > 0) next else 0)
+    }
+}
+
+internal fun View.hasWindowBoundContent(maxDepth: Int = 6, maxNodes: Int = 96): Boolean {
+    val visited = IntArray(1)
+    fun scan(v: View, depth: Int): Boolean {
+        if (visited[0]++ >= maxNodes || v.visibility != View.VISIBLE) return false
+        if (v is SurfaceView || v is TextureView || v is WebView) return true
+        if (depth >= maxDepth || v !is ViewGroup) return false
+        for (i in 0 until v.childCount) {
+            if (scan(v.getChildAt(i), depth + 1)) return true
+        }
+        return false
+    }
+    return scan(this, 0)
 }
 
 /**
@@ -230,12 +275,13 @@ internal fun GlassScope.GlassCapturedBackdrop(
                     && hostView.rootView.isAttachedToWindow
                     && root.width > 0
                     && root.height > 0
+                    && !root.hasWindowBoundContent()
                 ) {
                     hostView.getLocationInWindow(locView)
                     root.getLocationInWindow(locRoot)
                     val dx = (locRoot[0] - locView[0]).toFloat()
                     val dy = (locRoot[1] - locView[1]).toFloat()
-                    GlassCaptureGuard.isCapturing = true
+                    GlassCaptureGuard.enter()
                     val saveCount = nc.save()
                     try {
                         nc.clipRect(0f, 0f, size.width, size.height)
@@ -243,7 +289,7 @@ internal fun GlassScope.GlassCapturedBackdrop(
                         root.draw(nc)
                     } finally {
                         nc.restoreToCount(saveCount)
-                        GlassCaptureGuard.isCapturing = false
+                        GlassCaptureGuard.exit()
                     }
                 }
             },

@@ -1,5 +1,6 @@
 package dev.supergooey.materialglass.glass
 
+import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -236,6 +237,9 @@ private fun GlassElementNode.memberIn(root: LayoutCoordinates, density: Density)
  */
 private class GlassBatchRenderer(private val surface: GlassBackdrop.Surface) {
     private val shader = RuntimeShader(GlassShaderSource)
+    private var cachedShader: RuntimeShader? = null
+    private var cachedBlurRadiusPx: Float = Float.NaN
+    private var cachedRenderEffect: RenderEffect? = null
 
     fun DrawScope.draw(batch: GlassBatch, appearance: GlassAppearance, scopeBounds: IntRect) {
         // The group's radius is every member's floor.
@@ -253,10 +257,23 @@ private class GlassBatchRenderer(private val surface: GlassBackdrop.Surface) {
 
         shader.setGlassAppearanceUniforms(this, appearance)
         shader.setGlassGeometryUniforms(shapes, Offset(bounds.left.toFloat(), bounds.top.toFloat()))
-        with(surface) { draw(bounds, glassRenderEffect(shader, blurRadiusPx)) }
+        val effect = if (cachedShader === shader && cachedBlurRadiusPx == blurRadiusPx && cachedRenderEffect != null) {
+            cachedRenderEffect!!
+        } else {
+            glassRenderEffect(shader, blurRadiusPx).also {
+                cachedShader = shader
+                cachedBlurRadiusPx = blurRadiusPx
+                cachedRenderEffect = it
+            }
+        }
+        with(surface) { draw(bounds, effect) }
     }
 
-    fun release() = surface.release()
+    fun release() {
+        cachedShader = null
+        cachedRenderEffect = null
+        surface.release()
+    }
 }
 
 private fun Rect.union(other: Rect) = Rect(
