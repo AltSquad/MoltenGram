@@ -235,7 +235,13 @@ fun GlassScope.GlassSegmentedControl(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .inlineGlass(d.PillAppearance) {
+                    .inlineGlass(
+                        d.PillAppearance.copy(
+                            rimStrength = appearance.rimStrength,
+                            rimFloor = appearance.rimFloor,
+                            shadeStrength = appearance.shadeStrength,
+                        ),
+                    ) {
                         corners = GlassCorners(press.corner(pillHeight / 2, pillHeight))
                         scale = press.scale
                         tint = pillColor

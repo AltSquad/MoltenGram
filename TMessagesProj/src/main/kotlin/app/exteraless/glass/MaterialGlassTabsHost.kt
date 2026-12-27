@@ -42,6 +42,7 @@ import dev.supergooey.materialglass.components.GlassBadgeDefaults
 import dev.supergooey.materialglass.components.GlassFloatingToolbarDefaults
 import dev.supergooey.materialglass.components.GlassHorizontalFloatingToolbar
 import dev.supergooey.materialglass.components.GlassToolbarItem
+import dev.supergooey.materialglass.glass.GlassAppearance
 import dev.supergooey.materialglass.glass.GlassScope
 import org.telegram.ui.ActionBar.Theme
 
@@ -147,6 +148,9 @@ object MaterialGlassTabsHost {
                     val appearance = remember(version) {
                         currentGlassAppearance(GlassFloatingToolbarDefaults.PillHeight)
                     }
+                    val badgeAppearance = remember(version) {
+                        currentGlassAppearance(18.dp, isSwitch = true)
+                    }
                     val tintAlpha = remember(version) {
                         currentGlassTintAlpha()
                     }
@@ -215,7 +219,7 @@ object MaterialGlassTabsHost {
                                             selectedContentColor = selectedIconColor,
                                             contentColor = unselectedContentColor,
                                         ) {
-                                            ToolbarIcon(entry)
+                                            ToolbarIcon(entry, badgeAppearance)
                                         }
                                     }
                                 }
@@ -229,15 +233,15 @@ object MaterialGlassTabsHost {
             composeView,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                Gravity.FILL,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM,
             ),
         )
         return Controller(wrapper, composeView, tabsState, selectedState, extraInsetState, themeVersionState, backdropTickState)
     }
 
     @Composable
-    private fun GlassScope.ToolbarIcon(entry: TabEntry) {
+    private fun GlassScope.ToolbarIcon(entry: TabEntry, badgeAppearance: GlassAppearance) {
         val icon = iconForIndex(entry.index)
         val scheme = MaterialTheme.colorScheme
         if (entry.badgeCount > 0) {
@@ -250,6 +254,7 @@ object MaterialGlassTabsHost {
                             containerColor = scheme.primary,
                             contentColor = scheme.onPrimary,
                         ),
+                        appearance = badgeAppearance,
                         tintAlpha = 0.96f,
                     )
                 },

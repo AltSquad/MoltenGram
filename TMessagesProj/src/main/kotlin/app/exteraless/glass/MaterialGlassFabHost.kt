@@ -242,7 +242,8 @@ object MaterialGlassFabHost {
                     val density = LocalDensity.current
                     val fabClipPx = with(density) {
                         val capPadPx = glassSampleReach(appearance, 0f, appearance.blurRadius.toPx())
-                        fabSize.containerSize.toPx() + capPadPx
+                        (fabSize.containerSize.toPx() + 24.dp.toPx() + capPadPx)
+                            .coerceAtLeast(104.dp.toPx())
                     }
                     val items = actionsState.value
                     val open = expandedState.value

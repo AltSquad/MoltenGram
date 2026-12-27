@@ -238,7 +238,13 @@ fun GlassScope.GlassSwitch(
                         placeable.placeRelative(left, top)
                     }
                 }
-                .inlineGlass(d.ThumbAppearance) {
+                .inlineGlass(
+                    d.ThumbAppearance.copy(
+                        rimStrength = appearance.rimStrength,
+                        rimFloor = appearance.rimFloor,
+                        shadeStrength = appearance.shadeStrength,
+                    ),
+                ) {
                     val clear = maxOf(GlassMotion.bell(edges.center), press.press.value.coerceIn(0f, 1f))
                     corners = GlassCorners(press.corner(d.ThumbSize / 2, d.ThumbSize))
                     scale = press.scale

@@ -5,8 +5,6 @@ import android.content.ContextWrapper
 import android.graphics.Canvas
 import android.os.Build
 import android.view.MotionEvent
-import android.view.SurfaceView
-import android.view.TextureView
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
@@ -229,7 +227,7 @@ internal fun View.hasWindowBoundContent(maxDepth: Int = 6, maxNodes: Int = 96): 
     val visited = IntArray(1)
     fun scan(v: View, depth: Int): Boolean {
         if (visited[0]++ >= maxNodes || v.visibility != View.VISIBLE) return false
-        if (v is SurfaceView || v is TextureView || v is WebView) return true
+        if (v is WebView) return true
         if (depth >= maxDepth || v !is ViewGroup) return false
         for (i in 0 until v.childCount) {
             if (scan(v.getChildAt(i), depth + 1)) return true

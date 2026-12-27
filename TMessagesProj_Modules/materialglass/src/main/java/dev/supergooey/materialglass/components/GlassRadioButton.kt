@@ -163,7 +163,13 @@ fun GlassScope.GlassRadioButton(
         Box(
             Modifier
                 .requiredSize(d.BeadSize)
-                .inlineGlass(d.BeadAppearance) {
+                .inlineGlass(
+                    d.BeadAppearance.copy(
+                        rimStrength = appearance.rimStrength,
+                        rimFloor = appearance.rimFloor,
+                        shadeStrength = appearance.shadeStrength,
+                    ),
+                ) {
                     corners = GlassCorners(d.BeadSize / 2)
                     scale = chosen.value.coerceAtLeast(0f) * press.scale
                     tint = beadColor
