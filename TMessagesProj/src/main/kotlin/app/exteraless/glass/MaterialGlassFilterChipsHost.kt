@@ -7,14 +7,24 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.lifecycle.findViewTreeLifecycleOwner
+import androidx.recyclerview.widget.RecyclerView
 import androidx.annotation.DrawableRes
 import androidx.annotation.RequiresApi
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -32,6 +42,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
@@ -43,9 +55,13 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.exteraless.appearance.AppearanceConfig
+import app.exteraless.appearance.Md3ChipTabHelper
 import dev.supergooey.materialglass.components.GlassChipDefaults
 import dev.supergooey.materialglass.components.GlassFilterChip
+import dev.supergooey.materialglass.glass.GlassCorners
 import dev.supergooey.materialglass.glass.GlassScope
 import dev.supergooey.materialglass.glass.InlineGlass
 import org.telegram.messenger.AndroidUtilities
@@ -75,9 +91,116 @@ object MaterialGlassFilterChipsHost {
         val selectedId: MutableIntState = mutableIntStateOf(-1)
         val backdropRoot: MutableState<View?> = mutableStateOf(null)
         val backdropTick: MutableIntState = mutableIntStateOf(0)
+        val chipConfigTick: MutableIntState = mutableIntStateOf(0)
         var lastTickMs: Long = 0L
         var onSelect: ((Int, Int) -> Unit)? = null
         var onLongSelect: ((Int, Int, IntArray) -> Unit)? = null
+    }
+
+    private data class ChipCornersConfig(
+        val selected: GlassCorners,
+        val unselectedUniform: GlassCorners?,
+        val unselectedOuter: Dp,
+        val unselectedInner: Dp,
+    ) {
+        fun unselectedFor(index: Int, count: Int): GlassCorners {
+            if (unselectedUniform != null) return unselectedUniform
+            if (count <= 1) return GlassCorners(unselectedOuter)
+            return when (index) {
+                0 -> GlassCorners(
+                    topStart = unselectedOuter,
+                    topEnd = unselectedInner,
+                    bottomEnd = unselectedInner,
+                    bottomStart = unselectedOuter,
+                )
+                count - 1 -> GlassCorners(
+                    topStart = unselectedInner,
+                    topEnd = unselectedOuter,
+                    bottomEnd = unselectedOuter,
+                    bottomStart = unselectedInner,
+                )
+                else -> GlassCorners(unselectedInner)
+            }
+        }
+    }
+
+    private fun resolveChipCorners(shape: Int): ChipCornersConfig {
+        return when (shape) {
+            0 -> ChipCornersConfig(
+                selected = GlassCorners(20.dp),
+                unselectedUniform = GlassCorners(20.dp),
+                unselectedOuter = 20.dp,
+                unselectedInner = 20.dp,
+            )
+            1 -> ChipCornersConfig(
+                selected = GlassCorners(12.dp),
+                unselectedUniform = GlassCorners(12.dp),
+                unselectedOuter = 12.dp,
+                unselectedInner = 12.dp,
+            )
+            2 -> ChipCornersConfig(
+                selected = GlassCorners(8.dp),
+                unselectedUniform = GlassCorners(8.dp),
+                unselectedOuter = 8.dp,
+                unselectedInner = 8.dp,
+            )
+            3 -> ChipCornersConfig(
+                selected = GlassCorners(4.dp),
+                unselectedUniform = GlassCorners(4.dp),
+                unselectedOuter = 4.dp,
+                unselectedInner = 4.dp,
+            )
+            4 -> ChipCornersConfig(
+                selected = GlassCorners(20.dp),
+                unselectedUniform = GlassCorners(10.dp),
+                unselectedOuter = 10.dp,
+                unselectedInner = 10.dp,
+            )
+            5 -> ChipCornersConfig(
+                selected = GlassCorners(AppearanceConfig.chipFoldersRadiusActive.Int().coerceIn(0, 32).dp),
+                unselectedUniform = null,
+                unselectedOuter = AppearanceConfig.chipFoldersRadiusOuter.Int().coerceIn(0, 32).dp,
+                unselectedInner = AppearanceConfig.chipFoldersRadiusInner.Int().coerceIn(0, 32).dp,
+            )
+            6 -> ChipCornersConfig(
+                selected = GlassCorners(AppearanceConfig.chipFoldersRadiusAltActive.Int().coerceIn(0, 32).dp),
+                unselectedUniform = null,
+                unselectedOuter = AppearanceConfig.chipFoldersRadiusAltOuter.Int().coerceIn(0, 32).dp,
+                unselectedInner = AppearanceConfig.chipFoldersRadiusInner.Int().coerceIn(0, 32).dp,
+            )
+            else -> ChipCornersConfig(
+                selected = GlassCorners(AppearanceConfig.chipFoldersRadiusCustomActive.Int().coerceIn(0, 32).dp),
+                unselectedUniform = GlassCorners(AppearanceConfig.chipFoldersRadiusInactive.Int().coerceIn(0, 32).dp),
+                unselectedOuter = AppearanceConfig.chipFoldersRadiusInactive.Int().coerceIn(0, 32).dp,
+                unselectedInner = AppearanceConfig.chipFoldersRadiusInactive.Int().coerceIn(0, 32).dp,
+            )
+        }
+    }
+
+    private fun resolveChipAnimSpec(animMode: Int, speedPercent: Int): AnimationSpec<Float> {
+        val speedScale = (speedPercent.coerceIn(25, 200)) / 100f
+        return when (animMode) {
+            Md3ChipTabHelper.ANIM_NONE -> snap()
+            Md3ChipTabHelper.ANIM_JELLY -> spring(dampingRatio = 0.45f, stiffness = 320f * speedScale * speedScale)
+            Md3ChipTabHelper.ANIM_SQUEEZE -> tween(
+                durationMillis = (260f / speedScale).roundToInt().coerceAtLeast(40),
+                easing = FastOutSlowInEasing,
+            )
+            Md3ChipTabHelper.ANIM_PRESS -> spring(dampingRatio = 0.85f, stiffness = 500f * speedScale * speedScale)
+            Md3ChipTabHelper.ANIM_SPRING -> spring(dampingRatio = 0.58f, stiffness = 380f * speedScale * speedScale)
+            else -> GlassChipDefaults.SelectedSpec
+        }
+    }
+
+    private fun isBackdropScrolled(root: View?, depth: Int = 0): Boolean {
+        if (root == null || depth > 4 || root.visibility != View.VISIBLE) return false
+        if (root is RecyclerView && root.canScrollVertically(-1)) return true
+        if (root is ViewGroup) {
+            for (i in 0 until root.childCount) {
+                if (isBackdropScrolled(root.getChildAt(i), depth + 1)) return true
+            }
+        }
+        return false
     }
 
     private val states = WeakHashMap<View, StateHolder>()
@@ -92,7 +215,11 @@ object MaterialGlassFilterChipsHost {
 
     @JvmStatic
     fun isActive(host: FrameLayout): Boolean {
-        if (!LiquidGlassConfig.isMaterialGlassComposeEnabled() || Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        if (!AppearanceConfig.chipFoldersEnabled.Bool()
+            || !LiquidGlassConfig.glassFolders
+            || !LiquidGlassConfig.isMaterialGlassComposeEnabled()
+            || Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+        ) {
             return false
         }
         val child = findHost(host) ?: return false
@@ -114,7 +241,9 @@ object MaterialGlassFilterChipsHost {
         longPressListener: ChipLongPressListener? = null,
         backdropRoot: View? = null,
     ): Boolean {
-        val composeEnabled = LiquidGlassConfig.isMaterialGlassComposeEnabled()
+        val composeEnabled = AppearanceConfig.chipFoldersEnabled.Bool()
+            && LiquidGlassConfig.glassFolders
+            && LiquidGlassConfig.isMaterialGlassComposeEnabled()
             && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
         val list = entries.orEmpty()
         val existing = findHost(host)
@@ -127,6 +256,7 @@ object MaterialGlassFilterChipsHost {
         state.entries.value = list
         state.selectedId.intValue = selectedId
         state.backdropRoot.value = backdropRoot
+        state.chipConfigTick.intValue = if (state.chipConfigTick.intValue == Int.MAX_VALUE) 0 else state.chipConfigTick.intValue + 1
         state.onSelect = if (listener != null) {
             { pos, id -> listener.onSelect(pos, id) }
         } else {
@@ -228,26 +358,116 @@ object MaterialGlassFilterChipsHost {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
             setContent {
                 val version = rememberGlassConfigVersion()
+                val cfgTick = state.chipConfigTick.intValue
                 MoltenMaterialGlassTheme(version = version) {
-                    val dark = remember(version) { Theme.isCurrentThemeDark() }
+                    val dark = Theme.isCurrentThemeDark()
                     val scheme = MaterialTheme.colorScheme
-                    val appearance = remember(version) {
-                        currentGlassAppearance(GlassChipDefaults.Height, isSwitch = true)
+                    val chipStyle = AppearanceConfig.chipFoldersStyle.Int()
+                    val chipShape = AppearanceConfig.chipFoldersShape.Int()
+                    val chipSize = AppearanceConfig.chipFoldersSize.Int()
+                    val customHeight = AppearanceConfig.chipFoldersCustomHeight.Int()
+                    val chipSpacing = AppearanceConfig.chipFoldersSpacing.Int()
+                    val customSpacing = AppearanceConfig.chipFoldersCustomSpacing.Int()
+                    val md3Colors = AppearanceConfig.chipFoldersMd3Colors.Bool()
+                    val customActiveColor = AppearanceConfig.chipFoldersColorActive.Int()
+                    val customInactiveColor = AppearanceConfig.chipFoldersColorInactive.Int()
+                    val customTextActive = AppearanceConfig.chipFoldersColorTextActive.Int()
+                    val customTextInactive = AppearanceConfig.chipFoldersColorTextInactive.Int()
+                    val animMode = AppearanceConfig.chipFoldersAnim.Int()
+                    val animSpeed = AppearanceConfig.chipFoldersAnimSpeed.Int()
+                    val barBottomPaddingDp = Md3ChipTabHelper.getBarBottomPaddingDp()
+                    val scrollDividerEnabled = AppearanceConfig.chipFoldersScrollDivider.Bool()
+                    val chipHeightDp = remember(version, cfgTick, chipSize, customHeight) {
+                        Md3ChipTabHelper.getChipHeightDp().dp
                     }
-                    val tintAlpha = remember(version) {
+                    val spacingDp = remember(version, cfgTick, chipSpacing, customSpacing) {
+                        Md3ChipTabHelper.getSpacingDp().dp
+                    }
+                    val cornersConfig = remember(
+                        version,
+                        cfgTick,
+                        chipShape,
+                        AppearanceConfig.chipFoldersRadiusActive.Int(),
+                        AppearanceConfig.chipFoldersRadiusInactive.Int(),
+                        AppearanceConfig.chipFoldersRadiusCustomActive.Int(),
+                        AppearanceConfig.chipFoldersRadiusOuter.Int(),
+                        AppearanceConfig.chipFoldersRadiusInner.Int(),
+                        AppearanceConfig.chipFoldersRadiusAltActive.Int(),
+                        AppearanceConfig.chipFoldersRadiusAltOuter.Int(),
+                    ) {
+                        resolveChipCorners(chipShape)
+                    }
+                    val selectedSpec = remember(version, cfgTick, animMode, animSpeed) {
+                        resolveChipAnimSpec(animMode, animSpeed)
+                    }
+                    val pressScaleEnabled = animMode != Md3ChipTabHelper.ANIM_NONE
+                    val appearance = remember(version, chipHeightDp) {
+                        currentGlassAppearance(chipHeightDp, isSwitch = true)
+                    }
+                    val baseTintAlpha = remember(version) {
                         currentGlassTintAlpha(GlassChipDefaults.TintAlpha)
                     }
-                    val containerColor = remember(version, dark, scheme) {
-                        currentGlassSurfaceTint(dark, scheme)
+                    val effectiveTintAlpha = if (chipStyle == 1) baseTintAlpha.coerceAtLeast(0.45f) else baseTintAlpha
+                    val hasCustomGlassTint = remember(version) {
+                        SolegramGlass.tintColor(null) != 0 && LiquidGlassConfig.glassTintAmount > 0
                     }
-                    val contentColor = remember(version, scheme, containerColor) {
-                        currentGlassSurfaceContentColor(scheme, containerColor)
+                    val neutralContainer = remember(version, dark, scheme, hasCustomGlassTint) {
+                        when {
+                            hasCustomGlassTint -> currentGlassSurfaceTint(dark, scheme)
+                            dark -> scheme.surfaceContainerHigh
+                            else -> lerp(Color.White, scheme.surfaceContainerHighest, 0.35f)
+                        }
+                    }
+                    val neutralContent = remember(version, scheme, neutralContainer, hasCustomGlassTint) {
+                        if (hasCustomGlassTint) currentGlassSurfaceContentColor(scheme, neutralContainer) else scheme.onSurfaceVariant
+                    }
+                    val selectedContainer = when (chipStyle) {
+                        1 -> if (!md3Colors && customActiveColor != 0) Color(customActiveColor).copy(alpha = 0.22f) else scheme.primary.copy(alpha = 0.18f)
+                        2 -> if (!md3Colors && customActiveColor != 0) Color(customActiveColor) else scheme.primary.copy(alpha = 0.22f)
+                        else -> when {
+                            !md3Colors && customActiveColor != 0 -> Color(customActiveColor)
+                            md3Colors -> scheme.secondaryContainer
+                            else -> scheme.primary
+                        }
+                    }
+                    val selectedContent = when (chipStyle) {
+                        1, 2 -> when {
+                            !md3Colors && customTextActive != 0 -> Color(customTextActive)
+                            !md3Colors && customActiveColor != 0 -> Color(customActiveColor)
+                            else -> scheme.primary
+                        }
+                        else -> when {
+                            !md3Colors && customTextActive != 0 -> Color(customTextActive)
+                            !md3Colors && customActiveColor != 0 -> Color(AppearanceConfig.contrastOnAccent(customActiveColor))
+                            md3Colors -> scheme.onSecondaryContainer
+                            else -> scheme.onPrimary
+                        }
+                    }
+                    val unselectedContainer = when (chipStyle) {
+                        1 -> Color.Transparent
+                        2 -> if (!md3Colors && customInactiveColor != 0) Color(customInactiveColor) else Color.Transparent
+                        else -> if (!md3Colors && customInactiveColor != 0) Color(customInactiveColor) else neutralContainer
+                    }
+                    val unselectedContent = if (!md3Colors && customTextInactive != 0) {
+                        Color(customTextInactive)
+                    } else {
+                        neutralContent
+                    }
+                    val activeBorderColor = if (chipStyle == 1) {
+                        if (!md3Colors && customActiveColor != 0) Color(customActiveColor) else scheme.primary
+                    } else {
+                        Color.Transparent
+                    }
+                    val inactiveBorderColor = if (chipStyle == 1) {
+                        scheme.outline.copy(alpha = 0.5f)
+                    } else {
+                        Color.Transparent
                     }
                     val chipColors = GlassChipDefaults.colors(
-                        containerColor = containerColor,
-                        contentColor = contentColor,
-                        selectedContainerColor = scheme.primary,
-                        selectedContentColor = scheme.onPrimary,
+                        containerColor = unselectedContainer,
+                        contentColor = unselectedContent,
+                        selectedContainerColor = selectedContainer,
+                        selectedContentColor = selectedContent,
                     )
                     val items = state.entries.value
                     val activeId = state.selectedId.intValue
@@ -264,109 +484,133 @@ object MaterialGlassFilterChipsHost {
                         }
                     }
                     val chipRow: @Composable GlassScope.() -> Unit = {
-                        LazyRow(
-                            state = listState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(horizontal = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            itemsIndexed(items, key = { _, e -> e.id }) { index, entry ->
-                                val iconOnly = entry.title.isBlank() && entry.iconRes != 0
-                                val labelText = if (entry.counter > 0) {
-                                    if (entry.title.isBlank()) "${entry.counter}" else "${entry.title} ${entry.counter}"
-                                } else {
-                                    entry.title
-                                }
-                                val chipBounds = remember { IntArray(4) }
-                                Box(
-                                    modifier = Modifier
-                                        .onGloballyPositioned { coords ->
-                                            val pos = coords.positionInWindow()
-                                            chipBounds[0] = pos.x.roundToInt()
-                                            chipBounds[1] = pos.y.roundToInt()
-                                            chipBounds[2] = coords.size.width
-                                            chipBounds[3] = coords.size.height
-                                        }
-                                        .pointerInput(entry.id, index) {
-                                            awaitEachGesture {
-                                                val down = awaitFirstDown(
-                                                    requireUnconsumed = false,
-                                                    pass = PointerEventPass.Initial,
-                                                )
-                                                if (chipBounds[0] + down.position.x < leftEdgePx) {
-                                                    return@awaitEachGesture
-                                                }
-                                                val pointerId = down.id
-                                                val startPos = down.position
-                                                val finishedBeforeTimeout = withTimeoutOrNull(
-                                                    viewConfiguration.longPressTimeoutMillis,
-                                                ) {
-                                                    var done = false
-                                                    while (!done) {
-                                                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                                                        val change = event.changes.firstOrNull { it.id == pointerId }
-                                                        if (change == null || change.changedToUpIgnoreConsumed() || !change.pressed) {
-                                                            done = true
-                                                        } else if ((change.position - startPos).getDistance() > viewConfiguration.touchSlop) {
-                                                            done = true
-                                                        }
-                                                    }
-                                                    true
-                                                }
-                                                if (finishedBeforeTimeout == null) {
-                                                    val longSelect = state.onLongSelect
-                                                    if (longSelect != null) {
-                                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                        longSelect.invoke(index, entry.id, chipBounds.copyOf())
-                                                        while (true) {
-                                                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                                                            var anyPressed = false
-                                                            for (c in event.changes) {
-                                                                c.consume()
-                                                                if (c.pressed) anyPressed = true
-                                                            }
-                                                            if (!anyPressed) break
-                                                        }
-                                                    }
-                                                }
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            LazyRow(
+                                state = listState,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(bottom = barBottomPaddingDp.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(spacingDp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                itemsIndexed(items, key = { _, e -> e.id }) { index, entry ->
+                                    val isSelected = entry.id == activeId
+                                    val iconOnly = entry.title.isBlank() && entry.iconRes != 0
+                                    val badgeText = if (entry.counter > 0) entry.counter.toString() else null
+                                    val chipBounds = remember { IntArray(4) }
+                                    Box(
+                                        modifier = Modifier
+                                            .onGloballyPositioned { coords ->
+                                                val pos = coords.positionInWindow()
+                                                chipBounds[0] = pos.x.roundToInt()
+                                                chipBounds[1] = pos.y.roundToInt()
+                                                chipBounds[2] = coords.size.width
+                                                chipBounds[3] = coords.size.height
                                             }
-                                        },
-                                ) {
-                                    GlassFilterChip(
-                                        selected = entry.id == activeId,
-                                        onSelectedChange = { _ ->
-                                            state.onSelect?.invoke(index, entry.id)
-                                        },
-                                        leadingIcon = if (entry.iconRes != 0 && !iconOnly) {
-                                            {
+                                            .pointerInput(entry.id, index) {
+                                                awaitEachGesture {
+                                                    val down = awaitFirstDown(
+                                                        requireUnconsumed = false,
+                                                        pass = PointerEventPass.Initial,
+                                                    )
+                                                    if (chipBounds[0] + down.position.x < leftEdgePx) {
+                                                        return@awaitEachGesture
+                                                    }
+                                                    val pointerId = down.id
+                                                    val startPos = down.position
+                                                    val finishedBeforeTimeout = withTimeoutOrNull(
+                                                        viewConfiguration.longPressTimeoutMillis,
+                                                    ) {
+                                                        var done = false
+                                                        while (!done) {
+                                                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                                                            val change = event.changes.firstOrNull { it.id == pointerId }
+                                                            if (change == null || change.changedToUpIgnoreConsumed() || !change.pressed) {
+                                                                done = true
+                                                            } else if ((change.position - startPos).getDistance() > viewConfiguration.touchSlop) {
+                                                                done = true
+                                                            }
+                                                        }
+                                                        true
+                                                    }
+                                                    if (finishedBeforeTimeout == null) {
+                                                        val longSelect = state.onLongSelect
+                                                        if (longSelect != null) {
+                                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                            longSelect.invoke(index, entry.id, chipBounds.copyOf())
+                                                            while (true) {
+                                                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                                                var anyPressed = false
+                                                                for (c in event.changes) {
+                                                                    c.consume()
+                                                                    if (c.pressed) anyPressed = true
+                                                                }
+                                                                if (!anyPressed) break
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                    ) {
+                                        GlassFilterChip(
+                                            selected = isSelected,
+                                            onSelectedChange = { _ ->
+                                                state.onSelect?.invoke(index, entry.id)
+                                            },
+                                            leadingIcon = if (entry.iconRes != 0 && !iconOnly) {
+                                                {
+                                                    Icon(
+                                                        painter = painterResource(entry.iconRes),
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(16.dp),
+                                                    )
+                                                }
+                                            } else {
+                                                null
+                                            },
+                                            colors = chipColors,
+                                            appearance = appearance,
+                                            tintAlpha = effectiveTintAlpha,
+                                            height = chipHeightDp,
+                                            unselectedCorners = cornersConfig.unselectedFor(index, items.size),
+                                            selectedCorners = cornersConfig.selected,
+                                            showCheckmark = false,
+                                            borderColor = if (isSelected) activeBorderColor else inactiveBorderColor,
+                                            borderWidth = if (chipStyle == 1) (if (isSelected) 1.5.dp else 1.dp) else 0.dp,
+                                            selectedSpec = selectedSpec,
+                                            pressScaleEnabled = pressScaleEnabled,
+                                            trailingBadge = badgeText,
+                                        ) {
+                                            if (iconOnly) {
                                                 Icon(
                                                     painter = painterResource(entry.iconRes),
                                                     contentDescription = null,
-                                                    modifier = Modifier.size(16.dp),
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            } else {
+                                                Text(
+                                                    text = entry.title,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
                                                 )
                                             }
-                                        } else {
-                                            null
-                                        },
-                                        colors = chipColors,
-                                        appearance = appearance,
-                                        tintAlpha = tintAlpha,
-                                    ) {
-                                        if (iconOnly) {
-                                            Icon(
-                                                painter = painterResource(entry.iconRes),
-                                                contentDescription = null,
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                        } else {
-                                            Text(
-                                                text = labelText,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
                                         }
                                     }
+                                }
+                            }
+                            if (scrollDividerEnabled) {
+                                @Suppress("UNUSED_EXPRESSION")
+                                state.backdropTick.intValue
+                                if (isBackdropScrolled(activeBackdropRoot)) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .padding(start = 12.dp, end = 12.dp, bottom = barBottomPaddingDp.dp)
+                                            .fillMaxWidth()
+                                            .height(0.75.dp)
+                                            .background(scheme.outlineVariant.copy(alpha = 0.55f)),
+                                    )
                                 }
                             }
                         }

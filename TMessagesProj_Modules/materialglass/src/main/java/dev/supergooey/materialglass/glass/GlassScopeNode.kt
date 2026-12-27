@@ -103,6 +103,7 @@ internal class GlassScopeNode(
 
     override fun onPlaced(coordinates: LayoutCoordinates) {
         this.coordinates = coordinates
+        invalidateDraw()
     }
 
     override fun ContentDrawScope.draw() {
@@ -120,9 +121,11 @@ internal class GlassScopeNode(
         if (!drawBackdropToScreen && batches.isNotEmpty()) {
             val clip = overlayClipPath
             clip.rewind()
+            var hasClip = false
             for (batch in batches) {
                 for (member in batch.members) {
                     val b = member.bounds
+                    if (b.halfSize.width <= 0f || b.halfSize.height <= 0f) continue
                     val hw = (b.halfSize.width - 0.5f).coerceAtLeast(0f)
                     val hh = (b.halfSize.height - 0.5f).coerceAtLeast(0f)
                     if (hw <= 0f || hh <= 0f) continue
@@ -139,9 +142,12 @@ internal class GlassScopeNode(
                             bottomLeftCornerRadius = CornerRadius(r.bottomLeft),
                         ),
                     )
+                    hasClip = true
                 }
             }
-            clipPath(clip) { with(backdrop) { drawCaptured() } }
+            if (hasClip) {
+                clipPath(clip) { with(backdrop) { drawCaptured() } }
+            }
         }
 
         for (batch in batches) {
@@ -208,12 +214,17 @@ private fun GlassElementNode.memberIn(root: LayoutCoordinates, density: Density)
     val topLeft = root.localPositionOf(coords, Offset.Zero)
     val width = coords.size.width.toFloat()
     val height = coords.size.height.toFloat()
+    if (width <= 0f || height <= 0f) return null
     val center = topLeft + Offset(width / 2f, height / 2f)
     val shrink = glassShrink(root, center)
     // Shrunk all the way away: skip the shader pass entirely.
     if (shrink.scale <= 0f) return null
     val shape = resolveShape(density, Size(width, height))
     val glassScale = shape.scale * shrink.scale
+    if (glassScale <= 0f) return null
+    val halfWidth = width / 2f * glassScale
+    val halfHeight = height / 2f * glassScale
+    if (halfWidth <= 0f || halfHeight <= 0f) return null
     val radii = shape.corners.resolve(currentValueOf(LocalLayoutDirection)) { with(density) { it.toPx() } }
     return GlassMember(
         node = this,
@@ -221,7 +232,7 @@ private fun GlassElementNode.memberIn(root: LayoutCoordinates, density: Density)
         shrink = shrink.scale,
         bounds = GlassBounds(
             center = shrink.apply(center),
-            halfSize = Size(width / 2f * glassScale, height / 2f * glassScale),
+            halfSize = Size(halfWidth, halfHeight),
             cornerRadii = radii * glassScale,
             tint = shape.tint,
             mergeRadius = with(density) { shape.mergeRadius.toPx() },
@@ -240,7 +251,10 @@ private class GlassBatchRenderer(private val surface: GlassBackdrop.Surface) {
     fun DrawScope.draw(batch: GlassBatch, appearance: GlassAppearance, scopeBounds: IntRect) {
         // The group's radius is every member's floor.
         val groupMergePx = batch.mergeRadius.toPx()
-        val shapes = batch.members.map { it.bounds.copy(mergeRadius = maxOf(it.bounds.mergeRadius, groupMergePx)) }
+        val shapes = batch.members
+            .filter { it.bounds.halfSize.width > 0f && it.bounds.halfSize.height > 0f }
+            .map { it.bounds.copy(mergeRadius = maxOf(it.bounds.mergeRadius, groupMergePx)) }
+        if (shapes.isEmpty()) return
         val blurRadiusPx = appearance.blurRadius.toPx()
         val reach = glassSampleReach(appearance, shapes.maxOf { it.mergeRadius }, blurRadiusPx)
         val bounds = shapes

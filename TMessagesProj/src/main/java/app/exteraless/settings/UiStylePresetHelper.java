@@ -127,6 +127,7 @@ public final class UiStylePresetHelper {
     public static boolean isClassicState() {
         AppearanceConfig.init();
         boolean anyGlass = LiquidGlassConfig.glassOn
+                || LiquidGlassConfig.materialGlassCompose
                 || AppearanceConfig.glassMessages.Bool()
                 || AppearanceConfig.liquidGlassNavBar.Bool()
                 || AppearanceConfig.liquidGlassFab.Bool();
@@ -167,6 +168,7 @@ public final class UiStylePresetHelper {
 
     private static boolean isMd3ExpressiveState() {
         return !LiquidGlassConfig.glassOn
+                && !LiquidGlassConfig.materialGlassCompose
                 && !AppearanceConfig.glassMessages.Bool()
                 && AppearanceConfig.squareFab.Bool()
                 && AppearanceConfig.md3FabSpeedDial.Bool()
@@ -187,6 +189,7 @@ public final class UiStylePresetHelper {
 
     private static boolean isMd3ClassicState() {
         return !LiquidGlassConfig.glassOn
+                && !LiquidGlassConfig.materialGlassCompose
                 && !AppearanceConfig.glassMessages.Bool()
                 && AppearanceConfig.squareFab.Bool()
                 && !AppearanceConfig.md3FabSpeedDial.Bool()

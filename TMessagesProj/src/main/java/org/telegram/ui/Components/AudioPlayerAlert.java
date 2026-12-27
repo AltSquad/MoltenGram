@@ -1220,8 +1220,10 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
 
         bottomView.addView(optionsButton, LayoutHelper.createFrame(48, 48, Gravity.LEFT | Gravity.TOP));
 
-        if (Build.VERSION.SDK_INT >= 34 && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()) {
-            composeMediaControls = app.exteraless.glass.MaterialGlassMediaControlsHost.createTransportController(
+        if (Build.VERSION.SDK_INT >= 34
+                && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()
+                && (app.exteraless.glass.LiquidGlassConfig.glassMiniPlayer || app.exteraless.glass.LiquidGlassConfig.glassSheets)) {
+            composeMediaControls = app.exteraless.glass.MaterialGlassMediaControlsHost.createSkipTransportController(
                     playerLayout,
                     playerLayout,
                     play -> {
@@ -1235,8 +1237,8 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                             MediaController.getInstance().pauseMessage(mo);
                         }
                     },
-                    () -> MediaController.getInstance().seekShift(-10_000),
-                    () -> MediaController.getInstance().seekShift(10_000)
+                    () -> MediaController.getInstance().playPreviousMessage(),
+                    () -> MediaController.getInstance().playNextMessage()
             );
             if (composeMediaControls != null) {
                 composeMediaControls.updatePlaying(!MediaController.getInstance().isMessagePaused());

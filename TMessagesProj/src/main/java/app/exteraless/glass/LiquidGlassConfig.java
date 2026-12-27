@@ -28,7 +28,7 @@ public final class LiquidGlassConfig {
 
     private static final String PREFIX = "MG_";
     private static final String KEY_DEFAULTS_VERSION = PREFIX + "glassDefaultsVersion";
-    private static final int GLASS_DEFAULTS_VERSION = 6;
+    private static final int GLASS_DEFAULTS_VERSION = 7;
 
     public static volatile int version = 1;
 
@@ -129,6 +129,30 @@ public final class LiquidGlassConfig {
                         }
                         if (p.getBoolean(PREFIX + "materialGlassCompose", false)) {
                             editor.putBoolean(PREFIX + "glassFolders", true);
+                        }
+                    }
+                    if (savedVer < 7) {
+                        if (p.getBoolean(PREFIX + "materialGlassCompose", false)) {
+                            boolean anySurface = p.getBoolean(PREFIX + "glassMainHeader", false)
+                                    || p.getBoolean(PREFIX + "glassFolders", false)
+                                    || p.getBoolean(PREFIX + "glassFab", false)
+                                    || p.getBoolean(PREFIX + "glassMiniPlayer", false)
+                                    || p.getBoolean(PREFIX + "glassMessages", false)
+                                    || p.getBoolean(PREFIX + "glassMenus", false)
+                                    || p.getBoolean(PREFIX + "glassDialogs", false)
+                                    || p.getBoolean(PREFIX + "glassSheets", false);
+                            if (!anySurface) {
+                                editor.putBoolean(PREFIX + "glassMainHeader", true)
+                                        .putBoolean(PREFIX + "glassFolders", true)
+                                        .putBoolean(PREFIX + "glassFab", true)
+                                        .putBoolean(PREFIX + "glassMiniPlayer", true)
+                                        .putBoolean(PREFIX + "glassMenus", true)
+                                        .putBoolean(PREFIX + "glassDialogs", true)
+                                        .putBoolean(PREFIX + "glassSheets", true);
+                            }
+                        }
+                        if (p.getInt(PREFIX + "glassIndex", 150) < 101) {
+                            editor.putInt(PREFIX + "glassIndex", 150);
                         }
                     }
                 }
@@ -351,6 +375,9 @@ public final class LiquidGlassConfig {
                 .putBoolean(PREFIX + "glassMessages", enabled)
                 .putBoolean(PREFIX + "glassMainHeader", enabled)
                 .putBoolean(PREFIX + "glassFolders", enabled);
+        if (!enabled) {
+            editor.putBoolean(PREFIX + "materialGlassCompose", false);
+        }
         editor.commit();
         reload();
         if (enabled) {

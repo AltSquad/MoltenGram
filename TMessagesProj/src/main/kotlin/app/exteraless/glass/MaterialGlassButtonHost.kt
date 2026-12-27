@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +29,7 @@ import dev.supergooey.materialglass.components.GlassButtonDefaults
 import dev.supergooey.materialglass.components.GlassButtonSize
 import dev.supergooey.materialglass.glass.InlineGlass
 import org.telegram.messenger.AndroidUtilities
+import org.telegram.ui.ActionBar.Theme
 import java.util.WeakHashMap
 
 /**
@@ -170,10 +172,21 @@ object MaterialGlassButtonHost {
                             currentGlassTintAlpha(GlassButtonDefaults.TintAlpha)
                         }
                     }
+                    val dark = remember(version) { Theme.isCurrentThemeDark() }
+                    val scheme = MaterialTheme.colorScheme
+                    val surfaceTint = remember(version, dark, scheme) {
+                        currentGlassSurfaceTint(dark, scheme)
+                    }
+                    val surfaceContent = remember(version, scheme, surfaceTint) {
+                        currentGlassSurfaceContentColor(scheme, surfaceTint)
+                    }
                     val colors = if (isAccent) {
                         GlassButtonDefaults.accentColors()
                     } else {
-                        GlassButtonDefaults.colors()
+                        GlassButtonDefaults.colors(
+                            containerColor = surfaceTint,
+                            contentColor = surfaceContent,
+                        )
                     }
                     val contentPadding = if (state.compact.value) {
                         PaddingValues(horizontal = 12.dp)

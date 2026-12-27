@@ -35,19 +35,76 @@ public final class Md3ChipTabHelper {
                 && app.exteraless.glass.LiquidGlassConfig.glassFolders;
     }
 
-    public static int getSpacingHalfPx() {
+    public static int getBarHeightDp() {
+        if (!isEnabled()) {
+            return 36;
+        }
+        int size = AppearanceConfig.chipFoldersSize.Int();
+        switch (size) {
+            case 0:
+                return 40;
+            case 2:
+                return 56;
+            case 3:
+                return Math.max(36, Math.min(64, AppearanceConfig.chipFoldersCustomHeight.Int()));
+            case 1:
+            default:
+                return 48;
+        }
+    }
+
+    public static int getChipHeightDp() {
+        if (!isEnabled()) {
+            return 32;
+        }
+        int size = AppearanceConfig.chipFoldersSize.Int();
+        switch (size) {
+            case 0:
+                return 32;
+            case 2:
+                return 42;
+            case 3:
+                return Math.max(28, Math.min(52, Math.round(getBarHeightDp() * 0.75f)));
+            case 1:
+            default:
+                return 36;
+        }
+    }
+
+    public static int getSpacingDp() {
+        if (!isEnabled()) {
+            return 8;
+        }
         int spacing = AppearanceConfig.chipFoldersSpacing.Int();
         switch (spacing) {
             case 0:
-                return Math.max(1, dp(1.5f));
+                return 3;
             case 2:
-                return dp(5);
+                return 10;
             case 3:
-                return Math.max(dp(1), dp(AppearanceConfig.chipFoldersCustomSpacing.Int()) / 2);
+                return Math.max(0, Math.min(24, AppearanceConfig.chipFoldersCustomSpacing.Int()));
             case 1:
             default:
-                return dp(3);
+                return 6;
         }
+    }
+
+    public static int getBarBottomPaddingDp() {
+        if (!isEnabled()) {
+            return 0;
+        }
+        return Math.max(0, Math.min(24, AppearanceConfig.chipFoldersBarBottomPadding.Int()));
+    }
+
+    public static int getListTopPaddingDp() {
+        if (!isEnabled()) {
+            return 0;
+        }
+        return Math.max(0, Math.min(24, AppearanceConfig.chipFoldersListTopPadding.Int()));
+    }
+
+    public static int getSpacingHalfPx() {
+        return Math.round(dp(getSpacingDp()) * 0.5f);
     }
 
     @NonNull

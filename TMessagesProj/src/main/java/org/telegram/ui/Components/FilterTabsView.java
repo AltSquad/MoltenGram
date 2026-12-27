@@ -1450,7 +1450,8 @@ public class FilterTabsView extends FrameLayout implements NotificationCenter.No
         unreadOnlyBannerVisible = visible;
         if (visible && unreadOnlyBanner == null) {
             unreadOnlyBanner = new UnreadOnlyBanner(getContext());
-            addView(unreadOnlyBanner, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, UNREAD_ONLY_BANNER_HEIGHT_DP, Gravity.TOP, 0, TABS_HEIGHT_DP, 0, 0));
+            final int bannerTopDp = Md3ChipTabHelper.isEnabled() ? Md3ChipTabHelper.getBarHeightDp() : TABS_HEIGHT_DP;
+            addView(unreadOnlyBanner, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, UNREAD_ONLY_BANNER_HEIGHT_DP, Gravity.TOP, 0, bannerTopDp, 0, 0));
         }
         if (unreadOnlyBannerAnimator != null) {
             unreadOnlyBannerAnimator.cancel();
@@ -1775,15 +1776,32 @@ public class FilterTabsView extends FrameLayout implements NotificationCenter.No
         final boolean allowed = !isEditing
                 && delegate != null
                 && !tabs.isEmpty()
+                && app.exteraless.appearance.AppearanceConfig.chipFoldersEnabled.Bool()
                 && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()
                 && app.exteraless.glass.LiquidGlassConfig.glassFolders;
         java.util.ArrayList<app.exteraless.glass.MaterialGlassFilterChipsHost.ChipEntry> entries = new java.util.ArrayList<>(tabs.size());
         for (int i = 0; i < tabs.size(); i++) {
             Tab tab = tabs.get(i);
             if (tab == null) continue;
-            CharSequence label = tab.realTitle != null ? tab.realTitle : tab.title;
+            int titleType = forceTextOnly ? NekoXConfig.TITLE_TYPE_TEXT : NekoConfig.tabsTitleType.Int();
+            if (tab.localIconId != 0 && titleType == NekoXConfig.TITLE_TYPE_TEXT) {
+                titleType = NekoXConfig.TITLE_TYPE_MIX;
+            }
+            boolean showIcon = titleType != NekoXConfig.TITLE_TYPE_TEXT;
+            boolean showTitle = titleType != NekoXConfig.TITLE_TYPE_ICON;
+            CharSequence label = showTitle ? (tab.realTitle != null ? tab.realTitle : tab.title) : "";
+            int iconRes = 0;
+            if (showIcon) {
+                String emo = (tab.isDefault || tab.id == getDefaultTabId()) ? "\uD83D\uDCAC" : tab.emoticon;
+                iconRes = FolderIconHelper.getTabIcon(emo);
+            }
             int cnt = delegate != null ? delegate.getTabCounter(tab.id) : tab.counter;
-            entries.add(new app.exteraless.glass.MaterialGlassFilterChipsHost.ChipEntry(tab.id, label != null ? label.toString() : "", Math.max(0, cnt)));
+            entries.add(new app.exteraless.glass.MaterialGlassFilterChipsHost.ChipEntry(
+                    tab.id,
+                    label != null ? label.toString() : "",
+                    Math.max(0, cnt),
+                    iconRes
+            ));
         }
         boolean active = app.exteraless.glass.MaterialGlassFilterChipsHost.sync(
                 this,
@@ -2089,9 +2107,9 @@ public class FilterTabsView extends FrameLayout implements NotificationCenter.No
         indicatorX += listLeft;
         int gapH = Md3ChipTabHelper.getSpacingHalfPx();
         int tabsTop = listView.getTop();
-        int tabsH = listView.getMeasuredHeight() > 0 ? listView.getMeasuredHeight() : dp(TABS_HEIGHT_DP);
+        int tabsH = listView.getMeasuredHeight() > 0 ? listView.getMeasuredHeight() : dp(Md3ChipTabHelper.getBarHeightDp());
         int innerH = Math.max(1, tabsH);
-        int vInset = innerH >= dp(40) ? dp(4) : dp(2);
+        int vInset = Math.max(dp(2), (innerH - dp(Md3ChipTabHelper.getChipHeightDp())) / 2);
         float chipTop = tabsTop + vInset;
         float chipBottom = tabsTop + tabsH - vInset;
         float add = additionalTabWidth / 2f;
@@ -2279,6 +2297,12 @@ public class FilterTabsView extends FrameLayout implements NotificationCenter.No
             canvas.drawLine(dp(9), y, getMeasuredWidth() - dp(9), y, Theme.dividerPaint);
             Theme.dividerPaint.setAlpha(wasAlpha);
         }
+        if (Md3ChipTabHelper.isEnabled()
+                && app.exteraless.appearance.AppearanceConfig.chipFoldersScrollDivider.Bool()
+                && isBackdropScrolled(glassBackdropRoot, 0)) {
+            final float y = getMeasuredHeight() - Math.max(1f, dpf2(0.75f));
+            canvas.drawLine(dp(9), y, getMeasuredWidth() - dp(9), y, Theme.dividerPaint);
+        }
         canvas.restore();
     }
 
@@ -2303,12 +2327,47 @@ public class FilterTabsView extends FrameLayout implements NotificationCenter.No
         if (unreadOnlyBanner != null) {
             unreadOnlyBanner.updateColors();
         }
+        updateTabsHeights();
         syncMaterialGlassChips();
         invalidate();
     }
 
+    private void updateTabsHeights() {
+        final int barHeightPx = dp(Md3ChipTabHelper.isEnabled() ? Md3ChipTabHelper.getBarHeightDp() : TABS_HEIGHT_DP);
+        if (listView != null && listView.getLayoutParams() != null && listView.getLayoutParams().height != barHeightPx) {
+            listView.getLayoutParams().height = barHeightPx;
+            listView.requestLayout();
+        }
+        if (unreadOnlyBanner != null && unreadOnlyBanner.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) unreadOnlyBanner.getLayoutParams();
+            if (lp.topMargin != barHeightPx) {
+                lp.topMargin = barHeightPx;
+                unreadOnlyBanner.setLayoutParams(lp);
+            }
+        }
+    }
+
+    private static boolean isBackdropScrolled(View root, int depth) {
+        if (root == null || depth > 4 || root.getVisibility() != View.VISIBLE) {
+            return false;
+        }
+        if (root instanceof RecyclerView && root.canScrollVertically(-1)) {
+            return true;
+        }
+        if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int i = 0, count = group.getChildCount(); i < count; i++) {
+                if (isBackdropScrolled(group.getChildAt(i), depth + 1)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        updateTabsHeights();
         if (!tabs.isEmpty()) {
             final int width = MeasureSpec.getSize(widthMeasureSpec) - listViewPaddingH * 2;
             int trueTabsWidth;
@@ -2340,7 +2399,9 @@ public class FilterTabsView extends FrameLayout implements NotificationCenter.No
             updateTabsWidths();
             invalidated = false;
         }
-        final int height = getPaddingTop() + dp(TABS_HEIGHT_DP) + getPaddingBottom() + (int) getUnreadOnlyBannerHeight();
+        final int tabsHeightDp = Md3ChipTabHelper.isEnabled() ? Md3ChipTabHelper.getBarHeightDp() : TABS_HEIGHT_DP;
+        final int barBottomDp = Md3ChipTabHelper.isEnabled() ? Md3ChipTabHelper.getBarBottomPaddingDp() : 0;
+        final int height = getPaddingTop() + dp(tabsHeightDp) + getPaddingBottom() + dp(barBottomDp) + (int) getUnreadOnlyBannerHeight();
         super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
     }
 

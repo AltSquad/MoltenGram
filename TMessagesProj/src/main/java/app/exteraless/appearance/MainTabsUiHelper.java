@@ -96,6 +96,9 @@ public final class MainTabsUiHelper {
 
     /** M3 — dp(64) плюс системный отступ снизу, при Liquid Glass — плавающая капсула. */
     public static int getTabsViewHeight(int bottomInset) {
+        if (Build.VERSION.SDK_INT >= 34 && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()) {
+            return AndroidUtilities.dp(80 + 6);
+        }
         if (isExpressiveToolbar()) {
             return AndroidUtilities.dp(EXPRESSIVE_TOOLBAR_HEIGHT_DP);
         }
@@ -216,7 +219,8 @@ public final class MainTabsUiHelper {
             return;
         }
         final int side = getWrapperSideInset();
-        final boolean insetInWrapper = !isMaterial3NavigationBar() || isMaterial3FloatingGlass();
+        final boolean insetInWrapper = !isMaterial3NavigationBar() || isMaterial3FloatingGlass()
+                || (Build.VERSION.SDK_INT >= 34 && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled());
         wrapper.setPadding(leftInset + side, 0, rightInset + side, insetInWrapper ? bottomInset : 0);
         if (layout.getLayoutParams() instanceof FrameLayout.LayoutParams flp) {
             final int rawWidth = getTabsViewWidth();
@@ -260,7 +264,10 @@ public final class MainTabsUiHelper {
     public static void setBlurBounds(RectF rectF, View view, int bottomInset) {
         final int bottom;
         final int top;
-        if (isExpressiveToolbar()) {
+        if (Build.VERSION.SDK_INT >= 34 && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()) {
+            bottom = view.getMeasuredHeight() - bottomInset - AndroidUtilities.dp(6);
+            top = bottom - AndroidUtilities.dp(80);
+        } else if (isExpressiveToolbar()) {
             bottom = view.getMeasuredHeight() - bottomInset - AndroidUtilities.dp(EXPRESSIVE_TOOLBAR_BOTTOM_MARGIN_DP);
             top = bottom - AndroidUtilities.dp(EXPRESSIVE_TOOLBAR_HEIGHT_DP);
         } else if (isMaterial3FloatingGlass()) {

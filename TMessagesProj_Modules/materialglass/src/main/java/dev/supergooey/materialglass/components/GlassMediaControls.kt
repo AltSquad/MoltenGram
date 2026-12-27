@@ -97,16 +97,16 @@ object GlassMediaControlsDefaults {
 
 
     /**
-     * The FAB menu's primary set: primaryContainer side buttons, and a play
-     * button that's primaryContainer while paused and deepens to primary
-     * while playing, like the FAB turning into the close button.
+     * Optical glass media controls defaults: clear refracting glass for side
+     * and paused buttons (avoiding muddy primaryContainer washes) and primary
+     * accent when actively playing.
      */
     @Composable
     fun colors(
-        sideContainerColor: Color = MaterialTheme.colorScheme.primaryContainer,
-        sideContentColor: Color = MaterialTheme.colorScheme.onPrimaryContainer,
-        pausedContainerColor: Color = MaterialTheme.colorScheme.primaryContainer,
-        pausedContentColor: Color = MaterialTheme.colorScheme.onPrimaryContainer,
+        sideContainerColor: Color = Color.Transparent,
+        sideContentColor: Color = MaterialTheme.colorScheme.onSurface,
+        pausedContainerColor: Color = Color.Transparent,
+        pausedContentColor: Color = MaterialTheme.colorScheme.onSurface,
         playingContainerColor: Color = MaterialTheme.colorScheme.primary,
         playingContentColor: Color = MaterialTheme.colorScheme.onPrimary,
     ) = GlassMediaControlsColors(
@@ -131,14 +131,16 @@ data class GlassMediaControlsColors(
 )
 
 /**
- * Glass media controls: a large play/pause button between replay-10 and
- * forward-10, all in one [GlassGroup] so they blob together.
+ * Glass media controls: a large play/pause button between replay-10 (or custom
+ * [replayIcon]) and forward-10 (or custom [forwardIcon]), all in one
+ * [GlassGroup] so they blob together.
  *
- * While paused, only the play button shows: a lightly tinted pill, with the side
- * buttons tucked behind it. Playing tints it and shoots the side buttons out;
- * pausing slides them back in, where they blob into the play button and
- * shrink away, like the glass floating toolbar's FAB. The whole thing changes
- * width as they travel, so a centered parent keeps it centered.
+ * When [alwaysShowSides] is `false` (default), only the play button shows
+ * while paused: a clear glass pill with the side buttons tucked behind it.
+ * Playing tints it and shoots the side buttons out; pausing slides them back
+ * in, where they blob into the play button and shrink away. When
+ * [alwaysShowSides] is `true`, both side buttons stay expanded and interactive
+ * even while paused.
  *
  * Presses trade space between the buttons. Every pressed button presses as
  * [PressShape] says: into the small-cornered rect for its height, scaled up
@@ -162,11 +164,33 @@ fun GlassScope.GlassMediaControls(
     travelMergeRadius: Dp = GlassMediaControlsDefaults.TravelMergeRadius,
     tintAlpha: Float = GlassMediaControlsDefaults.TintAlpha,
     expansionStiffness: Float = Spring.StiffnessVeryLow,
+    replayIcon: ImageVector = Icons.Filled.Replay10,
+    forwardIcon: ImageVector = Icons.Filled.Forward10,
+    replayContentDescription: String = "Replay 10 seconds",
+    forwardContentDescription: String = "Forward 10 seconds",
+    alwaysShowSides: Boolean = false,
+    scale: Float = 1f,
 ) {
+    val safeScale = scale.coerceIn(0.6f, 1.4f)
+    val scaledHeight = GlassMediaControlsDefaults.Height * safeScale
+    val scaledSideWidth = GlassMediaControlsDefaults.SideWidth * safeScale
+    val scaledPlayWidth = GlassMediaControlsDefaults.PlayWidth * safeScale
+    val scaledSpacing = GlassMediaControlsDefaults.Spacing * safeScale
+    val scaledSideIconSize = GlassMediaControlsDefaults.SideIconSize * safeScale
+    val scaledPlayIconSize = GlassMediaControlsDefaults.PlayIconSize * safeScale
+    val scaledPausedCorner = scaledHeight / 2
+    val scaledPlayingCorner = GlassMediaControlsDefaults.PlayingCorner * safeScale
+    val scaledSideCorner = scaledHeight / 2
+    val effectiveAppearance = if (appearance == GlassMediaControlsDefaults.Appearance && safeScale != 1f) {
+        GlassMediaControlsDefaults.Appearance.sizedFor(scaledHeight)
+    } else {
+        appearance
+    }
+
     val spatialSpec = GlassMotion.pressSpec<Float>()
-    val sidePressGrowth = PressShape.growth(GlassMediaControlsDefaults.SideWidth)
-    val playPressGrowth = PressShape.growth(GlassMediaControlsDefaults.PlayWidth)
-    val pressedCorner = PressShape.corner(GlassMediaControlsDefaults.Height)
+    val sidePressGrowth = PressShape.growth(scaledSideWidth)
+    val playPressGrowth = PressShape.growth(scaledPlayWidth)
+    val pressedCorner = PressShape.corner(scaledHeight)
     val group = remember { GlassGroup(mergeRadius = 0.dp) }
     // 0 = at rest, 1 = fully pressed. Read only during measure, so a press
     // re-lays out the row without recomposing it.
@@ -186,24 +210,25 @@ fun GlassScope.GlassMediaControls(
     // 0 = side buttons tucked behind play, 1 = out. Out, a bouncy spring
     // shoots them past their spots and they settle back; in, an unbouncy one
     // merges them into the play button smoothly.
+    val sidesOut = playing || alwaysShowSides
     val expansion by animateFloatAsState(
-        targetValue = if (playing) 1f else 0f,
-        animationSpec = GlassMotion.travel(out = playing, stiffness = expansionStiffness).spec(),
+        targetValue = if (sidesOut) 1f else 0f,
+        animationSpec = GlassMotion.travel(out = sidesOut, stiffness = expansionStiffness).spec(),
     )
-    val shrink = GlassMotion.shrink(expansion, GlassMediaControlsDefaults.ShrinkDelay)
-    val sideIconAlpha = GlassMotion.contentAlpha(expansion, GlassMediaControlsDefaults.IconFadeEnd)
+    val shrink = if (alwaysShowSides) 0f else GlassMotion.shrink(expansion, GlassMediaControlsDefaults.ShrinkDelay)
+    val sideIconAlpha = if (alwaysShowSides) 1f else GlassMotion.contentAlpha(expansion, GlassMediaControlsDefaults.IconFadeEnd)
     // Swells mid-trip only, so the buttons blob while traveling but sit
     // crisp (merging only under a press) once out.
     val travel = GlassMotion.bell(expansion)
-    SideEffect { group.mergeRadius = travelMergeRadius * travel }
+    SideEffect { group.mergeRadius = travelMergeRadius * safeScale * travel }
 
-    val sideTint = colors.sideContainerColor.copy(alpha = tintAlpha)
+    val sideTint = colors.sideContainerColor.withTint(tintAlpha)
     val effectsSpec = GlassMotion.tintSpec<Color>()
     val playTint by animateColorAsState(
         targetValue = if (playing) {
-            colors.playingContainerColor.copy(alpha = tintAlpha)
+            colors.playingContainerColor.withTint(tintAlpha)
         } else {
-            colors.pausedContainerColor.copy(alpha = tintAlpha)
+            colors.pausedContainerColor.withTint(tintAlpha)
         },
         animationSpec = effectsSpec,
     )
@@ -220,17 +245,17 @@ fun GlassScope.GlassMediaControls(
                 shove = replayShove,
                 spatialSpec = spatialSpec,
                 shoveSpec = shoveSpec,
-                restCorner = GlassMediaControlsDefaults.SideCorner,
+                restCorner = scaledSideCorner,
                 pressedCorner = pressedCorner,
-                enabled = playing,
+                enabled = sidesOut,
                 scale = 1f - shrink,
                 contentAlpha = sideIconAlpha,
                 tint = sideTint,
                 group = group,
-                appearance = appearance,
+                appearance = effectiveAppearance,
                 onClick = onReplay,
             ) {
-                MediaIcon(Icons.Filled.Replay10, "Replay 10 seconds", GlassMediaControlsDefaults.SideIconSize, colors.sideContentColor)
+                MediaIcon(replayIcon, replayContentDescription, scaledSideIconSize, colors.sideContentColor)
             }
             MediaButton(
                 press = playPress,
@@ -238,21 +263,21 @@ fun GlassScope.GlassMediaControls(
                 spatialSpec = spatialSpec,
                 shoveSpec = shoveSpec,
                 restCorner = if (playing) {
-                    GlassMediaControlsDefaults.PlayingCorner
+                    scaledPlayingCorner
                 } else {
-                    GlassMediaControlsDefaults.PausedCorner
+                    scaledPausedCorner
                 },
                 pressedCorner = pressedCorner,
                 tint = playTint,
                 group = group,
-                appearance = appearance,
+                appearance = effectiveAppearance,
                 onClick = { onPlayingChange(!playing) },
             ) {
                 Crossfade(playing, animationSpec = GlassMotion.iconSwapSpec()) { isPlaying ->
                     MediaIcon(
                         icon = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                         contentDescription = if (isPlaying) "Pause" else "Play",
-                        size = GlassMediaControlsDefaults.PlayIconSize,
+                        size = scaledPlayIconSize,
                         tint = playIconColor,
                     )
                 }
@@ -262,23 +287,23 @@ fun GlassScope.GlassMediaControls(
                 shove = forwardShove,
                 spatialSpec = spatialSpec,
                 shoveSpec = shoveSpec,
-                restCorner = GlassMediaControlsDefaults.SideCorner,
+                restCorner = scaledSideCorner,
                 pressedCorner = pressedCorner,
-                enabled = playing,
+                enabled = sidesOut,
                 scale = 1f - shrink,
                 contentAlpha = sideIconAlpha,
                 tint = sideTint,
                 group = group,
-                appearance = appearance,
+                appearance = effectiveAppearance,
                 onClick = onForward,
             ) {
-                MediaIcon(Icons.Filled.Forward10, "Forward 10 seconds", GlassMediaControlsDefaults.SideIconSize, colors.sideContentColor)
+                MediaIcon(forwardIcon, forwardContentDescription, scaledSideIconSize, colors.sideContentColor)
             }
         },
     ) { measurables, constraints ->
-        val height = GlassMediaControlsDefaults.Height.roundToPx()
-        val spacing = GlassMediaControlsDefaults.Spacing.roundToPx()
-        val side = GlassMediaControlsDefaults.SideWidth.toPx()
+        val height = scaledHeight.roundToPx()
+        val spacing = scaledSpacing.roundToPx()
+        val side = scaledSideWidth.toPx()
         val growth = sidePressGrowth.toPx()
         val playGrowth = playPressGrowth.toPx()
 
@@ -294,7 +319,7 @@ fun GlassScope.GlassMediaControls(
         val rs = replayShove.value
         val ps = playShove.value
         val fs = forwardShove.value
-        val playBase = GlassMediaControlsDefaults.PlayWidth.toPx()
+        val playBase = scaledPlayWidth.toPx()
         val replayWidth = (side + r * growth - ps * playGrowth / 2f).roundToInt()
         val forwardWidth = (side + f * growth - ps * playGrowth / 2f).roundToInt()
         val playWidth = (playBase + p * playGrowth - (rs + fs) * growth)

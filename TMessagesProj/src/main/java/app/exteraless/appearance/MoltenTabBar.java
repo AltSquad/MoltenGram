@@ -84,6 +84,7 @@ public class MoltenTabBar extends FrameLayout {
     private boolean compactChips = false;
     private boolean showBottomDivider = true;
     private int customEdgePaddingDp = -1;
+    private View glassBackdropRoot;
     private int selectedIndex = 0;
     private int fromIndex = 0;
     private float transitionProgress = 1f;
@@ -161,6 +162,17 @@ public class MoltenTabBar extends FrameLayout {
         updateStylePadding();
     }
 
+    public void setGlassBackdropRoot(@Nullable View root) {
+        if (this.glassBackdropRoot != root) {
+            this.glassBackdropRoot = root;
+            syncMaterialGlassSegmented();
+        }
+    }
+
+    public void invalidateGlassBackdrop() {
+        app.exteraless.glass.MaterialGlassSegmentedHost.invalidateBackdrop(this);
+    }
+
     private void syncMaterialGlassSegmented() {
         ArrayList<CharSequence> titles = new ArrayList<>(items.size());
         int[] iconResIds = new int[items.size()];
@@ -183,7 +195,8 @@ public class MoltenTabBar extends FrameLayout {
                     }
                 },
                 iconResIds,
-                customEdgePaddingDp
+                customEdgePaddingDp,
+                glassBackdropRoot
         );
         scrollView.setVisibility(active ? View.INVISIBLE : View.VISIBLE);
     }
@@ -234,7 +247,13 @@ public class MoltenTabBar extends FrameLayout {
     }
 
     public int getRecommendedHeightDp() {
-        return (Md3ChipTabHelper.isEnabled() || app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()) ? 48 : 44;
+        if (compactChips) {
+            return (Md3ChipTabHelper.isEnabled() || app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()) ? 48 : 44;
+        }
+        if (Md3ChipTabHelper.isEnabled()) {
+            return Math.max(44, Math.min(56, Md3ChipTabHelper.getBarHeightDp()));
+        }
+        return app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled() ? 48 : 44;
     }
 
     public void setTabs(@NonNull List<TabItem> newItems, int initialSelectedIndex) {
@@ -415,10 +434,11 @@ public class MoltenTabBar extends FrameLayout {
         int count = items.size();
 
         LinearLayout.LayoutParams lp;
+        int chipH = compactChips ? dp(36) : dp(Math.max(32, Math.min(44, Md3ChipTabHelper.getChipHeightDp())));
         if (equalWidth) {
-            lp = new LinearLayout.LayoutParams(0, md3 ? dp(36) : ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+            lp = new LinearLayout.LayoutParams(0, md3 ? chipH : ViewGroup.LayoutParams.MATCH_PARENT, 1f);
         } else {
-            lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, md3 ? dp(36) : ViewGroup.LayoutParams.MATCH_PARENT);
+            lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, md3 ? chipH : ViewGroup.LayoutParams.MATCH_PARENT);
         }
 
         // Match FilterTabsView: no heavy rectangular ripple background on tabs.

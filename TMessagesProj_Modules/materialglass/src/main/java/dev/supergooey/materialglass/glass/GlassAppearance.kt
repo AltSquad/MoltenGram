@@ -21,6 +21,7 @@ data class GlassAppearance(
     val rimStrength: Float = 1f,
     val rimFloor: Float = 0.15f,
     val shadeStrength: Float = 0.45f,
+    val ior: Float = 1.5f,
 )
 
 /**

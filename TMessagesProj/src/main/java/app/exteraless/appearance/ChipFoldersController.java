@@ -3,6 +3,8 @@ package app.exteraless.appearance;
 import android.view.View;
 import android.view.ViewGroup;
 
+import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.UserConfig;
 import org.telegram.ui.Components.FilterTabsView;
 
 /**
@@ -78,6 +80,16 @@ public class ChipFoldersController {
     }
 
     public void updateSettings() {
+        app.exteraless.glass.LiquidGlassConfig.notifyChanged();
+        for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            if (UserConfig.getInstance(a).isClientActivated()) {
+                NotificationCenter.getInstance(a).postNotificationName(NotificationCenter.dialogFiltersUpdated);
+            }
+        }
+        int selected = UserConfig.selectedAccount;
+        if (selected >= 0 && selected < UserConfig.MAX_ACCOUNT_COUNT && !UserConfig.getInstance(selected).isClientActivated()) {
+            NotificationCenter.getInstance(selected).postNotificationName(NotificationCenter.dialogFiltersUpdated);
+        }
     }
 
     /**

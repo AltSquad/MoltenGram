@@ -75,6 +75,7 @@ private class CapturedGlassBackdrop(
         private val layer = graphicsContext.createGraphicsLayer()
 
         override fun DrawScope.draw(bounds: IntRect, effect: RenderEffect) {
+            if (bounds.width <= 0 || bounds.height <= 0) return
             val left = bounds.left.toFloat()
             val top = bounds.top.toFloat()
             layer.record(size = bounds.size) {

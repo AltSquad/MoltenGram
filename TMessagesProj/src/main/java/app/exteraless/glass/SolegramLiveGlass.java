@@ -23,8 +23,6 @@ import android.graphics.RenderNode;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
-import android.view.SurfaceView;
-import android.view.TextureView;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
@@ -84,7 +82,8 @@ public final class SolegramLiveGlass implements GlassSource, org.telegram.ui.Com
 
     /** Live glass can be drawn: Android 13+, liquid glass and the chat blur on (power saving turns them off). */
     public static boolean available() {
-        return Build.VERSION.SDK_INT >= 33 && !failed && SharedConfig.chatBlurEnabled() && LiquidGlassConfig.isLiquidGlassEnabled();
+        return Build.VERSION.SDK_INT >= 33 && !failed && SharedConfig.chatBlurEnabled()
+                && (LiquidGlassConfig.isLiquidGlassEnabled() || LiquidGlassConfig.isMaterialGlassComposeEnabled());
     }
 
     /** Something went wrong on this device: live glass is off until the app restarts, popups keep their plain look. */
@@ -443,7 +442,7 @@ public final class SolegramLiveGlass implements GlassSource, org.telegram.ui.Com
         if (v.getVisibility() != View.VISIBLE) {
             return false;
         }
-        if (v instanceof SurfaceView || v instanceof TextureView || v instanceof WebView) {
+        if (v instanceof WebView) {
             return true;
         }
         if (v instanceof ViewGroup) {

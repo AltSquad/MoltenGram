@@ -306,6 +306,9 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
                 v -> {
                     if (LiquidGlassConfig.isMaterialGlassComposeEnabled()) {
                         LiquidGlassConfig.putInt("materialGlassRim", v);
+                        if (LiquidGlassConfig.glassOn) {
+                            LiquidGlassConfig.putInt("glassRim", Math.min(100, v));
+                        }
                     } else {
                         LiquidGlassConfig.putInt("glassRim", v);
                     }
@@ -557,8 +560,26 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
             case ID_MATERIAL_GLASS_COMPOSE: {
                 final boolean enable = !LiquidGlassConfig.materialGlassCompose;
                 LiquidGlassConfig.putBoolean("materialGlassCompose", enable);
-                if (enable && !LiquidGlassConfig.glassFolders) {
-                    LiquidGlassConfig.putBoolean("glassFolders", true);
+                if (enable) {
+                    boolean anyCoreSurface = LiquidGlassConfig.glassMainHeader
+                            || LiquidGlassConfig.glassFolders
+                            || LiquidGlassConfig.glassFab
+                            || LiquidGlassConfig.glassMiniPlayer
+                            || LiquidGlassConfig.glassMenus
+                            || LiquidGlassConfig.glassDialogs
+                            || LiquidGlassConfig.glassSheets;
+                    if (!anyCoreSurface) {
+                        LiquidGlassConfig.putBoolean("glassMainHeader", true);
+                        LiquidGlassConfig.putBoolean("glassFolders", true);
+                        LiquidGlassConfig.putBoolean("glassFab", true);
+                        LiquidGlassConfig.putBoolean("glassMiniPlayer", true);
+                        LiquidGlassConfig.putBoolean("glassMenus", true);
+                        LiquidGlassConfig.putBoolean("glassDialogs", true);
+                        LiquidGlassConfig.putBoolean("glassSheets", true);
+                    }
+                    if (LiquidGlassConfig.glassOn) {
+                        LiquidGlassConfig.putInt("glassRim", Math.min(100, LiquidGlassConfig.materialGlassRim));
+                    }
                 }
                 UiStylePresetHelper.dispatchLiveStyleRefresh(this);
                 refreshList();
@@ -571,11 +592,16 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
                 }
                 break;
             }
-            case ID_GLASS_ON:
-                LiquidGlassConfig.putBoolean("glassOn", !LiquidGlassConfig.glassOn);
+            case ID_GLASS_ON: {
+                final boolean enable = !LiquidGlassConfig.glassOn;
+                LiquidGlassConfig.putBoolean("glassOn", enable);
+                if (enable && LiquidGlassConfig.materialGlassCompose) {
+                    LiquidGlassConfig.putInt("glassRim", Math.min(100, LiquidGlassConfig.materialGlassRim));
+                }
                 UiStylePresetHelper.dispatchLiveStyleRefresh(this);
                 refreshList();
                 break;
+            }
             case ID_GLASS_MAIN_HEADER:
                 LiquidGlassConfig.putBoolean("glassMainHeader", !LiquidGlassConfig.glassMainHeader);
                 refreshList();

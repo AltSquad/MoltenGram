@@ -206,6 +206,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private FrameLayout tabsViewWrapper;
     private MainTabsLayout tabsView;
     private app.exteraless.glass.MaterialGlassTabsHost.Controller materialGlassTabs;
+    private View materialGlassPopupAnchor;
     private BlurredBackgroundDrawable tabsViewBackground;
     private View fadeView;
     private boolean lastHideContacts = NaConfig.INSTANCE.getMainTabsHideContacts().Bool();
@@ -542,6 +543,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         miniPlayer = new app.exteraless.player.PlayerMiniView(context, this, resourceProvider);
         miniPlayer.setGlassFactory(iBlur3FactoryGlass);
+        miniPlayer.setGlassBackdropRoot(viewPager);
         miniPlayer.setOffsetListener(this::onMiniPlayerOffsetChanged);
         contentView.addView(miniPlayer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, app.exteraless.player.PlayerMiniView.HEIGHT_DP + 16, Gravity.BOTTOM));
         contentView.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
@@ -608,6 +610,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
 
         if (tabs[INDEX_FEED] == null || !isFeedTabEnabled()) {
+            updateMaterialGlassTabsData();
             return;
         }
         final int feedUnreadCount = FeedController.getInstance(currentAccount).getUnreadCount();
@@ -636,12 +639,14 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             materialGlassTabs = app.exteraless.glass.MaterialGlassTabsHost.create(
                 tabsViewWrapper,
                 viewPager != null ? viewPager : contentView,
-                this::onMaterialGlassTabClick
+                currentAccount,
+                this::onMaterialGlassTabClick,
+                this::onMaterialGlassTabLongClick
             );
             if (materialGlassTabs != null) {
                 tabsViewWrapper.addView(
                     materialGlassTabs.getView(),
-                    LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM)
+                    new FrameLayout.LayoutParams(LayoutHelper.MATCH_PARENT, materialGlassTabs.getHeightPx(), Gravity.BOTTOM)
                 );
             }
         }
@@ -675,6 +680,43 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             return;
         }
         materialGlassTabs.updateBottomInset(Math.max(0, navigationBarHeight + dp(6) - tabsViewWrapper.getPaddingBottom()));
+        final ViewGroup.LayoutParams lp = materialGlassTabs.getView().getLayoutParams();
+        final int desiredH = materialGlassTabs.getHeightPx();
+        if (lp != null && lp.height != desiredH) {
+            lp.height = desiredH;
+            materialGlassTabs.getView().setLayoutParams(lp);
+        }
+    }
+
+    private void onMaterialGlassTabLongClick(int tabIndex, int position, int leftPx, int topPx, int widthPx, int heightPx) {
+        if (tabsViewWrapper == null || position < 0) {
+            return;
+        }
+        View anchor = (tabs != null && tabIndex >= 0 && tabIndex < tabs.length && tabs[tabIndex] != null && tabs[tabIndex].getWidth() > 0)
+            ? tabs[tabIndex]
+            : tabsViewWrapper;
+        if (widthPx > 0 && heightPx > 0) {
+            if (materialGlassPopupAnchor == null) {
+                materialGlassPopupAnchor = new View(tabsViewWrapper.getContext());
+                materialGlassPopupAnchor.setAlpha(0f);
+                materialGlassPopupAnchor.setClickable(false);
+                materialGlassPopupAnchor.setFocusable(false);
+                tabsViewWrapper.addView(materialGlassPopupAnchor, new FrameLayout.LayoutParams(widthPx, heightPx, Gravity.TOP | Gravity.LEFT));
+            } else {
+                final ViewGroup.LayoutParams lp = materialGlassPopupAnchor.getLayoutParams();
+                if (lp != null && (lp.width != widthPx || lp.height != heightPx)) {
+                    lp.width = widthPx;
+                    lp.height = heightPx;
+                    materialGlassPopupAnchor.setLayoutParams(lp);
+                }
+            }
+            final int[] wrapperLoc = new int[2];
+            tabsViewWrapper.getLocationInWindow(wrapperLoc);
+            materialGlassPopupAnchor.setTranslationX(leftPx - wrapperLoc[0] - tabsViewWrapper.getPaddingLeft());
+            materialGlassPopupAnchor.setTranslationY(topPx - wrapperLoc[1] - tabsViewWrapper.getPaddingTop());
+            anchor = materialGlassPopupAnchor;
+        }
+        processLongClick(anchor, tabIndex);
     }
 
     private void onMaterialGlassTabClick(int tabIndex, int position) {
@@ -1099,6 +1141,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             setGestureSelectedOverride(0, false);
         }
         blur3_invalidateBlur();
+        if (miniPlayer != null && miniPlayer.getVisibility() == View.VISIBLE) {
+            miniPlayer.invalidateGlass();
+        }
 
         if (viewPager != null) {
             final int currentPosition = viewPager.getCurrentPosition();
@@ -1132,6 +1177,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         checkUi_fadeView();
         blur3_invalidateBlur();
+        if (miniPlayer != null && miniPlayer.getVisibility() == View.VISIBLE) {
+            miniPlayer.invalidateGlass();
+        }
         contentView.invalidate();
     }
 
@@ -1485,6 +1533,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         } else if (id == NotificationCenter.mainUserInfoChanged) {
             if (tabs != null && tabs[INDEX_PROFILE] != null) {
                 tabs[INDEX_PROFILE].updateUserAvatar(currentAccount);
+            }
+            if (materialGlassTabs != null) {
+                materialGlassTabs.refreshAvatar(currentAccount);
             }
         } else if (id == NotificationCenter.feedTabVisibleToggled) {
             rebuildContactsSlot();
@@ -2166,6 +2217,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (index == INDEX_PROFILE) {
             openAccountSelector(button);
             return true;
+        }
+        if (index == INDEX_NEWS) {
+            return openNewsSettings(button);
         }
         if (index == INDEX_CONTACTS) {
             return openContactsSelector(button);

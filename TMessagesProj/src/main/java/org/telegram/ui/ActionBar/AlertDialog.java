@@ -378,7 +378,8 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         // the snapshot is blurred once on the CPU, so it needs no RenderEffect: below it the blur setting is hidden
         blurredBackground = (blurredNativeBackground || !supportsNativeBlur() && SharedConfig.getDevicePerformanceClass() >= SharedConfig.PERFORMANCE_CLASS_HIGH
             && (!LiteMode.isBlurSupported() || LiteMode.isEnabled(LiteMode.FLAG_CHAT_BLUR))) && isDark;
-        solegramGlass = app.exteraless.glass.LiquidGlassConfig.glassOn && app.exteraless.glass.LiquidGlassConfig.glassDialogs
+        solegramGlass = (app.exteraless.glass.LiquidGlassConfig.glassOn || app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled())
+            && app.exteraless.glass.LiquidGlassConfig.glassDialogs
             && progressStyle != ALERT_TYPE_LOADING && app.exteraless.glass.SolegramLiveGlass.available();
         if (solegramGlass) {
             blurredNativeBackground = false;

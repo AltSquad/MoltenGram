@@ -55,7 +55,11 @@ object MaterialGlassSearchHost {
 
     @JvmStatic
     fun isActive(field: FrameLayout): Boolean {
-        if (!LiquidGlassConfig.isMaterialGlassComposeEnabled() || Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        if (!LiquidGlassConfig.isMaterialGlassComposeEnabled()
+            || !LiquidGlassConfig.glassMainHeader
+            || LiquidGlassConfig.frostedHeaders
+            || Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+        ) {
             return false
         }
         val child = findHost(field) ?: return false
@@ -77,6 +81,8 @@ object MaterialGlassSearchHost {
         @Suppress("UNUSED_PARAMETER") onClose: CloseCallback?,
     ): Boolean {
         val composeEnabled = LiquidGlassConfig.isMaterialGlassComposeEnabled()
+            && LiquidGlassConfig.glassMainHeader
+            && !LiquidGlassConfig.frostedHeaders
             && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
         val existing = findHost(field)
         if (!composeEnabled || !allowed || !ensureComposeOwners(field)) {

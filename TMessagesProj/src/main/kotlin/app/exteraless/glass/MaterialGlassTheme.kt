@@ -2,7 +2,9 @@ package app.exteraless.glass
 
 import android.content.Context
 import android.content.ContextWrapper
+import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.view.MotionEvent
 import android.view.View
@@ -33,12 +35,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ViewModelStoreOwner
@@ -61,6 +68,7 @@ import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.LaunchActivity
 import tw.nekomimi.nekogram.helpers.MonetHelper
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 private inline fun <reified T> Context.findOwner(): T? {
     var ctx: Context? = this
@@ -258,59 +266,176 @@ internal fun View.hasWindowBoundContent(maxDepth: Int = 6, maxNodes: Int = 96): 
     return scan(this, 0)
 }
 
+private class CapturedBitmapHolder {
+    var bitmap: Bitmap? = null
+    var imageBitmap: ImageBitmap? = null
+    var offsetX: Float = 0f
+    var offsetY: Float = 0f
+}
+
+/**
+ * Captures the cropped region behind [hostView] (optionally offset by [offsetX]/[offsetY] in
+ * [hostView]'s coordinates) from [backdropRoot] into a downscaled software [Bitmap] (`ARGB_8888`,
+ * scaled by [scale] and capped to [maxDimensionPx] on the longest edge).
+ *
+ * Never draws [backdropRoot] directly into Compose's hardware `RecordingCanvas`; wraps allocation,
+ * erasing, and drawing inside [GlassCaptureGuard] + `try/catch (Throwable)` for `HARDWARE` bitmap
+ * and OOM safety. Returns `null` if capture is skipped or fails.
+ */
+@JvmOverloads
+fun captureBackdropRegionBitmap(
+    hostView: View,
+    backdropRoot: View?,
+    regionWidthPx: Int = hostView.width,
+    regionHeightPx: Int = hostView.height,
+    reuse: Bitmap? = null,
+    scale: Float = 0.5f,
+    maxDimensionPx: Int = 720,
+    eraseColor: Int = AndroidColor.TRANSPARENT,
+    offsetX: Float = 0f,
+    offsetY: Float = 0f,
+    locHost: IntArray = IntArray(2),
+    locRoot: IntArray = IntArray(2),
+): Bitmap? {
+    val root = backdropRoot ?: return null
+    if (GlassCaptureGuard.isCapturing
+        || root === hostView
+        || root.visibility != View.VISIBLE
+        || !root.isAttachedToWindow
+        || !hostView.isAttachedToWindow
+        || hostView.rootView == null
+        || !hostView.rootView.isAttachedToWindow
+        || root.width <= 0
+        || root.height <= 0
+        || regionWidthPx <= 0
+        || regionHeightPx <= 0
+        || root.hasWindowBoundContent()
+    ) {
+        return null
+    }
+    val safeScale = scale.coerceIn(0.1f, 1.0f)
+    val safeMax = maxDimensionPx.coerceIn(64, 1024)
+    val rawW = (regionWidthPx * safeScale).roundToInt().coerceAtLeast(1)
+    val rawH = (regionHeightPx * safeScale).roundToInt().coerceAtLeast(1)
+    val maxRaw = maxOf(rawW, rawH)
+    val fit = if (maxRaw > safeMax) safeMax.toFloat() / maxRaw.toFloat() else 1f
+    val bw = (rawW * fit).roundToInt().coerceAtLeast(1)
+    val bh = (rawH * fit).roundToInt().coerceAtLeast(1)
+    val sx = bw.toFloat() / regionWidthPx.toFloat()
+    val sy = bh.toFloat() / regionHeightPx.toFloat()
+
+    var allocated = false
+    val bitmap = if (reuse != null
+        && !reuse.isRecycled
+        && reuse.isMutable
+        && reuse.config == Bitmap.Config.ARGB_8888
+        && reuse.width == bw
+        && reuse.height == bh
+    ) {
+        reuse
+    } else {
+        try {
+            allocated = true
+            Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+        } catch (_: Throwable) {
+            return null
+        }
+    }
+
+    hostView.getLocationInWindow(locHost)
+    root.getLocationInWindow(locRoot)
+    val dx = (locRoot[0] - locHost[0]).toFloat() - offsetX
+    val dy = (locRoot[1] - locHost[1]).toFloat() - offsetY
+
+    GlassCaptureGuard.enter()
+    val canvas = Canvas(bitmap)
+    val saveCount = canvas.save()
+    return try {
+        bitmap.eraseColor(eraseColor)
+        canvas.scale(sx, sy)
+        canvas.translate(dx, dy)
+        root.draw(canvas)
+        bitmap
+    } catch (_: Throwable) {
+        if (allocated && !bitmap.isRecycled) {
+            bitmap.recycle()
+        }
+        null
+    } finally {
+        canvas.restoreToCount(saveCount)
+        GlassCaptureGuard.exit()
+    }
+}
+
 /**
  * Draws the live clipped pixels of [backdropRoot] into a [GlassScope]'s content layer over a
- * live theme background, avoiding nested `GlassSourceRenderNode` RenderEffects and recursion.
+ * live theme background using an offscreen downscaled software [Bitmap] via
+ * [captureBackdropRegionBitmap], avoiding nested RenderEffects, recursion, and direct
+ * `root.draw(nativeCanvas)` on Compose's `RecordingCanvas`.
  *
  * When neither [fallbackColorProvider] nor [fallbackColor] is specified, reads
  * `Theme.getColor(Theme.key_windowBackgroundWhite)` freshly inside `drawBehind` on every frame.
  */
 @Composable
-internal fun GlassScope.GlassCapturedBackdrop(
+fun GlassScope.GlassCapturedBackdrop(
     hostView: View,
     backdropRoot: View?,
     modifier: Modifier = Modifier,
     fallbackColor: Int? = null,
     fallbackColorProvider: (() -> Int)? = null,
+    captureScale: Float = 0.5f,
+    maxDimensionPx: Int = 720,
+    eraseColor: Int = AndroidColor.TRANSPARENT,
 ) {
     val locView = remember { IntArray(2) }
     val locRoot = remember { IntArray(2) }
+    val holder = remember(hostView, backdropRoot) { CapturedBitmapHolder() }
+    DisposableEffect(holder) {
+        onDispose {
+            holder.imageBitmap = null
+            holder.bitmap = null
+        }
+    }
     Spacer(
         modifier = modifier
             .fillMaxSize()
+            .onGloballyPositioned { coords ->
+                val pos = coords.positionInRoot()
+                holder.offsetX = pos.x
+                holder.offsetY = pos.y
+            }
             .drawBehind {
                 val bg = fallbackColorProvider?.invoke()
                     ?: fallbackColor
                     ?: Theme.getColor(Theme.key_windowBackgroundWhite)
                 drawRect(Color(bg))
-                val root = backdropRoot ?: return@drawBehind
-                val nc = drawContext.canvas.nativeCanvas
-                if (!GlassCaptureGuard.isCapturing
-                    && nc.isHardwareAccelerated
-                    && root !== hostView
-                    && root.visibility == View.VISIBLE
-                    && root.isAttachedToWindow
-                    && hostView.isAttachedToWindow
-                    && hostView.rootView.isAttachedToWindow
-                    && root.width > 0
-                    && root.height > 0
-                    && !root.hasWindowBoundContent()
-                ) {
-                    hostView.getLocationInWindow(locView)
-                    root.getLocationInWindow(locRoot)
-                    val dx = (locRoot[0] - locView[0]).toFloat()
-                    val dy = (locRoot[1] - locView[1]).toFloat()
-                    GlassCaptureGuard.enter()
-                    val saveCount = nc.save()
-                    try {
-                        nc.clipRect(0f, 0f, size.width, size.height)
-                        nc.translate(dx, dy)
-                        root.draw(nc)
-                    } finally {
-                        nc.restoreToCount(saveCount)
-                        GlassCaptureGuard.exit()
-                    }
+                val widthPx = size.width.roundToInt()
+                val heightPx = size.height.roundToInt()
+                if (widthPx <= 0 || heightPx <= 0) return@drawBehind
+                val bmp = captureBackdropRegionBitmap(
+                    hostView = hostView,
+                    backdropRoot = backdropRoot,
+                    regionWidthPx = widthPx,
+                    regionHeightPx = heightPx,
+                    reuse = holder.bitmap,
+                    scale = captureScale,
+                    maxDimensionPx = maxDimensionPx,
+                    eraseColor = eraseColor,
+                    offsetX = holder.offsetX,
+                    offsetY = holder.offsetY,
+                    locHost = locView,
+                    locRoot = locRoot,
+                ) ?: return@drawBehind
+                if (bmp !== holder.bitmap || holder.imageBitmap == null) {
+                    holder.bitmap = bmp
+                    holder.imageBitmap = bmp.asImageBitmap()
                 }
+                val img = holder.imageBitmap ?: return@drawBehind
+                drawImage(
+                    image = img,
+                    dstSize = IntSize(widthPx, heightPx),
+                    filterQuality = FilterQuality.Low,
+                )
             },
     )
 }
@@ -347,6 +472,7 @@ internal fun currentGlassAppearance(height: Dp, isSwitch: Boolean = false): Glas
     val blurDp = LiquidGlassConfig.materialGlassBlurDp().coerceIn(0f, 14f).dp
     val rimScale = LiquidGlassConfig.materialGlassRimScale().coerceIn(0f, 1.5f)
     val rimCap = rimScale.coerceAtMost(1.25f)
+    val ior = (LiquidGlassConfig.glassIndex.coerceIn(101, 300) / 100f)
     val minBevel = minOf(base.bevelWidth, 2.dp)
     val maxBevel = maxOf(base.bevelWidth, height * 0.45f)
     val maxExtrusion = maxOf(base.extrusion, 12.dp)
@@ -359,17 +485,18 @@ internal fun currentGlassAppearance(height: Dp, isSwitch: Boolean = false): Glas
         rimStrength = rimScale,
         rimFloor = if (rimScale > 0.001f) 0.15f * rimCap else 0f,
         shadeStrength = 0.45f * rimCap,
+        ior = ior,
     )
 }
 
 internal fun currentGlassTintAlpha(showcaseDefault: Float = 0.75f): Float {
     val opacity = LiquidGlassConfig.glassOpacity.coerceIn(0, 100)
     val factor = if (opacity <= 38) {
-        0.50f + 0.50f * (opacity / 38f)
+        (opacity / 38f).coerceAtLeast(0.1333f)
     } else {
         1.0f + 0.25f * ((opacity - 38) / 62f)
     }
-    return (showcaseDefault * factor).coerceIn(0.32f, 0.92f)
+    return (showcaseDefault * factor).coerceIn(0.10f, 0.92f)
 }
 
 internal fun currentGlassSurfaceTint(dark: Boolean, scheme: ColorScheme): Color {

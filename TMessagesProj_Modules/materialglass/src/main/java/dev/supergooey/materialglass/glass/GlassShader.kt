@@ -41,6 +41,7 @@ internal val GlassShaderSource = """
     uniform float bevelWidth;
     uniform float strength;
     uniform float aberration;
+    uniform float ior;
     uniform float lightAngle;
     uniform float fresnelPower;
     uniform float rimSharpness;
@@ -158,7 +159,7 @@ internal val GlassShaderSource = """
         float3 n = sceneNormal(point);
 
         float3 viewDir = float3(0.0, 0.0, 1.0);
-        float eta = 1.0 / 1.5;
+        float eta = 1.0 / max(ior, 1.01);
         float3 refracted = refract(viewDir, n, eta);
 
         float2 offset = refracted.xy * strength;
@@ -194,6 +195,7 @@ internal fun RuntimeShader.setGlassAppearanceUniforms(
     setFloatUniform("bevelWidth", appearance.bevelWidth.toPx())
     setFloatUniform("strength", appearance.strength)
     setFloatUniform("aberration", appearance.aberration)
+    setFloatUniform("ior", appearance.ior.coerceIn(1.01f, 3.0f))
     setFloatUniform("lightAngle", Math.toRadians(45.0).toFloat())
     setFloatUniform("fresnelPower", 1f)
     setFloatUniform("rimSharpness", 4f)

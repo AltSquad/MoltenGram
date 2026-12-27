@@ -1851,7 +1851,9 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     }
 
     private static boolean solegramGlass() {
-        return app.exteraless.glass.LiquidGlassConfig.glassOn && app.exteraless.glass.LiquidGlassConfig.glassSheets && app.exteraless.glass.SolegramLiveGlass.available();
+        return (app.exteraless.glass.LiquidGlassConfig.glassOn || app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled())
+                && app.exteraless.glass.LiquidGlassConfig.glassSheets
+                && app.exteraless.glass.SolegramLiveGlass.available();
     }
 
     private boolean solegramIsDark() {

@@ -135,6 +135,10 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
     private final TextView timeLeft;
     private final ControlsRow controls;
     private MaterialGlassMediaControlsHost.TransportController composeArtworkControls;
+    private MaterialGlassMediaControlsHost.IconButtonController composeCollapseButton;
+    private MaterialGlassMediaControlsHost.IconButtonController composeMoreButton;
+    private MaterialGlassMediaControlsHost.IconButtonController composeLikeButton;
+    private MaterialGlassMediaControlsHost.ActionGroupController composeActionGroup;
     private final LinearLayout group;
     private final MorphButton speedButton;
     private final MorphButton lyricsButton;
@@ -183,6 +187,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         } else {
             sleepButton.setBadge(null, true);
         }
+        syncComposeAccentAndStates();
     }
     private final Bulletin.Delegate bulletinDelegate = new Bulletin.Delegate() {
         @Override
@@ -408,6 +413,8 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         layout.addView(artworkBackdropView);
 
         header = new FrameLayout(context);
+        header.setClipChildren(false);
+        header.setClipToPadding(false);
         collapseButton = new ImageView(context);
         collapseButton.setScaleType(ImageView.ScaleType.CENTER);
         collapseButton.setImageDrawable(collapseIcon);
@@ -473,6 +480,8 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         titleRow = new LinearLayout(context);
         titleRow.setOrientation(LinearLayout.HORIZONTAL);
         titleRow.setGravity(Gravity.CENTER_VERTICAL);
+        titleRow.setClipChildren(false);
+        titleRow.setClipToPadding(false);
         titleSpacer = new View(context);
         titleSpacer.setVisibility(View.GONE);
         titleRow.addView(titleSpacer, LayoutHelper.createLinear(48, 48, Gravity.CENTER_VERTICAL, 0, 0, 12, 0));
@@ -697,12 +706,96 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         bind(playing, false);
     }
 
+    private boolean isGlassSurfaceAllowed() {
+        return LiquidGlassConfig.glassMiniPlayer || LiquidGlassConfig.glassSheets;
+    }
+
     private boolean isGlassOverlayEnabled() {
-        return LiquidGlassConfig.isLiquidGlassEnabled() || LiquidGlassConfig.isMaterialGlassComposeEnabled();
+        return (LiquidGlassConfig.isLiquidGlassEnabled() || LiquidGlassConfig.isMaterialGlassComposeEnabled())
+                && isGlassSurfaceAllowed();
     }
 
     private boolean wantsComposeTransport() {
-        return glassOverlayMode && Build.VERSION.SDK_INT >= 34 && LiquidGlassConfig.isMaterialGlassComposeEnabled();
+        return glassOverlayMode
+                && Build.VERSION.SDK_INT >= 34
+                && LiquidGlassConfig.isMaterialGlassComposeEnabled()
+                && isGlassSurfaceAllowed();
+    }
+
+    private int currentComposeAccentArgb() {
+        return AppearanceConfig.playerColorStyle() == 1 ? 0 : (colors != null ? colors.primary : 0);
+    }
+
+    private void invalidateComposeBackdrop() {
+        if (composeArtworkControls != null) {
+            composeArtworkControls.invalidateBackdrop();
+        }
+        if (composeCollapseButton != null) {
+            composeCollapseButton.invalidateBackdrop();
+        }
+        if (composeMoreButton != null) {
+            composeMoreButton.invalidateBackdrop();
+        }
+        if (composeLikeButton != null) {
+            composeLikeButton.invalidateBackdrop();
+        }
+        if (composeActionGroup != null) {
+            composeActionGroup.invalidateBackdrop();
+        }
+    }
+
+    private void syncComposeAccentAndStates() {
+        int accentArgb = currentComposeAccentArgb();
+        if (composeArtworkControls != null) {
+            composeArtworkControls.updateAccentColor(accentArgb);
+            composeArtworkControls.updateScale(PlayerStyle.controlsScale());
+            composeArtworkControls.updateModes(PlayerStyle.showModes(), SharedConfig.shuffleMusic, false, SharedConfig.repeatMode);
+        }
+        if (composeLikeButton != null) {
+            composeLikeButton.setAccentColor(accentArgb);
+            composeLikeButton.setActive(current != null && PlayerActions.isSavedToProfile(current));
+        }
+        if (composeActionGroup != null) {
+            composeActionGroup.setAccentColor(accentArgb);
+            float speed = MediaController.getInstance().getPlaybackSpeed(true);
+            float pitch = MediaController.getInstance().getPlaybackPitch();
+            boolean speedActive = Math.abs(speed - 1.0f) > 0.02f || Math.abs(pitch - 1.0f) > 0.02f;
+            boolean sleepActive = SleepTimer.getInstance().isRunning();
+            boolean likeActive = current != null && PlayerActions.isSavedToProfile(current);
+            composeActionGroup.updateStates(speedActive, lyricsMode, sleepActive, likeActive);
+        }
+    }
+
+    private void handleComposeAction(String actionId) {
+        if ("speed".equals(actionId)) {
+            showSpeedSliderDialog();
+        } else if ("lyrics".equals(actionId)) {
+            setLyricsMode(!lyricsMode, true);
+        } else if ("playlist".equals(actionId)) {
+            MessageObject mo = current;
+            if (mo != null && activity != null) {
+                LocalPlaylistsController.getInstance().showAddToPlaylistDialog(activity, mo, colors.provider(resourcesProvider));
+            }
+        } else if ("sleep".equals(actionId)) {
+            SleepTimer.showDialog(getContext(), colors.provider(resourcesProvider));
+        } else if ("queue".equals(actionId)) {
+            openQueue();
+        } else if ("share".equals(actionId)) {
+            MessageObject mo = current;
+            if (mo != null && activity != null) {
+                PlayerActions.share(activity, mo);
+            }
+        } else if ("like".equals(actionId)) {
+            toggleProfile();
+        }
+    }
+
+    private void handleComposeActionLongClick(String actionId) {
+        if ("playlist".equals(actionId) && activity != null) {
+            LocalPlaylistsController.getInstance().showPlaylistsDialog(activity, colors.provider(resourcesProvider));
+        } else if ("like".equals(actionId)) {
+            saveCurrentToSavedMessages();
+        }
     }
 
     private void onGlassConfigChanged() {
@@ -711,9 +804,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         }
         syncGlassOverlayMode(true);
         applyStyle(false);
-        if (composeArtworkControls != null) {
-            composeArtworkControls.invalidateBackdrop();
-        }
+        invalidateComposeBackdrop();
     }
 
     private void syncGlassOverlayMode(boolean animated) {
@@ -724,34 +815,98 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             artworkBackdropView.setVisibility(glassOverlayMode ? View.VISIBLE : View.GONE);
         }
         boolean wantCompose = wantsComposeTransport();
-        if (wantCompose && composeArtworkControls == null && Build.VERSION.SDK_INT >= 34) {
-            composeArtworkControls = MaterialGlassMediaControlsHost.createArtworkTransportController(
-                    layout,
-                    artworkBackdropView,
-                    play -> {
-                        MediaController mc = MediaController.getInstance();
-                        MessageObject mo = mc.getPlayingMessageObject();
-                        if (mo == null || mc.isDownloadingCurrentMessage()) {
-                            return;
+        if (wantCompose && Build.VERSION.SDK_INT >= 34) {
+            if (composeArtworkControls == null) {
+                composeArtworkControls = MaterialGlassMediaControlsHost.createArtworkTransportController(
+                        layout,
+                        artworkBackdropView,
+                        play -> {
+                            MediaController mc = MediaController.getInstance();
+                            MessageObject mo = mc.getPlayingMessageObject();
+                            if (mo == null || mc.isDownloadingCurrentMessage()) {
+                                return;
+                            }
+                            if (play) {
+                                mc.playMessage(mo);
+                            } else {
+                                mc.pauseMessage(mo);
+                            }
+                        },
+                        () -> MediaController.getInstance().playPreviousMessage(),
+                        () -> MediaController.getInstance().playNextMessage(),
+                        () -> {
+                            MediaController.getInstance().setPlaybackOrderType(SharedConfig.shuffleMusic ? 0 : 2);
+                            updateModes(true);
+                        },
+                        () -> {
+                            int mode = SharedConfig.repeatMode;
+                            SharedConfig.setRepeatMode(mode == 0 ? 1 : mode == 1 ? 2 : 0);
+                            updateModes(true);
                         }
-                        if (play) {
-                            mc.playMessage(mo);
-                        } else {
-                            mc.pauseMessage(mo);
-                        }
-                    },
-                    () -> MediaController.getInstance().seekShift(-10_000),
-                    () -> MediaController.getInstance().seekShift(10_000)
-            );
-            if (composeArtworkControls != null) {
-                View composeView = composeArtworkControls.getView();
-                composeView.setElevation(0f);
-                composeView.setOutlineProvider(null);
-                int insertIdx = bubble != null ? layout.indexOfChild(bubble) : -1;
-                if (insertIdx >= 0) {
-                    layout.addView(composeView, insertIdx);
-                } else {
-                    layout.addView(composeView);
+                );
+                if (composeArtworkControls != null) {
+                    View composeView = composeArtworkControls.getView();
+                    composeView.setElevation(0f);
+                    composeView.setOutlineProvider(null);
+                    int insertIdx = bubble != null ? layout.indexOfChild(bubble) : -1;
+                    if (insertIdx >= 0) {
+                        layout.addView(composeView, insertIdx);
+                    } else {
+                        layout.addView(composeView);
+                    }
+                }
+            }
+            if (composeCollapseButton == null) {
+                composeCollapseButton = MaterialGlassMediaControlsHost.createIconButtonController(
+                        header,
+                        artworkBackdropView,
+                        MaterialGlassMediaControlsHost.ICON_COLLAPSE,
+                        this::dismiss
+                );
+                if (composeCollapseButton != null) {
+                    header.addView(composeCollapseButton.getView(), LayoutHelper.createFrame(52, 52, Gravity.LEFT | Gravity.CENTER_VERTICAL, -2, 0, 0, 0));
+                }
+            }
+            if (composeMoreButton == null) {
+                composeMoreButton = MaterialGlassMediaControlsHost.createIconButtonController(
+                        header,
+                        artworkBackdropView,
+                        MaterialGlassMediaControlsHost.ICON_MORE,
+                        () -> showMenu(composeMoreButton != null ? composeMoreButton.getView() : moreButton)
+                );
+                if (composeMoreButton != null) {
+                    header.addView(composeMoreButton.getView(), LayoutHelper.createFrame(52, 52, Gravity.RIGHT | Gravity.CENTER_VERTICAL, 0, 0, -2, 0));
+                }
+            }
+            if (composeLikeButton == null) {
+                composeLikeButton = MaterialGlassMediaControlsHost.createIconButtonController(
+                        titleRow,
+                        artworkBackdropView,
+                        MaterialGlassMediaControlsHost.ICON_LIKE,
+                        this::toggleProfile,
+                        this::saveCurrentToSavedMessages
+                );
+                if (composeLikeButton != null) {
+                    titleRow.addView(composeLikeButton.getView(), LayoutHelper.createLinear(52, 52, Gravity.CENTER_VERTICAL, 10, 0, 0, 0));
+                }
+            }
+            if (composeActionGroup == null) {
+                composeActionGroup = MaterialGlassMediaControlsHost.createActionGroupController(
+                        layout,
+                        artworkBackdropView,
+                        this::handleComposeAction,
+                        this::handleComposeActionLongClick
+                );
+                if (composeActionGroup != null) {
+                    View gv = composeActionGroup.getView();
+                    gv.setElevation(0f);
+                    gv.setOutlineProvider(null);
+                    int insertIdx = bubble != null ? layout.indexOfChild(bubble) : -1;
+                    if (insertIdx >= 0) {
+                        layout.addView(gv, insertIdx);
+                    } else {
+                        layout.addView(gv);
+                    }
                 }
             }
         }
@@ -760,7 +915,19 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             composeArtworkControls.getView().setVisibility(useComposeTransport ? View.VISIBLE : View.GONE);
             composeArtworkControls.updatePlaying(!MediaController.getInstance().isMessagePaused());
         }
+        boolean useComposeHeader = useComposeTransport && composeCollapseButton != null && composeMoreButton != null;
+        if (composeCollapseButton != null) {
+            composeCollapseButton.getView().setVisibility(useComposeHeader ? View.VISIBLE : View.GONE);
+        }
+        if (composeMoreButton != null) {
+            composeMoreButton.getView().setVisibility(useComposeHeader ? View.VISIBLE : View.GONE);
+        }
+        collapseButton.setVisibility(useComposeHeader ? View.INVISIBLE : View.VISIBLE);
+        moreButton.setVisibility(useComposeHeader ? View.INVISIBLE : View.VISIBLE);
         syncControlsVisibility();
+        rebuildActionButtons();
+        updateLike(false);
+        syncComposeAccentAndStates();
         if (cover != null) {
             if (glassOverlayMode) {
                 cover.setElevation(0f);
@@ -785,12 +952,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         }
         boolean showModes = PlayerStyle.showModes();
         if (useComposeTransport) {
-            controls.setVisibility(showModes ? View.VISIBLE : View.GONE);
-            controls.prev.setVisibility(View.GONE);
-            controls.play.setVisibility(View.GONE);
-            controls.next.setVisibility(View.GONE);
-            controls.shuffle.setVisibility(showModes ? View.VISIBLE : View.GONE);
-            controls.repeat.setVisibility(showModes ? View.VISIBLE : View.GONE);
+            controls.setVisibility(View.GONE);
         } else {
             controls.setVisibility(View.VISIBLE);
             controls.prev.setVisibility(View.VISIBLE);
@@ -1460,9 +1622,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         if (artworkBackdropView != null) {
             artworkBackdropView.invalidate();
         }
-        if (composeArtworkControls != null) {
-            composeArtworkControls.invalidateBackdrop();
-        }
+        invalidateComposeBackdrop();
         if (root != null) {
             root.invalidate();
         }
@@ -1755,16 +1915,24 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
     private void updateLike(boolean animated) {
         MessageObject mo = current;
         boolean visible = mo != null && PlayerStyle.showLike() && (!PlayerActions.noForwards(mo) || mo.getDocument() == null);
-        likeButton.setVisibility(visible ? View.VISIBLE : View.GONE);
+        boolean useComposeLike = useComposeTransport && composeLikeButton != null;
+        likeButton.setVisibility(visible && !useComposeLike ? View.VISIBLE : View.GONE);
+        if (composeLikeButton != null) {
+            composeLikeButton.getView().setVisibility(visible && useComposeLike ? View.VISIBLE : View.GONE);
+        }
         if (titleSpacer != null) {
             titleSpacer.setVisibility(visible && PlayerStyle.titleCentered() ? View.VISIBLE : View.GONE);
         }
         if (!visible) {
+            syncComposeAccentAndStates();
             return;
         }
         boolean saved = PlayerActions.isSavedToProfile(mo);
         likeButton.setActive(saved, animated);
         likeButton.setRadius(dp(saved ? 14 : 24), animated);
+        if (composeLikeButton != null) {
+            composeLikeButton.setActive(saved);
+        }
         if (bottomLikeButton != null) {
             bottomLikeButton.setActive(saved, animated);
             bottomLikeButton.setRadius(dp(saved ? 14 : 24), animated);
@@ -1772,6 +1940,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         }
         heartIcon.setFillStroke(saved);
         likeButton.setContentDescription(getString(saved ? R.string.ProfilePlaylistRemoveFromProfile : R.string.AudioSaveToMyProfile));
+        syncComposeAccentAndStates();
     }
 
     private void toggleProfile() {
@@ -1844,6 +2013,9 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         boolean repeatActive = mode == 1 || mode == 2;
         controls.setModes(SharedConfig.shuffleMusic, repeatActive, mode == 2, animated);
         controls.repeat.setContentDescription(getString(mode == 2 ? R.string.AccDescrRepeatOne : mode == 1 ? R.string.AccDescrRepeatList : R.string.AccDescrRepeatOff));
+        if (composeArtworkControls != null) {
+            composeArtworkControls.updateModes(PlayerStyle.showModes(), SharedConfig.shuffleMusic, false, mode);
+        }
     }
 
     private void updateSpeed() {
@@ -1854,6 +2026,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         speedButton.setContentDescription(getString(R.string.OEPlayerSpeed) + " " + label);
         boolean altered = Math.abs(speed - 1.0f) > 0.02f || Math.abs(pitch - 1.0f) > 0.02f;
         speedButton.setActive(altered, true);
+        syncComposeAccentAndStates();
     }
 
     private static Locale currentLocale() {
@@ -2334,9 +2507,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
                     if (artworkBackdropView != null) {
                         artworkBackdropView.invalidate();
                     }
-                    if (composeArtworkControls != null) {
-                        composeArtworkControls.invalidateBackdrop();
-                    }
+                    invalidateComposeBackdrop();
                 });
                 artworkScaleAnimator.setDuration(480);
                 artworkScaleAnimator.setInterpolator(EMPHASIZED);
@@ -2487,8 +2658,9 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         if (artworkBackdropView != null && glassOverlayMode) {
             artworkBackdropView.invalidate();
         }
-        if (composeArtworkControls != null && useComposeTransport) {
-            composeArtworkControls.invalidateBackdrop();
+        if (useComposeTransport) {
+            invalidateComposeBackdrop();
+            syncComposeAccentAndStates();
         }
     }
 
@@ -3429,9 +3601,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
                 if (dragActive) {
                     artworkDragX = dx;
                     artworkBackdropView.invalidate();
-                    if (composeArtworkControls != null) {
-                        composeArtworkControls.invalidateBackdrop();
-                    }
+                    invalidateComposeBackdrop();
                 }
                 return true;
             }
@@ -3474,9 +3644,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             if (artworkBackdropView != null) {
                 artworkBackdropView.invalidate();
             }
-            if (composeArtworkControls != null) {
-                composeArtworkControls.invalidateBackdrop();
-            }
+            invalidateComposeBackdrop();
         });
         artworkDragAnimator.setDuration(320);
         artworkDragAnimator.setInterpolator(EMPHASIZED);
@@ -3599,14 +3767,18 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         if (glassOverlayMode) {
             int white = 0xFFFFFFFF;
             int whiteSub = 0xCCFFFFFF;
-            int glassFill = 0x26FFFFFF;
-            int glassFillActive = 0x42FFFFFF;
-            int glassStroke = 0x38FFFFFF;
             int glassRipple = 0x33FFFFFF;
             collapseIcon.setColor(white);
             moreIcon.setColor(white);
-            collapseButton.setBackground(createGlassCircleButtonDrawable(glassFill, glassStroke, glassRipple));
-            moreButton.setBackground(createGlassCircleButtonDrawable(glassFill, glassStroke, glassRipple));
+            if (useComposeTransport) {
+                collapseButton.setBackground(null);
+                moreButton.setBackground(null);
+            } else {
+                int glassFill = 0x26FFFFFF;
+                int glassStroke = 0x38FFFFFF;
+                collapseButton.setBackground(createGlassCircleButtonDrawable(glassFill, glassStroke, glassRipple));
+                moreButton.setBackground(createGlassCircleButtonDrawable(glassFill, glassStroke, glassRipple));
+            }
             collapseButton.setElevation(0f);
             moreButton.setElevation(0f);
             headerCenter.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(12), 0, glassRipple));
@@ -3619,7 +3791,11 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             artistView.setTextColor(whiteSub);
             smallTitle.setTextColor(white);
             smallArtist.setTextColor(whiteSub);
-            likeButton.setColors(glassFill, white, ColorUtils.setAlphaComponent(c.primary, 0xCC), white);
+            if (useComposeTransport) {
+                likeButton.setColors(0, white, 0, white);
+            } else {
+                likeButton.setColors(0x26FFFFFF, white, ColorUtils.setAlphaComponent(c.primary, 0xCC), white);
+            }
             if (c.dark) {
                 lyricsView.setColors(c);
             } else {
@@ -3638,31 +3814,44 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             timeNow.setTextColor(whiteSub);
             timeLeft.setTextColor(whiteSub);
             bubbleBg.setColor(0xCC12141A);
-            bubbleBg.setStroke(Math.max(1, dp(0.75f)), 0x38FFFFFF);
-            bubble.setTextColor(white);
-            controls.shuffle.setColors(0, 0xB8FFFFFF, glassFillActive, white);
-            controls.repeat.setColors(0, 0xB8FFFFFF, glassFillActive, white);
-            controls.repeat.setBadgeColors(white, 0xFF101218);
-            controls.prev.setColors(glassFill, white, glassFillActive, white);
-            controls.next.setColors(glassFill, white, glassFillActive, white);
-            controls.play.setColors(0x47FFFFFF, white, 0x55FFFFFF, white);
-            int btnBase = islandActions ? 0 : glassFill;
-            int btnActive = ColorUtils.setAlphaComponent(c.primary, 0xCC);
-            speedButton.setColors(btnBase, white, btnActive, white);
-            lyricsButton.setColors(btnBase, white, btnActive, white);
-            playlistButton.setColors(btnBase, white, glassFillActive, white);
-            sleepButton.setColors(btnBase, white, btnActive, white);
-            queueButton.setColors(btnBase, white, glassFillActive, white);
-            shareButton.setColors(btnBase, white, glassFillActive, white);
-            bottomLikeButton.setColors(btnBase, white, btnActive, white);
-            glassIslandBg.setColor(0x24FFFFFF);
-            glassIslandBg.setStroke(Math.max(1, dp(0.75f)), glassStroke);
-            islandBackground.setColor(0x24FFFFFF);
-            group.setBackground(islandActions ? glassIslandBg : null);
-            group.setElevation(0f);
-            if (composeArtworkControls != null) {
-                composeArtworkControls.invalidateBackdrop();
+            if (useComposeTransport) {
+                bubbleBg.setStroke(0, 0);
+            } else {
+                bubbleBg.setStroke(Math.max(1, dp(0.75f)), 0x38FFFFFF);
             }
+            bubble.setTextColor(white);
+            if (useComposeTransport) {
+                glassIslandBg.setColor(0);
+                glassIslandBg.setStroke(0, 0);
+                islandBackground.setColor(0);
+                group.setBackground(null);
+            } else {
+                int glassFill = 0x26FFFFFF;
+                int glassFillActive = 0x42FFFFFF;
+                int glassStroke = 0x38FFFFFF;
+                controls.shuffle.setColors(0, 0xB8FFFFFF, glassFillActive, white);
+                controls.repeat.setColors(0, 0xB8FFFFFF, glassFillActive, white);
+                controls.repeat.setBadgeColors(white, 0xFF101218);
+                controls.prev.setColors(glassFill, white, glassFillActive, white);
+                controls.next.setColors(glassFill, white, glassFillActive, white);
+                controls.play.setColors(0x47FFFFFF, white, 0x55FFFFFF, white);
+                int btnBase = islandActions ? 0 : glassFill;
+                int btnActive = ColorUtils.setAlphaComponent(c.primary, 0xCC);
+                speedButton.setColors(btnBase, white, btnActive, white);
+                lyricsButton.setColors(btnBase, white, btnActive, white);
+                playlistButton.setColors(btnBase, white, glassFillActive, white);
+                sleepButton.setColors(btnBase, white, btnActive, white);
+                queueButton.setColors(btnBase, white, glassFillActive, white);
+                shareButton.setColors(btnBase, white, glassFillActive, white);
+                bottomLikeButton.setColors(btnBase, white, btnActive, white);
+                glassIslandBg.setColor(0x24FFFFFF);
+                glassIslandBg.setStroke(Math.max(1, dp(0.75f)), glassStroke);
+                islandBackground.setColor(0x24FFFFFF);
+                group.setBackground(islandActions ? glassIslandBg : null);
+            }
+            group.setElevation(0f);
+            syncComposeAccentAndStates();
+            invalidateComposeBackdrop();
             bindEditorColors(c);
             applySystemBars(false);
             return;
@@ -3726,28 +3915,36 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         if (group == null) return;
         group.removeAllViews();
         islandActions = PlayerStyle.actionsIsland();
+        boolean useComposeActions = useComposeTransport && composeActionGroup != null;
+        boolean showActions = PlayerStyle.showActions();
         group.setGravity(Gravity.CENTER_VERTICAL);
         group.setPadding(islandActions ? dp(6) : 0, 0, islandActions ? dp(6) : 0, 0);
-        group.setBackground(islandActions ? (glassOverlayMode ? glassIslandBg : islandBackground) : null);
-        group.setElevation(glassOverlayMode ? 0f : (islandActions ? dp(2) : 0));
+        group.setBackground(!useComposeActions && islandActions ? (glassOverlayMode ? glassIslandBg : islandBackground) : null);
+        group.setElevation(glassOverlayMode || useComposeActions ? 0f : (islandActions ? dp(2) : 0));
+        group.setVisibility(showActions && !useComposeActions ? View.VISIBLE : View.GONE);
 
         String active = AppearanceConfig.playerActionButtons();
         String[] actions = (active != null && !active.isEmpty()) ? active.split(",") : new String[]{"speed", "lyrics", "playlist", "sleep", "queue"};
         ArrayList<View> views = new ArrayList<>();
+        ArrayList<String> actionIds = new ArrayList<>();
         for (String a : actions) {
             String act = a.trim();
-            if ("speed".equals(act)) views.add(speedButton);
-            else if ("lyrics".equals(act)) views.add(lyricsButton);
-            else if ("playlist".equals(act)) views.add(playlistButton);
-            else if ("sleep".equals(act)) views.add(sleepButton);
-            else if ("queue".equals(act)) views.add(queueButton);
-            else if ("share".equals(act)) views.add(shareButton);
-            else if ("like".equals(act)) views.add(bottomLikeButton);
+            if ("speed".equals(act)) { views.add(speedButton); actionIds.add(act); }
+            else if ("lyrics".equals(act)) { views.add(lyricsButton); actionIds.add(act); }
+            else if ("playlist".equals(act)) { views.add(playlistButton); actionIds.add(act); }
+            else if ("sleep".equals(act)) { views.add(sleepButton); actionIds.add(act); }
+            else if ("queue".equals(act)) { views.add(queueButton); actionIds.add(act); }
+            else if ("share".equals(act)) { views.add(shareButton); actionIds.add(act); }
+            else if ("like".equals(act)) { views.add(bottomLikeButton); actionIds.add(act); }
         }
         if (views.isEmpty()) {
-            views.add(speedButton);
-            views.add(lyricsButton);
-            views.add(queueButton);
+            views.add(speedButton); actionIds.add("speed");
+            views.add(lyricsButton); actionIds.add("lyrics");
+            views.add(queueButton); actionIds.add("queue");
+        }
+        if (composeActionGroup != null) {
+            composeActionGroup.updateActions(actionIds, islandActions);
+            composeActionGroup.getView().setVisibility(showActions && useComposeActions ? View.VISIBLE : View.GONE);
         }
         int btnSize = views.size() > 5 ? 38 : 44;
         int gapDp = views.size() > 5 ? 2 : 4;
@@ -3853,7 +4050,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         }
 
         private int editorTargetAt(float x, float y) {
-            if (hit(group, x, y)) {
+            if ((useComposeTransport && composeActionGroup != null && hit(composeActionGroup.getView(), x, y)) || hit(group, x, y)) {
                 return PlayerStyleEditor.TARGET_ACTIONS;
             }
             if ((useComposeTransport && composeArtworkControls != null && hit(composeArtworkControls.getView(), x, y)) || hit(controls, x, y)) {
@@ -3922,19 +4119,30 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             }
         }
 
+        private int composeControlsHeightPx() {
+            float s = Math.max(0.6f, Math.min(1.4f, PlayerStyle.controlsScale()));
+            return Math.round(dp(96f * s + (PlayerStyle.showModes() ? 50f : 0f) + 16f));
+        }
+
         private int heightOf(int block) {
             switch (block) {
                 case PlayerStyle.BLOCK_PROGRESS:
                     return dp(40) + timeRow.getMeasuredHeight();
                 case PlayerStyle.BLOCK_CONTROLS:
-                    return controls.getMeasuredHeight();
+                    return useComposeTransport ? composeControlsHeightPx() : controls.getMeasuredHeight();
                 default:
-                    return dp(islandActions ? 56 : 52);
+                    return dp(islandActions ? 56 : (useComposeTransport && composeActionGroup != null ? 58 : 52));
             }
         }
 
         private boolean visible(int block) {
-            return block != PlayerStyle.BLOCK_ACTIONS || group.getVisibility() != GONE;
+            if (block != PlayerStyle.BLOCK_ACTIONS) {
+                return true;
+            }
+            if (useComposeTransport && composeActionGroup != null) {
+                return composeActionGroup.getView().getVisibility() != GONE;
+            }
+            return group.getVisibility() != GONE;
         }
 
         private int lowerHeight() {
@@ -3972,12 +4180,22 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             seekBar.measure(exactW, MeasureSpec.makeMeasureSpec(dp(40), MeasureSpec.EXACTLY));
             timeRow.measure(exactW, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
             controls.measure(exactW, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+            int composeTransportH = composeControlsHeightPx();
             if (composeArtworkControls != null && useComposeTransport) {
                 View cv = composeArtworkControls.getView();
                 if (cv.isAttachedToWindow() && cv.getWindowToken() != null && cv.getRootView().isAttachedToWindow()) {
                     cv.measure(
                             MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
-                            MeasureSpec.makeMeasureSpec(dp(136), MeasureSpec.EXACTLY)
+                            MeasureSpec.makeMeasureSpec(composeTransportH, MeasureSpec.EXACTLY)
+                    );
+                }
+            }
+            if (composeActionGroup != null && useComposeTransport && composeActionGroup.getView().getVisibility() != GONE) {
+                View gv = composeActionGroup.getView();
+                if (gv.isAttachedToWindow() && gv.getWindowToken() != null && gv.getRootView().isAttachedToWindow()) {
+                    gv.measure(
+                            MeasureSpec.makeMeasureSpec(contentW, MeasureSpec.EXACTLY),
+                            MeasureSpec.makeMeasureSpec(heightOf(PlayerStyle.BLOCK_ACTIONS), MeasureSpec.EXACTLY)
                     );
                 }
             }
@@ -3989,23 +4207,18 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             if (glassOverlayMode) {
                 artworkBackdropView.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
                 int bottomY = height - bottom - dp(24);
-                int groupH = group.getVisibility() != GONE ? heightOf(PlayerStyle.BLOCK_ACTIONS) : 0;
-                glassGroupTop = bottomY - groupH;
-                int transportGap = groupH > 0 ? dp(10) : 0;
-                int transportH = useComposeTransport ? dp(136) : controls.getMeasuredHeight();
-                glassControlsTop = glassGroupTop - transportGap - transportH;
-                int modesLift = (useComposeTransport && controls.getVisibility() == VISIBLE)
-                        ? Math.max(0, Math.round(dp(56) * Math.max(1f, PlayerStyle.controlsScale())))
-                        : 0;
-                int progressGap = useComposeTransport ? (dp(8) + modesLift) : dp(12);
-                int progressH = dp(40) + timeRow.getMeasuredHeight();
-                glassSeekTop = glassControlsTop - progressGap - progressH;
+                int lower = lowerHeight();
+                placeLower(bottomY - lower);
+                glassSeekTop = blockY[PlayerStyle.BLOCK_PROGRESS];
+                glassControlsTop = blockY[PlayerStyle.BLOCK_CONTROLS];
+                glassGroupTop = blockY[PlayerStyle.BLOCK_ACTIONS];
+                int lowestBlockTop = bottomY - lower;
                 int titleH = titleRow.getMeasuredHeight();
-                titleY = Math.max(headerBottom + dp(16), glassSeekTop - dp(12) - titleH);
+                titleY = Math.max(headerBottom + dp(16), lowestBlockTop - dp(8) - titleH);
                 coverSize = Math.max(dp(96), Math.min(contentW, dp(320)));
                 coverTop = headerBottom + dp(12);
                 stageTop = headerBottom + dp(4);
-                stageHeight = Math.max(dp(120), glassSeekTop - dp(12) - stageTop);
+                stageHeight = Math.max(dp(120), lowestBlockTop - dp(8) - stageTop);
                 int coverSpec = MeasureSpec.makeMeasureSpec(coverSize, MeasureSpec.EXACTLY);
                 cover.measure(coverSpec, coverSpec);
                 lyricsPanel.measure(exactW, MeasureSpec.makeMeasureSpec(stageHeight, MeasureSpec.EXACTLY));
@@ -4055,10 +4268,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             int timeTop = seekTop + dp(40);
             timeRow.layout(side, timeTop, side + contentW, timeTop + timeRow.getMeasuredHeight());
             int controlsTop = glassOverlayMode ? glassControlsTop : blockY[PlayerStyle.BLOCK_CONTROLS];
-            int nativeControlsTop = (glassOverlayMode && useComposeTransport && controls.getVisibility() == VISIBLE)
-                    ? (controlsTop + dp(18) - controls.getMeasuredHeight())
-                    : controlsTop;
-            controls.layout(side, nativeControlsTop, side + contentW, nativeControlsTop + controls.getMeasuredHeight());
+            controls.layout(side, controlsTop, side + contentW, controlsTop + controls.getMeasuredHeight());
             if (composeArtworkControls != null && useComposeTransport) {
                 View cv = composeArtworkControls.getView();
                 if (cv.isAttachedToWindow() && cv.getWindowToken() != null && cv.getRootView().isAttachedToWindow()) {
@@ -4068,8 +4278,14 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
                     cv.layout(cl, controlsTop, cl + cw, controlsTop + ch);
                 }
             }
+            int groupTop = glassOverlayMode ? glassGroupTop : blockY[PlayerStyle.BLOCK_ACTIONS];
+            if (composeActionGroup != null && useComposeTransport && composeActionGroup.getView().getVisibility() != GONE) {
+                View gv = composeActionGroup.getView();
+                if (gv.isAttachedToWindow() && gv.getWindowToken() != null && gv.getRootView().isAttachedToWindow()) {
+                    gv.layout(side, groupTop, side + gv.getMeasuredWidth(), groupTop + gv.getMeasuredHeight());
+                }
+            }
             if (group.getVisibility() != GONE) {
-                int groupTop = glassOverlayMode ? glassGroupTop : blockY[PlayerStyle.BLOCK_ACTIONS];
                 int groupLeft = side + (contentW - group.getMeasuredWidth()) / 2;
                 group.layout(groupLeft, groupTop, groupLeft + group.getMeasuredWidth(), groupTop + group.getMeasuredHeight());
             }

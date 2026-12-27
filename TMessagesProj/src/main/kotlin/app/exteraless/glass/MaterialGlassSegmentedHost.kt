@@ -1,6 +1,7 @@
 package app.exteraless.glass
 
 import android.os.Build
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableIntStateOf
@@ -22,6 +24,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
@@ -29,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.supergooey.materialglass.components.GlassSegmentedControl
 import dev.supergooey.materialglass.components.GlassSegmentedControlDefaults
+import dev.supergooey.materialglass.glass.GlassScope
 import dev.supergooey.materialglass.glass.InlineGlass
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Components.LayoutHelper
@@ -47,6 +53,9 @@ object MaterialGlassSegmentedHost {
         val iconResIds: MutableState<List<Int>> = mutableStateOf(emptyList())
         val selectedIndex: MutableIntState = mutableIntStateOf(0)
         val edgePaddingDp: MutableIntState = mutableIntStateOf(-1)
+        val backdropRoot: MutableState<View?> = mutableStateOf(null)
+        val backdropTick: MutableIntState = mutableIntStateOf(0)
+        var lastTickMs: Long = 0L
         var onSelect: ((Int) -> Unit)? = null
     }
 
@@ -79,6 +88,7 @@ object MaterialGlassSegmentedHost {
         listener: SelectListener?,
         iconResIds: IntArray? = null,
         edgePaddingDp: Int = -1,
+        backdropRoot: View? = null,
     ): Boolean {
         val composeEnabled = LiquidGlassConfig.isMaterialGlassComposeEnabled()
             && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
@@ -102,6 +112,7 @@ object MaterialGlassSegmentedHost {
         state.labels.value = list
         state.iconResIds.value = icons
         state.edgePaddingDp.intValue = edgePaddingDp
+        state.backdropRoot.value = backdropRoot
         state.selectedIndex.intValue = if (selectedIndex in list.indices) selectedIndex else -1
         state.onSelect = if (listener != null) {
             { idx -> listener.onSelect(idx) }
@@ -111,6 +122,19 @@ object MaterialGlassSegmentedHost {
         wrapper.visibility = View.VISIBLE
         ensureSizedToParent(host, wrapper)
         return true
+    }
+
+    @JvmStatic
+    fun invalidateBackdrop(host: FrameLayout) {
+        val wrapper = findHost(host) ?: return
+        val state = states[wrapper] ?: return
+        val now = SystemClock.uptimeMillis()
+        if (now - state.lastTickMs >= 16L) {
+            state.lastTickMs = now
+            state.backdropTick.intValue = if (state.backdropTick.intValue == Int.MAX_VALUE) 0 else state.backdropTick.intValue + 1
+        }
+        (wrapper as? ViewGroup)?.getChildAt(0)?.invalidate()
+        wrapper.invalidate()
     }
 
     private fun ensureSizedToParent(parent: ViewGroup, wrapper: View) {
@@ -190,7 +214,7 @@ object MaterialGlassSegmentedHost {
             setContent {
                 val version = rememberGlassConfigVersion()
                 MoltenMaterialGlassTheme(version = version) {
-                    val dark = remember(version) { Theme.isCurrentThemeDark() }
+                    val dark = Theme.isCurrentThemeDark()
                     val scheme = MaterialTheme.colorScheme
                     val appearance = remember(version) {
                         currentGlassAppearance(GlassSegmentedControlDefaults.Height, isSwitch = true)
@@ -198,11 +222,18 @@ object MaterialGlassSegmentedHost {
                     val tintAlpha = remember(version) {
                         currentGlassTintAlpha(GlassSegmentedControlDefaults.TintAlpha)
                     }
-                    val containerColor = remember(version, dark, scheme) {
-                        currentGlassSurfaceTint(dark, scheme)
+                    val hasCustomGlassTint = remember(version) {
+                        SolegramGlass.tintColor(null) != 0 && LiquidGlassConfig.glassTintAmount > 0
                     }
-                    val contentColor = remember(version, scheme, containerColor) {
-                        currentGlassSurfaceContentColor(scheme, containerColor)
+                    val containerColor = remember(version, dark, scheme, hasCustomGlassTint) {
+                        when {
+                            hasCustomGlassTint -> currentGlassSurfaceTint(dark, scheme)
+                            dark -> scheme.surfaceContainerHigh
+                            else -> lerp(Color.White, scheme.surfaceContainerHighest, 0.35f)
+                        }
+                    }
+                    val contentColor = remember(version, scheme, containerColor, hasCustomGlassTint) {
+                        if (hasCustomGlassTint) currentGlassSurfaceContentColor(scheme, containerColor) else scheme.onSurface
                     }
                     val controlColors = GlassSegmentedControlDefaults.colors(
                         containerColor = containerColor,
@@ -212,6 +243,7 @@ object MaterialGlassSegmentedHost {
                     )
                     val labels = state.labels.value
                     val icons = state.iconResIds.value
+                    val activeBackdropRoot = state.backdropRoot.value
                     val hasIcons = icons.any { it != 0 }
                     val hPad = if (state.edgePaddingDp.intValue >= 0) state.edgePaddingDp.intValue.dp else 12.dp
                     val segPad = if (hasIcons || labels.size >= 4) 8.dp else 12.dp
@@ -219,13 +251,13 @@ object MaterialGlassSegmentedHost {
                         val activeIdx = state.selectedIndex.intValue.let {
                             if (it in labels.indices) it else -1
                         }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = hPad),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            InlineGlass {
+                        val controlContent: @Composable GlassScope.() -> Unit = {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = hPad),
+                                contentAlignment = Alignment.Center,
+                            ) {
                                 GlassSegmentedControl(
                                     selectedIndex = activeIdx,
                                     onSelect = { idx ->
@@ -256,6 +288,27 @@ object MaterialGlassSegmentedHost {
                                         )
                                     }
                                 }
+                            }
+                        }
+                        if (activeBackdropRoot == null) {
+                            InlineGlass {
+                                controlContent()
+                            }
+                        } else {
+                            GlassScope(
+                                modifier = Modifier.fillMaxSize(),
+                                appearance = appearance,
+                                drawBackdropToScreen = false,
+                            ) {
+                                GlassCapturedBackdrop(
+                                    hostView = this@apply,
+                                    backdropRoot = activeBackdropRoot,
+                                    modifier = Modifier.drawBehind {
+                                        @Suppress("UNUSED_EXPRESSION")
+                                        state.backdropTick.intValue
+                                    },
+                                )
+                                controlContent()
                             }
                         }
                     }

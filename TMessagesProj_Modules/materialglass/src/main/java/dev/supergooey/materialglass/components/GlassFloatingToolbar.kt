@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -66,6 +67,9 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -510,11 +514,16 @@ fun GlassToolbarItem(
     selectedContainerColor: Color = MaterialTheme.colorScheme.primary,
     selectedContentColor: Color = MaterialTheme.colorScheme.onPrimary,
     contentColor: Color = LocalContentColor.current,
+    onLongClick: (() -> Unit)? = null,
+    itemWidth: Dp = GlassFloatingToolbarDefaults.ItemWidth,
+    selectedItemWidth: Dp = GlassFloatingToolbarDefaults.SelectedItemWidth,
     content: @Composable () -> Unit,
 ) {
     val d = GlassFloatingToolbarDefaults
     val selection = LocalToolbarSelection.current
-    val width by animateDpAsState(if (selected) d.SelectedItemWidth else d.ItemWidth, d.ItemWidthSpec)
+    val haptics = LocalHapticFeedback.current
+    val isSelected = selected
+    val width by animateDpAsState(if (isSelected) selectedItemWidth else itemWidth, d.ItemWidthSpec)
     val coordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
     var bounds by remember { mutableStateOf<Rect?>(null) }
     val entry = remember { ToolbarItemEntry() }
@@ -559,12 +568,32 @@ fun GlassToolbarItem(
                 if (selected) selection.target = b
             }
             .clip(CircleShape)
-            .selectable(
-                selected = selected,
-                onClick = onClick,
-                role = Role.Tab,
-                interactionSource = null,
-                indication = ripple(),
+            .then(
+                if (onLongClick != null) {
+                    Modifier
+                        .semantics {
+                            this.selected = isSelected
+                            role = Role.Tab
+                        }
+                        .combinedClickable(
+                            interactionSource = null,
+                            indication = ripple(),
+                            role = Role.Tab,
+                            onClick = onClick,
+                            onLongClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onLongClick()
+                            },
+                        )
+                } else {
+                    Modifier.selectable(
+                        selected = isSelected,
+                        onClick = onClick,
+                        role = Role.Tab,
+                        interactionSource = null,
+                        indication = ripple(),
+                    )
+                },
             ),
         contentAlignment = Alignment.Center,
     ) {

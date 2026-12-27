@@ -2,16 +2,22 @@ package dev.supergooey.materialglass.components
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -20,23 +26,30 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.util.lerp
@@ -123,6 +136,15 @@ fun GlassScope.GlassFilterChip(
     appearance: GlassAppearance = GlassChipDefaults.Appearance,
     tintAlpha: Float = GlassChipDefaults.TintAlpha,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    height: Dp = GlassChipDefaults.Height,
+    unselectedCorners: GlassCorners = GlassCorners(height / 2),
+    selectedCorners: GlassCorners = GlassCorners(GlassChipDefaults.SelectedCorner),
+    showCheckmark: Boolean = true,
+    borderColor: Color = Color.Transparent,
+    borderWidth: Dp = 0.dp,
+    selectedSpec: AnimationSpec<Float> = GlassChipDefaults.SelectedSpec,
+    pressScaleEnabled: Boolean = true,
+    trailingBadge: String? = null,
     label: @Composable () -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
@@ -139,7 +161,7 @@ fun GlassScope.GlassFilterChip(
                 onSelectedChange(it)
             },
         ),
-        marked = true,
+        marked = showCheckmark,
         leadingIcon = leadingIcon,
         onRemove = null,
         removeDescription = null,
@@ -148,6 +170,14 @@ fun GlassScope.GlassFilterChip(
         appearance = appearance,
         tintAlpha = tintAlpha,
         interactionSource = interactionSource,
+        height = height,
+        unselectedCorners = unselectedCorners,
+        selectedCorners = selectedCorners,
+        borderColor = borderColor,
+        borderWidth = borderWidth,
+        selectedSpec = selectedSpec,
+        pressScaleEnabled = pressScaleEnabled,
+        trailingBadge = trailingBadge,
         modifier = modifier,
         label = label,
     )
@@ -236,6 +266,16 @@ fun GlassScope.GlassInputChip(
     label = label,
 )
 
+private fun lerpCorners(from: GlassCorners, to: GlassCorners, fraction: Float): GlassCorners {
+    val t = fraction.coerceIn(0f, 1f)
+    return GlassCorners(
+        topStart = lerp(from.topStart, to.topStart, t),
+        topEnd = lerp(from.topEnd, to.topEnd, t),
+        bottomEnd = lerp(from.bottomEnd, to.bottomEnd, t),
+        bottomStart = lerp(from.bottomStart, to.bottomStart, t),
+    )
+}
+
 /** @param marked whether being selected shows a tick. */
 @Composable
 private fun GlassScope.ChipCore(
@@ -251,13 +291,21 @@ private fun GlassScope.ChipCore(
     tintAlpha: Float,
     interactionSource: MutableInteractionSource,
     modifier: Modifier,
+    height: Dp = GlassChipDefaults.Height,
+    unselectedCorners: GlassCorners = GlassCorners(height / 2),
+    selectedCorners: GlassCorners = GlassCorners(GlassChipDefaults.SelectedCorner),
+    borderColor: Color = Color.Transparent,
+    borderWidth: Dp = 0.dp,
+    selectedSpec: AnimationSpec<Float> = GlassChipDefaults.SelectedSpec,
+    pressScaleEnabled: Boolean = true,
+    trailingBadge: String? = null,
     label: @Composable () -> Unit,
 ) {
     val d = GlassChipDefaults
     val press = rememberPressMotion(interactionSource)
     // 0 = off, 1 = on. The width, corners, tint and tick all follow it.
     val on = remember { Animatable(if (selected) 1f else 0f) }
-    LaunchedEffect(selected) { on.animateTo(if (selected) 1f else 0f, d.SelectedSpec) }
+    LaunchedEffect(selected, selectedSpec) { on.animateTo(if (selected) 1f else 0f, selectedSpec) }
     fun progress() = on.value.coerceIn(0f, 1f)
 
     val offTint = if (enabled) colors.containerColor.fade(tintAlpha) else colors.disabledContainerColor
@@ -268,6 +316,21 @@ private fun GlassScope.ChipCore(
         else -> colors.contentColor
     }
     val hasIcon = leadingIcon != null
+    val hasBadge = !trailingBadge.isNullOrEmpty()
+    val drawBorder = borderWidth > 0.dp && borderColor.alpha > 0f
+    val layoutDirection = LocalLayoutDirection.current
+    val badgeHeight = minOf(18.dp, (height - 10.dp).coerceAtLeast(14.dp))
+    val badgeBg = when {
+        !enabled -> colors.disabledContentColor.copy(alpha = 0.2f)
+        selected -> colors.selectedContentColor.copy(alpha = 0.92f)
+        else -> colors.selectedContainerColor.copy(alpha = 0.92f)
+    }
+    val badgeFg = when {
+        !enabled -> colors.disabledContentColor
+        selected -> colors.selectedContainerColor
+        else -> colors.selectedContentColor
+    }
+    val borderPath = remember { Path() }
 
     CompositionLocalProvider(LocalContentColor provides contentColor) {
         ProvideTextStyle(d.labelStyle) {
@@ -276,13 +339,55 @@ private fun GlassScope.ChipCore(
                     .minimumInteractiveComponentSize()
                     .then(input)
                     .glass(appearance = appearance) {
-                        corners = GlassCorners(press.corner(lerp(d.Corner, d.SelectedCorner, progress()), d.Height))
-                        scale = press.scale
+                        val c = lerpCorners(unselectedCorners, selectedCorners, progress())
+                        corners = if (pressScaleEnabled) {
+                            GlassCorners(
+                                topStart = press.corner(c.topStart, height),
+                                topEnd = press.corner(c.topEnd, height),
+                                bottomEnd = press.corner(c.bottomEnd, height),
+                                bottomStart = press.corner(c.bottomStart, height),
+                            )
+                        } else {
+                            c
+                        }
+                        scale = if (pressScaleEnabled) press.scale else 1f
                         tint = lerp(offTint, onTint, progress())
                     }
                     .graphicsLayer {
-                        scaleX = press.scale
-                        scaleY = press.scale
+                        val s = if (pressScaleEnabled) press.scale else 1f
+                        scaleX = s
+                        scaleY = s
+                    }
+                    .drawBehind {
+                        if (!drawBorder) return@drawBehind
+                        val strokePx = borderWidth.toPx()
+                        if (strokePx <= 0f) return@drawBehind
+                        val c = lerpCorners(unselectedCorners, selectedCorners, progress())
+                        fun cornerPx(rest: Dp): Float {
+                            val dpVal = if (pressScaleEnabled) press.corner(rest, height) * press.scale else rest
+                            return dpVal.toPx().coerceAtLeast(0f)
+                        }
+                        val ltr = layoutDirection == LayoutDirection.Ltr
+                        val tl = cornerPx(if (ltr) c.topStart else c.topEnd)
+                        val tr = cornerPx(if (ltr) c.topEnd else c.topStart)
+                        val br = cornerPx(if (ltr) c.bottomEnd else c.bottomStart)
+                        val bl = cornerPx(if (ltr) c.bottomStart else c.bottomEnd)
+                        val half = strokePx / 2f
+                        val maxR = ((minOf(size.width, size.height) - strokePx) / 2f).coerceAtLeast(0f)
+                        borderPath.rewind()
+                        borderPath.addRoundRect(
+                            RoundRect(
+                                left = half,
+                                top = half,
+                                right = (size.width - half).coerceAtLeast(half),
+                                bottom = (size.height - half).coerceAtLeast(half),
+                                topLeftCornerRadius = CornerRadius(tl.coerceAtMost(maxR)),
+                                topRightCornerRadius = CornerRadius(tr.coerceAtMost(maxR)),
+                                bottomRightCornerRadius = CornerRadius(br.coerceAtMost(maxR)),
+                                bottomLeftCornerRadius = CornerRadius(bl.coerceAtMost(maxR)),
+                            ),
+                        )
+                        drawPath(borderPath, color = borderColor, style = Stroke(width = strokePx))
                     },
                 content = {
                     Box(contentAlignment = Alignment.Center) {
@@ -305,10 +410,31 @@ private fun GlassScope.ChipCore(
                         }
                     }
                     Box(contentAlignment = Alignment.Center) { label() }
-                    Box { if (onRemove != null) RemoveButton(onRemove, removeDescription, enabled, contentColor) }
+                    Box(contentAlignment = Alignment.Center) {
+                        if (!trailingBadge.isNullOrEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .height(badgeHeight)
+                                    .widthIn(min = badgeHeight)
+                                    .clip(CircleShape)
+                                    .background(badgeBg)
+                                    .padding(horizontal = 5.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = trailingBadge,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = badgeFg,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
+                    }
+                    Box { if (onRemove != null) RemoveButton(onRemove, removeDescription, enabled, contentColor, height) }
                 },
-            ) { (lead: Measurable, text: Measurable, remove: Measurable), constraints ->
-                val height = d.Height.roundToPx()
+            ) { (lead: Measurable, text: Measurable, badge: Measurable, remove: Measurable), constraints ->
+                val chipHeightPx = height.roundToPx()
                 // How much room there is for something ahead of the label, 0 to 1.
                 val room = if (hasIcon) 1f else if (marked) on.value else 0f
                 val leadPlaceable = lead.measure(Constraints())
@@ -317,19 +443,29 @@ private fun GlassScope.ChipCore(
                     d.IconPadding.toPx() + d.IconSize.toPx() + d.IconSpacing.toPx(),
                     room,
                 ).roundToInt().coerceAtLeast(0)
-                val end = (if (onRemove != null) d.RemoveWidth else d.LabelPadding).roundToPx()
-                val removePlaceable = remove.measure(Constraints(maxWidth = d.RemoveWidth.roundToPx(), maxHeight = height))
+                val badgeGap = if (hasBadge) 6.dp.roundToPx() else 0
+                val badgePlaceable = badge.measure(Constraints(maxHeight = chipHeightPx))
+                val removePlaceable = remove.measure(Constraints(maxWidth = d.RemoveWidth.roundToPx(), maxHeight = chipHeightPx))
+                val endPad = when {
+                    onRemove != null -> d.RemoveWidth.roundToPx()
+                    hasBadge -> 8.dp.roundToPx()
+                    else -> d.LabelPadding.roundToPx()
+                }
+                val badgeReserve = if (hasBadge) badgeGap + badgePlaceable.width else 0
                 val textMax = if (constraints.hasBoundedWidth) {
-                    (constraints.maxWidth - textStart - end).coerceAtLeast(0)
+                    (constraints.maxWidth - textStart - badgeReserve - endPad).coerceAtLeast(0)
                 } else {
                     Constraints.Infinity
                 }
-                val textPlaceable = text.measure(Constraints(maxWidth = textMax, maxHeight = height))
-                val width = (textStart + textPlaceable.width + end).coerceIn(constraints.minWidth, constraints.maxWidth)
-                layout(width, height) {
-                    leadPlaceable.placeRelative(d.IconPadding.roundToPx(), (height - leadPlaceable.height) / 2)
-                    textPlaceable.placeRelative(textStart, (height - textPlaceable.height) / 2)
-                    removePlaceable.placeRelative(width - removePlaceable.width, (height - removePlaceable.height) / 2)
+                val textPlaceable = text.measure(Constraints(maxWidth = textMax, maxHeight = chipHeightPx))
+                val width = (textStart + textPlaceable.width + badgeReserve + endPad).coerceIn(constraints.minWidth, constraints.maxWidth)
+                layout(width, chipHeightPx) {
+                    leadPlaceable.placeRelative(d.IconPadding.roundToPx(), (chipHeightPx - leadPlaceable.height) / 2)
+                    textPlaceable.placeRelative(textStart, (chipHeightPx - textPlaceable.height) / 2)
+                    if (hasBadge) {
+                        badgePlaceable.placeRelative(width - endPad - badgePlaceable.width, (chipHeightPx - badgePlaceable.height) / 2)
+                    }
+                    removePlaceable.placeRelative(width - removePlaceable.width, (chipHeightPx - removePlaceable.height) / 2)
                 }
             }
         }
@@ -337,12 +473,18 @@ private fun GlassScope.ChipCore(
 }
 
 @Composable
-private fun RemoveButton(onRemove: () -> Unit, description: String?, enabled: Boolean, color: Color) {
+private fun RemoveButton(
+    onRemove: () -> Unit,
+    description: String?,
+    enabled: Boolean,
+    color: Color,
+    height: Dp = GlassChipDefaults.Height,
+) {
     val interactionSource = remember { MutableInteractionSource() }
     val press = rememberPressMotion(interactionSource)
     Box(
         modifier = Modifier
-            .size(GlassChipDefaults.RemoveWidth, GlassChipDefaults.Height)
+            .size(GlassChipDefaults.RemoveWidth, height)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,

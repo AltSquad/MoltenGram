@@ -213,12 +213,14 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
     }
 
     private void syncMaterialGlassSearch() {
+        final boolean allowed = app.exteraless.glass.LiquidGlassConfig.glassMainHeader
+                && !app.exteraless.glass.LiquidGlassConfig.frostedHeaders;
         final boolean active = app.exteraless.glass.MaterialGlassSearchHost.sync(
                 this,
                 glassBackdropRoot,
                 editText.getText(),
                 editText.getHint(),
-                true,
+                allowed,
                 null,
                 null
         );

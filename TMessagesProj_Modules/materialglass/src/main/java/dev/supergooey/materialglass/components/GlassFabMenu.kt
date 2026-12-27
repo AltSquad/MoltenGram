@@ -6,7 +6,9 @@ import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.PressInteraction
@@ -230,8 +232,8 @@ object GlassFabMenuDefaults {
     }
 }
 
-/** M3 allows 2–6 items. One per expansion driver. */
-private const val MaxItems = 6
+/** M3 allows 2-6 items; allow up to 12 for customized Speed-Dial menus. */
+private const val MaxItems = 12
 
 /**
  * Receiver of [GlassFabMenu]'s content: what a [GlassFabMenuItem] needs from
@@ -248,6 +250,9 @@ class GlassFabMenuScope internal constructor(
     internal val appearance: GlassAppearance,
     internal val tintAlpha: Float,
     internal val travelMergeRadius: Dp,
+    internal val itemCornerRadius: Dp = GlassFabMenuDefaults.ItemCorner,
+    internal val itemBorderColor: Color = Color.Transparent,
+    internal val itemBorderWidth: Dp = 0.dp,
 )
 
 /** The menu's animation drivers, shared by the menu's layout and its items. */
@@ -264,9 +269,11 @@ internal class GlassFabMenuState {
 
     /** The FAB's size, for how far its press grows. Set by the menu. */
     var fabSize = GlassFabSize.Medium
+    var fabContainerSize: Dp = GlassFabSize.Medium.containerSize
+    var closeContainerSize: Dp = GlassFabMenuDefaults.CloseButtonSize
 
     /** The FAB's current side, from the FAB's size to the close button's. */
-    fun fabLength(): Dp = lerp(fabSize.containerSize, GlassFabMenuDefaults.CloseButtonSize, checkedProgress.value.coerceIn(0f, 1f))
+    fun fabLength(): Dp = lerp(fabContainerSize, closeContainerSize, checkedProgress.value.coerceIn(0f, 1f))
 
     /**
      * How much taller piece [piece] gets fully pressed ([PressShape]'s
@@ -400,24 +407,37 @@ fun GlassScope.GlassFabMenu(
     expansionStiffness: Float = Spring.StiffnessVeryLow,
     fabIcon: @Composable (progress: () -> Float) -> Unit = GlassFabMenuDefaults.AddToCloseIcon,
     alignStart: Boolean = false,
+    fabContainerSize: Dp = fabSize.containerSize,
+    fabCornerRadius: Dp = fabSize.corner,
+    fabIconSize: Dp = fabSize.iconSize,
+    closeContainerSize: Dp = GlassFabMenuDefaults.CloseButtonSize,
+    closeCornerRadius: Dp = GlassFabMenuDefaults.CloseButtonCorner,
+    closeIconSize: Dp = GlassFabMenuDefaults.CloseIconSize,
+    itemCornerRadius: Dp = GlassFabMenuDefaults.ItemCorner,
+    itemBorderColor: Color = Color.Transparent,
+    itemBorderWidth: Dp = 0.dp,
+    expansionSpecOverride: AnimationSpec<Float>? = null,
     content: @Composable GlassFabMenuScope.() -> Unit,
 ) {
     val group = remember { GlassGroup(mergeRadius = 0.dp) }
     val state = remember { GlassFabMenuState() }
     SideEffect {
         state.fabSize = fabSize
+        state.fabContainerSize = fabContainerSize
+        state.closeContainerSize = closeContainerSize
     }
     val currentOnExpandedChange by rememberUpdatedState(onExpandedChange)
     val stableOnExpandedChange = remember { { value: Boolean -> currentOnExpandedChange(value) } }
 
     BackHandler(enabled = expanded) { stableOnExpandedChange(false) }
 
-    LaunchedEffect(expanded) {
+    LaunchedEffect(expanded, expansionSpecOverride, expansionStiffness, staggerDelayMillis) {
         val target = if (expanded) 1f else 0f
-        val spec = GlassFabMenuDefaults.expansionSpec(expanded, expansionStiffness)
+        val spec = expansionSpecOverride ?: GlassFabMenuDefaults.expansionSpec(expanded, expansionStiffness)
         launch { state.checkedProgress.animateTo(target, spec) }
         val count = state.itemCount
         state.expansions.forEachIndexed { i, expansion ->
+            if (i >= count) return@forEachIndexed
             // Bottom first out, top first in.
             val slot = GlassMotion.staggerDelay(i, count, out = expanded, step = staggerDelayMillis)
             // Only items still sitting at their start wait their turn. One a
@@ -433,6 +453,7 @@ fun GlassScope.GlassFabMenu(
 
     val scope = remember(
         this, group, state, expanded, colors, appearance, tintAlpha, travelMergeRadius,
+        itemCornerRadius, itemBorderColor, itemBorderWidth,
     ) {
         GlassFabMenuScope(
             glassScope = this,
@@ -444,6 +465,9 @@ fun GlassScope.GlassFabMenu(
             appearance = appearance,
             tintAlpha = tintAlpha,
             travelMergeRadius = travelMergeRadius,
+            itemCornerRadius = itemCornerRadius,
+            itemBorderColor = itemBorderColor,
+            itemBorderWidth = itemBorderWidth,
         )
     }
 
@@ -461,7 +485,13 @@ fun GlassScope.GlassFabMenu(
                 // The close button's own height change: its press growth,
                 // less what the bottom item's press takes from it.
                 heightDelta = { with(state) { pressDeltas(itemCount, expanded).first[0] } },
-                fabSize = fabSize,
+                fabContainerSize = fabContainerSize,
+                fabCornerRadius = fabCornerRadius,
+                fabIconSize = fabIconSize,
+                closeContainerSize = closeContainerSize,
+                closeCornerRadius = closeCornerRadius,
+                closeIconSize = closeIconSize,
+                alignStart = alignStart,
                 colors = colors,
                 tintAlpha = tintAlpha,
                 group = group,
@@ -477,7 +507,7 @@ fun GlassScope.GlassFabMenu(
         val itemHeight = GlassFabMenuDefaults.ItemHeight.toPx()
         val itemGap = GlassFabMenuDefaults.ItemGap.toPx()
         val closeGap = GlassFabMenuDefaults.CloseButtonGap.toPx()
-        val fabSlot = fabSize.containerSize.roundToPx()
+        val fabSlot = maxOf(fabContainerSize, closeContainerSize).roundToPx()
 
         val fabPlaceable = fab.measure(Constraints.fixed(fabSlot, fabSlot))
 
@@ -633,17 +663,25 @@ fun GlassFabMenuScope.GlassFabMenuItem(
         }
     }
 
+    val itemCorner = lerp(itemCornerRadius, PressShape.corner(GlassFabMenuDefaults.ItemHeight), squish)
     with(glassScope) {
         Box(
             modifier = modifier
                 .layoutId(slot)
                 .glass(
-                    corners = GlassCorners(lerp(GlassFabMenuDefaults.ItemCorner, PressShape.corner(GlassFabMenuDefaults.ItemHeight), squish)),
+                    corners = GlassCorners(itemCorner),
                     tint = colors.itemContainerColor.copy(alpha = tintAlpha),
                     group = group,
                     scale = 1f - shrink,
                     appearance = appearance,
                     mergeRadius = travelMergeRadius * travel,
+                )
+                .then(
+                    if (itemBorderWidth > 0.dp && itemBorderColor.alpha > 0f) {
+                        Modifier.border(itemBorderWidth, itemBorderColor, RoundedCornerShape(itemCorner.coerceAtLeast(0.dp)))
+                    } else {
+                        Modifier
+                    },
                 )
                 // After .glass, so it fades the content drawn on the glass.
                 .graphicsLayer { alpha = contentAlpha }
@@ -768,7 +806,13 @@ private fun GlassScope.GlassToggleFab(
     press: Animatable<Float, *>,
     shove: Animatable<Float, *>,
     heightDelta: Density.() -> Float,
-    fabSize: GlassFabSize,
+    fabContainerSize: Dp,
+    fabCornerRadius: Dp,
+    fabIconSize: Dp,
+    closeContainerSize: Dp,
+    closeCornerRadius: Dp,
+    closeIconSize: Dp,
+    alignStart: Boolean,
     colors: GlassFabMenuColors,
     tintAlpha: Float,
     group: GlassGroup,
@@ -793,8 +837,8 @@ private fun GlassScope.GlassToggleFab(
     val pc = p.coerceIn(0f, 1f)
     // Unclamped: the opening bounce carries the corner (and size) a little
     // past the circle and back. The shader clamps radii to a stadium.
-    val restCorner = lerp(fabSize.corner, GlassFabMenuDefaults.CloseButtonCorner, p)
-    val pressedCorner = PressShape.corner(lerp(fabSize.containerSize, GlassFabMenuDefaults.CloseButtonSize, pc))
+    val restCorner = lerp(fabCornerRadius, closeCornerRadius, p)
+    val pressedCorner = PressShape.corner(lerp(fabContainerSize, closeContainerSize, pc))
     val corner = lerp(restCorner, pressedCorner, squish)
     val tint = lerp(colors.fabContainerColor, colors.closeContainerColor, pc).copy(alpha = tintAlpha)
     val contentColor = lerp(colors.fabContentColor, colors.closeContentColor, pc)
@@ -802,24 +846,23 @@ private fun GlassScope.GlassToggleFab(
     Box(
         modifier = Modifier
             .layout { measurable, constraints ->
-                val slot = fabSize.containerSize.roundToPx()
-                val size = lerp(fabSize.containerSize.toPx(), GlassFabMenuDefaults.CloseButtonSize.toPx(), progress.value)
+                val slot = maxOf(fabContainerSize, closeContainerSize).roundToPx()
+                val size = lerp(fabContainerSize.toPx(), closeContainerSize.toPx(), progress.value)
                     .coerceAtLeast(0f)
                 // Taller when pressed, shorter when the bottom item's press
                 // squishes it; wider toward the leading edge when pressed.
-                // Its bottom and trailing edges stay put.
                 val delta = heightDelta()
                 val w = size * PressShape.scale(press.value)
-                // Rounds edges, not sizes, so the fixed bottom and trailing
-                // edges never wobble a pixel as the other two move.
-                val top = round(-delta).toInt()
-                val bottom = round(size).toInt()
-                val left = round(slot - w).toInt()
+                val growUp = closeContainerSize > fabContainerSize
+                val baseTop = if (growUp) (slot - size) else 0f
+                val top = round(baseTop - delta).toInt()
+                val bottom = round(baseTop + size).toInt()
+                val left = if (alignStart) 0 else round(slot - w).toInt()
+                val right = if (alignStart) round(w).toInt() else slot
                 val placeable = measurable.measure(
-                    Constraints.fixed(slot - left, (bottom - top).coerceAtLeast(0)),
+                    Constraints.fixed((right - left).coerceAtLeast(0), (bottom - top).coerceAtLeast(0)),
                 )
                 layout(slot, slot) {
-                    // Anchored top-end.
                     placeable.placeRelative(x = left, y = top)
                 }
             }
@@ -844,7 +887,7 @@ private fun GlassScope.GlassToggleFab(
         CompositionLocalProvider(LocalContentColor provides contentColor) {
             Box(
                 Modifier.layout { measurable, _ ->
-                    val s = lerp(fabSize.iconSize, GlassFabMenuDefaults.CloseIconSize, progress.value.coerceIn(0f, 1f))
+                    val s = lerp(fabIconSize, closeIconSize, progress.value.coerceIn(0f, 1f))
                         .roundToPx()
                     val placeable = measurable.measure(Constraints.fixed(s, s))
                     layout(s, s) { placeable.place(0, 0) }

@@ -634,6 +634,7 @@ public class Bulletin {
         if (top || composeSnackbar != null || containerLayout == null || parentLayout == null || layout == null
                 || layout instanceof LottieLayoutWithReactions
                 || !app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()
+                || !app.exteraless.glass.LiquidGlassConfig.glassMenus
                 || Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             return;
         }
