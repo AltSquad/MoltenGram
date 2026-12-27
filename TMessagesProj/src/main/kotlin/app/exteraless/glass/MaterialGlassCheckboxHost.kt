@@ -134,6 +134,18 @@ object MaterialGlassCheckboxHost {
                     layoutHostFromLegacy(this, legacyCheck)
                 }
             }
+            val compose = this
+            compose.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {
+                    v.post {
+                        if (compose.isAttachedToWindow && compose.visibility == View.VISIBLE) {
+                            layoutHostFromLegacy(compose, legacyCheck)
+                        }
+                    }
+                }
+
+                override fun onViewDetachedFromWindow(v: View) = Unit
+            })
         }
     }
 
@@ -179,6 +191,12 @@ object MaterialGlassCheckboxHost {
 
     private fun layoutHostFromLegacy(host: View, legacyCheck: View) {
         if (legacyCheck.width <= 0 || legacyCheck.height <= 0) {
+            return
+        }
+        if (!host.isAttachedToWindow || !host.rootView.isAttachedToWindow) {
+            if (!host.isLayoutRequested) {
+                host.requestLayout()
+            }
             return
         }
         val sizePx = AndroidUtilities.dp(32f)

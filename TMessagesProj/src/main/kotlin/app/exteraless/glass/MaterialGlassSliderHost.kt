@@ -241,6 +241,13 @@ object MaterialGlassSliderHost {
             || wrapper.measuredHeight != ph
             || wrapper.isLayoutRequested
         ) {
+            val compose = (wrapper as? ViewGroup)?.getChildAt(0) as? ComposeView
+            if (compose == null || !wrapper.isAttachedToWindow || !compose.isAttachedToWindow || !compose.rootView.isAttachedToWindow) {
+                if (!wrapper.isLayoutRequested) {
+                    wrapper.requestLayout()
+                }
+                return
+            }
             wrapper.measure(
                 View.MeasureSpec.makeMeasureSpec(pw, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(ph, View.MeasureSpec.EXACTLY),
@@ -306,6 +313,17 @@ object MaterialGlassSliderHost {
                 Gravity.CENTER,
             ),
         )
+        composeView.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                v.post {
+                    if (v.isAttachedToWindow && wrapper.visibility == View.VISIBLE) {
+                        ensureSizedToParent(parent, wrapper)
+                    }
+                }
+            }
+
+            override fun onViewDetachedFromWindow(v: View) = Unit
+        })
         parent.clipChildren = false
         parent.addView(
             wrapper,

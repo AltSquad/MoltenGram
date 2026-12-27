@@ -139,6 +139,17 @@ object MaterialGlassSwitchHost {
             }
         }
         wrapper.addView(composeView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        composeView.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                v.post {
+                    if (v.isAttachedToWindow && wrapper.visibility == View.VISIBLE && cell.width > 0 && cell.height > 0) {
+                        syncLayout(cell, wrapper, legacySwitch)
+                    }
+                }
+            }
+
+            override fun onViewDetachedFromWindow(v: View) = Unit
+        })
         cell.clipChildren = false
         cell.addView(wrapper, createParams(legacySwitch))
         return wrapper
@@ -191,6 +202,13 @@ object MaterialGlassSwitchHost {
         if (cell.width > 0 && cell.height > 0 && hlp != null
             && (host.width != hlp.width || host.height != hlp.height || host.isLayoutRequested)
         ) {
+            val compose = (host as? ViewGroup)?.getChildAt(0) as? ComposeView
+            if (compose == null || !host.isAttachedToWindow || !compose.isAttachedToWindow || !compose.rootView.isAttachedToWindow) {
+                if (!host.isLayoutRequested) {
+                    host.requestLayout()
+                }
+                return
+            }
             host.measure(
                 View.MeasureSpec.makeMeasureSpec(hlp.width, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(hlp.height, View.MeasureSpec.EXACTLY),

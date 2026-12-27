@@ -127,6 +127,18 @@ object MaterialGlassRadioHost {
                     layoutHostFromLegacy(this, legacyRadio)
                 }
             }
+            val compose = this
+            compose.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {
+                    v.post {
+                        if (compose.isAttachedToWindow && compose.visibility == View.VISIBLE) {
+                            layoutHostFromLegacy(compose, legacyRadio)
+                        }
+                    }
+                }
+
+                override fun onViewDetachedFromWindow(v: View) = Unit
+            })
         }
     }
 
@@ -172,6 +184,12 @@ object MaterialGlassRadioHost {
 
     private fun layoutHostFromLegacy(host: View, legacyRadio: View) {
         if (legacyRadio.width <= 0 || legacyRadio.height <= 0) {
+            return
+        }
+        if (!host.isAttachedToWindow || !host.rootView.isAttachedToWindow) {
+            if (!host.isLayoutRequested) {
+                host.requestLayout()
+            }
             return
         }
         val sizePx = AndroidUtilities.dp(32f)

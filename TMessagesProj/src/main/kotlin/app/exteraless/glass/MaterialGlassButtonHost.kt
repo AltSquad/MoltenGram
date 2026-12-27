@@ -105,6 +105,12 @@ object MaterialGlassButtonHost {
             || host.measuredHeight != ph
             || host.isLayoutRequested
         ) {
+            if (!host.isAttachedToWindow || !host.rootView.isAttachedToWindow) {
+                if (!host.isLayoutRequested) {
+                    host.requestLayout()
+                }
+                return
+            }
             host.measure(
                 View.MeasureSpec.makeMeasureSpec(pw, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(ph, View.MeasureSpec.EXACTLY),
@@ -206,6 +212,20 @@ object MaterialGlassButtonHost {
                     ensureSizedToParent(button, this)
                 }
             }
+            val compose = this
+            compose.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {
+                    v.post {
+                        if (compose.isAttachedToWindow && compose.visibility == View.VISIBLE) {
+                            val h = button.height
+                            state.compact.value = h in 1..AndroidUtilities.dp(36f)
+                            ensureSizedToParent(button, compose)
+                        }
+                    }
+                }
+
+                override fun onViewDetachedFromWindow(v: View) = Unit
+            })
         }
     }
 }

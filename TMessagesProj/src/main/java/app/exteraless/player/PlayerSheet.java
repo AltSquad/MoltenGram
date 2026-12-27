@@ -3950,7 +3950,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             seekBar.measure(exactW, MeasureSpec.makeMeasureSpec(dp(40), MeasureSpec.EXACTLY));
             timeRow.measure(exactW, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
             controls.measure(exactW, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
-            if (composeArtworkControls != null && useComposeTransport) {
+            if (composeArtworkControls != null && useComposeTransport && composeArtworkControls.getView().isAttachedToWindow()) {
                 int cw = Math.min(width, dp(296));
                 composeArtworkControls.getView().measure(
                         MeasureSpec.makeMeasureSpec(cw, MeasureSpec.EXACTLY),
@@ -4029,7 +4029,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             timeRow.layout(side, timeTop, side + contentW, timeTop + timeRow.getMeasuredHeight());
             int controlsTop = glassOverlayMode ? glassControlsTop : blockY[PlayerStyle.BLOCK_CONTROLS];
             controls.layout(side, controlsTop, side + contentW, controlsTop + controls.getMeasuredHeight());
-            if (composeArtworkControls != null && useComposeTransport) {
+            if (composeArtworkControls != null && useComposeTransport && composeArtworkControls.getView().isAttachedToWindow()) {
                 View cv = composeArtworkControls.getView();
                 int cw = cv.getMeasuredWidth();
                 int ch = cv.getMeasuredHeight();
