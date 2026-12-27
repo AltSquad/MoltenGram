@@ -319,12 +319,14 @@ object MaterialGlassFabHost {
             elevation = 0f
         }
         var loggedFirstLayout = false
+        var loggedComposition = false
         container.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
             if (!loggedFirstLayout && v.width > 0 && v.height > 0) {
                 loggedFirstLayout = true
                 FileLog.d(
                     "MaterialGlassFabHost layout w=${v.width} h=${v.height} attached=${v.isAttachedToWindow} " +
-                        "backdrop=${backdropRootState.value != null} vis=${v.visibility} alpha=${v.alpha}"
+                        "backdrop=${backdropRootState.value != null} vis=${v.visibility} alpha=${v.alpha} " +
+                        "actions=${actionsState.value.size} sizeDp=${sizeDpState.intValue} bottomOffset=${bottomOffsetState.intValue}"
                 )
             }
         }
@@ -482,6 +484,12 @@ object MaterialGlassFabHost {
                             appearance = appearance,
                             drawBackdropToScreen = false,
                         ) {
+                            if (!loggedComposition) {
+                                loggedComposition = true
+                                FileLog.d(
+                                    "MaterialGlassFabHost composed actions=${items.size} sizeDp=$restingDpInt bottomOffsetDp=$bottomOffsetDp"
+                                )
+                            }
                             GlassCapturedBackdrop(
                                 hostView = this@apply,
                                 backdropRoot = backdropRootState.value,

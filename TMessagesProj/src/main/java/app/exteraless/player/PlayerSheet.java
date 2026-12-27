@@ -4013,6 +4013,15 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         }
 
         @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            if (useComposeTransport) {
+                requestLayout();
+                post(PlayerSheet.this::invalidateComposeBackdrop);
+            }
+        }
+
+        @Override
         public boolean dispatchTouchEvent(MotionEvent ev) {
             if (editing && styleEditor != null && editorFraction >= 1f) {
                 return handleEditorTap(ev);

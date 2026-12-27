@@ -161,7 +161,7 @@ object MaterialGlassSearchHost {
                         currentGlassTintAlpha(0.80f)
                     }
                     val surfaceTint = remember(version, dark, scheme) {
-                        currentGlassSurfaceTint(dark, scheme)
+                        currentGlassNeutralSurfaceTint(dark, scheme)
                     }
                     val activeBackdropRoot = state.backdropRoot.value
                     if (activeBackdropRoot == null) {

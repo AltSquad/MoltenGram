@@ -9732,6 +9732,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 materialGlassFab.getView().setVisibility(View.GONE);
             }
             if (floatingButton3 != null) {
+                floatingButton3.setButtonVisible(shouldBeVisible, false);
                 floatingButton3.setVisibility(shouldBeVisible ? View.VISIBLE : View.INVISIBLE);
             }
             if (floatingButtonStories != null) {

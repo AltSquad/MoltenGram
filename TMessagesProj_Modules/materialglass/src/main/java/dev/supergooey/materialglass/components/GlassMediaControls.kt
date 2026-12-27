@@ -97,16 +97,16 @@ object GlassMediaControlsDefaults {
 
 
     /**
-     * Optical glass media controls defaults: clear refracting glass for side
-     * and paused buttons (avoiding muddy primaryContainer washes) and primary
-     * accent when actively playing.
+     * The FAB menu's primary set: primaryContainer side buttons, and a play
+     * button that's primaryContainer while paused and deepens to primary
+     * while playing, like the FAB turning into the close button.
      */
     @Composable
     fun colors(
-        sideContainerColor: Color = Color.Transparent,
-        sideContentColor: Color = MaterialTheme.colorScheme.onSurface,
-        pausedContainerColor: Color = Color.Transparent,
-        pausedContentColor: Color = MaterialTheme.colorScheme.onSurface,
+        sideContainerColor: Color = MaterialTheme.colorScheme.primaryContainer,
+        sideContentColor: Color = MaterialTheme.colorScheme.onPrimaryContainer,
+        pausedContainerColor: Color = MaterialTheme.colorScheme.primaryContainer,
+        pausedContentColor: Color = MaterialTheme.colorScheme.onPrimaryContainer,
         playingContainerColor: Color = MaterialTheme.colorScheme.primary,
         playingContentColor: Color = MaterialTheme.colorScheme.onPrimary,
     ) = GlassMediaControlsColors(

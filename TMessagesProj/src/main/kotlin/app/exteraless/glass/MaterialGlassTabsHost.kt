@@ -238,10 +238,32 @@ object MaterialGlassTabsHost {
             isClickable = false
             isFocusable = false
         }
+        var loggedAttach = false
         var loggedFirstLayout = false
+        var loggedPositiveLayout = false
+        var loggedComposition = false
+        wrapper.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                if (!loggedAttach) {
+                    loggedAttach = true
+                    FileLog.d(
+                        "MaterialGlassTabsHost attached w=${v.width} h=${v.height} vis=${v.visibility} alpha=${v.alpha}"
+                    )
+                }
+            }
+
+            override fun onViewDetachedFromWindow(v: View) {}
+        })
         wrapper.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
-            if (!loggedFirstLayout && v.width > 0 && v.height > 0) {
+            if (!loggedFirstLayout) {
                 loggedFirstLayout = true
+                FileLog.d(
+                    "MaterialGlassTabsHost firstLayout w=${v.width} h=${v.height} attached=${v.isAttachedToWindow} " +
+                        "backdrop=true vis=${v.visibility} alpha=${v.alpha}"
+                )
+            }
+            if (!loggedPositiveLayout && v.width > 0 && v.height > 0) {
+                loggedPositiveLayout = true
                 FileLog.d(
                     "MaterialGlassTabsHost layout w=${v.width} h=${v.height} attached=${v.isAttachedToWindow} " +
                         "backdrop=true vis=${v.visibility} alpha=${v.alpha}"
@@ -324,10 +346,10 @@ object MaterialGlassTabsHost {
                         computeItemWidths(hideTitles, screenWidthDp, entries.size)
                     }
                     val pillColor = remember(version, dark, scheme) {
-                        currentGlassSurfaceTint(dark, scheme)
+                        currentGlassNeutralSurfaceTint(dark, scheme)
                     }
-                    val unselectedContentColor = remember(version, scheme, pillColor) {
-                        currentGlassSurfaceContentColor(scheme, pillColor)
+                    val unselectedContentColor = remember(version, dark, scheme, pillColor) {
+                        currentGlassNeutralContentColor(dark, scheme, pillColor)
                     }
                     val selectedPillColor = scheme.primary
                     val selectedIconColor = scheme.onPrimary
@@ -337,6 +359,12 @@ object MaterialGlassTabsHost {
                         fabContainerColor = scheme.primary,
                         fabContentColor = scheme.onPrimary,
                     )
+                    if (!loggedComposition) {
+                        loggedComposition = true
+                        FileLog.d(
+                            "MaterialGlassTabsHost composed entries=${entries.size} hideTitles=$hideTitles extraBottomDp=$extraBottomDp"
+                        )
+                    }
                     GlassScope(
                         modifier = Modifier.fillMaxSize(),
                         appearance = appearance,

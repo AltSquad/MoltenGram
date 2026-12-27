@@ -134,6 +134,30 @@ internal fun ensureComposeOwners(host: View): Boolean {
     return host.findViewTreeLifecycleOwner() != null && target.findViewTreeLifecycleOwner() != null
 }
 
+private fun measureDetachedAxis(spec: Int, lpSize: Int, suggestedMin: Int): Int {
+    val mode = View.MeasureSpec.getMode(spec)
+    val size = View.MeasureSpec.getSize(spec)
+    return when (mode) {
+        View.MeasureSpec.EXACTLY -> size
+        View.MeasureSpec.AT_MOST -> {
+            val desired = if (lpSize > 0) lpSize else suggestedMin
+            minOf(desired, size)
+        }
+        else -> if (lpSize > 0) lpSize else suggestedMin
+    }.coerceAtLeast(0)
+}
+
+internal fun measureDetachedSafely(
+    view: View,
+    widthMeasureSpec: Int,
+    heightMeasureSpec: Int,
+): Pair<Int, Int> {
+    val lp = view.layoutParams
+    val w = measureDetachedAxis(widthMeasureSpec, lp?.width ?: 0, view.suggestedMinimumWidth)
+    val h = measureDetachedAxis(heightMeasureSpec, lp?.height ?: 0, view.suggestedMinimumHeight)
+    return w to h
+}
+
 /**
  * Prevents `ActionBarLayout` swipe-back and `RecyclerListView` interception only during active
  * non-edge horizontal drags on an inline Compose control (both OFF -> ON and ON -> OFF), while
@@ -193,9 +217,20 @@ internal class TouchLockFrameLayout(
         return super.dispatchTouchEvent(ev)
     }
 
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (!isAttachedToWindow || windowToken == null || rootView?.isAttachedToWindow != true) {
+            val (w, h) = measureDetachedSafely(this, widthMeasureSpec, heightMeasureSpec)
+            setMeasuredDimension(w, h)
+            return
+        }
+        ensureComposeOwners(this)
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
     override fun onAttachedToWindow() {
         ensureComposeOwners(this)
         super.onAttachedToWindow()
+        requestLayout()
     }
 
     override fun dispatchDraw(canvas: Canvas) {
@@ -214,9 +249,20 @@ internal class TouchLockFrameLayout(
  * active on the current thread and ensures Compose view-tree owners on the window root before attach.
  */
 internal open class GlassGuardFrameLayout(context: Context) : FrameLayout(context) {
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (!isAttachedToWindow || windowToken == null || rootView?.isAttachedToWindow != true) {
+            val (w, h) = measureDetachedSafely(this, widthMeasureSpec, heightMeasureSpec)
+            setMeasuredDimension(w, h)
+            return
+        }
+        ensureComposeOwners(this)
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
     override fun onAttachedToWindow() {
         ensureComposeOwners(this)
         super.onAttachedToWindow()
+        requestLayout()
     }
 
     override fun dispatchDraw(canvas: Canvas) {
@@ -515,6 +561,24 @@ internal fun currentGlassSurfaceContentColor(scheme: ColorScheme, containerColor
         return if (containerColor.luminance() > 0.40f) Color(0xFF141416) else Color.White
     }
     return scheme.onPrimaryContainer
+}
+
+internal fun currentGlassNeutralSurfaceTint(dark: Boolean, scheme: ColorScheme): Color {
+    val base = if (dark) scheme.surfaceContainerHigh else lerp(Color.White, scheme.surfaceContainerHighest, 0.35f)
+    val tintColor = SolegramGlass.tintColor(null)
+    if (tintColor != 0 && LiquidGlassConfig.glassTintAmount > 0) {
+        val amount = (LiquidGlassConfig.glassTintAmount / 60f).coerceIn(0.18f, 0.85f)
+        return lerp(base, Color(tintColor or 0xFF000000.toInt()), amount)
+    }
+    return base
+}
+
+internal fun currentGlassNeutralContentColor(dark: Boolean, scheme: ColorScheme, containerColor: Color): Color {
+    val tintColor = SolegramGlass.tintColor(null)
+    if (tintColor != 0 && LiquidGlassConfig.glassTintAmount > 0) {
+        return if (containerColor.luminance() > 0.40f) Color(0xFF141416) else Color.White
+    }
+    return if (dark) scheme.onSurface else scheme.onSurfaceVariant
 }
 
 private fun resolveTelegramAccentColor(): Int {

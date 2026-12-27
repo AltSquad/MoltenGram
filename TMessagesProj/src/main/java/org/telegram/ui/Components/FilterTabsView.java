@@ -761,10 +761,11 @@ public class FilterTabsView extends FrameLayout implements NotificationCenter.No
             attached = true;
             super.onAttachedToWindow();
             if (localIcon != null) localIcon.addView(this);
-            textLayoutEmojis = AnimatedEmojiSpan.update(currentTab.noanimate ? AnimatedEmojiDrawable.CACHE_TYPE_NOANIMATE_FOLDER : AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES, this, textLayoutEmojis, textLayout);
-            titleAnimateInLayoutEmojis = AnimatedEmojiSpan.update(currentTab.noanimate ? AnimatedEmojiDrawable.CACHE_TYPE_NOANIMATE_FOLDER : AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES, this, titleAnimateInLayoutEmojis, titleAnimateInLayout);
-            titleAnimateOutLayoutEmojis = AnimatedEmojiSpan.update(currentTab.noanimate ? AnimatedEmojiDrawable.CACHE_TYPE_NOANIMATE_FOLDER : AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES, this, titleAnimateOutLayoutEmojis, titleAnimateOutLayout);
-            titleAnimateStableLayoutEmojis = AnimatedEmojiSpan.update(currentTab.noanimate ? AnimatedEmojiDrawable.CACHE_TYPE_NOANIMATE_FOLDER : AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES, this, titleAnimateStableLayoutEmojis, titleAnimateStableLayout);
+            final int cacheType = (currentTab != null && currentTab.noanimate) ? AnimatedEmojiDrawable.CACHE_TYPE_NOANIMATE_FOLDER : AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES;
+            textLayoutEmojis = AnimatedEmojiSpan.update(cacheType, this, textLayoutEmojis, textLayout);
+            titleAnimateInLayoutEmojis = AnimatedEmojiSpan.update(cacheType, this, titleAnimateInLayoutEmojis, titleAnimateInLayout);
+            titleAnimateOutLayoutEmojis = AnimatedEmojiSpan.update(cacheType, this, titleAnimateOutLayoutEmojis, titleAnimateOutLayout);
+            titleAnimateStableLayoutEmojis = AnimatedEmojiSpan.update(cacheType, this, titleAnimateStableLayoutEmojis, titleAnimateStableLayout);
         }
 
         public boolean animateChange() {
@@ -1831,9 +1832,11 @@ public class FilterTabsView extends FrameLayout implements NotificationCenter.No
                         composeMenuAnchor.setVisibility(View.INVISIBLE);
                         composeMenuAnchor.setClickable(false);
                         composeMenuAnchor.setFocusable(false);
+                        composeMenuAnchor.setTab(clicked, position);
                         addView(composeMenuAnchor, LayoutHelper.createFrame(0, 0, Gravity.LEFT | Gravity.TOP));
+                    } else {
+                        composeMenuAnchor.setTab(clicked, position);
                     }
-                    composeMenuAnchor.setTab(clicked, position);
                     if (windowBounds != null && windowBounds.length >= 4 && windowBounds[2] > 0 && windowBounds[3] > 0) {
                         int[] hostLoc = new int[2];
                         getLocationInWindow(hostLoc);

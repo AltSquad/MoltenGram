@@ -206,6 +206,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private FrameLayout tabsViewWrapper;
     private MainTabsLayout tabsView;
     private app.exteraless.glass.MaterialGlassTabsHost.Controller materialGlassTabs;
+    private String lastMaterialGlassTabsLog;
     private View materialGlassPopupAnchor;
     private BlurredBackgroundDrawable tabsViewBackground;
     private View fadeView;
@@ -393,6 +394,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             onMiniPlayerOffsetChanged();
         }
         blur3_updateColors();
+        syncMaterialGlassTabs();
+        checkUi_tabsPosition();
         checkContactsTabBadge();
         checkUnreadCount(true);
         checkOptionalTabs();
@@ -580,6 +583,17 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabsViewWrapper.addView(tabsView, LayoutHelper.createFrame(MainTabsUiHelper.getTabsViewWidth(), MainTabsUiHelper.getTabsViewHeight(0), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
         tabsViewWrapper.setClipToPadding(false);
         tabsViewWrapper.setClipChildren(false);
+        tabsViewWrapper.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(@NonNull View v) {
+                syncMaterialGlassTabs();
+                checkUi_tabsPosition();
+            }
+
+            @Override
+            public void onViewDetachedFromWindow(@NonNull View v) {
+            }
+        });
         contentView.addView(tabsViewWrapper, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM));
         syncMaterialGlassTabs();
 
@@ -632,6 +646,13 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             if (tabsView != null && !hidden) {
                 tabsView.setVisibility(View.VISIBLE);
             }
+            final String logMsg = "syncMaterialGlassTabs hidden=" + hidden + " enabled=false created=" + (materialGlassTabs != null)
+                + " factor=" + animatorTabsVisible.getFloatValue() + " tabsCount=" + (tabs != null ? tabs.length : 0)
+                + " wrapperVis=" + tabsViewWrapper.getVisibility() + " wrapperH=" + tabsViewWrapper.getHeight();
+            if (!logMsg.equals(lastMaterialGlassTabsLog)) {
+                lastMaterialGlassTabsLog = logMsg;
+                FileLog.d(logMsg);
+            }
             return;
         }
         tabsViewWrapper.setClickable(false);
@@ -655,6 +676,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 tabsViewWrapper.bringChildToFront(materialGlassTabs.getView());
             }
             final float factor = animatorTabsVisible.getFloatValue();
+            if (factor > 0f) {
+                tabsViewWrapper.setVisibility(View.VISIBLE);
+            }
             materialGlassTabs.getView().setClickable(false);
             materialGlassTabs.getView().setVisibility(factor > 0f ? View.VISIBLE : View.GONE);
             updateMaterialGlassTabsInset();
@@ -667,10 +691,24 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 tabsView.setClickable(false);
                 tabsView.setEnabled(false);
             }
+            final String logMsg = "syncMaterialGlassTabs hidden=" + hidden + " enabled=true created=true"
+                + " factor=" + factor + " tabsCount=" + (tabs != null ? tabs.length : 0)
+                + " wrapperVis=" + tabsViewWrapper.getVisibility() + " wrapperH=" + tabsViewWrapper.getHeight();
+            if (!logMsg.equals(lastMaterialGlassTabsLog)) {
+                lastMaterialGlassTabsLog = logMsg;
+                FileLog.d(logMsg);
+            }
         } else {
             tabsViewWrapper.setClickable(!MainTabsUiHelper.isExpressiveToolbar());
             if (tabsView != null) {
                 tabsView.setVisibility(View.VISIBLE);
+            }
+            final String logMsg = "syncMaterialGlassTabs hidden=" + hidden + " enabled=true created=false"
+                + " factor=" + animatorTabsVisible.getFloatValue() + " tabsCount=" + (tabs != null ? tabs.length : 0)
+                + " wrapperVis=" + tabsViewWrapper.getVisibility() + " wrapperH=" + tabsViewWrapper.getHeight();
+            if (!logMsg.equals(lastMaterialGlassTabsLog)) {
+                lastMaterialGlassTabsLog = logMsg;
+                FileLog.d(logMsg);
             }
         }
     }

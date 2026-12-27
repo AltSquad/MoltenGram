@@ -28,7 +28,7 @@ public final class LiquidGlassConfig {
 
     private static final String PREFIX = "MG_";
     private static final String KEY_DEFAULTS_VERSION = PREFIX + "glassDefaultsVersion";
-    private static final int GLASS_DEFAULTS_VERSION = 7;
+    private static final int GLASS_DEFAULTS_VERSION = 8;
 
     public static volatile int version = 1;
 
@@ -153,6 +153,19 @@ public final class LiquidGlassConfig {
                         }
                         if (p.getInt(PREFIX + "glassIndex", 150) < 101) {
                             editor.putInt(PREFIX + "glassIndex", 150);
+                        }
+                    }
+                    if (savedVer < 8) {
+                        if (p.getBoolean(PREFIX + "materialGlassCompose", false)
+                                && !p.getBoolean(PREFIX + "glassFab", false)
+                                && !p.getBoolean(PREFIX + "glassMiniPlayer", false)) {
+                            editor.putBoolean(PREFIX + "glassMainHeader", true)
+                                    .putBoolean(PREFIX + "glassFolders", true)
+                                    .putBoolean(PREFIX + "glassFab", true)
+                                    .putBoolean(PREFIX + "glassMiniPlayer", true)
+                                    .putBoolean(PREFIX + "glassMenus", true)
+                                    .putBoolean(PREFIX + "glassDialogs", true)
+                                    .putBoolean(PREFIX + "glassSheets", true);
                         }
                     }
                 }
