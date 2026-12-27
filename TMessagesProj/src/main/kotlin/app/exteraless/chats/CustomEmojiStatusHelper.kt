@@ -248,9 +248,11 @@ object CustomEmojiStatusHelper {
     @JvmStatic
     fun prefetchEmoji(account: Int, emojiId: Long) {
         if (emojiId == 0L) return
-        try {
-            AnimatedEmojiDrawable.getDocumentFetcher(account).fetchDocument(emojiId, null)
-        } catch (_: Exception) {}
+        AndroidUtilities.runOnUIThread {
+            try {
+                AnimatedEmojiDrawable.getDocumentFetcher(account).fetchDocument(emojiId, null)
+            } catch (_: Exception) {}
+        }
     }
 
     @JvmStatic
