@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.supergooey.materialglass.components.GlassButton
@@ -105,7 +106,11 @@ object MaterialGlassButtonHost {
             || host.measuredHeight != ph
             || host.isLayoutRequested
         ) {
-            if (!host.isAttachedToWindow || !host.rootView.isAttachedToWindow) {
+            if (!host.isAttachedToWindow
+                || host.windowToken == null
+                || !host.rootView.isAttachedToWindow
+                || (!ensureComposeOwners(host) && host.findViewTreeLifecycleOwner() == null)
+            ) {
                 if (!host.isLayoutRequested) {
                     host.requestLayout()
                 }

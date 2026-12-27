@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.lifecycle.findViewTreeLifecycleOwner
 import dev.supergooey.materialglass.components.GlassSwitch
 import dev.supergooey.materialglass.components.GlassSwitchDefaults
 import dev.supergooey.materialglass.glass.InlineGlass
@@ -203,7 +204,13 @@ object MaterialGlassSwitchHost {
             && (host.width != hlp.width || host.height != hlp.height || host.isLayoutRequested)
         ) {
             val compose = (host as? ViewGroup)?.getChildAt(0) as? ComposeView
-            if (compose == null || !host.isAttachedToWindow || !compose.isAttachedToWindow || !compose.rootView.isAttachedToWindow) {
+            if (compose == null
+                || !host.isAttachedToWindow
+                || !compose.isAttachedToWindow
+                || compose.windowToken == null
+                || !compose.rootView.isAttachedToWindow
+                || (!ensureComposeOwners(compose) && compose.findViewTreeLifecycleOwner() == null)
+            ) {
                 if (!host.isLayoutRequested) {
                     host.requestLayout()
                 }

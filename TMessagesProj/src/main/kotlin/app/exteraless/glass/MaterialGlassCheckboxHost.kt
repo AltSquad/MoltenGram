@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.compose.ui.unit.dp
 import dev.supergooey.materialglass.components.GlassCheckbox
 import dev.supergooey.materialglass.glass.InlineGlass
@@ -193,7 +194,11 @@ object MaterialGlassCheckboxHost {
         if (legacyCheck.width <= 0 || legacyCheck.height <= 0) {
             return
         }
-        if (!host.isAttachedToWindow || !host.rootView.isAttachedToWindow) {
+        if (!host.isAttachedToWindow
+            || host.windowToken == null
+            || !host.rootView.isAttachedToWindow
+            || (!ensureComposeOwners(host) && host.findViewTreeLifecycleOwner() == null)
+        ) {
             if (!host.isLayoutRequested) {
                 host.requestLayout()
             }

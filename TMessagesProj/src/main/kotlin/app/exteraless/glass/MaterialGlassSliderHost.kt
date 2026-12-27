@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.core.content.ContextCompat
 import dev.supergooey.materialglass.components.GlassSlider
 import dev.supergooey.materialglass.components.GlassSliderDefaults
@@ -246,7 +247,13 @@ object MaterialGlassSliderHost {
             || wrapper.isLayoutRequested
         ) {
             val compose = (wrapper as? ViewGroup)?.getChildAt(0) as? ComposeView
-            if (compose == null || !wrapper.isAttachedToWindow || !compose.isAttachedToWindow || !compose.rootView.isAttachedToWindow) {
+            if (compose == null
+                || !wrapper.isAttachedToWindow
+                || !compose.isAttachedToWindow
+                || compose.windowToken == null
+                || !compose.rootView.isAttachedToWindow
+                || (!ensureComposeOwners(compose) && compose.findViewTreeLifecycleOwner() == null)
+            ) {
                 if (!wrapper.isLayoutRequested) {
                     wrapper.requestLayout()
                 }

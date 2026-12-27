@@ -48,6 +48,12 @@ import androidx.core.graphics.Insets;
 import androidx.core.math.MathUtils;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.lifecycle.LifecycleOwner;
+import androidx.lifecycle.ViewModelStoreOwner;
+import androidx.lifecycle.ViewTreeLifecycleOwner;
+import androidx.lifecycle.ViewTreeViewModelStoreOwner;
+import androidx.savedstate.SavedStateRegistryOwner;
+import androidx.savedstate.ViewTreeSavedStateRegistryOwner;
 import androidx.viewpager.widget.ViewPager;
 
 import androidx.media3.exoplayer.ExoPlayer;
@@ -1815,6 +1821,15 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
             windowView.setFocusable(false);
             containerView.setFocusable(false);
             containerView.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+            if (windowView.getContext() instanceof LifecycleOwner) {
+                ViewTreeLifecycleOwner.set(windowView, (LifecycleOwner) windowView.getContext());
+            }
+            if (windowView.getContext() instanceof SavedStateRegistryOwner) {
+                ViewTreeSavedStateRegistryOwner.set(windowView, (SavedStateRegistryOwner) windowView.getContext());
+            }
+            if (windowView.getContext() instanceof ViewModelStoreOwner) {
+                ViewTreeViewModelStoreOwner.set(windowView, (ViewModelStoreOwner) windowView.getContext());
+            }
             AndroidUtilities.setPreferredMaxRefreshRate(windowManager, windowView, windowLayoutParams);
             windowManager.addView(windowView, windowLayoutParams);
 

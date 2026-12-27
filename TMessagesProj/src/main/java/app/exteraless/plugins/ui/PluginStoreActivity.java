@@ -535,13 +535,13 @@ public class PluginStoreActivity extends BaseFragment {
         // RecyclerView (App Store Grid Layout)
         listView = new UniversalRecyclerView(this, this::fillItems, null, null);
         listView.adapter.setApplyBackground(false);
-        final int spanCount = AndroidUtilities.isTablet() ? 6 : 4;
-        GridLayoutManager gridLayoutManager = new GridLayoutManager(context, spanCount);
+        final GridLayoutManager gridLayoutManager = new GridLayoutManager(context, computeGridSpanCount(AndroidUtilities.displaySize.x));
         gridLayoutManager.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
             @Override
             public int getSpanSize(int position) {
+                final int sc = gridLayoutManager.getSpanCount();
                 if (!TextUtils.isEmpty(searchQuery)) {
-                    return spanCount;
+                    return sc;
                 }
                 if (listView.adapter != null) {
                     UItem item = listView.adapter.getItem(position);
@@ -549,10 +549,20 @@ public class PluginStoreActivity extends BaseFragment {
                         return 1;
                     }
                 }
-                return spanCount;
+                return sc;
             }
         });
         listView.setLayoutManager(gridLayoutManager);
+        listView.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            int newWidth = right - left;
+            if (newWidth > 0 && newWidth != (oldRight - oldLeft)) {
+                int targetSpan = computeGridSpanCount(newWidth);
+                if (gridLayoutManager.getSpanCount() != targetSpan) {
+                    gridLayoutManager.setSpanCount(targetSpan);
+                    gridLayoutManager.requestLayout();
+                }
+            }
+        });
         listView.setClipToPadding(false);
         listView.setPadding(dp(6), dp(6), dp(6), dp(88));
         listView.addOnScrollListener(new RecyclerView.OnScrollListener() {
@@ -3387,6 +3397,18 @@ public class PluginStoreActivity extends BaseFragment {
         }
     }
 
+    private static int computeGridSpanCount(int widthPx) {
+        if (widthPx <= 0) {
+            widthPx = AndroidUtilities.displaySize.x;
+        }
+        float density = AndroidUtilities.density > 0 ? AndroidUtilities.density : 1f;
+        int availDp = Math.round((widthPx - AndroidUtilities.dp(12)) / density);
+        if (availDp >= 580) {
+            return 6;
+        }
+        return Math.max(3, Math.min(4, availDp / 90));
+    }
+
     public static class StorePluginCell extends FrameLayout {
         private final LinearLayout card;
         private final FrameLayout iconContainer;
@@ -3620,6 +3642,24 @@ public class PluginStoreActivity extends BaseFragment {
                 iconView.setVisibility(GONE);
                 defaultIconView.setVisibility(VISIBLE);
             }
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            if (!listMode) {
+                int width = MeasureSpec.getSize(widthMeasureSpec);
+                int innerWidth = width - getPaddingLeft() - getPaddingRight() - card.getPaddingLeft() - card.getPaddingRight();
+                if (innerWidth > 0) {
+                    int targetIconSize = Math.min(dp(68), innerWidth);
+                    ViewGroup.LayoutParams lp = iconContainer.getLayoutParams();
+                    if (lp != null && (lp.width != targetIconSize || lp.height != targetIconSize)) {
+                        lp.width = targetIconSize;
+                        lp.height = targetIconSize;
+                        iconContainer.setLayoutParams(lp);
+                    }
+                }
+            }
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec);
         }
 
         private void applyLayoutMode(boolean isList) {

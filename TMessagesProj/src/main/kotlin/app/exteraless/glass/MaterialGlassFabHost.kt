@@ -312,13 +312,13 @@ object MaterialGlassFabHost {
                                             val dx = (locRoot[0] - locView[0]).toFloat()
                                             val dy = (locRoot[1] - locView[1]).toFloat()
                                             GlassCaptureGuard.isCapturing = true
-                                            nc.save()
+                                            val saveCount = nc.save()
                                             try {
                                                 nc.clipRect(capLeft, capTop, capLeft + capW, capTop + capH)
                                                 nc.translate(dx, dy)
                                                 root.draw(nc)
                                             } finally {
-                                                nc.restore()
+                                                nc.restoreToCount(saveCount)
                                                 GlassCaptureGuard.isCapturing = false
                                             }
                                         }

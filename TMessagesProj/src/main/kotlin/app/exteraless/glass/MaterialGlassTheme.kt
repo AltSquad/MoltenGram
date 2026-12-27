@@ -188,8 +188,10 @@ internal class TouchLockFrameLayout(
  * Process-wide re-entrancy guard shared by every [GlassCapturedBackdrop] and custom overlay draw
  * so capturing `viewPager` / `fragmentView` never recurses into nested Compose glass hosts.
  */
-internal object GlassCaptureGuard {
-    var isCapturing = false
+object GlassCaptureGuard {
+    @JvmField
+    @Volatile
+    var isCapturing: Boolean = false
 }
 
 /**
@@ -234,13 +236,13 @@ internal fun GlassScope.GlassCapturedBackdrop(
                     val dx = (locRoot[0] - locView[0]).toFloat()
                     val dy = (locRoot[1] - locView[1]).toFloat()
                     GlassCaptureGuard.isCapturing = true
-                    nc.save()
+                    val saveCount = nc.save()
                     try {
                         nc.clipRect(0f, 0f, size.width, size.height)
                         nc.translate(dx, dy)
                         root.draw(nc)
                     } finally {
-                        nc.restore()
+                        nc.restoreToCount(saveCount)
                         GlassCaptureGuard.isCapturing = false
                     }
                 }
