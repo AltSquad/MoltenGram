@@ -1,5 +1,6 @@
 package app.exteraless.glass
 
+import android.graphics.Canvas
 import android.os.Build
 import android.view.Gravity
 import android.view.MotionEvent
@@ -162,6 +163,11 @@ object MaterialGlassFabHost {
 
         val container = object : FrameLayout(parent.context) {
             private var trackingFabTouch = false
+
+            override fun dispatchDraw(canvas: Canvas) {
+                if (GlassCaptureGuard.isCapturing) return
+                super.dispatchDraw(canvas)
+            }
 
             override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
                 if (visibility != View.VISIBLE) {

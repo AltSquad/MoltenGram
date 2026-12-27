@@ -2,6 +2,7 @@ package app.exteraless.glass
 
 import android.content.Context
 import android.content.ContextWrapper
+import android.graphics.Canvas
 import android.os.Build
 import android.view.MotionEvent
 import android.view.View
@@ -170,6 +171,11 @@ internal class TouchLockFrameLayout(
             }
         }
         return super.dispatchTouchEvent(ev)
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        if (GlassCaptureGuard.isCapturing) return
+        super.dispatchDraw(canvas)
     }
 
     override fun onDetachedFromWindow() {

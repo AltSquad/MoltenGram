@@ -75,6 +75,7 @@ internal class GlassScopeNode(
     private var coordinates: LayoutCoordinates? = null
     private var backdrop: GlassBackdrop? = null
     private val renderers = mutableMapOf<Any, GlassBatchRenderer>()
+    private val overlayClipPath = Path()
 
     override fun onAttach() {
         scope.root = this
@@ -117,17 +118,21 @@ internal class GlassScopeNode(
         // (some HWUI builds drop layers only reachable through RenderEffect
         // surfaces), but only inside the glass shapes, which the glass covers.
         if (!drawBackdropToScreen && batches.isNotEmpty()) {
-            val clip = Path()
+            val clip = overlayClipPath
+            clip.rewind()
             for (batch in batches) {
                 for (member in batch.members) {
                     val b = member.bounds
+                    val hw = (b.halfSize.width - 0.5f).coerceAtLeast(0f)
+                    val hh = (b.halfSize.height - 0.5f).coerceAtLeast(0f)
+                    if (hw <= 0f || hh <= 0f) continue
                     val r = b.cornerRadii
                     clip.addRoundRect(
                         RoundRect(
-                            left = b.center.x - b.halfSize.width,
-                            top = b.center.y - b.halfSize.height,
-                            right = b.center.x + b.halfSize.width,
-                            bottom = b.center.y + b.halfSize.height,
+                            left = b.center.x - hw,
+                            top = b.center.y - hh,
+                            right = b.center.x + hw,
+                            bottom = b.center.y + hh,
                             topLeftCornerRadius = CornerRadius(r.topLeft),
                             topRightCornerRadius = CornerRadius(r.topRight),
                             bottomRightCornerRadius = CornerRadius(r.bottomRight),

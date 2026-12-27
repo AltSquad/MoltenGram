@@ -169,17 +169,14 @@ internal val GlassShaderSource = """
 
         half3 tinted_color = mix(refracted_color, half3(tint.rgb), tint.a);
 
-        // Angled, mirrored rim lighting (disabled when rimStrength == 0).
-        half3 lit = tinted_color;
-        if (rimStrength > 0.001) {
-            float fresnel = pow(1.0 - dot(n, viewDir), fresnelPower);
-            float2 lightDir = float2(cos(lightAngle), sin(lightAngle));
-            float2 rimDir = normalize(n.xy + float2(1e-5, 0.0)); // adding epsilon nudge to avoid NaN
-            float axis = dot(rimDir, lightDir);
-            float directional = pow(abs(axis), rimSharpness);
-            float rim = fresnel * (rimFloor + (1.0 - rimFloor) * directional) * rimStrength;
-            lit = clamp(tinted_color + half3(rim), 0.0, 1.0);
-        }
+        // Angled, mirrored rim lighting (0 when rimStrength == 0, branch-free for AdrenoVK AGSL).
+        float fresnel = pow(1.0 - dot(n, viewDir), fresnelPower);
+        float2 lightDir = float2(cos(lightAngle), sin(lightAngle));
+        float2 rimDir = normalize(n.xy + float2(1e-5, 0.0)); // adding epsilon nudge to avoid NaN
+        float axis = dot(rimDir, lightDir);
+        float directional = pow(abs(axis), rimSharpness);
+        float rim = fresnel * (rimFloor + (1.0 - rimFloor) * directional) * rimStrength;
+        half3 lit = clamp(tinted_color + half3(rim), 0.0, 1.0);
 
         return mix(half4(0.0), half4(lit, 1.0), mask);
     }
