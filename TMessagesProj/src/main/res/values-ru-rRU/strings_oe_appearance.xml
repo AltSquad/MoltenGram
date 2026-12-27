@@ -367,6 +367,7 @@
 <string name="SG_GlassOptThickness">Толщина</string>
 <string name="SG_GlassOptRefraction">Преломление</string>
 <string name="SG_GlassOptDispersion">Дисперсия</string>
+<string name="SG_GlassOptRim">Обводка</string>
 <string name="SG_GlassOptTintStrength">Насыщенность</string>
 <string name="SG_SurfaceHeader">Шапка и поиск</string>
 <string name="SG_SurfaceFolders">Папки</string>

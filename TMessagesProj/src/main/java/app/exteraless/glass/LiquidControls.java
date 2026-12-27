@@ -331,19 +331,20 @@ public final class LiquidControls {
         fillPaint.setColor((coatAlpha << 24) | 0xFFFFFF);
         canvas.drawRoundRect(rect, r, r, fillPaint);
 
-        if (Build.VERSION.SDK_INT < 28) {
+        final float rimFactor = Math.max(0f, Math.min(1f, LiquidGlassConfig.glassHighlight / 100f));
+        if (rimFactor > 0f && Build.VERSION.SDK_INT < 28) {
             // no shadow layers on hardware canvases before Android 9: a hairline keeps the glass pill visible on white
             rimPaint.setShader(null);
             rimPaint.setStrokeWidth(Math.max(1f, dpf2(0.8f)));
-            rimPaint.setColor(0x26000000);
+            rimPaint.setColor((Math.round(0x26 * rimFactor) << 24));
             canvas.drawRoundRect(rect, r, r, rimPaint);
         }
 
-        // specular rim: bright where light hits (top-left), soft at the opposite edge (the shader lens has its own)
-        if (!shaderLens) {
+        // specular rim: bright where light hits (top-left), soft at the opposite edge (only when highlight > 0)
+        if (rimFactor > 0f && !shaderLens) {
             rimPaint.setStrokeWidth(Math.max(1f, dpf2(1.2f)));
             rimPaint.setColor(0xFFFFFFFF);
-            final int light = (int) (185 + 45 * a);
+            final int light = Math.round((185 + 45 * a) * rimFactor);
             rimPaint.setShader(new LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
                 new int[]{(light << 24) | 0xFFFFFF, ((light / 6) << 24) | 0xFFFFFF, ((light / 2) << 24) | 0xFFFFFF},
                 new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));

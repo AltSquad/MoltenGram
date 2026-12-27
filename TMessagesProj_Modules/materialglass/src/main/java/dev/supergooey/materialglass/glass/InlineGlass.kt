@@ -170,6 +170,9 @@ private fun DrawScope.drawInlineGlass(shape: GlassShape, appearance: GlassAppear
         setFloatUniform("slope", appearance.extrusion.toPx() / bevel)
         setFloatUniform("strength", appearance.strength)
         setFloatUniform("aberration", appearance.aberration)
+        setFloatUniform("rimStrength", appearance.rimStrength.coerceAtLeast(0f))
+        setFloatUniform("rimFloor", appearance.rimFloor.coerceIn(0f, 1f))
+        setFloatUniform("shadeStrength", appearance.shadeStrength.coerceAtLeast(0f))
         setPremultiplied("tint", shape.tint)
         val bar = shape.bar
         setFloatUniform("bar", bar?.left ?: 0f, bar?.top ?: 0f, bar?.right ?: 0f, bar?.bottom ?: 0f)

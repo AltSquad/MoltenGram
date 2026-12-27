@@ -86,6 +86,7 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
     private static final int ID_SLIDER_THICKNESS = 101;
     private static final int ID_SLIDER_REFRACTION = 102;
     private static final int ID_SLIDER_DISPERSION = 104;
+    private static final int ID_SLIDER_RIM = 105;
     private static final int ID_SLIDER_TINT_AMOUNT = 109;
 
     private static final int TAB_OPACITY = 0;
@@ -107,6 +108,7 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
     private IconSliderCell thicknessSlider;
     private IconSliderCell refractionSlider;
     private IconSliderCell dispersionSlider;
+    private IconSliderCell rimSlider;
     private TintSwatchesCell tintSwatchesCell;
     private IconSliderCell tintAmountSlider;
 
@@ -288,6 +290,24 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
                 }
         );
 
+        rimSlider = new IconSliderCell(
+                context,
+                getString(R.string.SG_GlassOptRim),
+                AppleGlyphView.GLYPH_RIM_OFF,
+                AppleGlyphView.GLYPH_RIM_ON,
+                0,
+                100,
+                Math.max(LiquidGlassConfig.glassRim, LiquidGlassConfig.glassHighlight),
+                getString(R.string.SG_GlassOptRim),
+                v -> {
+                    LiquidGlassConfig.putInt("glassRim", v);
+                    LiquidGlassConfig.putInt("glassHighlight", v);
+                    if (glassPreview != null) {
+                        glassPreview.refresh();
+                    }
+                }
+        );
+
         tintSwatchesCell = new TintSwatchesCell(context, selectedIndex -> {
             LiquidGlassConfig.putInt("glassTint", selectedIndex);
             updateTintAmountState();
@@ -341,6 +361,9 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
         if (dispersionSlider != null && !dispersionSlider.isDragging()) {
             dispersionSlider.setValue(LiquidGlassConfig.glassDispersion, false);
         }
+        if (rimSlider != null && !rimSlider.isDragging()) {
+            rimSlider.setValue(Math.max(LiquidGlassConfig.glassRim, LiquidGlassConfig.glassHighlight), false);
+        }
         if (tintSwatchesCell != null) {
             tintSwatchesCell.setSelectedIndex(LiquidGlassConfig.glassTint);
         }
@@ -374,6 +397,7 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
         if (thicknessSlider != null) thicknessSlider.updateColors();
         if (refractionSlider != null) refractionSlider.updateColors();
         if (dispersionSlider != null) dispersionSlider.updateColors();
+        if (rimSlider != null) rimSlider.updateColors();
         if (tintSwatchesCell != null) tintSwatchesCell.updateColors();
         if (tintAmountSlider != null) tintAmountSlider.updateColors();
     }
@@ -456,6 +480,7 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
                     items.add(customSliderItem(ID_SLIDER_THICKNESS, thicknessSlider));
                     items.add(customSliderItem(ID_SLIDER_REFRACTION, refractionSlider));
                     items.add(customSliderItem(ID_SLIDER_DISPERSION, dispersionSlider));
+                    items.add(customSliderItem(ID_SLIDER_RIM, rimSlider));
                     break;
                 case TAB_TINT: {
                     final UItem swatchItem = UItem.asCustom(ID_GLASS_TINT, tintSwatchesCell);
@@ -1090,6 +1115,8 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
         static final int GLYPH_PRISM_ON = 9;
         static final int GLYPH_TINT_OFF = 10;
         static final int GLYPH_TINT_ON = 11;
+        static final int GLYPH_RIM_OFF = 12;
+        static final int GLYPH_RIM_ON = 13;
 
         private final int glyph;
         private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1245,6 +1272,20 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
                     path.cubicTo(18f, 10.6f, 12f, 3.8f, 12f, 3.8f);
                     path.close();
                     canvas.drawPath(path, fill);
+                    break;
+
+                case GLYPH_RIM_OFF:
+                    stroke.setStrokeWidth(1.2f);
+                    stroke.setPathEffect(new android.graphics.DashPathEffect(new float[]{2.4f, 2.6f}, 0f));
+                    rect.set(4.5f, 6f, 19.5f, 18f);
+                    canvas.drawRoundRect(rect, 5f, 5f, stroke);
+                    stroke.setPathEffect(null);
+                    break;
+
+                case GLYPH_RIM_ON:
+                    stroke.setStrokeWidth(2.4f);
+                    rect.set(4.5f, 6f, 19.5f, 18f);
+                    canvas.drawRoundRect(rect, 5f, 5f, stroke);
                     break;
             }
             canvas.restore();

@@ -157,13 +157,17 @@ public final class MainTabsUiHelper {
         return isMaterial3NavigationBar() || isIosNavigationBar() ? LayoutHelper.MATCH_PARENT : MainTabsHelper.getTabsViewWidth();
     }
 
-    /** Сдвиг кнопки «написать» над панелью: в M3 64 (или 64 + margin в плавающей капсуле). */
+    /** Сдвиг кнопки «написать» над панелью: в Compose Toolbar 80dp, в M3 64 (или 64 + margin в плавающей капсуле). */
     public static int getTabsFabOffsetDp() {
         if (isExpressiveToolbar()) {
             // Капсула стоит в 12dp над navBar и имеет высоту 62dp (центр на 43dp).
             // FAB имеет default marginBottom 14dp и размер fabSize (центр на 14 + fabSize/2).
             final int targetCenterDp = EXPRESSIVE_TOOLBAR_BOTTOM_MARGIN_DP + EXPRESSIVE_TOOLBAR_HEIGHT_DP / 2;
             return Math.max(-14, Math.round(targetCenterDp - 14f - AppearanceConfig.fabSize() / 2f));
+        }
+        if (Build.VERSION.SDK_INT >= 34 && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()) {
+            // GlassHorizontalFloatingToolbar ContainerHeight = 80dp + 6dp bottom margin inside MainTabsActivity.
+            return 80 + 6;
         }
         if (isMaterial3FloatingGlass()) {
             return 64 + MainTabsHelper.getMainTabsMargin();

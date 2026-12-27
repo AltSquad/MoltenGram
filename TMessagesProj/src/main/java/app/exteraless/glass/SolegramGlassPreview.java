@@ -253,12 +253,16 @@ public class SolegramGlassPreview extends FrameLayout {
             sourceGlass.endRecording();
         }
         super.dispatchDraw(canvas);
-        if (getWidth() > 0 && getHeight() > 0) {
-            final float half = borderPaint.getStrokeWidth() * 0.5f;
-            borderRect.set(half, half, getWidth() - half, getHeight() - half);
-            borderPaint.setColor(Theme.isCurrentThemeDark() ? 0x1EFFFFFF : 0x14000000);
-            final float r = AndroidUtilities.dpf2(CORNER_RADIUS_DP) - half;
-            canvas.drawRoundRect(borderRect, r, r, borderPaint);
+        if (getWidth() > 0 && getHeight() > 0 && LiquidGlassConfig.glassHighlight > 0) {
+            final int rawBorder = Theme.isCurrentThemeDark() ? 0x1EFFFFFF : 0x14000000;
+            final int borderColor = SolegramGlass.highlight(rawBorder, true);
+            if (android.graphics.Color.alpha(borderColor) != 0) {
+                final float half = borderPaint.getStrokeWidth() * 0.5f;
+                borderRect.set(half, half, getWidth() - half, getHeight() - half);
+                borderPaint.setColor(borderColor);
+                final float r = AndroidUtilities.dpf2(CORNER_RADIUS_DP) - half;
+                canvas.drawRoundRect(borderRect, r, r, borderPaint);
+            }
         }
     }
 

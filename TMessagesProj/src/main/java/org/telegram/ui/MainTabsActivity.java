@@ -2018,7 +2018,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             tabsViewWrapper.invalidate();
         }
         if (materialGlassTabs != null && materialGlassTabs.getView().getVisibility() == View.VISIBLE && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()) {
-            materialGlassTabs.invalidateBackdrop();
+            materialGlassTabs.invalidateBackdropSoft();
         }
     }
 

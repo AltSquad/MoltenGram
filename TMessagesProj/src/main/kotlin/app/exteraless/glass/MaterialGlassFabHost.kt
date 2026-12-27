@@ -14,6 +14,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
@@ -43,6 +44,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import dev.supergooey.materialglass.components.GlassFabMenu
 import dev.supergooey.materialglass.components.GlassFabMenuDefaults
@@ -72,15 +74,40 @@ object MaterialGlassFabHost {
         private val composeView: View,
         private val actions: MutableState<List<ActionEntry>>,
         private val expanded: MutableState<Boolean>,
-        private val bottomOffsetPx: MutableState<Int>,
+        private val bottomOffsetPx: MutableIntState,
+        private val isLeft: MutableState<Boolean>,
+        private val sizeDp: MutableIntState,
+        private val useMenu: MutableState<Boolean>,
         private val backdropTick: MutableIntState,
     ) {
         fun updateActions(list: List<ActionEntry>) {
-            actions.value = list.take(6)
+            val trimmed = list.take(6)
+            if (actions.value != trimmed) {
+                actions.value = trimmed
+            }
         }
 
         fun updateBottomOffset(px: Int) {
-            bottomOffsetPx.value = px.coerceAtLeast(0)
+            val clamped = px.coerceAtLeast(0)
+            if (bottomOffsetPx.intValue != clamped) {
+                bottomOffsetPx.intValue = clamped
+            }
+        }
+
+        fun updateConfig(left: Boolean, fabSizeDp: Int, menuEnabled: Boolean) {
+            if (isLeft.value != left) {
+                isLeft.value = left
+            }
+            val safeSize = fabSizeDp.coerceIn(48, 96)
+            if (sizeDp.intValue != safeSize) {
+                sizeDp.intValue = safeSize
+            }
+            if (useMenu.value != menuEnabled) {
+                useMenu.value = menuEnabled
+                if (!menuEnabled) {
+                    expanded.value = false
+                }
+            }
         }
 
         fun isExpanded(): Boolean = expanded.value
@@ -91,6 +118,11 @@ object MaterialGlassFabHost {
 
         fun invalidateBackdrop() {
             backdropTick.intValue = if (backdropTick.intValue == Int.MAX_VALUE) 0 else backdropTick.intValue + 1
+            composeView.invalidate()
+            view.invalidate()
+        }
+
+        fun invalidateBackdropSoft() {
             composeView.invalidate()
             view.invalidate()
         }
@@ -117,11 +149,13 @@ object MaterialGlassFabHost {
         }
         val actionsState = mutableStateOf<List<ActionEntry>>(emptyList())
         val expandedState = mutableStateOf(false)
-        val bottomOffsetState = mutableStateOf(0)
+        val bottomOffsetState = mutableIntStateOf(0)
+        val isLeftState = mutableStateOf(false)
+        val sizeDpState = mutableIntStateOf(56)
+        val useMenuState = mutableStateOf(useMenu)
         val backdropTick = mutableIntStateOf(0)
         val locView = IntArray(2)
         val locRoot = IntArray(2)
-        val guard = BooleanArray(1)
 
         val container = object : FrameLayout(parent.context) {
             private var trackingFabTouch = false
@@ -137,15 +171,27 @@ object MaterialGlassFabHost {
                 }
                 val action = ev.actionMasked
                 if (action == MotionEvent.ACTION_DOWN) {
-                    if (ev.x < AndroidUtilities.dp(40f)) {
+                    val leftAligned = isLeftState.value
+                    if (!leftAligned && ev.x < AndroidUtilities.dp(40f)) {
                         trackingFabTouch = false
                         return false
                     }
-                    val fabBox = AndroidUtilities.dp(72f)
-                    val fabBottom = height - bottomOffsetState.value - AndroidUtilities.dp(8f)
+                    val hitPad = AndroidUtilities.dp(8f)
+                    val fabSide = AndroidUtilities.dp(sizeDpState.intValue.toFloat())
+                    val fabBox = fabSide + hitPad * 2
+                    val sideMargin = AndroidUtilities.dp(20f)
+                    val bottomMargin = AndroidUtilities.dp(14f) + bottomOffsetState.intValue
+                    val fabBottom = height - bottomMargin + hitPad
                     val fabTop = fabBottom - fabBox
-                    val fabRight = width - AndroidUtilities.dp(8f)
-                    val fabLeft = fabRight - fabBox
+                    val fabLeft: Int
+                    val fabRight: Int
+                    if (leftAligned) {
+                        fabLeft = sideMargin - hitPad
+                        fabRight = fabLeft + fabBox
+                    } else {
+                        fabRight = width - sideMargin + hitPad
+                        fabLeft = fabRight - fabBox
+                    }
                     trackingFabTouch = ev.x in fabLeft.toFloat()..fabRight.toFloat() &&
                         ev.y in fabTop.toFloat()..fabBottom.toFloat()
                     if (!trackingFabTouch) {
@@ -174,18 +220,17 @@ object MaterialGlassFabHost {
             setContent {
                 val version = rememberGlassConfigVersion()
                 MoltenMaterialGlassTheme(version = version) {
-                    val appearance = remember(version) {
-                        currentGlassAppearance(GlassFabSize.Baseline.containerSize)
+                    val leftAligned = isLeftState.value
+                    val fabSize = if (sizeDpState.intValue >= 72) GlassFabSize.Medium else GlassFabSize.Baseline
+                    val menuEnabled = useMenuState.value
+                    val appearance = remember(version, fabSize) {
+                        currentGlassAppearance(fabSize.containerSize)
                     }
                     val tintAlpha = remember(version) {
-                        val cfgAlpha = currentGlassTintAlpha()
-                        (0.58f + (cfgAlpha - 0.14f) * (0.20f / 0.64f))
-                            .coerceIn(0.58f, GlassFabMenuDefaults.TintAlpha.coerceAtLeast(0.78f))
+                        currentGlassTintAlpha().coerceIn(0.32f, 0.85f)
                     }
                     val density = LocalDensity.current
-                    val bottomPx = bottomOffsetState.value
-                    val bottomDp = with(density) { bottomPx.toDp() }
-                    val fabClipPx = with(density) { 104.dp.toPx() }
+                    val fabClipPx = with(density) { (fabSize.containerSize + 48.dp).toPx() }
                     val items = actionsState.value
                     val open = expandedState.value
                     val scrimInteraction = remember { MutableInteractionSource() }
@@ -226,12 +271,14 @@ object MaterialGlassFabHost {
                                     .drawBehind {
                                         val tick = backdropTick.intValue
                                         if (tick < 0) return@drawBehind
+                                        val bottomPx = bottomOffsetState.intValue
                                         val root = backdropRoot
                                         val nc = drawContext.canvas.nativeCanvas
-                                        val capLeft = if (open) 0f else (size.width - fabClipPx).coerceAtLeast(0f)
+                                        val capLeft = if (open || leftAligned) 0f else (size.width - fabClipPx).coerceAtLeast(0f)
+                                        val capRight = if (open || !leftAligned) size.width else fabClipPx.coerceAtMost(size.width)
                                         val capBottom = if (open) size.height else (size.height - bottomPx).coerceAtLeast(0f)
                                         val capTop = if (open) 0f else (capBottom - fabClipPx).coerceAtLeast(0f)
-                                        val capW = (size.width - capLeft).coerceAtLeast(0f)
+                                        val capW = (capRight - capLeft).coerceAtLeast(0f)
                                         val capH = (capBottom - capTop).coerceAtLeast(0f)
                                         if (capW <= 0f || capH <= 0f) return@drawBehind
                                         val fallbackBg = Theme.getColor(Theme.key_windowBackgroundWhite)
@@ -241,12 +288,13 @@ object MaterialGlassFabHost {
                                             size = Size(capW, capH),
                                         )
                                         if (root != null
-                                            && !guard[0]
+                                            && !GlassCaptureGuard.isCapturing
                                             && nc.isHardwareAccelerated
                                             && root !== this@apply
                                             && root.visibility == View.VISIBLE
                                             && root.isAttachedToWindow
                                             && this@apply.isAttachedToWindow
+                                            && this@apply.rootView.isAttachedToWindow
                                             && root.width > 0
                                             && root.height > 0
                                         ) {
@@ -254,7 +302,7 @@ object MaterialGlassFabHost {
                                             root.getLocationInWindow(locRoot)
                                             val dx = (locRoot[0] - locView[0]).toFloat()
                                             val dy = (locRoot[1] - locView[1]).toFloat()
-                                            guard[0] = true
+                                            GlassCaptureGuard.isCapturing = true
                                             nc.save()
                                             try {
                                                 nc.clipRect(capLeft, capTop, capLeft + capW, capTop + capH)
@@ -262,7 +310,7 @@ object MaterialGlassFabHost {
                                                 root.draw(nc)
                                             } finally {
                                                 nc.restore()
-                                                guard[0] = false
+                                                GlassCaptureGuard.isCapturing = false
                                             }
                                         }
                                     },
@@ -270,22 +318,28 @@ object MaterialGlassFabHost {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .padding(end = 16.dp, bottom = bottomDp + 16.dp),
-                                contentAlignment = Alignment.BottomEnd,
+                                    .offset { IntOffset(0, -bottomOffsetState.intValue) }
+                                    .padding(
+                                        start = if (leftAligned) 20.dp else 0.dp,
+                                        end = if (leftAligned) 0.dp else 20.dp,
+                                        bottom = 14.dp,
+                                    ),
+                                contentAlignment = if (leftAligned) Alignment.BottomStart else Alignment.BottomEnd,
                             ) {
                                 GlassFabMenu(
                                     expanded = open,
                                     onExpandedChange = { next ->
-                                        if (!useMenu || items.isEmpty()) {
+                                        if (!menuEnabled || items.isEmpty()) {
                                             onSimpleClick.run()
                                         } else {
                                             expandedState.value = next
                                         }
                                     },
                                     colors = GlassFabMenuDefaults.primaryColors(),
-                                    fabSize = GlassFabSize.Baseline,
+                                    fabSize = fabSize,
                                     appearance = appearance,
                                     tintAlpha = tintAlpha,
+                                    alignStart = leftAligned,
                                 ) {
                                     items.forEach { entry ->
                                         GlassFabMenuItem(
@@ -323,7 +377,7 @@ object MaterialGlassFabHost {
                 Gravity.FILL,
             ),
         )
-        return Controller(container, composeView, actionsState, expandedState, bottomOffsetState, backdropTick)
+        return Controller(container, composeView, actionsState, expandedState, bottomOffsetState, isLeftState, sizeDpState, useMenuState, backdropTick)
     }
 
     private fun iconForKey(key: String): ImageVector = when (key) {

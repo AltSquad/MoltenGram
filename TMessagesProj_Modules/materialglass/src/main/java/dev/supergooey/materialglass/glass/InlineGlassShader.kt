@@ -25,6 +25,9 @@ internal val InlineGlassShaderSource = """
     uniform float slope;
     uniform float strength;
     uniform float aberration;
+    uniform float rimStrength;
+    uniform float rimFloor;
+    uniform float shadeStrength;
     uniform float4 tint;
 
     // What's behind: left, top, right, bottom, and the x where its color changes.
@@ -36,9 +39,6 @@ internal val InlineGlassShaderSource = """
     // The profile is vertical at the very edge; the captured shader's
     // sampling step rounds that off, and this does the same.
     const float MAX_SLOPE = 1.2;
-    const float RIM = 1.5;
-    const float RIM_FLOOR = 0.15;
-    const float SHADE = 0.45;
     const float2 LIGHT = float2(0.70710678, 0.70710678);
 
     // Negative inside, 0 at the edge.
@@ -86,13 +86,19 @@ internal val InlineGlassShaderSource = """
         float4 color = float4(red.r, green.g, blue.b, max(red.a, max(green.a, blue.a)));
         color = tint + color * (1.0 - tint.a);
 
-        float axis = dot(normalize(n.xy + float2(1.0e-5, 0.0)), LIGHT);
-        float directional = axis * axis * axis * axis;
-        float tilt = 1.0 - n.z;
-        float shade = tilt * (1.0 - directional) * SHADE;
-        color = float4(color.rgb * (1.0 - shade), max(color.a, shade));
-        float rim = tilt * (RIM_FLOOR + (1.0 - RIM_FLOOR) * directional) * RIM;
-        color = float4(color.rgb + rim * (1.0 - color.rgb), max(color.a, rim));
+        if (shadeStrength > 0.001 || rimStrength > 0.001) {
+            float axis = dot(normalize(n.xy + float2(1.0e-5, 0.0)), LIGHT);
+            float directional = axis * axis * axis * axis;
+            float tilt = 1.0 - n.z;
+            if (shadeStrength > 0.001) {
+                float shade = tilt * (1.0 - directional) * shadeStrength;
+                color = float4(color.rgb * (1.0 - shade), max(color.a, shade));
+            }
+            if (rimStrength > 0.001) {
+                float rim = tilt * (rimFloor + (1.0 - rimFloor) * directional) * rimStrength;
+                color = float4(color.rgb + rim * (1.0 - color.rgb), max(color.a, rim));
+            }
+        }
         return half4(clamp(color, 0.0, 1.0)) * mask;
     }
 """.trimIndent()

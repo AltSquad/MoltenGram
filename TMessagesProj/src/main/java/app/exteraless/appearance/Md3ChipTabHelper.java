@@ -29,6 +29,12 @@ public final class Md3ChipTabHelper {
         return AppearanceConfig.chipFoldersEnabled.Bool();
     }
 
+    public static boolean isGlassChipsEnabled() {
+        return isEnabled()
+                && app.exteraless.glass.LiquidGlassConfig.isLiquidGlassEnabled()
+                && app.exteraless.glass.LiquidGlassConfig.glassFolders;
+    }
+
     public static int getSpacingHalfPx() {
         int spacing = AppearanceConfig.chipFoldersSpacing.Int();
         switch (spacing) {
@@ -134,27 +140,54 @@ public final class Md3ChipTabHelper {
     public static int getActiveFillColor(int activeThemeColor) {
         boolean md3Colors = AppearanceConfig.chipFoldersMd3Colors.Bool();
         int style = AppearanceConfig.chipFoldersStyle.Int();
+        boolean glass = isGlassChipsEnabled();
         if (!md3Colors && AppearanceConfig.chipFoldersColorActive.Int() != 0) {
-            return AppearanceConfig.chipFoldersColorActive.Int();
+            int base = AppearanceConfig.chipFoldersColorActive.Int();
+            if (glass) {
+                float a = Math.max(0.30f, Math.min(0.75f, app.exteraless.glass.SolegramGlass.alpha(true)));
+                return ColorUtils.setAlphaComponent(app.exteraless.glass.SolegramGlass.tint(base), Math.round(255f * a));
+            }
+            return base;
         }
-        if (style == 1) {
+        if (style == 1 && !glass) {
             return 0;
         }
+        int base;
         if (md3Colors) {
             // M3 Filter Chip active container uses secondaryContainer in both filled and tonal styles.
-            return AppearanceConfig.resolveThemeToken("secondary_container", activeThemeColor);
+            base = AppearanceConfig.resolveThemeToken("secondary_container", activeThemeColor);
+        } else if (style == 2) {
+            base = Theme.multAlpha(activeThemeColor, 0.18f);
+        } else {
+            base = activeThemeColor;
         }
-        if (style == 2) {
-            return Theme.multAlpha(activeThemeColor, 0.18f);
+        if (glass) {
+            int tinted = app.exteraless.glass.SolegramGlass.tint(base);
+            float a = Math.max(0.32f, Math.min(0.74f, app.exteraless.glass.SolegramGlass.alpha(true)));
+            return ColorUtils.setAlphaComponent(tinted, Math.round(255f * a));
         }
-        return activeThemeColor;
+        return base;
     }
 
     public static int getInactiveFillColor(int unactiveThemeColor) {
         boolean md3Colors = AppearanceConfig.chipFoldersMd3Colors.Bool();
         int style = AppearanceConfig.chipFoldersStyle.Int();
+        boolean glass = isGlassChipsEnabled();
         if (!md3Colors && AppearanceConfig.chipFoldersColorInactive.Int() != 0) {
-            return AppearanceConfig.chipFoldersColorInactive.Int();
+            int base = AppearanceConfig.chipFoldersColorInactive.Int();
+            if (glass) {
+                float a = Math.max(0.18f, Math.min(0.50f, app.exteraless.glass.SolegramGlass.alpha(true) * 0.65f));
+                return ColorUtils.setAlphaComponent(app.exteraless.glass.SolegramGlass.tint(base), Math.round(255f * a));
+            }
+            return base;
+        }
+        if (glass) {
+            int base = Theme.isCurrentThemeDark()
+                    ? AppearanceConfig.resolveThemeToken("surface_container_high", 0xFFFFFFFF)
+                    : 0xFFFFFFFF;
+            int tinted = app.exteraless.glass.SolegramGlass.tint(base);
+            float a = Math.max(0.18f, Math.min(0.48f, app.exteraless.glass.SolegramGlass.alpha(true) * 0.60f));
+            return ColorUtils.setAlphaComponent(tinted, Math.round(255f * a));
         }
         if (style == 1 || style == 2) {
             return 0;
@@ -209,7 +242,8 @@ public final class Md3ChipTabHelper {
         int strokeColor = md3Colors
                 ? AppearanceConfig.resolveThemeToken("primary", activeThemeColor)
                 : activeThemeColor;
-        selectorDrawable.setStroke(style == 1 ? dp(1.5f) : 0, style == 1 ? strokeColor : 0);
+        boolean drawOutline = style == 1 && (!isGlassChipsEnabled() || app.exteraless.glass.LiquidGlassConfig.glassHighlight > 0);
+        selectorDrawable.setStroke(drawOutline ? dp(1.5f) : 0, drawOutline ? strokeColor : 0);
     }
 
     @NonNull
@@ -259,7 +293,7 @@ public final class Md3ChipTabHelper {
         int style = AppearanceConfig.chipFoldersStyle.Int();
         int fill = getInactiveFillColor(unactiveThemeColor);
         boolean hasFill = Color.alpha(fill) > 0;
-        boolean hasStroke = style == 1;
+        boolean hasStroke = style == 1 && (!isGlassChipsEnabled() || app.exteraless.glass.LiquidGlassConfig.glassHighlight > 0);
         if (!hasFill && !hasStroke) {
             return;
         }

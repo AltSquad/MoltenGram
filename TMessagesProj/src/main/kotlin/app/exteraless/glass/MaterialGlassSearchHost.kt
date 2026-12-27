@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.dp
 import dev.supergooey.materialglass.glass.GlassCorners
 import dev.supergooey.materialglass.glass.GlassScope
+import dev.supergooey.materialglass.glass.InlineGlass
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Components.LayoutHelper
 
@@ -119,23 +120,36 @@ object MaterialGlassSearchHost {
                             lerp(Color.White, scheme.surfaceContainerHighest, 0.30f)
                         }
                     }
-                    GlassScope(
-                        modifier = Modifier.fillMaxSize(),
-                        appearance = appearance,
-                        drawBackdropToScreen = false,
-                    ) {
-                        GlassCapturedBackdrop(
-                            hostView = this@apply,
-                            backdropRoot = backdropRoot,
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .glass(appearance = appearance) {
-                                    corners = GlassCorners((size.height / 2f).coerceAtLeast(0f).toDp())
-                                    tint = surfaceTint.copy(alpha = surfaceTint.alpha * tintAlpha)
-                                },
-                        )
+                    if (backdropRoot == null) {
+                        InlineGlass {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .glass(appearance = appearance) {
+                                        corners = GlassCorners((size.height / 2f).coerceAtLeast(0f).toDp())
+                                        tint = surfaceTint.copy(alpha = surfaceTint.alpha * tintAlpha)
+                                    },
+                            )
+                        }
+                    } else {
+                        GlassScope(
+                            modifier = Modifier.fillMaxSize(),
+                            appearance = appearance,
+                            drawBackdropToScreen = false,
+                        ) {
+                            GlassCapturedBackdrop(
+                                hostView = this@apply,
+                                backdropRoot = backdropRoot,
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .glass(appearance = appearance) {
+                                        corners = GlassCorners((size.height / 2f).coerceAtLeast(0f).toDp())
+                                        tint = surfaceTint.copy(alpha = surfaceTint.alpha * tintAlpha)
+                                    },
+                            )
+                        }
                     }
                 }
             }

@@ -377,6 +377,7 @@
 <string name="SG_GlassOptThickness">Thickness</string>
 <string name="SG_GlassOptRefraction">Refraction</string>
 <string name="SG_GlassOptDispersion">Dispersion</string>
+<string name="SG_GlassOptRim">Rim</string>
 <string name="SG_GlassOptTintStrength">Intensity</string>
 <string name="SG_SurfaceHeader">Header &amp; search</string>
 <string name="SG_SurfaceFolders">Folders</string>

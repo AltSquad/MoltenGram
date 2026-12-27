@@ -169,6 +169,7 @@ object MaterialGlassMediaControlsHost {
                             backdropRoot = backdropRoot,
                             modifier = Modifier.drawBehind {
                                 // Read tick in draw phase so artwork/drag changes re-record contentLayer.
+                                @Suppress("UNUSED_EXPRESSION")
                                 backdropTick.intValue
                             },
                             fallbackColorProvider = {

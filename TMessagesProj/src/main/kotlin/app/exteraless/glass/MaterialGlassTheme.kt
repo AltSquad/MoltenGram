@@ -112,6 +112,14 @@ internal class TouchLockFrameLayout(
 }
 
 /**
+ * Process-wide re-entrancy guard shared by every [GlassCapturedBackdrop] and custom overlay draw
+ * so capturing `viewPager` / `fragmentView` never recurses into nested Compose glass hosts.
+ */
+internal object GlassCaptureGuard {
+    var isCapturing = false
+}
+
+/**
  * Draws the live clipped pixels of [backdropRoot] into a [GlassScope]'s content layer over a
  * live theme background, avoiding nested `GlassSourceRenderNode` RenderEffects and recursion.
  *
@@ -128,7 +136,6 @@ internal fun GlassScope.GlassCapturedBackdrop(
 ) {
     val locView = remember { IntArray(2) }
     val locRoot = remember { IntArray(2) }
-    val guard = remember { BooleanArray(1) }
     Spacer(
         modifier = modifier
             .fillMaxSize()
@@ -139,10 +146,13 @@ internal fun GlassScope.GlassCapturedBackdrop(
                 drawRect(Color(bg))
                 val root = backdropRoot ?: return@drawBehind
                 val nc = drawContext.canvas.nativeCanvas
-                if (!guard[0]
+                if (!GlassCaptureGuard.isCapturing
                     && nc.isHardwareAccelerated
                     && root !== hostView
                     && root.visibility == View.VISIBLE
+                    && root.isAttachedToWindow
+                    && hostView.isAttachedToWindow
+                    && hostView.rootView.isAttachedToWindow
                     && root.width > 0
                     && root.height > 0
                 ) {
@@ -150,7 +160,7 @@ internal fun GlassScope.GlassCapturedBackdrop(
                     root.getLocationInWindow(locRoot)
                     val dx = (locRoot[0] - locView[0]).toFloat()
                     val dy = (locRoot[1] - locView[1]).toFloat()
-                    guard[0] = true
+                    GlassCaptureGuard.isCapturing = true
                     nc.save()
                     try {
                         nc.clipRect(0f, 0f, size.width, size.height)
@@ -158,7 +168,7 @@ internal fun GlassScope.GlassCapturedBackdrop(
                         root.draw(nc)
                     } finally {
                         nc.restore()
-                        guard[0] = false
+                        GlassCaptureGuard.isCapturing = false
                     }
                 }
             },
@@ -195,12 +205,17 @@ internal fun currentGlassAppearance(height: Dp, isSwitch: Boolean = false): Glas
     val strength = LiquidGlassConfig.materialGlassStrength().coerceIn(0f, 200f)
     val aberration = LiquidGlassConfig.materialGlassAberration().coerceIn(0f, 64f)
     val blurDp = LiquidGlassConfig.materialGlassBlurDp().coerceIn(0f, 12f).dp
+    val rimNorm = LiquidGlassConfig.glassRim.coerceIn(0, 100) / 100f
+    val shadeNorm = LiquidGlassConfig.glassHighlight.coerceIn(0, 100) / 100f
     return base.copy(
         bevelWidth = (base.bevelWidth * bevelScale).coerceIn(3.dp, height * 0.45f),
         extrusion = (base.extrusion * bevelScale).coerceIn(1.5.dp, 10.dp),
         strength = if (isSwitch) (strength * 0.55f).coerceIn(0f, 110f) else strength,
         aberration = if (isSwitch) (aberration * 0.35f).coerceIn(0f, 24f) else aberration,
         blurRadius = if (isSwitch) (blurDp * 0.5f) else blurDp,
+        rimStrength = if (isSwitch) rimNorm * 1.5f else rimNorm * 1.25f,
+        rimFloor = if (rimNorm > 0f) 0.15f else 0f,
+        shadeStrength = shadeNorm * 0.45f,
     )
 }
 

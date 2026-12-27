@@ -356,10 +356,12 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
         strokeColorTop = glare ? app.exteraless.glass.SolegramGlass.highlight(colorProvider.getStrokeColorTop(), true) : 0;
         strokeColorBottom = glare ? app.exteraless.glass.SolegramGlass.highlight(colorProvider.getStrokeColorBottom(), false) : 0;
         solegramApplyStrokeWidth();
-        strokeColorFull = solid ? colorProvider.getStrokeColorFull() : 0;
+        final int rawStrokeFull = solid ? app.exteraless.glass.SolegramGlass.highlight(colorProvider.getStrokeColorFull(), false) : 0;
+        strokeColorFull = Color.alpha(rawStrokeFull) != 0 ? rawStrokeFull : 0;
         // the outline and the shadow may follow the theme too (e.g. compact mode's glass)
-        outlineShadowColor = glare ? colorProvider.getOutlineShadowColor() : 0;
-        outlineColor = glare ? colorProvider.getOutlineColor() : 0;
+        outlineShadowColor = glare ? app.exteraless.glass.SolegramGlass.shadow(colorProvider.getOutlineShadowColor()) : 0;
+        final int rawOutline = glare ? app.exteraless.glass.SolegramGlass.highlight(colorProvider.getOutlineColor(), false) : 0;
+        outlineColor = Color.alpha(rawOutline) != 0 ? rawOutline : 0;
         outlineWidth = colorProvider.getOutlineWidth();
         if (!glare) {
             setShadowParams(0, 0, 0);

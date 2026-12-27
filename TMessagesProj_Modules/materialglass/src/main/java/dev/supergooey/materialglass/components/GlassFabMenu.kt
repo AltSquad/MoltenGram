@@ -399,6 +399,7 @@ fun GlassScope.GlassFabMenu(
     staggerDelayMillis: Long = GlassFabMenuDefaults.StaggerDelayMillis,
     expansionStiffness: Float = Spring.StiffnessVeryLow,
     fabIcon: @Composable (progress: () -> Float) -> Unit = GlassFabMenuDefaults.AddToCloseIcon,
+    alignStart: Boolean = false,
     content: @Composable GlassFabMenuScope.() -> Unit,
 ) {
     val group = remember { GlassGroup(mergeRadius = 0.dp) }
@@ -536,9 +537,10 @@ fun GlassScope.GlassFabMenu(
         layout(width, fabTop + fabSlot) {
             itemPlaceables.forEachIndexed { i, placeable ->
                 val y = round(tops[i]).toInt()
-                placeable.placeRelative(width - placeable.width, y)
+                val relX = if (alignStart) 0 else width - placeable.width
+                placeable.placeRelative(relX, y)
                 // Where it actually landed: placeRelative mirrors x in RTL.
-                val left = if (layoutDirection == LayoutDirection.Ltr) width - placeable.width else 0
+                val left = if (layoutDirection == LayoutDirection.Ltr) relX else width - relX - placeable.width
                 state.itemBounds[i] = Rect(
                     left.toFloat(),
                     y.toFloat(),
@@ -547,7 +549,7 @@ fun GlassScope.GlassFabMenu(
                 )
             }
             // Last, so it's on top for touches while items are tucked behind it.
-            fabPlaceable.placeRelative(width - fabSlot, fabTop)
+            fabPlaceable.placeRelative(if (alignStart) 0 else width - fabSlot, fabTop)
         }
     }
 }

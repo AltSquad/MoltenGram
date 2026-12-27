@@ -18,6 +18,9 @@ data class GlassAppearance(
     val strength: Float = 100f,
     val aberration: Float = 32f,
     val blurRadius: Dp = 2.dp,
+    val rimStrength: Float = 0f,
+    val rimFloor: Float = 0f,
+    val shadeStrength: Float = 0f,
 )
 
 /**

@@ -9717,18 +9717,25 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
         }
         if (materialGlassFab != null) {
+            final boolean isLeft = app.exteraless.appearance.AppearanceConfig.fabAlignment() == app.exteraless.appearance.AppearanceConfig.FAB_ALIGN_LEFT;
+            final int sizeDp = app.exteraless.appearance.AppearanceConfig.fabSize();
+            final boolean useMenu = app.exteraless.appearance.AppearanceConfig.md3FabSpeedDial();
+            materialGlassFab.updateConfig(isLeft, sizeDp, useMenu);
             java.util.List<app.exteraless.components.Md3SpeedDialView.SpeedDialAction> all = app.exteraless.components.Md3SpeedDialView.getAllActions();
             java.util.ArrayList<app.exteraless.glass.MaterialGlassFabHost.ActionEntry> entries = new java.util.ArrayList<>();
             for (app.exteraless.components.Md3SpeedDialView.SpeedDialAction a : all) {
                 entries.add(new app.exteraless.glass.MaterialGlassFabHost.ActionEntry(a.key, a.getTitle()));
             }
             materialGlassFab.updateActions(entries);
-            rootView.bringChildToFront(materialGlassFab.getView());
+            if (rootView.indexOfChild(materialGlassFab.getView()) != rootView.getChildCount() - 1) {
+                rootView.bringChildToFront(materialGlassFab.getView());
+            }
             materialGlassFab.getView().setVisibility(shouldBeVisible ? View.VISIBLE : View.GONE);
             if (!shouldBeVisible) {
                 materialGlassFab.setExpanded(false);
             }
-            materialGlassFab.invalidateBackdrop();
+            updateFloatingButtonOffset();
+            materialGlassFab.invalidateBackdropSoft();
             if (floatingButton3 != null) {
                 floatingButton3.setVisibility(View.INVISIBLE);
             }

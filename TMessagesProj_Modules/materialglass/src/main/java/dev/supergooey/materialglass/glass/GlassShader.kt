@@ -169,14 +169,17 @@ internal val GlassShaderSource = """
 
         half3 tinted_color = mix(refracted_color, half3(tint.rgb), tint.a);
 
-        // Angled, mirrored rim lighting.
-        float fresnel = pow(1.0 - dot(n, viewDir), fresnelPower);
-        float2 lightDir = float2(cos(lightAngle), sin(lightAngle));
-        float2 rimDir = normalize(n.xy + float2(1e-5, 0.0)); // adding epsilon nudge to avoid NaN
-        float axis = dot(rimDir, lightDir);
-        float directional = pow(abs(axis), rimSharpness);
-        float rim = fresnel * (rimFloor + (1.0 - rimFloor) * directional) * rimStrength;
-        half3 lit = clamp(tinted_color + half3(rim), 0.0, 1.0);
+        // Angled, mirrored rim lighting (disabled when rimStrength == 0).
+        half3 lit = tinted_color;
+        if (rimStrength > 0.001) {
+            float fresnel = pow(1.0 - dot(n, viewDir), fresnelPower);
+            float2 lightDir = float2(cos(lightAngle), sin(lightAngle));
+            float2 rimDir = normalize(n.xy + float2(1e-5, 0.0)); // adding epsilon nudge to avoid NaN
+            float axis = dot(rimDir, lightDir);
+            float directional = pow(abs(axis), rimSharpness);
+            float rim = fresnel * (rimFloor + (1.0 - rimFloor) * directional) * rimStrength;
+            lit = clamp(tinted_color + half3(rim), 0.0, 1.0);
+        }
 
         return mix(half4(0.0), half4(lit, 1.0), mask);
     }
@@ -195,8 +198,8 @@ internal fun RuntimeShader.setGlassAppearanceUniforms(
     setFloatUniform("lightAngle", Math.toRadians(45.0).toFloat())
     setFloatUniform("fresnelPower", 1f)
     setFloatUniform("rimSharpness", 4f)
-    setFloatUniform("rimStrength", 1f)
-    setFloatUniform("rimFloor", 0.15f)
+    setFloatUniform("rimStrength", appearance.rimStrength.coerceAtLeast(0f))
+    setFloatUniform("rimFloor", appearance.rimFloor.coerceIn(0f, 1f))
 }
 
 // Flattens up to MAX_GLASS_SHAPES shapes into the shader's fixed-size

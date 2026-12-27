@@ -1760,7 +1760,10 @@ public class FilterTabsView extends FrameLayout implements NotificationCenter.No
     private TabView composeMenuAnchor;
 
     private void syncMaterialGlassChips() {
-        final boolean allowed = !isEditing && delegate != null && !tabs.isEmpty();
+        final boolean allowed = !isEditing
+                && delegate != null
+                && !tabs.isEmpty()
+                && app.exteraless.glass.LiquidGlassConfig.glassFolders;
         java.util.ArrayList<app.exteraless.glass.MaterialGlassFilterChipsHost.ChipEntry> entries = new java.util.ArrayList<>(tabs.size());
         for (int i = 0; i < tabs.size(); i++) {
             Tab tab = tabs.get(i);
