@@ -106,7 +106,7 @@ object MaterialGlassFilterChipsHost {
             && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
         val list = entries.orEmpty()
         val existing = findHost(host)
-        if (!composeEnabled || !allowed || list.isEmpty()) {
+        if (!composeEnabled || !allowed || list.isEmpty() || !ensureComposeOwners(host)) {
             existing?.visibility = View.GONE
             return false
         }
@@ -159,7 +159,7 @@ object MaterialGlassFilterChipsHost {
             clipChildren = false
             clipToPadding = false
             elevation = 0f
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
             setContent {
                 val version = rememberGlassConfigVersion()
                 MoltenMaterialGlassTheme(version = version) {

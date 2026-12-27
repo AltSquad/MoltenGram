@@ -1,10 +1,12 @@
 package app.exteraless.glass
 
 import android.content.Context
+import android.content.ContextWrapper
 import android.os.Build
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Spacer
@@ -35,6 +37,15 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.findViewTreeLifecycleOwner
+import androidx.lifecycle.findViewTreeViewModelStoreOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.findViewTreeSavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import app.exteraless.appearance.AppearanceConfig
 import com.google.android.material.color.utilities.Hct
 import dev.supergooey.materialglass.glass.GlassAppearance
@@ -45,6 +56,62 @@ import org.telegram.messenger.NotificationCenter
 import org.telegram.ui.ActionBar.Theme
 import tw.nekomimi.nekogram.helpers.MonetHelper
 import kotlin.math.abs
+
+private inline fun <reified T> Context.findOwner(): T? {
+    var ctx: Context? = this
+    var depth = 0
+    while (ctx != null && depth < 16) {
+        if (ctx is T) return ctx
+        ctx = (ctx as? ContextWrapper)?.baseContext
+        depth++
+    }
+    return null
+}
+
+/**
+ * Ensures [host]'s view tree has a [LifecycleOwner] (plus [SavedStateRegistryOwner] and
+ * [ViewModelStoreOwner] when available on the host [Context]) before creating or attaching a
+ * [androidx.compose.ui.platform.ComposeView]. Prevents crashes inside non-Activity roots such as
+ * `StoryRecorder$WindowView`, `PhotoViewer`, `StoryViewer`, or plain `Dialog`/`PopupWindow` trees.
+ */
+internal fun ensureComposeOwners(host: View): Boolean {
+    val target = host.rootView
+    val canAttachToTarget = target !== host || target is ViewGroup
+    val existingLifecycle = host.findViewTreeLifecycleOwner()
+    if (existingLifecycle != null) {
+        if (canAttachToTarget) {
+            if (host.findViewTreeSavedStateRegistryOwner() == null) {
+                host.context.findOwner<SavedStateRegistryOwner>()?.let {
+                    target.setViewTreeSavedStateRegistryOwner(it)
+                }
+            }
+            if (host.findViewTreeViewModelStoreOwner() == null) {
+                host.context.findOwner<ViewModelStoreOwner>()?.let {
+                    target.setViewTreeViewModelStoreOwner(it)
+                }
+            }
+        }
+        return true
+    }
+    val lifecycleOwner = host.context.findOwner<LifecycleOwner>() ?: return false
+    if (!canAttachToTarget) {
+        return false
+    }
+    if (target.findViewTreeLifecycleOwner() == null) {
+        target.setViewTreeLifecycleOwner(lifecycleOwner)
+    }
+    if (target.findViewTreeSavedStateRegistryOwner() == null) {
+        host.context.findOwner<SavedStateRegistryOwner>()?.let {
+            target.setViewTreeSavedStateRegistryOwner(it)
+        }
+    }
+    if (target.findViewTreeViewModelStoreOwner() == null) {
+        host.context.findOwner<ViewModelStoreOwner>()?.let {
+            target.setViewTreeViewModelStoreOwner(it)
+        }
+    }
+    return target.findViewTreeLifecycleOwner() != null
+}
 
 /**
  * Prevents `ActionBarLayout` swipe-back and `RecyclerListView` interception only during active

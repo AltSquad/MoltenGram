@@ -44,7 +44,7 @@ object MaterialGlassRadioHost {
         val composeEnabled = LiquidGlassConfig.isMaterialGlassComposeEnabled()
             && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
         val existing = findHost(cell)
-        if (!composeEnabled || !visible) {
+        if (!composeEnabled || !visible || !ensureComposeOwners(cell)) {
             existing?.visibility = View.GONE
             if (visible && legacyRadio.visibility == View.INVISIBLE) {
                 legacyRadio.visibility = View.VISIBLE

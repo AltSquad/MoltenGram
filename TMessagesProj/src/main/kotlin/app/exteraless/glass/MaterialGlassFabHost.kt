@@ -147,6 +147,9 @@ object MaterialGlassFabHost {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             return null
         }
+        if (!ensureComposeOwners(parent)) {
+            return null
+        }
         val actionsState = mutableStateOf<List<ActionEntry>>(emptyList())
         val expandedState = mutableStateOf(false)
         val bottomOffsetState = mutableIntStateOf(0)
@@ -177,7 +180,7 @@ object MaterialGlassFabHost {
                         return false
                     }
                     val hitPad = AndroidUtilities.dp(8f)
-                    val fabSide = AndroidUtilities.dp(sizeDpState.intValue.toFloat())
+                    val fabSide = AndroidUtilities.dp(if (sizeDpState.intValue >= 72) 80f else 56f)
                     val fabBox = fabSide + hitPad * 2
                     val sideMargin = AndroidUtilities.dp(20f)
                     val bottomMargin = AndroidUtilities.dp(14f) + bottomOffsetState.intValue
@@ -216,7 +219,7 @@ object MaterialGlassFabHost {
             clipChildren = false
             clipToPadding = false
             elevation = 0f
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
             setContent {
                 val version = rememberGlassConfigVersion()
                 MoltenMaterialGlassTheme(version = version) {

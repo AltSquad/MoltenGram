@@ -75,7 +75,7 @@ object MaterialGlassButtonHost {
             && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
         val textStr = label?.toString()?.trim().orEmpty()
         val existing = findHost(button)
-        if (!composeEnabled || !visible || textStr.isEmpty()) {
+        if (!composeEnabled || !visible || textStr.isEmpty() || !ensureComposeOwners(button)) {
             existing?.visibility = View.GONE
             return false
         }

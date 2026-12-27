@@ -86,6 +86,12 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.dynamicanimation.animation.DynamicAnimation;
 import androidx.dynamicanimation.animation.SpringAnimation;
 import androidx.interpolator.view.animation.FastOutSlowInInterpolator;
+import androidx.lifecycle.LifecycleOwner;
+import androidx.lifecycle.ViewModelStoreOwner;
+import androidx.lifecycle.ViewTreeLifecycleOwner;
+import androidx.lifecycle.ViewTreeViewModelStoreOwner;
+import androidx.savedstate.SavedStateRegistryOwner;
+import androidx.savedstate.ViewTreeSavedStateRegistryOwner;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.AnimationNotificationsLocker;
@@ -2025,6 +2031,15 @@ public class StoryRecorder implements NotificationCenter.NotificationCenterDeleg
         Context context = getContext();
 
         windowView = new WindowView(context);
+        if (activity instanceof LifecycleOwner) {
+            ViewTreeLifecycleOwner.set(windowView, (LifecycleOwner) activity);
+        }
+        if (activity instanceof SavedStateRegistryOwner) {
+            ViewTreeSavedStateRegistryOwner.set(windowView, (SavedStateRegistryOwner) activity);
+        }
+        if (activity instanceof ViewModelStoreOwner) {
+            ViewTreeViewModelStoreOwner.set(windowView, (ViewModelStoreOwner) activity);
+        }
         ViewCompat.setOnApplyWindowInsetsListener(windowView, (v, insetsCompat) -> {
             Insets i = AndroidUtilities.getDefaultWindowInsets(insetsCompat, false);
             insetLeft = i.left;

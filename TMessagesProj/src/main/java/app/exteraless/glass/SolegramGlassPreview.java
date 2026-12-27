@@ -59,8 +59,9 @@ import java.util.ArrayList;
 @SuppressLint("ViewConstructor")
 public class SolegramGlassPreview extends FrameLayout {
 
-    private static final int HEIGHT_DP = 188;
+    public static final int HEIGHT_DP = 204;
     private static final float CORNER_RADIUS_DP = 22f;
+    private final int headerBottomPx;
 
     private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF borderRect = new RectF();
@@ -104,13 +105,18 @@ public class SolegramGlassPreview extends FrameLayout {
             sourceGlass = null;
         }
 
+        final int actionBarTopPx = dp(6);
+        final int actionBarHeightPx = ActionBar.getCurrentActionBarHeight();
+        final int searchFieldTopPx = actionBarTopPx + actionBarHeightPx + dp(2);
+        headerBottomPx = searchFieldTopPx + dp(48);
+
         listView = new RecyclerListView(context);
         listView.setLayoutManager(layoutManager = new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false));
         listView.setVerticalScrollBarEnabled(false);
         listView.setOverScrollMode(OVER_SCROLL_NEVER);
         listView.setClipToPadding(false);
-        // the first rows already sit under the glass, like a chat list scrolled a little
-        listView.setPadding(0, dp(28), 0, dp(8));
+        // Start rows cleanly below the header & search bar; scrolling glides avatars under the glass.
+        listView.setPadding(0, headerBottomPx + dp(4), 0, dp(8));
         listView.setAdapter(new RowsAdapter());
         listView.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override
@@ -151,7 +157,9 @@ public class SolegramGlassPreview extends FrameLayout {
         searchField.editText.setFocusable(false);
         searchField.editText.setFocusableInTouchMode(false);
         searchField.editText.setCursorVisible(false);
-        addView(searchField, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.TOP, 7, 6 + 56 + 2, 7, 0));
+        final FrameLayout.LayoutParams searchLp = LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.TOP, 7, 0, 7, 0);
+        searchLp.topMargin = searchFieldTopPx;
+        addView(searchField, searchLp);
 
         setupGlass();
         updateColors();
@@ -208,7 +216,7 @@ public class SolegramGlassPreview extends FrameLayout {
 
     private void invalidateGlass() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && noiseSuppressor != null && getMeasuredWidth() > 0) {
-            final int headerBottom = searchField.getBottom() > 0 ? searchField.getBottom() : dp(6 + 56 + 2 + 48);
+            final int headerBottom = searchField.getBottom() > 0 ? searchField.getBottom() : headerBottomPx;
             blurPositionHeader.set(0, -dp(48), getMeasuredWidth(), headerBottom + dp(48));
             noiseSuppressor.setupRenderNodes(blurPositions, 1);
             noiseSuppressor.invalidateResultRenderNodes(capture, getMeasuredWidth(), getMeasuredHeight());

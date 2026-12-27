@@ -662,6 +662,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 tabsView.setClickable(false);
                 tabsView.setEnabled(false);
             }
+        } else {
+            tabsViewWrapper.setClickable(!MainTabsUiHelper.isExpressiveToolbar());
+            if (tabsView != null) {
+                tabsView.setVisibility(View.VISIBLE);
+            }
         }
     }
 

@@ -61,7 +61,7 @@ object MaterialGlassSearchHost {
         val composeEnabled = LiquidGlassConfig.isMaterialGlassComposeEnabled()
             && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
         val existing = findHost(field)
-        if (!composeEnabled || !allowed) {
+        if (!composeEnabled || !allowed || !ensureComposeOwners(field)) {
             existing?.visibility = View.GONE
             return false
         }
@@ -98,7 +98,7 @@ object MaterialGlassSearchHost {
             isClickable = false
             isFocusable = false
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
             setContent {
                 val version = rememberGlassConfigVersion()
                 MoltenMaterialGlassTheme(version = version) {

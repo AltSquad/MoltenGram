@@ -81,6 +81,7 @@ public class MoltenTabBar extends FrameLayout {
     private final ArrayList<TabItemView> tabViews = new ArrayList<>();
 
     private boolean equalWidth = false;
+    private boolean compactChips = false;
     private boolean showBottomDivider = true;
     private int customEdgePaddingDp = -1;
     private int selectedIndex = 0;
@@ -121,14 +122,18 @@ public class MoltenTabBar extends FrameLayout {
                     if (action == MotionEvent.ACTION_DOWN) {
                         startX = ev.getX();
                         startY = ev.getY();
-                        if (getParent() != null) {
+                        if (ev.getRawX() >= dp(40) && getParent() != null) {
                             getParent().requestDisallowInterceptTouchEvent(true);
                         }
                     } else if (action == MotionEvent.ACTION_MOVE) {
                         float dx = Math.abs(ev.getX() - startX);
                         float dy = Math.abs(ev.getY() - startY);
                         if (getParent() != null) {
-                            getParent().requestDisallowInterceptTouchEvent(dx >= dy * 0.7f);
+                            getParent().requestDisallowInterceptTouchEvent(ev.getRawX() >= dp(40) && dx >= dy * 0.7f);
+                        }
+                    } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                        if (getParent() != null) {
+                            getParent().requestDisallowInterceptTouchEvent(false);
                         }
                     }
                 }
@@ -192,6 +197,18 @@ public class MoltenTabBar extends FrameLayout {
         updateStylePadding();
         rebuildViews();
         syncMaterialGlassSegmented();
+    }
+
+    public void setCompactChips(boolean compact) {
+        if (this.compactChips == compact) {
+            return;
+        }
+        this.compactChips = compact;
+        updateStylePadding();
+        rebuildViews();
+        tabsStrip.requestLayout();
+        tabsStrip.invalidate();
+        requestLayout();
     }
 
     public void setShowBottomDivider(boolean show) {
@@ -358,10 +375,12 @@ public class MoltenTabBar extends FrameLayout {
         boolean md3 = Md3ChipTabHelper.isEnabled();
         if (md3) {
             int side = customEdgePaddingDp >= 0 ? dp(customEdgePaddingDp) : (equalWidth ? dp(10) : dp(12));
-            tabsStrip.setPadding(side, dp(6), side, dp(6));
+            int padV = compactChips ? dp(5) : dp(6);
+            tabsStrip.setPadding(side, padV, side, padV);
         } else {
             int side = customEdgePaddingDp >= 0 ? dp(customEdgePaddingDp) : (equalWidth ? dp(8) : dp(10));
-            tabsStrip.setPadding(side, 0, side, 0);
+            int padV = compactChips ? dp(2) : 0;
+            tabsStrip.setPadding(side, padV, side, padV);
         }
         scrollView.setFillViewport(equalWidth);
     }
@@ -406,15 +425,15 @@ public class MoltenTabBar extends FrameLayout {
         tabView.setBackground(null);
 
         if (md3) {
-            int halfGap = Md3ChipTabHelper.getSpacingHalfPx();
+            int halfGap = compactChips ? Math.min(Md3ChipTabHelper.getSpacingHalfPx(), dp(2)) : Md3ChipTabHelper.getSpacingHalfPx();
             lp.leftMargin = index == 0 ? 0 : halfGap;
             lp.rightMargin = index == count - 1 ? 0 : halfGap;
-            int padH = equalWidth ? dp(8) : dp(14);
+            int padH = compactChips ? dp(8) : (equalWidth ? dp(8) : dp(14));
             tabView.setPadding(padH, 0, padH, 0);
         } else {
             lp.leftMargin = 0;
             lp.rightMargin = 0;
-            int padH = equalWidth ? dp(8) : dp(14);
+            int padH = compactChips ? dp(8) : (equalWidth ? dp(8) : dp(14));
             tabView.setPadding(padH, 0, padH, 0);
         }
         tabView.setLayoutParams(lp);
@@ -645,18 +664,23 @@ public class MoltenTabBar extends FrameLayout {
                 iconView = new ImageView(context);
                 iconView.setImageResource(item.iconRes);
                 iconView.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                addView(iconView, LayoutHelper.createLinear(17, 17, Gravity.CENTER_VERTICAL, 0, 0, 6, 0));
+                int iconSize = compactChips ? 14 : 17;
+                int iconGap = compactChips ? 4 : 6;
+                addView(iconView, LayoutHelper.createLinear(iconSize, iconSize, Gravity.CENTER_VERTICAL, 0, 0, iconGap, 0));
             } else {
                 iconView = null;
             }
 
             textView = new TextView(context);
             textView.setText(item.title);
-            textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13.5f);
+            textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, compactChips ? 12f : 13.5f);
             textView.setTypeface(AndroidUtilities.bold());
             textView.setSingleLine(true);
             textView.setEllipsize(TextUtils.TruncateAt.END);
             textView.setGravity(Gravity.CENTER);
+            if (compactChips) {
+                textView.setIncludeFontPadding(false);
+            }
             addView(textView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL));
         }
 
@@ -669,12 +693,12 @@ public class MoltenTabBar extends FrameLayout {
 
         float getPillLeft() {
             int contentLeft = iconView != null ? iconView.getLeft() : textView.getLeft();
-            return getLeft() + Math.max(dp(2), contentLeft - dp(10));
+            return getLeft() + Math.max(dp(2), contentLeft - dp(compactChips ? 7 : 10));
         }
 
         float getPillRight() {
             int contentRight = textView.getRight();
-            return getLeft() + Math.min(getWidth() - dp(2), contentRight + dp(10));
+            return getLeft() + Math.min(getWidth() - dp(2), contentRight + dp(compactChips ? 7 : 10));
         }
 
         @Override

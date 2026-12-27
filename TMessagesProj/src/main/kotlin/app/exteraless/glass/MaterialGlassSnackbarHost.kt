@@ -72,7 +72,7 @@ object MaterialGlassSnackbarHost {
             return null
         }
         val msg = initialMessage?.toString()?.trim().orEmpty()
-        if (msg.isEmpty()) {
+        if (msg.isEmpty() || !ensureComposeOwners(parent)) {
             return null
         }
         val visibleState = mutableStateOf(false)
@@ -85,7 +85,7 @@ object MaterialGlassSnackbarHost {
             elevation = 0f
             isClickable = false
             isFocusable = false
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
             setContent {
                 val version = rememberGlassConfigVersion()
                 MoltenMaterialGlassTheme(version = version) {

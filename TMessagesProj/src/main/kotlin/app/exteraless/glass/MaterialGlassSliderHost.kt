@@ -82,7 +82,7 @@ object MaterialGlassSliderHost {
         val composeEnabled = LiquidGlassConfig.isMaterialGlassComposeEnabled()
             && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
         val existing = findHost(host)
-        if (!composeEnabled || !visible) {
+        if (!composeEnabled || !visible || !ensureComposeOwners(host)) {
             existing?.visibility = View.GONE
             return false
         }
@@ -135,6 +135,10 @@ object MaterialGlassSliderHost {
         if (!LiquidGlassConfig.isMaterialGlassComposeEnabled() || Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             return null
         }
+        val container = TouchLockFrameLayout(context)
+        if (!ensureComposeOwners(container)) {
+            return null
+        }
         val state = StateHolder().apply {
             value.floatValue = if (initialFraction.isNaN()) 0f else initialFraction.coerceIn(0f, 1f)
             this.steps.intValue = if (steps in 1..MAX_VISUAL_STEPS) steps else 0
@@ -145,7 +149,7 @@ object MaterialGlassSliderHost {
                 null
             }
         }
-        val container = TouchLockFrameLayout(context).apply {
+        container.apply {
             tag = TAG
             states[this] = state
             isClickable = true

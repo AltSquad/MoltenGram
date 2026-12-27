@@ -115,6 +115,9 @@ object MaterialGlassTabsHost {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             return null
         }
+        if (!ensureComposeOwners(parent)) {
+            return null
+        }
         val tabsState = mutableStateOf<List<TabEntry>>(emptyList())
         val selectedState = mutableIntStateOf(0)
         val extraInsetState = mutableIntStateOf(0)
@@ -126,7 +129,7 @@ object MaterialGlassTabsHost {
             clipToPadding = false
             isClickable = false
             isFocusable = false
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
             setContent {
                 val version = rememberGlassConfigVersion() + themeVersionState.intValue
                 MoltenMaterialGlassTheme(version = version) {

@@ -75,6 +75,10 @@ object MaterialGlassSegmentedHost {
             existing?.visibility = View.GONE
             return false
         }
+        if (!ensureComposeOwners(host)) {
+            existing?.visibility = View.GONE
+            return false
+        }
         val icons = if (iconResIds != null && iconResIds.size == list.size) {
             iconResIds.toList()
         } else {
@@ -135,7 +139,7 @@ object MaterialGlassSegmentedHost {
             setContent {
                 val version = rememberGlassConfigVersion()
                 MoltenMaterialGlassTheme(version = version) {
-                    val dark = remember(version) { Theme.isCurrentThemeDark() }
+                    val dark = Theme.isCurrentThemeDark()
                     val scheme = MaterialTheme.colorScheme
                     val appearance = remember(version) {
                         currentGlassAppearance(GlassSegmentedControlDefaults.Height, isSwitch = true)

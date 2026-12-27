@@ -119,7 +119,7 @@ object MaterialGlassMediaControlsHost {
         onReplay: TransportAction,
         onForward: TransportAction,
     ): TransportController? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || !ensureComposeOwners(parent)) {
             return null
         }
         val playingState = mutableStateOf(false)
@@ -130,7 +130,7 @@ object MaterialGlassMediaControlsHost {
             elevation = 0f
             outlineProvider = null
             setBackgroundColor(android.graphics.Color.TRANSPARENT)
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
             setContent {
                 val version = rememberGlassConfigVersion()
                 MoltenMaterialGlassTheme(version = version) {
@@ -208,7 +208,7 @@ object MaterialGlassMediaControlsHost {
         onNext: TransportAction,
         onClose: TransportAction,
     ): MiniButtonsController? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || !ensureComposeOwners(parent)) {
             return null
         }
         val playingState = mutableStateOf(false)
@@ -218,7 +218,7 @@ object MaterialGlassMediaControlsHost {
             elevation = 0f
             outlineProvider = null
             setBackgroundColor(android.graphics.Color.TRANSPARENT)
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
             setContent {
                 val version = rememberGlassConfigVersion()
                 MoltenMaterialGlassTheme(version = version) {

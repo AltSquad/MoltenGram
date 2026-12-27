@@ -145,22 +145,23 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
 
         contentColumn = new LinearLayout(context);
         contentColumn.setOrientation(LinearLayout.VERTICAL);
-        contentColumn.setClipChildren(false);
-        contentColumn.setClipToPadding(false);
+        contentColumn.setClipChildren(true);
+        contentColumn.setClipToPadding(true);
 
         topHeader = new LinearLayout(context);
         topHeader.setOrientation(LinearLayout.VERTICAL);
         topHeader.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray));
-        topHeader.setClipChildren(false);
-        topHeader.setClipToPadding(false);
+        topHeader.setClipChildren(true);
+        topHeader.setClipToPadding(true);
 
         glassPreview = new SolegramGlassPreview(context);
-        topHeader.addView(glassPreview, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 188, 12, 6, 12, 8));
+        topHeader.addView(glassPreview, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, SolegramGlassPreview.HEIGHT_DP, 12, 8, 12, 8));
 
         tabBar = new MoltenTabBar(context, getResourceProvider());
         tabBar.setEqualWidth(false);
+        tabBar.setCompactChips(true);
         tabBar.setShowBottomDivider(false);
-        tabBar.setEdgePaddingDp(12);
+        tabBar.setEdgePaddingDp(8);
         tabBar.setTabs(Arrays.asList(
                 new MoltenTabBar.TabItem(TAB_OPACITY, getString(R.string.SG_TabOpacity), R.drawable.baseline_opacity_18),
                 new MoltenTabBar.TabItem(TAB_OPTICS, getString(R.string.SG_TabOptics), R.drawable.baseline_tune_24),
@@ -168,13 +169,14 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
                 new MoltenTabBar.TabItem(TAB_SURFACES, getString(R.string.SG_TabSurfaces), R.drawable.baseline_layers_24)
         ), activeTab);
         tabBar.setOnTabSelectedListener((index, item) -> switchTab(index));
-        topHeader.addView(tabBar, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, tabBar.getRecommendedHeightDp(), 0, 0, 0, 4));
+        topHeader.addView(tabBar, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, tabBar.getRecommendedHeightDp(), 0, 0, 0, 6));
 
         contentColumn.addView(topHeader, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
         buildControls(context);
 
         listView = new UniversalRecyclerView(this, this::fillItems, this::onItemClick, null);
+        listView.applyPaddingToSections = true;
         listView.setSections();
         listView.setClipChildren(true);
         listView.setClipToPadding(true);
@@ -391,6 +393,12 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
         if (tabBar != null) {
             tabBar.refreshStyle();
             tabBar.updateColors();
+            ViewGroup.LayoutParams lp = tabBar.getLayoutParams();
+            int targetH = dp(tabBar.getRecommendedHeightDp());
+            if (lp != null && lp.height != targetH) {
+                lp.height = targetH;
+                tabBar.setLayoutParams(lp);
+            }
         }
         if (claritySlider != null) claritySlider.updateColors();
         if (blurSlider != null) blurSlider.updateColors();
@@ -415,12 +423,9 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
     }
 
     private void applyTopPadding(int left, int top, int right, int bottom) {
-        final int safeTop = (actionBar != null && actionBar.getOccupyStatusBar())
-                ? Math.max(top, AndroidUtilities.statusBarHeight)
-                : top;
-        final int headerHeight = safeTop + ActionBar.getCurrentActionBarHeight();
+        // ActionBarLayout already positions fragmentView below ActionBar when fitsSystemWindows is false.
         if (contentColumn != null) {
-            contentColumn.setPadding(left, headerHeight, right, 0);
+            contentColumn.setPadding(left, 0, right, 0);
         }
         if (listView != null) {
             listView.setPadding(0, dp(4), 0, Math.max(dp(16), bottom + dp(12)));

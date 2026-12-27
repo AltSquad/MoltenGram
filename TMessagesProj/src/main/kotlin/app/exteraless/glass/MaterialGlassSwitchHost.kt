@@ -47,7 +47,7 @@ object MaterialGlassSwitchHost {
         }
         val composeEnabled = LiquidGlassConfig.isMaterialGlassComposeEnabled() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
         val existing = findHost(cell)
-        if (!composeEnabled || !visible) {
+        if (!composeEnabled || !visible || !ensureComposeOwners(cell)) {
             if (existing != null) {
                 existing.visibility = View.GONE
             }
