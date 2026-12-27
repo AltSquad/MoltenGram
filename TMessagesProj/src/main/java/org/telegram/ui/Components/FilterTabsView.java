@@ -1758,11 +1758,24 @@ public class FilterTabsView extends FrameLayout implements NotificationCenter.No
     }
 
     private TabView composeMenuAnchor;
+    private View glassBackdropRoot;
+
+    public void setGlassBackdropRoot(View root) {
+        if (glassBackdropRoot != root) {
+            glassBackdropRoot = root;
+            syncMaterialGlassChips();
+        }
+    }
+
+    public void invalidateGlassBackdrop() {
+        app.exteraless.glass.MaterialGlassFilterChipsHost.invalidateBackdrop(this);
+    }
 
     private void syncMaterialGlassChips() {
         final boolean allowed = !isEditing
                 && delegate != null
                 && !tabs.isEmpty()
+                && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()
                 && app.exteraless.glass.LiquidGlassConfig.glassFolders;
         java.util.ArrayList<app.exteraless.glass.MaterialGlassFilterChipsHost.ChipEntry> entries = new java.util.ArrayList<>(tabs.size());
         for (int i = 0; i < tabs.size(); i++) {
@@ -1825,7 +1838,8 @@ public class FilterTabsView extends FrameLayout implements NotificationCenter.No
                         composeMenuAnchor.layout(relLeft, relTop, relLeft + w, relTop + h);
                     }
                     delegate.didSelectTab(composeMenuAnchor, position == currentPosition);
-                }
+                },
+                glassBackdropRoot
         );
         listView.setVisibility(active ? View.INVISIBLE : View.VISIBLE);
     }

@@ -129,6 +129,8 @@ public class PlayerMiniView extends FrameLayout implements NotificationCenter.No
         card = new LinearLayout(context);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setClipChildren(false);
+        card.setClipToPadding(false);
         card.setPadding(dp(10), 0, dp(8), 0);
         cardBg.setCornerRadius(cardPillRadiusPx());
         card.setBackground(cardBg);
@@ -240,7 +242,7 @@ public class PlayerMiniView extends FrameLayout implements NotificationCenter.No
                 View composeView = composeMiniButtons.getView();
                 composeView.setElevation(0f);
                 composeView.setOutlineProvider(null);
-                card.addView(composeView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 48, Gravity.CENTER_VERTICAL));
+                card.addView(composeView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 56, Gravity.CENTER_VERTICAL));
             }
         }
         syncComposeMiniButtons();

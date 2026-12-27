@@ -1503,6 +1503,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                             viewPages[0] = viewPages[1];
                             viewPages[1] = page;
                             animatingForward = false;
+                            syncMaterialGlassBackdropRoots();
                             additionalOffset = viewPages[0].getTranslationX();
                             filterTabsView.selectTabWithId(viewPages[0].selectedType, 1f);
                             filterTabsView.selectTabWithId(viewPages[1].selectedType, additionalOffset / viewPages[0].getMeasuredWidth());
@@ -1516,6 +1517,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                             viewPages[0] = viewPages[1];
                             viewPages[1] = page;
                             animatingForward = true;
+                            syncMaterialGlassBackdropRoots();
                             additionalOffset = viewPages[0].getTranslationX();
                             filterTabsView.selectTabWithId(viewPages[0].selectedType, 1f);
                             filterTabsView.selectTabWithId(viewPages[1].selectedType, -additionalOffset / viewPages[0].getMeasuredWidth());
@@ -1667,6 +1669,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                                     ViewPage tempPage = viewPages[0];
                                     viewPages[0] = viewPages[1];
                                     viewPages[1] = tempPage;
+                                    syncMaterialGlassBackdropRoots();
                                     filterTabsView.selectTabWithId(viewPages[0].selectedType, 1.0f);
                                     updateCounters(false);
                                     updateUnreadOnlyBanner(true);
@@ -3830,6 +3833,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     switchToCurrentSelectedMode(true);
                     updateUnreadOnlyBanner(tab.id, true);
                     animatingForward = forward;
+                    invalidateMaterialGlassBackdrops();
                 }
 
                 @Override
@@ -3854,6 +3858,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         viewPages[0] = viewPages[1];
                         viewPages[1] = tempPage;
                         viewPages[1].setVisibility(View.GONE);
+                        syncMaterialGlassBackdropRoots();
                         showScrollbars(true);
                         updateCounters(false);
                         updateUnreadOnlyBanner(true);
@@ -3862,6 +3867,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         viewPages[0].dialogsAdapter.resume();
                         viewPages[1].dialogsAdapter.pause();
                     }
+                    invalidateMaterialGlassBackdrops();
                 }
 
                 @Override
@@ -4145,6 +4151,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         int s = curScrollY - maxNoSearch;
                         snapScrollYOffsetTo(s < dp(SEARCH_FIELD_HEIGHT) / 2 ? -maxNoSearch : -maxWithSearch);
                     }
+                    invalidateMaterialGlassBackdrops();
                 }
             });
         }
@@ -4969,6 +4976,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         if (scrollableViewNoiseSuppressor != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                             scrollableViewNoiseSuppressor.onScrolled(dx, dy);
                         }
+                        invalidateMaterialGlassBackdrops();
                     }
                 }
             });
@@ -5568,6 +5576,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             searchFieldBackground.setLiquidGlassEffectAllowed(app.exteraless.glass.LiquidGlassConfig.isLiquidGlassEnabled() && app.exteraless.glass.LiquidGlassConfig.glassMainHeader && !app.exteraless.glass.LiquidGlassConfig.frostedHeaders);
             fragmentSearchField.setupBlurredBackground(searchFieldBackground);
         }
+        syncMaterialGlassBackdropRoots();
 
         dialogStoriesCell = new DialogStoriesCell(context, this, currentAccount, isArchive() ? DialogStoriesCell.TYPE_ARCHIVE : DialogStoriesCell.TYPE_DIALOGS) {
             @Override
@@ -9673,6 +9682,35 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled();
     }
 
+    private @Nullable View getMaterialGlassBackdropRoot() {
+        return viewPages != null && viewPages.length > 0 && viewPages[0] != null ? viewPages[0].listView : null;
+    }
+
+    private void syncMaterialGlassBackdropRoots() {
+        final View safeBackdrop = getMaterialGlassBackdropRoot();
+        if (fragmentSearchField != null) {
+            fragmentSearchField.setGlassBackdropRoot(safeBackdrop);
+        }
+        if (filterTabsView != null) {
+            filterTabsView.setGlassBackdropRoot(safeBackdrop);
+        }
+        if (materialGlassFab != null) {
+            materialGlassFab.updateBackdropRoot(safeBackdrop);
+        }
+    }
+
+    private void invalidateMaterialGlassBackdrops() {
+        if (materialGlassFab != null) {
+            materialGlassFab.invalidateBackdropSoft();
+        }
+        if (fragmentSearchField != null) {
+            fragmentSearchField.invalidateGlassBackdrop();
+        }
+        if (filterTabsView != null) {
+            filterTabsView.invalidateGlassBackdrop();
+        }
+    }
+
     private void syncMaterialGlassFab() {
         final FrameLayout rootView = fragmentView instanceof FrameLayout ? (FrameLayout) fragmentView : null;
         if (rootView == null || initialDialogsType != DIALOGS_TYPE_DEFAULT || isArchive()) {
@@ -9693,7 +9731,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             return;
         }
         if (materialGlassFab == null) {
-            final View backdropList = viewPages != null && viewPages.length > 0 && viewPages[0] != null ? viewPages[0].listView : null;
+            final View backdropList = getMaterialGlassBackdropRoot();
             materialGlassFab = app.exteraless.glass.MaterialGlassFabHost.create(
                     rootView,
                     backdropList,
@@ -9717,6 +9755,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
         }
         if (materialGlassFab != null) {
+            syncMaterialGlassBackdropRoots();
             final boolean isLeft = app.exteraless.appearance.AppearanceConfig.fabAlignment() == app.exteraless.appearance.AppearanceConfig.FAB_ALIGN_LEFT;
             final int sizeDp = app.exteraless.appearance.AppearanceConfig.fabSize();
             final boolean useMenu = app.exteraless.appearance.AppearanceConfig.md3FabSpeedDial();
@@ -15941,6 +15980,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     }
                     if (materialGlassFab != null) {
                         materialGlassFab.invalidateBackdrop();
+                    }
+                    if (fragmentSearchField != null) {
+                        fragmentSearchField.invalidateGlassBackdrop();
+                    }
+                    if (filterTabsView != null) {
+                        filterTabsView.invalidateGlassBackdrop();
                     }
                     if (floatingButtonStories != null) {
                         floatingButtonStories.updateColors();

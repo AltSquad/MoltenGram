@@ -169,7 +169,7 @@ public class SlideIntChooseView extends FrameLayout implements Theme.Colorable {
                 return buildAccessibilityDescription();
             }
         });
-        addView(seekBarView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 42, Gravity.TOP | Gravity.FILL_HORIZONTAL, 16, 48, 16, 12));
+        addView(seekBarView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.TOP | Gravity.FILL_HORIZONTAL, 16, 48, 16, 12));
     }
 
     private int value;

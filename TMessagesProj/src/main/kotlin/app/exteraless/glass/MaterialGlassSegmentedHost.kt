@@ -22,8 +22,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
@@ -116,12 +114,16 @@ object MaterialGlassSegmentedHost {
     }
 
     private fun ensureSizedToParent(parent: ViewGroup, wrapper: View) {
-        val pw = parent.width
-        val ph = parent.height
+        val pl = parent.paddingLeft
+        val pt = parent.paddingTop
+        val pw = (parent.width - pl - parent.paddingRight).coerceAtLeast(0)
+        val ph = (parent.height - pt - parent.paddingBottom).coerceAtLeast(0)
         if (pw <= 0 || ph <= 0) {
             return
         }
-        if (wrapper.width != pw
+        if (wrapper.left != pl
+            || wrapper.top != pt
+            || wrapper.width != pw
             || wrapper.height != ph
             || wrapper.measuredWidth != pw
             || wrapper.measuredHeight != ph
@@ -144,7 +146,7 @@ object MaterialGlassSegmentedHost {
                 View.MeasureSpec.makeMeasureSpec(pw, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(ph, View.MeasureSpec.EXACTLY),
             )
-            wrapper.layout(0, 0, pw, ph)
+            wrapper.layout(pl, pt, pl + pw, pt + ph)
         }
     }
 
@@ -188,27 +190,23 @@ object MaterialGlassSegmentedHost {
             setContent {
                 val version = rememberGlassConfigVersion()
                 MoltenMaterialGlassTheme(version = version) {
-                    val dark = Theme.isCurrentThemeDark()
+                    val dark = remember(version) { Theme.isCurrentThemeDark() }
                     val scheme = MaterialTheme.colorScheme
                     val appearance = remember(version) {
                         currentGlassAppearance(GlassSegmentedControlDefaults.Height, isSwitch = true)
                     }
                     val tintAlpha = remember(version) {
-                        currentGlassTintAlpha()
+                        currentGlassTintAlpha(GlassSegmentedControlDefaults.TintAlpha)
                     }
-                    val surfaceTint = remember(version, dark, scheme) {
-                        val raw = currentGlassSurfaceTint(dark, scheme)
-                        if (dark) {
-                            raw
-                        } else if (SolegramGlass.tintColor(null) != 0 && LiquidGlassConfig.glassTintAmount > 0) {
-                            raw
-                        } else {
-                            lerp(Color.White, scheme.surfaceContainerHighest, 0.35f)
-                        }
+                    val containerColor = remember(version, dark, scheme) {
+                        currentGlassSurfaceTint(dark, scheme)
+                    }
+                    val contentColor = remember(version, scheme, containerColor) {
+                        currentGlassSurfaceContentColor(scheme, containerColor)
                     }
                     val controlColors = GlassSegmentedControlDefaults.colors(
-                        containerColor = surfaceTint,
-                        contentColor = scheme.onSurface,
+                        containerColor = containerColor,
+                        contentColor = contentColor,
                         selectedContainerColor = scheme.primary,
                         selectedContentColor = scheme.onPrimary,
                     )

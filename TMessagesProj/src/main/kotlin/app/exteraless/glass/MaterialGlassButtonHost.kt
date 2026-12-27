@@ -160,11 +160,15 @@ object MaterialGlassButtonHost {
                 MoltenMaterialGlassTheme(version = version) {
                     val buttonSize = if (state.compact.value) GlassButtonSize.ExtraSmall else GlassButtonSize.Small
                     val appearance = remember(version, buttonSize) {
-                        currentGlassAppearance(buttonSize.height)
+                        currentGlassAppearance(buttonSize.height, isSwitch = true)
                     }
                     val isAccent = state.filled.value && !state.neutral.value
                     val tintAlpha = remember(version, isAccent) {
-                        currentGlassTintAlpha().coerceAtLeast(if (isAccent) 0.74f else 0.62f)
+                        if (isAccent) {
+                            currentGlassTintAlpha(GlassButtonDefaults.TintAlpha).coerceAtLeast(0.55f)
+                        } else {
+                            currentGlassTintAlpha(GlassButtonDefaults.TintAlpha)
+                        }
                     }
                     val colors = if (isAccent) {
                         GlassButtonDefaults.accentColors()

@@ -1,7 +1,7 @@
 package app.exteraless.glass
 
-import android.graphics.Canvas
 import android.os.Build
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -80,8 +80,18 @@ object MaterialGlassFabHost {
         private val isLeft: MutableState<Boolean>,
         private val sizeDp: MutableIntState,
         private val useMenu: MutableState<Boolean>,
+        private val backdropRoot: MutableState<View?>,
         private val backdropTick: MutableIntState,
     ) {
+        private var lastSoftTickMs = 0L
+
+        fun updateBackdropRoot(root: View?) {
+            if (backdropRoot.value !== root) {
+                backdropRoot.value = root
+                invalidateBackdropSoft()
+            }
+        }
+
         fun updateActions(list: List<ActionEntry>) {
             val trimmed = list.take(6)
             if (actions.value != trimmed) {
@@ -125,6 +135,11 @@ object MaterialGlassFabHost {
         }
 
         fun invalidateBackdropSoft() {
+            val now = SystemClock.uptimeMillis()
+            if (now - lastSoftTickMs >= 16L) {
+                lastSoftTickMs = now
+                backdropTick.intValue = if (backdropTick.intValue == Int.MAX_VALUE) 0 else backdropTick.intValue + 1
+            }
             composeView.invalidate()
             view.invalidate()
         }
@@ -158,17 +173,13 @@ object MaterialGlassFabHost {
         val isLeftState = mutableStateOf(false)
         val sizeDpState = mutableIntStateOf(56)
         val useMenuState = mutableStateOf(useMenu)
+        val backdropRootState = mutableStateOf(backdropRoot)
         val backdropTick = mutableIntStateOf(0)
         val locView = IntArray(2)
         val locRoot = IntArray(2)
 
-        val container = object : FrameLayout(parent.context) {
+        val container = object : GlassGuardFrameLayout(parent.context) {
             private var trackingFabTouch = false
-
-            override fun dispatchDraw(canvas: Canvas) {
-                if (GlassCaptureGuard.isCapturing) return
-                super.dispatchDraw(canvas)
-            }
 
             override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
                 if (visibility != View.VISIBLE) {
@@ -237,7 +248,7 @@ object MaterialGlassFabHost {
                         currentGlassAppearance(fabSize.containerSize)
                     }
                     val tintAlpha = remember(version) {
-                        currentGlassTintAlpha().coerceIn(0.32f, 0.85f)
+                        currentGlassTintAlpha(GlassFabMenuDefaults.TintAlpha)
                     }
                     val density = LocalDensity.current
                     val fabClipPx = with(density) {
@@ -286,7 +297,7 @@ object MaterialGlassFabHost {
                                         val tick = backdropTick.intValue
                                         if (tick < 0) return@drawBehind
                                         val bottomPx = bottomOffsetState.intValue
-                                        val root = backdropRoot
+                                        val root = backdropRootState.value
                                         val nc = drawContext.canvas.nativeCanvas
                                         val capLeft = if (open || leftAligned) 0f else (size.width - fabClipPx).coerceAtLeast(0f)
                                         val capRight = if (open || !leftAligned) size.width else fabClipPx.coerceAtMost(size.width)
@@ -392,7 +403,7 @@ object MaterialGlassFabHost {
                 Gravity.FILL,
             ),
         )
-        return Controller(container, composeView, actionsState, expandedState, bottomOffsetState, isLeftState, sizeDpState, useMenuState, backdropTick)
+        return Controller(container, composeView, actionsState, expandedState, bottomOffsetState, isLeftState, sizeDpState, useMenuState, backdropRootState, backdropTick)
     }
 
     private fun iconForKey(key: String): ImageVector = when (key) {

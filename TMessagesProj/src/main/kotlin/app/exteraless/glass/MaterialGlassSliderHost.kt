@@ -235,13 +235,17 @@ object MaterialGlassSliderHost {
     }
 
     private fun ensureSizedToParent(parent: ViewGroup, wrapper: View) {
-        val pw = parent.width
-        val ph = parent.height
+        val pl = parent.paddingLeft
+        val pt = parent.paddingTop
+        val pw = (parent.width - pl - parent.paddingRight).coerceAtLeast(0)
+        val ph = (parent.height - pt - parent.paddingBottom).coerceAtLeast(0)
         if (pw <= 0 || ph <= 0) {
             return
         }
         if (wrapper.width != pw
             || wrapper.height != ph
+            || wrapper.left != pl
+            || wrapper.top != pt
             || wrapper.measuredWidth != pw
             || wrapper.measuredHeight != ph
             || wrapper.isLayoutRequested
@@ -263,7 +267,7 @@ object MaterialGlassSliderHost {
                 View.MeasureSpec.makeMeasureSpec(pw, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(ph, View.MeasureSpec.EXACTLY),
             )
-            wrapper.layout(0, 0, pw, ph)
+            wrapper.layout(pl, pt, pl + pw, pt + ph)
         }
     }
 

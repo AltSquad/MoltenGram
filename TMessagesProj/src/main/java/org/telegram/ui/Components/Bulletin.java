@@ -10,8 +10,10 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ObjectAnimator;
 import android.annotation.SuppressLint;
+import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
+import android.content.ContextWrapper;
 import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
@@ -30,6 +32,7 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.ShapeDrawable;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.text.StaticLayout;
 import android.text.TextPaint;
 import android.text.TextUtils;
@@ -62,6 +65,12 @@ import androidx.dynamicanimation.animation.FloatPropertyCompat;
 import androidx.dynamicanimation.animation.FloatValueHolder;
 import androidx.dynamicanimation.animation.SpringAnimation;
 import androidx.dynamicanimation.animation.SpringForce;
+import androidx.lifecycle.LifecycleOwner;
+import androidx.lifecycle.ViewModelStoreOwner;
+import androidx.lifecycle.ViewTreeLifecycleOwner;
+import androidx.lifecycle.ViewTreeViewModelStoreOwner;
+import androidx.savedstate.SavedStateRegistryOwner;
+import androidx.savedstate.ViewTreeSavedStateRegistryOwner;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.Emoji;
@@ -466,31 +475,213 @@ public class Bulletin {
         hide(isTransitionsEnabled(), duration);
     }
 
+    private static final long COMPOSE_SNACKBAR_HIDE_MS = 360L;
     private app.exteraless.glass.MaterialGlassSnackbarHost.Controller composeSnackbar;
+    private int composeSnackbarGeneration;
+    private long composeHideStartMs;
+    private boolean pendingComposeParentRemoval;
+    private Runnable pendingComposeDetachRunnable;
+
+    private void cancelPendingComposeDetach() {
+        if (pendingComposeDetachRunnable != null) {
+            AndroidUtilities.cancelRunOnUIThread(pendingComposeDetachRunnable);
+            pendingComposeDetachRunnable = null;
+        }
+    }
 
     private void detachComposeSnackbar() {
+        cancelPendingComposeDetach();
+        composeSnackbarGeneration++;
         if (composeSnackbar != null) {
             composeSnackbar.detach();
             composeSnackbar = null;
         }
     }
 
+    private void scheduleDetachComposeSnackbar() {
+        if (composeSnackbar == null) {
+            return;
+        }
+        final app.exteraless.glass.MaterialGlassSnackbarHost.Controller ctrl = composeSnackbar;
+        final View snackView = ctrl.getView();
+        if (!snackView.isAttachedToWindow()) {
+            detachComposeSnackbar();
+            return;
+        }
+        cancelPendingComposeDetach();
+        composeHideStartMs = SystemClock.elapsedRealtime();
+        final int gen = ++composeSnackbarGeneration;
+        ctrl.hide();
+        pendingComposeDetachRunnable = () -> {
+            if (gen != composeSnackbarGeneration) {
+                return;
+            }
+            pendingComposeDetachRunnable = null;
+            if (composeSnackbar == ctrl) {
+                ctrl.detach();
+                composeSnackbar = null;
+            }
+        };
+        AndroidUtilities.runOnUIThread(pendingComposeDetachRunnable, COMPOSE_SNACKBAR_HIDE_MS);
+    }
+
+    @Nullable
+    private static CharSequence joinTitleAndSubtitle(@Nullable CharSequence title, @Nullable CharSequence subtitle) {
+        String t = title != null ? title.toString().trim() : "";
+        String s = subtitle != null ? subtitle.toString().trim() : "";
+        if (t.isEmpty()) {
+            return s.isEmpty() ? null : s;
+        }
+        if (s.isEmpty()) {
+            return t;
+        }
+        return t + "\n" + s;
+    }
+
+    @Nullable
+    private static CharSequence findFirstButtonText(View view) {
+        return findFirstButtonText(view, 0);
+    }
+
+    @Nullable
+    private static CharSequence findFirstButtonText(View view, int depth) {
+        if (view == null || depth > 3 || view.getVisibility() != View.VISIBLE) {
+            return null;
+        }
+        if (view instanceof TextView) {
+            CharSequence text = ((TextView) view).getText();
+            if (text != null && text.toString().trim().length() > 0) {
+                return text;
+            }
+        } else if (view instanceof AnimatedTextView) {
+            CharSequence text = ((AnimatedTextView) view).getText();
+            if (text != null && text.toString().trim().length() > 0) {
+                return text;
+            }
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup vg = (ViewGroup) view;
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                CharSequence found = findFirstButtonText(vg.getChildAt(i), depth + 1);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    private static <T> T findContextOwner(Context context, Class<T> type) {
+        Context ctx = context;
+        int depth = 0;
+        while (ctx != null && depth < 16) {
+            if (type.isInstance(ctx)) {
+                return type.cast(ctx);
+            }
+            if (ctx instanceof ContextWrapper) {
+                ctx = ((ContextWrapper) ctx).getBaseContext();
+            } else {
+                break;
+            }
+            depth++;
+        }
+        return null;
+    }
+
+    private static void installComposeOwners(@NonNull View target, @NonNull Context context) {
+        if (ViewTreeLifecycleOwner.get(target) == null) {
+            LifecycleOwner owner = findContextOwner(context, LifecycleOwner.class);
+            if (owner != null) {
+                ViewTreeLifecycleOwner.set(target, owner);
+            }
+        }
+        if (ViewTreeSavedStateRegistryOwner.get(target) == null) {
+            SavedStateRegistryOwner owner = findContextOwner(context, SavedStateRegistryOwner.class);
+            if (owner != null) {
+                ViewTreeSavedStateRegistryOwner.set(target, owner);
+            }
+        }
+        if (ViewTreeViewModelStoreOwner.get(target) == null) {
+            ViewModelStoreOwner owner = findContextOwner(context, ViewModelStoreOwner.class);
+            if (owner != null) {
+                ViewTreeViewModelStoreOwner.set(target, owner);
+            }
+        }
+    }
+
+    @Nullable
+    private static View resolveComposeBackdropRoot(@NonNull ViewGroup container) {
+        if (container instanceof BulletinWindow.BulletinWindowLayout) {
+            Activity activity = findContextOwner(container.getContext(), Activity.class);
+            if (activity != null) {
+                View content = activity.findViewById(android.R.id.content);
+                if (content != null
+                        && content != container
+                        && content.getRootView() != container.getRootView()
+                        && content.isAttachedToWindow()
+                        && content.getWidth() > 0
+                        && content.getHeight() > 0) {
+                    return content;
+                }
+            }
+            return null;
+        }
+        return container;
+    }
+
     private void tryAttachMaterialGlassSnackbar(boolean top) {
         if (top || composeSnackbar != null || containerLayout == null || parentLayout == null || layout == null
+                || layout instanceof LottieLayoutWithReactions
                 || !app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()
                 || Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             return;
         }
+        cancelPendingComposeDetach();
+        composeSnackbarGeneration++;
+        pendingComposeParentRemoval = false;
+
         CharSequence messageText = null;
-        if (layout instanceof SimpleLayout) {
-            messageText = ((SimpleLayout) layout).textView.getText();
+        if (layout instanceof LoadingLottieLayout) {
+            LoadingLottieLayout ll = (LoadingLottieLayout) layout;
+            if (ll.textView != null && ll.textView.getVisibility() == View.VISIBLE) {
+                messageText = ll.textView.getText();
+            }
+        } else if (layout instanceof LottieLayout) {
+            LottieLayout ll = (LottieLayout) layout;
+            if (ll.textView != null) {
+                messageText = ll.textView.getText();
+            }
+        } else if (layout instanceof TwoLineLottieLayout) {
+            TwoLineLottieLayout tl = (TwoLineLottieLayout) layout;
+            messageText = joinTitleAndSubtitle(
+                    tl.titleTextView != null ? tl.titleTextView.getText() : null,
+                    tl.subtitleTextView != null ? tl.subtitleTextView.getText() : null
+            );
+        } else if (layout instanceof TwoLineAnimatedLottieLayout) {
+            TwoLineAnimatedLottieLayout tl = (TwoLineAnimatedLottieLayout) layout;
+            messageText = joinTitleAndSubtitle(
+                    tl.titleTextView != null ? tl.titleTextView.getText() : null,
+                    tl.subtitleTextView != null ? tl.subtitleTextView.getText() : null
+            );
+        } else if (layout instanceof SimpleLayout) {
+            SimpleLayout sl = (SimpleLayout) layout;
+            if (sl.textView != null) {
+                messageText = sl.textView.getText();
+            }
         } else if (layout instanceof TwoLineLayout) {
             TwoLineLayout tl = (TwoLineLayout) layout;
-            messageText = tl.titleTextView.getText();
+            messageText = joinTitleAndSubtitle(
+                    tl.titleTextView != null ? tl.titleTextView.getText() : null,
+                    tl.subtitleTextView != null ? tl.subtitleTextView.getText() : null
+            );
         } else if (layout instanceof MultiLineLayout) {
-            messageText = ((MultiLineLayout) layout).textView.getText();
+            MultiLineLayout ml = (MultiLineLayout) layout;
+            if (ml.textView != null) {
+                messageText = ml.textView.getText();
+            }
         }
-        if (messageText == null || messageText.length() == 0) {
+        if (messageText == null || messageText.toString().trim().isEmpty()) {
             return;
         }
         String actionLabel = null;
@@ -505,12 +696,28 @@ public class Bulletin {
                     actionLabel = LocaleController.getString(R.string.UndoNoCaps);
                 }
                 actionRun = ub::undo;
+            } else if (btn != null) {
+                CharSequence btnLabel = findFirstButtonText(btn);
+                if (btnLabel == null || btnLabel.toString().trim().isEmpty()) {
+                    btnLabel = btn.getContentDescription();
+                }
+                if (btnLabel != null && btnLabel.toString().trim().length() > 0) {
+                    actionLabel = btnLabel.toString().trim();
+                    final Button finalBtn = btn;
+                    actionRun = () -> {
+                        finalBtn.performClick();
+                        if (showing) {
+                            hide();
+                        }
+                    };
+                }
             }
         }
         final Runnable finalAction = actionRun;
+        View backdropRoot = resolveComposeBackdropRoot(containerLayout);
         composeSnackbar = app.exteraless.glass.MaterialGlassSnackbarHost.create(
                 parentLayout,
-                containerLayout,
+                backdropRoot,
                 messageText,
                 actionLabel,
                 finalAction != null ? finalAction::run : null,
@@ -520,6 +727,8 @@ public class Bulletin {
             final app.exteraless.glass.MaterialGlassSnackbarHost.Controller ctrl = composeSnackbar;
             final View snackView = ctrl.getView();
             final Layout targetLayout = layout;
+            parentLayout.setClipChildren(false);
+            parentLayout.setClipToPadding(false);
             parentLayout.addView(snackView, app.exteraless.glass.MaterialGlassSnackbarHost.defaultParams());
             int bottomOff = currentDelegate != null ? currentDelegate.getBottomOffset(tag) : currentBottomOffset;
             snackView.setTranslationY(-bottomOff);
@@ -551,9 +760,6 @@ public class Bulletin {
     }
 
     public void hide(boolean animated, long duration) {
-        if (composeSnackbar != null) {
-            composeSnackbar.hide();
-        }
         if (layout == null) {
             detachComposeSnackbar();
             return;
@@ -571,6 +777,9 @@ public class Bulletin {
             if (ViewCompat.isLaidOut(layout) || ignoreDetach) {
                 layout.removeCallbacks(hideRunnable);
                 if (animated) {
+                    if (composeSnackbar != null) {
+                        scheduleDetachComposeSnackbar();
+                    }
                     layout.transitionRunningExit = true;
                     layout.delegate = currentDelegate;
                     layout.invalidate();
@@ -589,16 +798,45 @@ public class Bulletin {
                         layout.transitionRunningExit = false;
                         layout.onExitTransitionEnd();
                         layout.onHide();
+                        if (onHideListener != null) {
+                            onHideListener.run();
+                        }
+                        final app.exteraless.glass.MaterialGlassSnackbarHost.Controller pendingCtrl = composeSnackbar;
+                        if (pendingCtrl != null && pendingComposeDetachRunnable != null) {
+                            final int gen = composeSnackbarGeneration;
+                            final long elapsed = SystemClock.elapsedRealtime() - composeHideStartMs;
+                            final long remaining = Math.max(0L, COMPOSE_SNACKBAR_HIDE_MS - elapsed);
+                            cancelPendingComposeDetach();
+                            pendingComposeParentRemoval = true;
+                            pendingComposeDetachRunnable = () -> {
+                                if (gen != composeSnackbarGeneration) {
+                                    return;
+                                }
+                                pendingComposeDetachRunnable = null;
+                                pendingComposeParentRemoval = false;
+                                if (composeSnackbar == pendingCtrl) {
+                                    pendingCtrl.detach();
+                                    composeSnackbar = null;
+                                }
+                                if (containerLayout != null) {
+                                    containerLayout.removeView(parentLayout);
+                                    containerLayout.removeOnLayoutChangeListener(containerLayoutListener);
+                                }
+                                layout.onDetach();
+                            };
+                            if (remaining > 0L) {
+                                AndroidUtilities.runOnUIThread(pendingComposeDetachRunnable, remaining);
+                            } else {
+                                pendingComposeDetachRunnable.run();
+                            }
+                            return;
+                        }
                         if (containerLayout != null) {
                             containerLayout.removeView(parentLayout);
                             containerLayout.removeOnLayoutChangeListener(containerLayoutListener);
                         }
                         layout.onDetach();
                         detachComposeSnackbar();
-
-                        if (onHideListener != null) {
-                            onHideListener.run();
-                        }
                     }, offset -> {
                         if (currentDelegate != null && !layout.top) {
                             currentDelegate.onBottomOffsetChange(layout.getHeight() - offset);
@@ -616,6 +854,7 @@ public class Bulletin {
             layout.onExitTransitionEnd();
             layout.onHide();
             detachComposeSnackbar();
+            pendingComposeParentRemoval = false;
             if (containerLayout != null) {
                 AndroidUtilities.runOnUIThread(() -> {
                     containerLayout.removeView(parentLayout);
@@ -627,8 +866,16 @@ public class Bulletin {
             if (onHideListener != null) {
                 onHideListener.run();
             }
-        } else {
+        } else if (!animated) {
             detachComposeSnackbar();
+            if (pendingComposeParentRemoval) {
+                pendingComposeParentRemoval = false;
+                if (containerLayout != null) {
+                    containerLayout.removeView(parentLayout);
+                    containerLayout.removeOnLayoutChangeListener(containerLayoutListener);
+                }
+                layout.onDetach();
+            }
         }
     }
 
@@ -1195,6 +1442,7 @@ public class Bulletin {
             setTranslationY(-translation + inOutOffset * (top ? -1 : 1));
             if (!top && bulletin != null && bulletin.composeSnackbar != null) {
                 bulletin.composeSnackbar.getView().setTranslationY(-translation);
+                bulletin.composeSnackbar.invalidateBackdrop();
             }
         }
 
@@ -2796,6 +3044,7 @@ public class Bulletin {
         public class BulletinWindowLayout extends FrameLayout {
             public BulletinWindowLayout(Context context) {
                 super(context);
+                installComposeOwners(this, context);
             }
 
             @Override

@@ -65,6 +65,11 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
     public void updatePillStack(boolean animated) {
         if (pillStackController != null) {
             pillStackController.rebuildContents();
+            checkUi_editTextPaddings();
+            final View stackView = pillStackController.getStackView();
+            if (stackView != null) {
+                stackView.post(this::checkUi_editTextPaddings);
+            }
         }
     }
 
@@ -84,6 +89,7 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
     private boolean closeButtonForcedVisible;
     public final EditTextBoldCursor editText;
     private BlurredBackgroundDrawable blurredBackgroundDrawable;
+    private View glassBackdropRoot;
 
     public FragmentSearchField(Context context, Theme.ResourcesProvider resourcesProvider) {
         super(context);
@@ -195,10 +201,21 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
         syncMaterialGlassSearch();
     }
 
+    public void setGlassBackdropRoot(View root) {
+        if (glassBackdropRoot != root) {
+            glassBackdropRoot = root;
+            syncMaterialGlassSearch();
+        }
+    }
+
+    public void invalidateGlassBackdrop() {
+        app.exteraless.glass.MaterialGlassSearchHost.invalidateBackdrop(this);
+    }
+
     private void syncMaterialGlassSearch() {
         final boolean active = app.exteraless.glass.MaterialGlassSearchHost.sync(
                 this,
-                null,
+                glassBackdropRoot,
                 editText.getText(),
                 editText.getHint(),
                 true,
@@ -287,7 +304,30 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
     private void checkUi_editTextPaddings() {
         final int filtersWidth = (int) animatorSearchFiltersWidth.getFactor() + dp(6); //searchFilterLayout.getWidth();
         final int pStart = Math.max(filtersWidth, dp(48));
-        final int pEnd = dp(48) + additionalIconsLayout.getMeasuredWidth();
+
+        final View stackView = pillStackController != null ? pillStackController.getStackView() : null;
+        final int stackWidth = (stackView != null && stackView.getVisibility() == View.VISIBLE)
+                ? stackView.getMeasuredWidth()
+                : 0;
+        final boolean hasVisibleStack = stackWidth > 0;
+        final float stackFactor = hasVisibleStack ? (1f - animatorCloseIconVisible.getFloatValue()) : 0f;
+        final int rawStackEnd = hasVisibleStack ? (dp(6) + stackWidth + dp(4)) : 0;
+        final int rawIconsShift = hasVisibleStack ? Math.max(0, rawStackEnd - dp(32)) : 0;
+        final float appliedIconsShift = rawIconsShift * stackFactor;
+        final int additionalWidth = additionalIconsLayout.getMeasuredWidth();
+        final boolean hasAdditionalIcons = additionalWidth > 0;
+        if (hasAdditionalIcons) {
+            additionalIconsLayout.setTranslationX(LocaleController.isRTL ? appliedIconsShift : -appliedIconsShift);
+        } else if (additionalIconsLayout.getTranslationX() != 0f) {
+            additionalIconsLayout.setTranslationX(0f);
+        }
+        final int iconsReserve = hasAdditionalIcons
+                ? Math.max(dp(48) + additionalWidth, dp(32) + additionalWidth + Math.round(appliedIconsShift) + dp(8))
+                : dp(48);
+        final int stackReserve = hasVisibleStack
+                ? dp(6) + Math.round(stackWidth * stackFactor) + dp(10)
+                : dp(48);
+        final int pEnd = Math.max(iconsReserve, stackReserve);
 
         final int pLeft = LocaleController.isRTL ? pEnd : pStart;
         final int pRight = LocaleController.isRTL ? pStart : pEnd;
@@ -420,6 +460,7 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
             if (pillStackController != null) {
                 pillStackController.setVisibilityFactor(1f - factor);
             }
+            checkUi_editTextPaddings();
         } else if (id == ANIMATOR_ID_SEARCH_ICON_VISIBLE) {
             FragmentFloatingButton.setAnimatedVisibility(searchIcon, factor);
         } else if (id == ANIMATOR_ID_SEARCH_FILTERS_WIDTH) {

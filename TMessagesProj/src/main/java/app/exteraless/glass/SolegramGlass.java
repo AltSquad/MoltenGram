@@ -136,7 +136,7 @@ public final class SolegramGlass {
     }
 
     public static int tintColor(Theme.ResourcesProvider resourcesProvider) {
-        if (!LiquidGlassConfig.glassOn) {
+        if (!LiquidGlassConfig.glassOn && !LiquidGlassConfig.isMaterialGlassComposeEnabled()) {
             return 0;
         }
         final int index = LiquidGlassConfig.glassTint;

@@ -66,6 +66,7 @@ public class NotificationsCheckCell extends FrameLayout {
         this.resourcesProvider = resourcesProvider;
 
         setWillNotDraw(false);
+        setClipChildren(false);
         currentHeight = height;
 
         if (withImage) {
@@ -207,6 +208,12 @@ public class NotificationsCheckCell extends FrameLayout {
 
     public boolean isChecked() {
         return checkBox.isChecked();
+    }
+
+    @Override
+    public void setEnabled(boolean enabled) {
+        super.setEnabled(enabled);
+        app.exteraless.glass.MaterialGlassSwitchHost.syncEnabled(this, enabled);
     }
 
     @Override

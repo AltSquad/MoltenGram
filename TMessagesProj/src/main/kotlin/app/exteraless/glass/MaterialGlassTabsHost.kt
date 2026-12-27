@@ -1,6 +1,7 @@
 package app.exteraless.glass
 
 import android.os.Build
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -31,7 +32,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
@@ -72,6 +72,8 @@ object MaterialGlassTabsHost {
         private val themeVersion: MutableIntState,
         private val backdropTick: MutableIntState,
     ) {
+        private var lastSoftTickMs = 0L
+
         fun updateTabs(list: List<TabEntry>) {
             if (tabs.value != list) {
                 tabs.value = list
@@ -103,6 +105,11 @@ object MaterialGlassTabsHost {
         }
 
         fun invalidateBackdropSoft() {
+            val now = SystemClock.uptimeMillis()
+            if (now - lastSoftTickMs >= 16L) {
+                lastSoftTickMs = now
+                backdropTick.intValue = if (backdropTick.intValue == Int.MAX_VALUE) 0 else backdropTick.intValue + 1
+            }
             composeView.invalidate()
             view.invalidate()
         }
@@ -152,7 +159,7 @@ object MaterialGlassTabsHost {
                         currentGlassAppearance(18.dp, isSwitch = true)
                     }
                     val tintAlpha = remember(version) {
-                        currentGlassTintAlpha()
+                        currentGlassTintAlpha(GlassFloatingToolbarDefaults.TintAlpha)
                     }
                     val dark = Theme.isCurrentThemeDark()
                     val scheme = MaterialTheme.colorScheme
@@ -162,17 +169,11 @@ object MaterialGlassTabsHost {
                     val pillColor = remember(version, dark, scheme) {
                         currentGlassSurfaceTint(dark, scheme)
                     }
-                    val unselectedContentColor = if (dark) {
-                        Color.White.copy(alpha = 0.84f)
-                    } else {
-                        scheme.onSurface.copy(alpha = 0.82f)
+                    val unselectedContentColor = remember(version, scheme, pillColor) {
+                        currentGlassSurfaceContentColor(scheme, pillColor)
                     }
-                    val selectedPillColor = if (dark) {
-                        Color.White.copy(alpha = 0.16f)
-                    } else {
-                        Color.Black.copy(alpha = 0.08f)
-                    }
-                    val selectedIconColor = scheme.primary
+                    val selectedPillColor = scheme.primary
+                    val selectedIconColor = scheme.onPrimary
                     val toolbarColors = GlassFloatingToolbarDefaults.colors(
                         toolbarContainerColor = pillColor,
                         toolbarContentColor = unselectedContentColor,
@@ -249,7 +250,7 @@ object MaterialGlassTabsHost {
                 badge = {
                     GlassBadge(
                         count = entry.badgeCount,
-                        modifier = Modifier.offset(x = 3.dp, y = (-3).dp),
+                        modifier = Modifier.offset(x = 2.dp, y = (-2).dp),
                         colors = GlassBadgeDefaults.colors(
                             containerColor = scheme.primary,
                             contentColor = scheme.onPrimary,

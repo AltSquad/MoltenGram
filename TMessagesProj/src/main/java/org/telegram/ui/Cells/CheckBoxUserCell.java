@@ -39,6 +39,7 @@ public class CheckBoxUserCell extends FrameLayout {
 
     public CheckBoxUserCell(Context context, boolean alert) {
         super(context);
+        setClipChildren(false);
 
         textView = new SimpleTextView(context);
         ThemeBind.textColor(textView, alert ? Theme.key_dialogTextBlack : Theme.key_windowBackgroundWhiteBlackText);
@@ -88,6 +89,7 @@ public class CheckBoxUserCell extends FrameLayout {
         }
         textView.setRightDrawable(user != null && user.verified ? getVerifiedDrawable() : null);
         checkBox.setChecked(checked, false);
+        app.exteraless.glass.MaterialGlassSwitchHost.sync(this, checkBox, checkBox.getVisibility() != android.view.View.GONE);
         avatarDrawable.setInfo(user);
         imageView.setForUserOrChat(user, avatarDrawable);
         needDivider = divider;
@@ -96,6 +98,13 @@ public class CheckBoxUserCell extends FrameLayout {
 
     public void setChecked(boolean checked, boolean animated) {
         checkBox.setChecked(checked, animated);
+        app.exteraless.glass.MaterialGlassSwitchHost.syncChecked(this, checkBox, checked);
+    }
+
+    @Override
+    public void setEnabled(boolean enabled) {
+        super.setEnabled(enabled);
+        app.exteraless.glass.MaterialGlassSwitchHost.syncEnabled(this, enabled);
     }
 
     public boolean isChecked() {

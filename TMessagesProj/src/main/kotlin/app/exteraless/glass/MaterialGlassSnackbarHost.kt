@@ -18,8 +18,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.dp
@@ -113,31 +111,27 @@ object MaterialGlassSnackbarHost {
                     val dark = remember(version) { Theme.isCurrentThemeDark() }
                     val scheme = MaterialTheme.colorScheme
                     val appearance = remember(version) {
-                        currentGlassAppearance(GlassSnackbarDefaults.MinHeight)
+                        currentGlassAppearance(GlassSnackbarDefaults.MinHeight, isSwitch = true)
                     }
                     val tintAlpha = remember(version) {
-                        currentGlassTintAlpha()
+                        currentGlassTintAlpha(GlassSnackbarDefaults.TintAlpha)
                     }
-                    val surfaceTint = remember(version, dark, scheme) {
-                        val raw = currentGlassSurfaceTint(dark, scheme)
-                        if (dark) {
-                            raw
-                        } else if (SolegramGlass.tintColor(null) != 0 && LiquidGlassConfig.glassTintAmount > 0) {
-                            raw
-                        } else {
-                            lerp(Color.White, scheme.surfaceContainerHighest, 0.35f)
-                        }
+                    val containerColor = remember(version, dark, scheme) {
+                        currentGlassSurfaceTint(dark, scheme)
+                    }
+                    val contentColor = remember(version, scheme, containerColor) {
+                        currentGlassSurfaceContentColor(scheme, containerColor)
                     }
                     val snackbarColors = GlassSnackbarDefaults.colors(
-                        containerColor = surfaceTint,
-                        contentColor = scheme.onSurface,
+                        containerColor = containerColor,
+                        contentColor = contentColor,
                         actionContainerColor = scheme.primary,
                         actionContentColor = scheme.onPrimary,
                     )
                     GlassScope(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 72.dp),
+                            .heightIn(min = 128.dp),
                         appearance = appearance,
                         drawBackdropToScreen = false,
                     ) {
@@ -148,11 +142,13 @@ object MaterialGlassSnackbarHost {
                                 @Suppress("UNUSED_EXPRESSION")
                                 backdropTick.intValue
                             },
+                            fallbackColor = android.graphics.Color.TRANSPARENT,
                         )
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                .heightIn(min = 128.dp)
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
                             contentAlignment = Alignment.BottomCenter,
                         ) {
                             GlassSnackbar(

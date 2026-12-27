@@ -169,6 +169,23 @@ fun GlassScope.GlassSegmentedControl(
     val pillColor = if (enabled) colors.selectedContainerColor.fade(d.PillAlpha) else colors.disabledSelectedContainerColor
     val contentColor = if (enabled) colors.contentColor else colors.disabledContentColor
     val selectedContentColor = if (enabled) colors.selectedContentColor else colors.disabledContentColor
+    val pillAppearance = remember(appearance) {
+        val base = d.Appearance
+        val bevelScale = if (base.bevelWidth.value > 0f) appearance.bevelWidth.value / base.bevelWidth.value else 1f
+        val extrusionScale = if (base.extrusion.value > 0f) appearance.extrusion.value / base.extrusion.value else 1f
+        val strengthScale = if (base.strength > 0f) appearance.strength / base.strength else 1f
+        val aberrationScale = if (base.aberration > 0f) appearance.aberration / base.aberration else 1f
+        d.PillAppearance.copy(
+            bevelWidth = d.PillAppearance.bevelWidth * bevelScale,
+            extrusion = d.PillAppearance.extrusion * extrusionScale,
+            strength = d.PillAppearance.strength * strengthScale,
+            aberration = d.PillAppearance.aberration * aberrationScale,
+            blurRadius = appearance.blurRadius,
+            rimStrength = appearance.rimStrength,
+            rimFloor = appearance.rimFloor,
+            shadeStrength = appearance.shadeStrength,
+        )
+    }
 
     @Composable
     fun Segments(color: Color, modifier: Modifier, interactive: Boolean) {
@@ -235,13 +252,7 @@ fun GlassScope.GlassSegmentedControl(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .inlineGlass(
-                        d.PillAppearance.copy(
-                            rimStrength = appearance.rimStrength,
-                            rimFloor = appearance.rimFloor,
-                            shadeStrength = appearance.shadeStrength,
-                        ),
-                    ) {
+                    .inlineGlass(pillAppearance) {
                         corners = GlassCorners(press.corner(pillHeight / 2, pillHeight))
                         scale = press.scale
                         tint = pillColor

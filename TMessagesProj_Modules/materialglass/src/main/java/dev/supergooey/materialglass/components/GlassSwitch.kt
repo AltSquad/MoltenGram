@@ -210,6 +210,23 @@ fun GlassScope.GlassSwitch(
     // Where the bead was last placed, from the track's top left. Plain
     // state: the same springs that move it redraw it.
     val placed = remember { FloatArray(2) }
+    val thumbAppearance = remember(appearance) {
+        val base = d.Appearance
+        val bevelScale = if (base.bevelWidth.value > 0f) appearance.bevelWidth.value / base.bevelWidth.value else 1f
+        val extrusionScale = if (base.extrusion.value > 0f) appearance.extrusion.value / base.extrusion.value else 1f
+        val strengthScale = if (base.strength > 0f) appearance.strength / base.strength else 1f
+        val aberrationScale = if (base.aberration > 0f) appearance.aberration / base.aberration else 1f
+        d.ThumbAppearance.copy(
+            bevelWidth = d.ThumbAppearance.bevelWidth * bevelScale,
+            extrusion = d.ThumbAppearance.extrusion * extrusionScale,
+            strength = d.ThumbAppearance.strength * strengthScale,
+            aberration = d.ThumbAppearance.aberration * aberrationScale,
+            blurRadius = appearance.blurRadius,
+            rimStrength = appearance.rimStrength,
+            rimFloor = appearance.rimFloor,
+            shadeStrength = appearance.shadeStrength,
+        )
+    }
 
     Box(
         modifier = modifier
@@ -238,13 +255,7 @@ fun GlassScope.GlassSwitch(
                         placeable.placeRelative(left, top)
                     }
                 }
-                .inlineGlass(
-                    d.ThumbAppearance.copy(
-                        rimStrength = appearance.rimStrength,
-                        rimFloor = appearance.rimFloor,
-                        shadeStrength = appearance.shadeStrength,
-                    ),
-                ) {
+                .inlineGlass(thumbAppearance) {
                     val clear = maxOf(GlassMotion.bell(edges.center), press.press.value.coerceIn(0f, 1f))
                     corners = GlassCorners(press.corner(d.ThumbSize / 2, d.ThumbSize))
                     scale = press.scale

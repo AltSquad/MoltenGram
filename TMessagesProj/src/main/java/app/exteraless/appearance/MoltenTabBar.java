@@ -234,7 +234,7 @@ public class MoltenTabBar extends FrameLayout {
     }
 
     public int getRecommendedHeightDp() {
-        return Md3ChipTabHelper.isEnabled() ? 48 : 44;
+        return (Md3ChipTabHelper.isEnabled() || app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()) ? 48 : 44;
     }
 
     public void setTabs(@NonNull List<TabItem> newItems, int initialSelectedIndex) {

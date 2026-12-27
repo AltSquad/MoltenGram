@@ -30,6 +30,7 @@ public class MultilineTextCheckCell extends FrameLayout {
 
     public MultilineTextCheckCell(Context context, Theme.ResourcesProvider resourcesProvider) {
         super(context);
+        setClipChildren(false);
 
         textLayout = new LinearLayout(context);
         textLayout.setOrientation(LinearLayout.VERTICAL);
@@ -66,6 +67,13 @@ public class MultilineTextCheckCell extends FrameLayout {
 
     public void setChecked(boolean checked) {
         checkBox.setChecked(checked, true);
+        app.exteraless.glass.MaterialGlassSwitchHost.syncChecked(this, checkBox, checked);
+    }
+
+    @Override
+    public void setEnabled(boolean enabled) {
+        super.setEnabled(enabled);
+        app.exteraless.glass.MaterialGlassSwitchHost.syncEnabled(this, enabled);
     }
 
     private boolean needDivivider;
@@ -74,6 +82,7 @@ public class MultilineTextCheckCell extends FrameLayout {
         titleTextView.setText(title);
         subtitleTextView.setVisibility(View.GONE);
         checkBox.setChecked(checked, false);
+        app.exteraless.glass.MaterialGlassSwitchHost.sync(this, checkBox, checkBox.getVisibility() != View.GONE);
         setWillNotDraw(!(needDivivider = divider));
     }
 
@@ -82,6 +91,7 @@ public class MultilineTextCheckCell extends FrameLayout {
         subtitleTextView.setVisibility(View.VISIBLE);
         subtitleTextView.setText(subtitle);
         checkBox.setChecked(checked, false);
+        app.exteraless.glass.MaterialGlassSwitchHost.sync(this, checkBox, checkBox.getVisibility() != View.GONE);
         setWillNotDraw(!(needDivivider = divider));
     }
 

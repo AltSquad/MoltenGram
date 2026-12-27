@@ -414,7 +414,7 @@ public class CheckBoxCell extends FrameLayout {
         valueTextView.setText(value);
         needDivider = divider;
         setWillNotDraw(!divider);
-        app.exteraless.glass.MaterialGlassCheckboxHost.sync(this, checkBox, checked, checkBox.getVisibility() == View.VISIBLE || app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled());
+        app.exteraless.glass.MaterialGlassCheckboxHost.sync(this, checkBox, checked, checkBox.getVisibility() != View.GONE);
     }
 
     public void setUserOrChat(TLObject userOrChat) {

@@ -760,9 +760,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             composeArtworkControls.getView().setVisibility(useComposeTransport ? View.VISIBLE : View.GONE);
             composeArtworkControls.updatePlaying(!MediaController.getInstance().isMessagePaused());
         }
-        if (controls != null) {
-            controls.setVisibility(useComposeTransport ? View.GONE : View.VISIBLE);
-        }
+        syncControlsVisibility();
         if (cover != null) {
             if (glassOverlayMode) {
                 cover.setElevation(0f);
@@ -778,6 +776,28 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             layout.requestLayout();
             layout.invalidate();
             root.invalidate();
+        }
+    }
+
+    private void syncControlsVisibility() {
+        if (controls == null) {
+            return;
+        }
+        boolean showModes = PlayerStyle.showModes();
+        if (useComposeTransport) {
+            controls.setVisibility(showModes ? View.VISIBLE : View.GONE);
+            controls.prev.setVisibility(View.GONE);
+            controls.play.setVisibility(View.GONE);
+            controls.next.setVisibility(View.GONE);
+            controls.shuffle.setVisibility(showModes ? View.VISIBLE : View.GONE);
+            controls.repeat.setVisibility(showModes ? View.VISIBLE : View.GONE);
+        } else {
+            controls.setVisibility(View.VISIBLE);
+            controls.prev.setVisibility(View.VISIBLE);
+            controls.play.setVisibility(View.VISIBLE);
+            controls.next.setVisibility(View.VISIBLE);
+            controls.shuffle.setVisibility(showModes ? View.VISIBLE : View.GONE);
+            controls.repeat.setVisibility(showModes ? View.VISIBLE : View.GONE);
         }
     }
 
@@ -879,24 +899,25 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         canvas.drawRect(0, 0, w, topScrimH, artworkTopScrimPaint);
 
         int scrimTint = ColorUtils.blendARGB(colors != null ? colors.surface : 0xFF0D0F14, 0xFF050609, 0.78f) | 0xFF000000;
+        float bottomScrimTop = h * 0.48f;
         if (artworkBottomScrim == null || lastArtworkBottomScrimH != h || lastArtworkBottomScrimColor != scrimTint) {
             lastArtworkBottomScrimH = h;
             lastArtworkBottomScrimColor = scrimTint;
             artworkBottomScrim = new android.graphics.LinearGradient(
-                    0, h * 0.36f, 0, h,
+                    0, bottomScrimTop, 0, h,
                     new int[]{
                             ColorUtils.setAlphaComponent(scrimTint, 0),
-                            ColorUtils.setAlphaComponent(scrimTint, 56),
-                            ColorUtils.setAlphaComponent(scrimTint, 152),
-                            ColorUtils.setAlphaComponent(scrimTint, 218),
-                            ColorUtils.setAlphaComponent(scrimTint, 240)
+                            ColorUtils.setAlphaComponent(scrimTint, 20),
+                            ColorUtils.setAlphaComponent(scrimTint, 52),
+                            ColorUtils.setAlphaComponent(scrimTint, 88),
+                            ColorUtils.setAlphaComponent(scrimTint, 115)
                     },
                     new float[]{0f, 0.28f, 0.56f, 0.80f, 1f},
                     android.graphics.Shader.TileMode.CLAMP
             );
         }
         artworkBottomScrimPaint.setShader(artworkBottomScrim);
-        canvas.drawRect(0, h * 0.36f, w, h, artworkBottomScrimPaint);
+        canvas.drawRect(0, bottomScrimTop, w, h, artworkBottomScrimPaint);
 
         if (r > 0f) {
             canvas.restore();
@@ -2738,6 +2759,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         seekBar.setWaveSpeed(PlayerStyle.waveSpeed());
         seekBar.invalidate();
         controls.setStyle(PlayerStyle.controlsScale(), PlayerStyle.showModes());
+        syncControlsVisibility();
         group.setVisibility(PlayerStyle.showActions() ? View.VISIBLE : View.GONE);
         rebuildActionButtons();
 
@@ -3950,12 +3972,14 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             seekBar.measure(exactW, MeasureSpec.makeMeasureSpec(dp(40), MeasureSpec.EXACTLY));
             timeRow.measure(exactW, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
             controls.measure(exactW, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
-            if (composeArtworkControls != null && useComposeTransport && composeArtworkControls.getView().isAttachedToWindow()) {
-                int cw = Math.min(width, dp(296));
-                composeArtworkControls.getView().measure(
-                        MeasureSpec.makeMeasureSpec(cw, MeasureSpec.EXACTLY),
-                        MeasureSpec.makeMeasureSpec(dp(112), MeasureSpec.EXACTLY)
-                );
+            if (composeArtworkControls != null && useComposeTransport) {
+                View cv = composeArtworkControls.getView();
+                if (cv.isAttachedToWindow() && cv.getWindowToken() != null && cv.getRootView().isAttachedToWindow()) {
+                    cv.measure(
+                            MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                            MeasureSpec.makeMeasureSpec(dp(136), MeasureSpec.EXACTLY)
+                    );
+                }
             }
             group.measure(islandActions ? MeasureSpec.makeMeasureSpec(contentW, MeasureSpec.AT_MOST) : exactW,
                     MeasureSpec.makeMeasureSpec(heightOf(PlayerStyle.BLOCK_ACTIONS), MeasureSpec.EXACTLY));
@@ -3968,9 +3992,12 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
                 int groupH = group.getVisibility() != GONE ? heightOf(PlayerStyle.BLOCK_ACTIONS) : 0;
                 glassGroupTop = bottomY - groupH;
                 int transportGap = groupH > 0 ? dp(10) : 0;
-                int transportH = useComposeTransport ? dp(112) : controls.getMeasuredHeight();
+                int transportH = useComposeTransport ? dp(136) : controls.getMeasuredHeight();
                 glassControlsTop = glassGroupTop - transportGap - transportH;
-                int progressGap = dp(useComposeTransport ? 8 : 12);
+                int modesLift = (useComposeTransport && controls.getVisibility() == VISIBLE)
+                        ? Math.max(0, Math.round(dp(56) * Math.max(1f, PlayerStyle.controlsScale())))
+                        : 0;
+                int progressGap = useComposeTransport ? (dp(8) + modesLift) : dp(12);
                 int progressH = dp(40) + timeRow.getMeasuredHeight();
                 glassSeekTop = glassControlsTop - progressGap - progressH;
                 int titleH = titleRow.getMeasuredHeight();
@@ -4028,13 +4055,18 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             int timeTop = seekTop + dp(40);
             timeRow.layout(side, timeTop, side + contentW, timeTop + timeRow.getMeasuredHeight());
             int controlsTop = glassOverlayMode ? glassControlsTop : blockY[PlayerStyle.BLOCK_CONTROLS];
-            controls.layout(side, controlsTop, side + contentW, controlsTop + controls.getMeasuredHeight());
-            if (composeArtworkControls != null && useComposeTransport && composeArtworkControls.getView().isAttachedToWindow()) {
+            int nativeControlsTop = (glassOverlayMode && useComposeTransport && controls.getVisibility() == VISIBLE)
+                    ? (controlsTop + dp(18) - controls.getMeasuredHeight())
+                    : controlsTop;
+            controls.layout(side, nativeControlsTop, side + contentW, nativeControlsTop + controls.getMeasuredHeight());
+            if (composeArtworkControls != null && useComposeTransport) {
                 View cv = composeArtworkControls.getView();
-                int cw = cv.getMeasuredWidth();
-                int ch = cv.getMeasuredHeight();
-                int cl = (width - cw) / 2;
-                cv.layout(cl, controlsTop, cl + cw, controlsTop + ch);
+                if (cv.isAttachedToWindow() && cv.getWindowToken() != null && cv.getRootView().isAttachedToWindow()) {
+                    int cw = cv.getMeasuredWidth();
+                    int ch = cv.getMeasuredHeight();
+                    int cl = (width - cw) / 2;
+                    cv.layout(cl, controlsTop, cl + cw, controlsTop + ch);
+                }
             }
             if (group.getVisibility() != GONE) {
                 int groupTop = glassOverlayMode ? glassGroupTop : blockY[PlayerStyle.BLOCK_ACTIONS];

@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.compose.ui.unit.dp
 import dev.supergooey.materialglass.components.GlassCheckbox
+import dev.supergooey.materialglass.components.GlassCheckboxDefaults
 import dev.supergooey.materialglass.glass.InlineGlass
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.LocaleController
@@ -128,10 +129,10 @@ object MaterialGlassCheckboxHost {
                 val version = rememberGlassConfigVersion()
                 MoltenMaterialGlassTheme(version = version) {
                     val appearance = remember(version) {
-                        currentGlassAppearance(24.dp)
+                        currentGlassAppearance(24.dp, isSwitch = true)
                     }
                     val tintAlpha = remember(version) {
-                        currentGlassTintAlpha().coerceAtLeast(0.62f)
+                        currentGlassTintAlpha(GlassCheckboxDefaults.TintAlpha)
                     }
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         InlineGlass {

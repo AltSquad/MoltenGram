@@ -68,6 +68,7 @@ public class AvailableReactionCell extends FrameLayout {
             checkBox.setDrawBackgroundAsArc(-1);
             addView(checkBox, LayoutHelper.createFrameRelatively(26, 26, Gravity.END | Gravity.CENTER_VERTICAL, 0, 0, 22, 0));
         } else {
+            setClipChildren(false);
             switchView = new Switch(context);
             switchView.setColors(Theme.key_switchTrack, Theme.key_switchTrackChecked, Theme.key_switchTrackBlueThumb, Theme.key_switchTrackBlueThumbChecked);
             addView(switchView, LayoutHelper.createFrameRelatively(37, 20, Gravity.END | Gravity.CENTER_VERTICAL, 0, 0, 22, 0));
@@ -109,6 +110,9 @@ public class AvailableReactionCell extends FrameLayout {
         }
 
         setChecked(checked, animated);
+        if (switchView != null) {
+            app.exteraless.glass.MaterialGlassSwitchHost.sync(this, switchView, switchView.getVisibility() != View.GONE);
+        }
     }
 
     /**
@@ -127,9 +131,18 @@ public class AvailableReactionCell extends FrameLayout {
     public void setChecked(boolean checked, boolean animated) {
         if (switchView != null) {
             switchView.setChecked(checked, animated);
+            app.exteraless.glass.MaterialGlassSwitchHost.syncChecked(this, switchView, checked);
         }
         if (checkBox != null) {
             checkBox.setChecked(checked, animated);
+        }
+    }
+
+    @Override
+    public void setEnabled(boolean enabled) {
+        super.setEnabled(enabled);
+        if (switchView != null) {
+            app.exteraless.glass.MaterialGlassSwitchHost.syncEnabled(this, enabled);
         }
     }
 

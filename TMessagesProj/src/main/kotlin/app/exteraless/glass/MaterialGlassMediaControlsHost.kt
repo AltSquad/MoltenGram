@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
@@ -18,6 +19,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableIntStateOf
@@ -26,7 +28,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.dp
@@ -34,7 +35,9 @@ import dev.supergooey.materialglass.components.GlassButtonSize
 import dev.supergooey.materialglass.components.GlassIconButton
 import dev.supergooey.materialglass.components.GlassMediaControls
 import dev.supergooey.materialglass.components.GlassMediaControlsDefaults
+import dev.supergooey.materialglass.glass.GlassAppearance
 import dev.supergooey.materialglass.glass.GlassScope
+import dev.supergooey.materialglass.glass.InlineGlass
 import org.telegram.ui.ActionBar.Theme
 
 /**
@@ -151,33 +154,34 @@ object MaterialGlassMediaControlsHost {
             setContent {
                 val version = rememberGlassConfigVersion()
                 MoltenMaterialGlassTheme(version = version) {
+                    val dark = remember(version) { Theme.isCurrentThemeDark() }
+                    val scheme = MaterialTheme.colorScheme
                     val appearance = remember(version) {
                         currentGlassAppearance(GlassMediaControlsDefaults.Height)
                     }
-                    val rawTintAlpha = remember(version) {
-                        currentGlassTintAlpha()
+                    val container = remember(version, dark, scheme) {
+                        currentGlassSurfaceTint(dark, scheme)
                     }
-                    val colors = if (onArtwork) {
-                        GlassMediaControlsDefaults.colors(
-                            sideContainerColor = Color.White,
-                            sideContentColor = Color.White,
-                            pausedContainerColor = Color.White,
-                            pausedContentColor = Color.White,
-                            playingContainerColor = Color.White,
-                            playingContentColor = Color.White,
+                    val content = remember(version, scheme, container) {
+                        currentGlassSurfaceContentColor(scheme, container)
+                    }
+                    val colors = GlassMediaControlsDefaults.colors(
+                        sideContainerColor = container,
+                        sideContentColor = content,
+                        pausedContainerColor = container,
+                        pausedContentColor = content,
+                        playingContainerColor = scheme.primary,
+                        playingContentColor = scheme.onPrimary,
+                    )
+                    val tintAlpha = remember(version, onArtwork) {
+                        currentGlassTintAlpha(
+                            if (onArtwork) 0.60f else GlassMediaControlsDefaults.TintAlpha
                         )
-                    } else {
-                        GlassMediaControlsDefaults.colors()
-                    }
-                    val tintAlpha = if (onArtwork) {
-                        (rawTintAlpha * 0.42f).coerceIn(0.16f, 0.30f)
-                    } else {
-                        rawTintAlpha
                     }
                     GlassScope(
                         modifier = Modifier
-                            .width(296.dp)
-                            .height(GlassMediaControlsDefaults.Height + 16.dp),
+                            .fillMaxWidth()
+                            .height(GlassMediaControlsDefaults.Height + 40.dp),
                         appearance = appearance,
                         drawBackdropToScreen = false,
                     ) {
@@ -256,72 +260,66 @@ object MaterialGlassMediaControlsHost {
                 val version = rememberGlassConfigVersion()
                 MoltenMaterialGlassTheme(version = version) {
                     val dark = remember(version) { Theme.isCurrentThemeDark() }
+                    val scheme = MaterialTheme.colorScheme
                     val appearance = remember(version) {
                         currentGlassAppearance(GlassButtonSize.Small.height)
                     }
-                    val rawTintAlpha = remember(version) {
-                        currentGlassTintAlpha()
+                    val tintAlpha = remember(version) {
+                        currentGlassTintAlpha(0.75f)
                     }
-                    val playTintAlpha = (rawTintAlpha * 0.85f).coerceIn(0.45f, 0.78f)
-                    val secondaryTintAlpha = if (dark) 0.16f else 0.35f
-                    val scheme = MaterialTheme.colorScheme
-                    val secondaryContainer = if (dark) Color.White else scheme.surfaceContainerHighest
-                    GlassScope(
-                        modifier = Modifier
-                            .width(136.dp)
-                            .height(48.dp),
-                        appearance = appearance,
-                        drawBackdropToScreen = false,
-                    ) {
-                        GlassCapturedBackdrop(
-                            hostView = this@apply,
-                            backdropRoot = backdropRoot,
-                            modifier = Modifier.drawBehind {
-                                @Suppress("UNUSED_EXPRESSION")
-                                backdropTick.intValue
-                            },
-                            fallbackColorProvider = {
-                                Theme.getColor(Theme.key_windowBackgroundWhite)
-                            },
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxSize(),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-                            verticalAlignment = Alignment.CenterVertically,
+                    val secondaryContainer = remember(version, dark, scheme) {
+                        currentGlassSurfaceTint(dark, scheme)
+                    }
+                    val secondaryContent = remember(version, scheme, secondaryContainer) {
+                        currentGlassSurfaceContentColor(scheme, secondaryContainer)
+                    }
+                    val boxModifier = Modifier
+                        .width(152.dp)
+                        .height(56.dp)
+                    if (backdropRoot == null) {
+                        InlineGlass {
+                            MiniButtonsRow(
+                                modifier = boxModifier,
+                                isPlaying = playingState.value,
+                                primaryContainer = scheme.primary,
+                                primaryContent = scheme.onPrimary,
+                                secondaryContainer = secondaryContainer,
+                                secondaryContent = secondaryContent,
+                                tintAlpha = tintAlpha,
+                                appearance = appearance,
+                                onPlayToggle = onPlayToggle,
+                                onNext = onNext,
+                                onClose = onClose,
+                            )
+                        }
+                    } else {
+                        GlassScope(
+                            modifier = boxModifier,
+                            appearance = appearance,
+                            drawBackdropToScreen = false,
                         ) {
-                            GlassIconButton(
-                                onClick = { onPlayToggle.run() },
-                                size = GlassButtonSize.Small,
-                                containerColor = scheme.primary,
-                                contentColor = scheme.onPrimary,
-                                tintAlpha = playTintAlpha,
+                            GlassCapturedBackdrop(
+                                hostView = this@apply,
+                                backdropRoot = backdropRoot,
+                                modifier = Modifier.drawBehind {
+                                    @Suppress("UNUSED_EXPRESSION")
+                                    backdropTick.intValue
+                                },
+                                fallbackColor = android.graphics.Color.TRANSPARENT,
+                            )
+                            MiniButtonsRow(
+                                modifier = Modifier.fillMaxSize(),
+                                isPlaying = playingState.value,
+                                primaryContainer = scheme.primary,
+                                primaryContent = scheme.onPrimary,
+                                secondaryContainer = secondaryContainer,
+                                secondaryContent = secondaryContent,
+                                tintAlpha = tintAlpha,
                                 appearance = appearance,
-                            ) {
-                                Icon(
-                                    imageVector = if (playingState.value) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                    contentDescription = if (playingState.value) "Pause" else "Play",
-                                )
-                            }
-                            GlassIconButton(
-                                onClick = { onNext.run() },
-                                size = GlassButtonSize.Small,
-                                containerColor = secondaryContainer,
-                                contentColor = scheme.onSurface,
-                                tintAlpha = secondaryTintAlpha,
-                                appearance = appearance,
-                            ) {
-                                Icon(Icons.Filled.SkipNext, contentDescription = "Next")
-                            }
-                            GlassIconButton(
-                                onClick = { onClose.run() },
-                                size = GlassButtonSize.Small,
-                                containerColor = secondaryContainer,
-                                contentColor = scheme.onSurface,
-                                tintAlpha = secondaryTintAlpha,
-                                appearance = appearance,
-                            ) {
-                                Icon(Icons.Filled.Close, contentDescription = "Close")
-                            }
+                                onPlayToggle = onPlayToggle,
+                                onNext = onNext,
+                                onClose = onClose,
+                            )
                         }
                     }
                 }
@@ -336,6 +334,61 @@ object MaterialGlassMediaControlsHost {
             ),
         )
         return MiniButtonsController(wrapper, composeView, playingState, backdropTick)
+    }
+
+    @Composable
+    private fun GlassScope.MiniButtonsRow(
+        modifier: Modifier,
+        isPlaying: Boolean,
+        primaryContainer: androidx.compose.ui.graphics.Color,
+        primaryContent: androidx.compose.ui.graphics.Color,
+        secondaryContainer: androidx.compose.ui.graphics.Color,
+        secondaryContent: androidx.compose.ui.graphics.Color,
+        tintAlpha: Float,
+        appearance: GlassAppearance,
+        onPlayToggle: TransportAction,
+        onNext: TransportAction,
+        onClose: TransportAction,
+    ) {
+        Row(
+            modifier = modifier,
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            GlassIconButton(
+                onClick = { onPlayToggle.run() },
+                size = GlassButtonSize.Small,
+                containerColor = primaryContainer,
+                contentColor = primaryContent,
+                tintAlpha = tintAlpha,
+                appearance = appearance,
+            ) {
+                Icon(
+                    imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    contentDescription = if (isPlaying) "Pause" else "Play",
+                )
+            }
+            GlassIconButton(
+                onClick = { onNext.run() },
+                size = GlassButtonSize.Small,
+                containerColor = secondaryContainer,
+                contentColor = secondaryContent,
+                tintAlpha = tintAlpha,
+                appearance = appearance,
+            ) {
+                Icon(Icons.Filled.SkipNext, contentDescription = "Next")
+            }
+            GlassIconButton(
+                onClick = { onClose.run() },
+                size = GlassButtonSize.Small,
+                containerColor = secondaryContainer,
+                contentColor = secondaryContent,
+                tintAlpha = tintAlpha,
+                appearance = appearance,
+            ) {
+                Icon(Icons.Filled.Close, contentDescription = "Close")
+            }
+        }
     }
 
     @JvmStatic

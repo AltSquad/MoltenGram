@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -50,12 +51,14 @@ import androidx.savedstate.findViewTreeSavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import app.exteraless.appearance.AppearanceConfig
 import com.google.android.material.color.utilities.Hct
+import dev.supergooey.materialglass.components.GlassSplitButtonDefaults
 import dev.supergooey.materialglass.glass.GlassAppearance
 import dev.supergooey.materialglass.glass.GlassScope
 import dev.supergooey.materialglass.glass.sizedFor
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.NotificationCenter
 import org.telegram.ui.ActionBar.Theme
+import org.telegram.ui.LaunchActivity
 import tw.nekomimi.nekogram.helpers.MonetHelper
 import kotlin.math.abs
 
@@ -70,49 +73,57 @@ private inline fun <reified T> Context.findOwner(): T? {
     return null
 }
 
+private inline fun <reified T> resolveComposeOwner(
+    host: View,
+    target: View,
+    crossinline treeLookup: (View) -> T?,
+): T? {
+    treeLookup(target)?.let { return it }
+    treeLookup(host)?.let { return it }
+    host.context?.findOwner<T>()?.let { return it }
+    target.context?.findOwner<T>()?.let { return it }
+    AndroidUtilities.findActivity(host.context)?.let { if (it is T) return it }
+    AndroidUtilities.findActivity(target.context)?.let { if (it is T) return it }
+    val launch = LaunchActivity.instance
+    if (launch != null && !launch.isDestroyed && launch is T) return launch
+    return null
+}
+
 /**
- * Ensures [host]'s view tree has a [LifecycleOwner] (plus [SavedStateRegistryOwner] and
- * [ViewModelStoreOwner] when available on the host [Context]) before creating or attaching a
- * [androidx.compose.ui.platform.ComposeView]. Prevents crashes inside non-Activity roots such as
- * `StoryRecorder$WindowView`, `PhotoViewer`, `StoryViewer`, or plain `Dialog`/`PopupWindow` trees.
+ * Ensures [host]'s view tree AND its current window root (`host.rootView`) have a [LifecycleOwner]
+ * (plus [SavedStateRegistryOwner] and [ViewModelStoreOwner] when available) before creating or
+ * attaching a [androidx.compose.ui.platform.ComposeView]. Prevents crashes inside non-Activity
+ * roots such as `StoryRecorder$WindowView`, `PhotoViewer`, `StoryViewer`, or plain
+ * `Dialog`/`PopupWindow` trees even when [host] already had owners attached prior to reparenting.
  */
 internal fun ensureComposeOwners(host: View): Boolean {
-    val target = host.rootView
+    val target = host.rootView ?: host
     val canAttachToTarget = target !== host || target is ViewGroup
-    val existingLifecycle = host.findViewTreeLifecycleOwner()
-    if (existingLifecycle != null) {
-        if (canAttachToTarget) {
-            if (host.findViewTreeSavedStateRegistryOwner() == null) {
-                host.context.findOwner<SavedStateRegistryOwner>()?.let {
-                    target.setViewTreeSavedStateRegistryOwner(it)
-                }
-            }
-            if (host.findViewTreeViewModelStoreOwner() == null) {
-                host.context.findOwner<ViewModelStoreOwner>()?.let {
-                    target.setViewTreeViewModelStoreOwner(it)
-                }
-            }
+
+    val lifecycleOwner = resolveComposeOwner<LifecycleOwner>(host, target) {
+        it.findViewTreeLifecycleOwner()
+    } ?: return false
+
+    val savedStateOwner = resolveComposeOwner<SavedStateRegistryOwner>(host, target) {
+        it.findViewTreeSavedStateRegistryOwner()
+    }
+    val viewModelStoreOwner = resolveComposeOwner<ViewModelStoreOwner>(host, target) {
+        it.findViewTreeViewModelStoreOwner()
+    }
+
+    if (canAttachToTarget) {
+        if (target.findViewTreeLifecycleOwner() == null) {
+            target.setViewTreeLifecycleOwner(lifecycleOwner)
         }
-        return true
-    }
-    val lifecycleOwner = host.context.findOwner<LifecycleOwner>() ?: return false
-    if (!canAttachToTarget) {
-        return false
-    }
-    if (target.findViewTreeLifecycleOwner() == null) {
-        target.setViewTreeLifecycleOwner(lifecycleOwner)
-    }
-    if (target.findViewTreeSavedStateRegistryOwner() == null) {
-        host.context.findOwner<SavedStateRegistryOwner>()?.let {
-            target.setViewTreeSavedStateRegistryOwner(it)
+        if (savedStateOwner != null && target.findViewTreeSavedStateRegistryOwner() == null) {
+            target.setViewTreeSavedStateRegistryOwner(savedStateOwner)
+        }
+        if (viewModelStoreOwner != null && target.findViewTreeViewModelStoreOwner() == null) {
+            target.setViewTreeViewModelStoreOwner(viewModelStoreOwner)
         }
     }
-    if (target.findViewTreeViewModelStoreOwner() == null) {
-        host.context.findOwner<ViewModelStoreOwner>()?.let {
-            target.setViewTreeViewModelStoreOwner(it)
-        }
-    }
-    return target.findViewTreeLifecycleOwner() != null
+
+    return host.findViewTreeLifecycleOwner() != null && target.findViewTreeLifecycleOwner() != null
 }
 
 /**
@@ -174,6 +185,11 @@ internal class TouchLockFrameLayout(
         return super.dispatchTouchEvent(ev)
     }
 
+    override fun onAttachedToWindow() {
+        ensureComposeOwners(this)
+        super.onAttachedToWindow()
+    }
+
     override fun dispatchDraw(canvas: Canvas) {
         if (GlassCaptureGuard.isCapturing) return
         super.dispatchDraw(canvas)
@@ -187,9 +203,14 @@ internal class TouchLockFrameLayout(
 
 /**
  * Lightweight wrapper that skips drawing nested Compose glass hosts while a backdrop capture is
- * active on the current thread.
+ * active on the current thread and ensures Compose view-tree owners on the window root before attach.
  */
-internal class GlassGuardFrameLayout(context: Context) : FrameLayout(context) {
+internal open class GlassGuardFrameLayout(context: Context) : FrameLayout(context) {
+    override fun onAttachedToWindow() {
+        ensureComposeOwners(this)
+        super.onAttachedToWindow()
+    }
+
     override fun dispatchDraw(canvas: Canvas) {
         if (GlassCaptureGuard.isCapturing) return
         super.dispatchDraw(canvas)
@@ -319,38 +340,62 @@ internal fun rememberGlassConfigVersion(): Int {
 }
 
 internal fun currentGlassAppearance(height: Dp, isSwitch: Boolean = false): GlassAppearance {
-    val base = GlassAppearance().sizedFor(height)
-    val bevelScale = LiquidGlassConfig.materialGlassBevelScale().coerceIn(0.45f, 1.75f)
-    val strength = LiquidGlassConfig.materialGlassStrength().coerceIn(0f, 200f)
-    val aberration = LiquidGlassConfig.materialGlassAberration().coerceIn(0f, 64f)
-    val blurDp = LiquidGlassConfig.materialGlassBlurDp().coerceIn(0f, 12f).dp
-    val rimNorm = LiquidGlassConfig.glassRim.coerceIn(0, 100) / 100f
-    val shadeNorm = LiquidGlassConfig.glassHighlight.coerceIn(0, 100) / 100f
+    val base = (if (isSwitch) GlassSplitButtonDefaults.Appearance else GlassAppearance()).sizedFor(height)
+    val bevelScale = LiquidGlassConfig.materialGlassBevelScale().coerceIn(0.4f, 2.0f)
+    val refractionScale = (LiquidGlassConfig.glassRefraction.coerceIn(0, 300) / 85f).coerceIn(0f, 2.4f)
+    val dispersionScale = (LiquidGlassConfig.glassDispersion.coerceIn(0, 100) / 38f).coerceIn(0f, 2.5f)
+    val blurDp = LiquidGlassConfig.materialGlassBlurDp().coerceIn(0f, 14f).dp
+    val rimScale = LiquidGlassConfig.materialGlassRimScale().coerceIn(0f, 1.5f)
+    val rimCap = rimScale.coerceAtMost(1.25f)
+    val minBevel = minOf(base.bevelWidth, 2.dp)
+    val maxBevel = maxOf(base.bevelWidth, height * 0.45f)
+    val maxExtrusion = maxOf(base.extrusion, 12.dp)
     return base.copy(
-        bevelWidth = (base.bevelWidth * bevelScale).coerceIn(3.dp, height * 0.45f),
-        extrusion = (base.extrusion * bevelScale).coerceIn(1.5.dp, 10.dp),
-        strength = if (isSwitch) (strength * 0.55f).coerceIn(0f, 110f) else strength,
-        aberration = if (isSwitch) (aberration * 0.35f).coerceIn(0f, 24f) else aberration,
-        blurRadius = if (isSwitch) (blurDp * 0.5f) else blurDp,
-        rimStrength = if (isSwitch) rimNorm * 1.5f else rimNorm * 1.25f,
-        rimFloor = if (rimNorm > 0f) 0.15f else 0f,
-        shadeStrength = shadeNorm * 0.45f,
+        bevelWidth = (base.bevelWidth * bevelScale).coerceIn(minBevel, maxBevel),
+        extrusion = (base.extrusion * bevelScale).coerceIn(1.dp, maxExtrusion),
+        strength = (base.strength * refractionScale).coerceIn(0f, 240f),
+        aberration = (base.aberration * dispersionScale).coerceIn(0f, 80f),
+        blurRadius = blurDp,
+        rimStrength = rimScale,
+        rimFloor = if (rimScale > 0.001f) 0.15f * rimCap else 0f,
+        shadeStrength = 0.45f * rimCap,
     )
 }
 
-internal fun currentGlassTintAlpha(): Float {
-    val t = LiquidGlassConfig.glassOpacity.coerceIn(0, 100) / 100f
-    return (0.14f + t * 0.64f).coerceIn(0.14f, 0.78f)
+internal fun currentGlassTintAlpha(showcaseDefault: Float = 0.75f): Float {
+    val opacity = LiquidGlassConfig.glassOpacity.coerceIn(0, 100)
+    val factor = if (opacity <= 38) {
+        0.50f + 0.50f * (opacity / 38f)
+    } else {
+        1.0f + 0.25f * ((opacity - 38) / 62f)
+    }
+    return (showcaseDefault * factor).coerceIn(0.32f, 0.92f)
 }
 
 internal fun currentGlassSurfaceTint(dark: Boolean, scheme: ColorScheme): Color {
-    val base = if (dark) scheme.surfaceContainerHigh else Color.White
+    val base = scheme.primaryContainer
     val tintColor = SolegramGlass.tintColor(null)
     if (tintColor != 0 && LiquidGlassConfig.glassTintAmount > 0) {
         val amount = (LiquidGlassConfig.glassTintAmount / 60f).coerceIn(0.18f, 0.85f)
         return lerp(base, Color(tintColor or 0xFF000000.toInt()), amount)
     }
     return base
+}
+
+internal fun currentGlassSurfaceContentColor(scheme: ColorScheme, containerColor: Color): Color {
+    val tintColor = SolegramGlass.tintColor(null)
+    if (tintColor != 0 && LiquidGlassConfig.glassTintAmount > 0) {
+        return if (containerColor.luminance() > 0.40f) Color(0xFF141416) else Color.White
+    }
+    return scheme.onPrimaryContainer
+}
+
+private fun resolveTelegramAccentColor(): Int {
+    var accent = Theme.getColor(Theme.key_featuredStickers_addButton)
+    if (accent == 0) accent = Theme.getColor(Theme.key_chats_actionBackground)
+    if (accent == 0) accent = Theme.getColor(Theme.key_switchTrackChecked)
+    if (accent == 0) accent = Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4)
+    return accent
 }
 
 @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
@@ -362,14 +407,41 @@ internal fun MoltenMaterialGlassTheme(
 ) {
     val context = LocalContext.current
     val dark = Theme.isCurrentThemeDark()
-    val useMonet = MonetHelper.useMonetMd3Colors()
-    val accentInt = Theme.getColor(Theme.key_featuredStickers_addButton)
-    val colorScheme = remember(version, dark, useMonet, accentInt, context) {
+    val activeTheme = Theme.getActiveTheme()
+    val useMonet = activeTheme != null && activeTheme.isMonet()
+    val monetPaletteStyle = if (useMonet) AppearanceConfig.monetPaletteStyle() else AppearanceConfig.MONET_PALETTE_FIDELITY
+    val monetContrast = if (useMonet) AppearanceConfig.monetContrastLevel() else AppearanceConfig.MONET_CONTRAST_STANDARD
+    val customMonetSeed = if (useMonet) MonetHelper.getCustomSeedColor() else 0
+    val accentInt = resolveTelegramAccentColor()
+    val colorScheme = remember(version, dark, useMonet, monetPaletteStyle, monetContrast, customMonetSeed, accentInt, context) {
         if (useMonet) {
-            if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            val useCustomScheme = monetPaletteStyle != AppearanceConfig.MONET_PALETTE_FOLLOW_THEME ||
+                monetContrast != AppearanceConfig.MONET_CONTRAST_STANDARD ||
+                (customMonetSeed and 0xFFFFFF) != 0
+            if (useCustomScheme) {
+                val effectiveStyle = if (monetPaletteStyle == AppearanceConfig.MONET_PALETTE_FOLLOW_THEME) {
+                    AppearanceConfig.MONET_PALETTE_TONAL_SPOT
+                } else {
+                    monetPaletteStyle
+                }
+                val seed = Color(MonetHelper.getSystemMonetSeed() or 0xFF000000.toInt())
+                buildMoltenColorScheme(
+                    seed = seed,
+                    dark = dark,
+                    paletteStyle = effectiveStyle,
+                    contrastLevel = AppearanceConfig.monetContrastLevelDouble(),
+                )
+            } else {
+                if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            }
         } else {
             val seed = if (accentInt != 0) Color(accentInt or 0xFF000000.toInt()) else Color(0xFF4CAF50)
-            buildMoltenColorScheme(seed, dark)
+            buildMoltenColorScheme(
+                seed = seed,
+                dark = dark,
+                paletteStyle = AppearanceConfig.MONET_PALETTE_FIDELITY,
+                contrastLevel = 0.0,
+            )
         }
     }
     MaterialExpressiveTheme(
@@ -383,12 +455,17 @@ internal fun MoltenMaterialGlassTheme(
     }
 }
 
-private fun buildMoltenColorScheme(seed: Color, dark: Boolean): ColorScheme {
+private fun buildMoltenColorScheme(
+    seed: Color,
+    dark: Boolean,
+    paletteStyle: Int = AppearanceConfig.MONET_PALETTE_FIDELITY,
+    contrastLevel: Double = 0.0,
+): ColorScheme {
     val s = AppearanceConfig.createDynamicScheme(
-        AppearanceConfig.MONET_PALETTE_EXPRESSIVE,
+        paletteStyle,
         Hct.fromInt(seed.toArgb() or 0xFF000000.toInt()),
         dark,
-        0.0,
+        contrastLevel,
     )
     return if (dark) {
         darkColorScheme(

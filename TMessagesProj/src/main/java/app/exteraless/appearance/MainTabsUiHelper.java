@@ -81,6 +81,10 @@ public final class MainTabsUiHelper {
 
     /** M3 — 64dp (при Liquid Glass — с плавающими отступами), иначе высота из MainTabsHelper. */
     public static int getTabsViewHeightDp() {
+        if (Build.VERSION.SDK_INT >= 34 && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()) {
+            // GlassHorizontalFloatingToolbar ContainerHeight = 80dp + 6dp bottom margin inside MainTabsActivity.
+            return 80 + 6;
+        }
         if (isExpressiveToolbar()) {
             return EXPRESSIVE_TOOLBAR_HEIGHT_DP + EXPRESSIVE_TOOLBAR_BOTTOM_MARGIN_DP + 8;
         }

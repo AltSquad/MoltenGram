@@ -1,6 +1,7 @@
 package app.exteraless.glass
 
 import android.os.Build
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -10,12 +11,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.dp
@@ -36,7 +37,13 @@ object MaterialGlassSearchHost {
 
     const val TAG = "MG_COMPOSE_SEARCH"
 
-    private val backdropTicks = WeakHashMap<View, MutableIntState>()
+    private class StateHolder(initialBackdropRoot: View?) {
+        val backdropTick: MutableIntState = mutableIntStateOf(0)
+        val backdropRoot: MutableState<View?> = mutableStateOf(initialBackdropRoot)
+        var lastTickMs: Long = 0L
+    }
+
+    private val states = WeakHashMap<View, StateHolder>()
 
     fun interface TextCallback {
         fun onText(text: String)
@@ -77,6 +84,8 @@ object MaterialGlassSearchHost {
             return false
         }
         val host = existing ?: createHost(field, backdropRoot)
+        val state = states.getOrPut(host) { StateHolder(backdropRoot) }
+        state.backdropRoot.value = backdropRoot
         host.visibility = View.VISIBLE
         invalidateBackdrop(field)
         return true
@@ -85,8 +94,12 @@ object MaterialGlassSearchHost {
     @JvmStatic
     fun invalidateBackdrop(field: FrameLayout) {
         val host = findHost(field) ?: return
-        val tick = backdropTicks[host] ?: return
-        tick.intValue = if (tick.intValue == Int.MAX_VALUE) 0 else tick.intValue + 1
+        val state = states[host] ?: return
+        val now = SystemClock.uptimeMillis()
+        if (now - state.lastTickMs >= 16L) {
+            state.lastTickMs = now
+            state.backdropTick.intValue = if (state.backdropTick.intValue == Int.MAX_VALUE) 0 else state.backdropTick.intValue + 1
+        }
         (host as? ViewGroup)?.getChildAt(0)?.invalidate()
         host.invalidate()
     }
@@ -111,10 +124,10 @@ object MaterialGlassSearchHost {
 
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     private fun createHost(field: FrameLayout, backdropRoot: View?): View {
-        val backdropTick = mutableIntStateOf(0)
+        val state = StateHolder(backdropRoot)
         val wrapper = GlassGuardFrameLayout(field.context).apply {
             tag = TAG
-            backdropTicks[this] = backdropTick
+            states[this] = state
             clipChildren = false
             clipToPadding = false
             elevation = 0f
@@ -136,22 +149,16 @@ object MaterialGlassSearchHost {
                     val dark = remember(version) { Theme.isCurrentThemeDark() }
                     val scheme = MaterialTheme.colorScheme
                     val appearance = remember(version) {
-                        currentGlassAppearance(40.dp)
+                        currentGlassAppearance(40.dp, isSwitch = true)
                     }
                     val tintAlpha = remember(version) {
-                        currentGlassTintAlpha()
+                        currentGlassTintAlpha(0.80f)
                     }
                     val surfaceTint = remember(version, dark, scheme) {
-                        val raw = currentGlassSurfaceTint(dark, scheme)
-                        if (dark) {
-                            raw
-                        } else if (SolegramGlass.tintColor(null) != 0 && LiquidGlassConfig.glassTintAmount > 0) {
-                            raw
-                        } else {
-                            lerp(Color.White, scheme.surfaceContainerHighest, 0.30f)
-                        }
+                        currentGlassSurfaceTint(dark, scheme)
                     }
-                    if (backdropRoot == null) {
+                    val activeBackdropRoot = state.backdropRoot.value
+                    if (activeBackdropRoot == null) {
                         InlineGlass {
                             Box(
                                 modifier = Modifier
@@ -170,10 +177,10 @@ object MaterialGlassSearchHost {
                         ) {
                             GlassCapturedBackdrop(
                                 hostView = this@apply,
-                                backdropRoot = backdropRoot,
+                                backdropRoot = activeBackdropRoot,
                                 modifier = Modifier.drawBehind {
                                     @Suppress("UNUSED_EXPRESSION")
-                                    backdropTick.intValue
+                                    state.backdropTick.intValue
                                 },
                             )
                             Box(

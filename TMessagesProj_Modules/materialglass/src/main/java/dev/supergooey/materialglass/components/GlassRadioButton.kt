@@ -154,6 +154,7 @@ fun GlassScope.GlassRadioButton(
             )
     }
     val beadColor = if (enabled) colors.beadColor.fade(d.BeadAlpha) else colors.disabledBeadColor
+    val beadAppearance = remember(appearance) { scaledRadioBeadAppearance(appearance) }
     Box(
         modifier = modifier
             .then(input)
@@ -163,13 +164,7 @@ fun GlassScope.GlassRadioButton(
         Box(
             Modifier
                 .requiredSize(d.BeadSize)
-                .inlineGlass(
-                    d.BeadAppearance.copy(
-                        rimStrength = appearance.rimStrength,
-                        rimFloor = appearance.rimFloor,
-                        shadeStrength = appearance.shadeStrength,
-                    ),
-                ) {
+                .inlineGlass(beadAppearance) {
                     corners = GlassCorners(d.BeadSize / 2)
                     scale = chosen.value.coerceAtLeast(0f) * press.scale
                     tint = beadColor
@@ -224,6 +219,7 @@ fun GlassScope.GlassRadioGroup(
     // The row under the finger while sweeping, so its ring is the pressed one.
     var held by remember { mutableIntStateOf(-1) }
     val beadColor = if (enabled) colors.beadColor.fade(d.BeadAlpha) else colors.disabledBeadColor
+    val beadAppearance = remember(appearance) { scaledRadioBeadAppearance(appearance) }
 
     Layout(
         modifier = modifier
@@ -284,7 +280,7 @@ fun GlassScope.GlassRadioGroup(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .glass(appearance = d.BeadAppearance) {
+                    .glass(appearance = beadAppearance) {
                         corners = GlassCorners(d.BeadSize / 2)
                         scale = shown.value.coerceAtLeast(0f)
                         tint = beadColor
@@ -376,6 +372,26 @@ private fun Modifier.radioRing(
                 }
             }
     }
+}
+
+private fun scaledRadioBeadAppearance(appearance: GlassAppearance): GlassAppearance {
+    val d = GlassRadioDefaults
+    val base = d.Appearance
+    val bevelScale = if (base.bevelWidth.value > 0f) appearance.bevelWidth.value / base.bevelWidth.value else 1f
+    val extrusionScale = if (base.extrusion.value > 0f) appearance.extrusion.value / base.extrusion.value else 1f
+    val strengthScale = if (base.strength > 0f) appearance.strength / base.strength else 1f
+    val aberrationScale = if (base.aberration > 0f) appearance.aberration / base.aberration else 1f
+    val blurScale = if (base.blurRadius.value > 0f) appearance.blurRadius.value / base.blurRadius.value else 1f
+    return d.BeadAppearance.copy(
+        bevelWidth = d.BeadAppearance.bevelWidth * bevelScale,
+        extrusion = d.BeadAppearance.extrusion * extrusionScale,
+        strength = d.BeadAppearance.strength * strengthScale,
+        aberration = d.BeadAppearance.aberration * aberrationScale,
+        blurRadius = if (base.blurRadius.value > 0f) d.BeadAppearance.blurRadius * blurScale else appearance.blurRadius,
+        rimStrength = appearance.rimStrength,
+        rimFloor = appearance.rimFloor,
+        shadeStrength = appearance.shadeStrength,
+    )
 }
 
 /** The value at a fractional [index], carrying on in a straight line past either end. */

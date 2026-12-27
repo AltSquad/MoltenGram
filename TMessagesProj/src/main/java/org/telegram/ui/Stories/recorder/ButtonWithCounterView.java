@@ -470,6 +470,7 @@ public class ButtonWithCounterView extends FrameLayout implements Loadable, Them
         lastCount = count;
         countAlpha = count != 0 || showZero ? 1f : 0f;
         countText.setText(LocaleController.formatNumber(count, ' '), animated);
+        syncMaterialGlassButton();
         invalidate();
     }
 
@@ -481,6 +482,7 @@ public class ButtonWithCounterView extends FrameLayout implements Loadable, Them
         lastCount = -1;
         countAlpha = !TextUtils.isEmpty(count) || showZero ? 1f : 0f;
         countText.setText(count, animated);
+        syncMaterialGlassButton();
         invalidate();
     }
 
@@ -509,8 +511,14 @@ public class ButtonWithCounterView extends FrameLayout implements Loadable, Them
 
     private boolean composeGlassHiddenLegacyBg;
 
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        syncMaterialGlassButton();
+    }
+
     private void syncMaterialGlassButton() {
-        final boolean allowed = !loading && !flickeringLoading && lastCount <= 0 && !withCounterIcon && !customBackgroundColor && !useWrapContent && !wrapWidth;
+        final boolean allowed = !loading && !flickeringLoading && lastCount <= 0 && countAlpha <= 0f && !withCounterIcon && !customBackgroundColor && !useWrapContent && !wrapWidth;
         final boolean active = app.exteraless.glass.MaterialGlassButtonHost.sync(
                 this,
                 text != null ? text.getText() : null,

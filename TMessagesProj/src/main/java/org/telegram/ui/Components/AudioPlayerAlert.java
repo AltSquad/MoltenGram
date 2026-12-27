@@ -605,6 +605,9 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                 if (blurredView.getTag() != null) {
                     bigAlbumConver.setImageBitmap(b);
                 }
+                if (composeMediaControls != null) {
+                    composeMediaControls.invalidateBackdrop();
+                }
             }
         };
         playerLayout.addView(coverContainer, LayoutHelper.createFrame(44, 44, Gravity.TOP | Gravity.RIGHT, 0, 20, 20, 0));
@@ -1220,7 +1223,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         if (Build.VERSION.SDK_INT >= 34 && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()) {
             composeMediaControls = app.exteraless.glass.MaterialGlassMediaControlsHost.createTransportController(
                     playerLayout,
-                    null,
+                    playerLayout,
                     play -> {
                         MessageObject mo = MediaController.getInstance().getPlayingMessageObject();
                         if (mo == null || MediaController.getInstance().isDownloadingCurrentMessage()) {
@@ -1245,11 +1248,15 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                 View composeView = composeMediaControls.getView();
                 composeView.setElevation(0f);
                 composeView.setOutlineProvider(null);
+                if (composeView instanceof ViewGroup) {
+                    ((ViewGroup) composeView).setClipChildren(false);
+                    ((ViewGroup) composeView).setClipToPadding(false);
+                }
                 int bottomIdx = playerLayout.indexOfChild(bottomView);
                 playerLayout.addView(
                         composeView,
                         bottomIdx >= 0 ? bottomIdx : playerLayout.getChildCount(),
-                        LayoutHelper.createFrame(296, 112, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 88, 0, 0)
+                        LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 136, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 76, 0, 0)
                 );
             }
         }
@@ -2462,11 +2469,17 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             if (MediaController.getInstance().isMessagePaused()) {
                 playPauseDrawable.setPause(false);
                 playButton.setContentDescription(LocaleController.getString(R.string.AccActionPlay));
-                if (composeMediaControls != null) composeMediaControls.updatePlaying(false);
+                if (composeMediaControls != null) {
+                    composeMediaControls.updatePlaying(false);
+                    composeMediaControls.invalidateBackdrop();
+                }
             } else {
                 playPauseDrawable.setPause(true);
                 playButton.setContentDescription(LocaleController.getString(R.string.AccActionPause));
-                if (composeMediaControls != null) composeMediaControls.updatePlaying(true);
+                if (composeMediaControls != null) {
+                    composeMediaControls.updatePlaying(true);
+                    composeMediaControls.invalidateBackdrop();
+                }
             }
             String title = messageObject.getMusicTitle();
             String author = messageObject.getMusicAuthor();
@@ -2527,6 +2540,9 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                 imageView.setImageDrawable(null);
             }
             imageView.invalidate();
+        }
+        if (composeMediaControls != null) {
+            composeMediaControls.invalidateBackdrop();
         }
     }
 

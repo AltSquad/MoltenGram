@@ -1,6 +1,7 @@
 package app.exteraless.glass
 
 import android.os.Build
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -21,6 +22,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
@@ -29,8 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
@@ -45,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.supergooey.materialglass.components.GlassChipDefaults
 import dev.supergooey.materialglass.components.GlassFilterChip
+import dev.supergooey.materialglass.glass.GlassScope
 import dev.supergooey.materialglass.glass.InlineGlass
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.ui.ActionBar.Theme
@@ -71,6 +73,9 @@ object MaterialGlassFilterChipsHost {
     private class StateHolder {
         val entries: MutableState<List<ChipEntry>> = mutableStateOf(emptyList())
         val selectedId: MutableIntState = mutableIntStateOf(-1)
+        val backdropRoot: MutableState<View?> = mutableStateOf(null)
+        val backdropTick: MutableIntState = mutableIntStateOf(0)
+        var lastTickMs: Long = 0L
         var onSelect: ((Int, Int) -> Unit)? = null
         var onLongSelect: ((Int, Int, IntArray) -> Unit)? = null
     }
@@ -107,6 +112,7 @@ object MaterialGlassFilterChipsHost {
         allowed: Boolean,
         listener: ChipSelectListener?,
         longPressListener: ChipLongPressListener? = null,
+        backdropRoot: View? = null,
     ): Boolean {
         val composeEnabled = LiquidGlassConfig.isMaterialGlassComposeEnabled()
             && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
@@ -120,6 +126,7 @@ object MaterialGlassFilterChipsHost {
         val state = states.getOrPut(wrapper) { StateHolder() }
         state.entries.value = list
         state.selectedId.intValue = selectedId
+        state.backdropRoot.value = backdropRoot
         state.onSelect = if (listener != null) {
             { pos, id -> listener.onSelect(pos, id) }
         } else {
@@ -135,13 +142,32 @@ object MaterialGlassFilterChipsHost {
         return true
     }
 
+    @JvmStatic
+    fun invalidateBackdrop(host: FrameLayout) {
+        val wrapper = findHost(host) ?: return
+        val state = states[wrapper] ?: return
+        val now = SystemClock.uptimeMillis()
+        if (now - state.lastTickMs >= 16L) {
+            state.lastTickMs = now
+            state.backdropTick.intValue = if (state.backdropTick.intValue == Int.MAX_VALUE) 0 else state.backdropTick.intValue + 1
+        }
+        (wrapper as? ViewGroup)?.getChildAt(0)?.invalidate()
+        wrapper.invalidate()
+    }
+
     private fun ensureSizedToParent(parent: ViewGroup, wrapper: View) {
-        val pw = parent.width
-        val ph = parent.height
-        if (pw <= 0 || ph <= 0) {
+        val left = parent.paddingLeft
+        val pw = (parent.width - parent.paddingLeft - parent.paddingRight).coerceAtLeast(0)
+        val availH = (parent.height - parent.paddingTop - parent.paddingBottom).coerceAtLeast(0)
+        if (pw <= 0 || parent.height <= 0) {
             return
         }
-        if (wrapper.width != pw
+        val minTouchH = AndroidUtilities.dp(48f)
+        val ph = maxOf(availH, minTouchH).coerceAtMost(parent.height)
+        val top = (parent.paddingTop + (availH - ph) / 2).coerceIn(0, (parent.height - ph).coerceAtLeast(0))
+        if (wrapper.left != left
+            || wrapper.top != top
+            || wrapper.width != pw
             || wrapper.height != ph
             || wrapper.measuredWidth != pw
             || wrapper.measuredHeight != ph
@@ -164,7 +190,7 @@ object MaterialGlassFilterChipsHost {
                 View.MeasureSpec.makeMeasureSpec(pw, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(ph, View.MeasureSpec.EXACTLY),
             )
-            wrapper.layout(0, 0, pw, ph)
+            wrapper.layout(left, top, left + pw, top + ph)
         }
     }
 
@@ -209,27 +235,23 @@ object MaterialGlassFilterChipsHost {
                         currentGlassAppearance(GlassChipDefaults.Height, isSwitch = true)
                     }
                     val tintAlpha = remember(version) {
-                        currentGlassTintAlpha()
+                        currentGlassTintAlpha(GlassChipDefaults.TintAlpha)
                     }
-                    val surfaceTint = remember(version, dark, scheme) {
-                        val raw = currentGlassSurfaceTint(dark, scheme)
-                        if (dark) {
-                            raw
-                        } else if (SolegramGlass.tintColor(null) != 0 && LiquidGlassConfig.glassTintAmount > 0) {
-                            raw
-                        } else {
-                            // Neutral frosted glass in light mode (avoids tinted primaryContainer wash)
-                            lerp(Color.White, scheme.surfaceContainerHighest, 0.35f)
-                        }
+                    val containerColor = remember(version, dark, scheme) {
+                        currentGlassSurfaceTint(dark, scheme)
+                    }
+                    val contentColor = remember(version, scheme, containerColor) {
+                        currentGlassSurfaceContentColor(scheme, containerColor)
                     }
                     val chipColors = GlassChipDefaults.colors(
-                        containerColor = surfaceTint,
-                        contentColor = scheme.onSurface,
+                        containerColor = containerColor,
+                        contentColor = contentColor,
                         selectedContainerColor = scheme.primary,
                         selectedContentColor = scheme.onPrimary,
                     )
                     val items = state.entries.value
                     val activeId = state.selectedId.intValue
+                    val activeBackdropRoot = state.backdropRoot.value
                     val listState = rememberLazyListState()
                     val haptics = LocalHapticFeedback.current
                     LaunchedEffect(activeId, items) {
@@ -241,7 +263,7 @@ object MaterialGlassFilterChipsHost {
                             }
                         }
                     }
-                    InlineGlass {
+                    val chipRow: @Composable GlassScope.() -> Unit = {
                         LazyRow(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
@@ -349,12 +371,43 @@ object MaterialGlassFilterChipsHost {
                             }
                         }
                     }
+                    if (activeBackdropRoot == null) {
+                        InlineGlass {
+                            chipRow()
+                        }
+                    } else {
+                        GlassScope(
+                            modifier = Modifier.fillMaxSize(),
+                            appearance = appearance,
+                            drawBackdropToScreen = false,
+                        ) {
+                            GlassCapturedBackdrop(
+                                hostView = this@apply,
+                                backdropRoot = activeBackdropRoot,
+                                modifier = Modifier.drawBehind {
+                                    @Suppress("UNUSED_EXPRESSION")
+                                    state.backdropTick.intValue
+                                },
+                            )
+                            chipRow()
+                        }
+                    }
                 }
             }
         }
         wrapper.addView(composeView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER))
+        val parentLayoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (wrapper.isAttachedToWindow && wrapper.visibility == View.VISIBLE) {
+                wrapper.post {
+                    if (wrapper.isAttachedToWindow && wrapper.visibility == View.VISIBLE) {
+                        ensureSizedToParent(parent, wrapper)
+                    }
+                }
+            }
+        }
         composeView.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {
+                parent.addOnLayoutChangeListener(parentLayoutListener)
                 v.post {
                     if (v.isAttachedToWindow && wrapper.visibility == View.VISIBLE) {
                         ensureSizedToParent(parent, wrapper)
@@ -362,7 +415,9 @@ object MaterialGlassFilterChipsHost {
                 }
             }
 
-            override fun onViewDetachedFromWindow(v: View) = Unit
+            override fun onViewDetachedFromWindow(v: View) {
+                parent.removeOnLayoutChangeListener(parentLayoutListener)
+            }
         })
         parent.addView(wrapper, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER))
         return wrapper

@@ -28,7 +28,7 @@ public final class LiquidGlassConfig {
 
     private static final String PREFIX = "MG_";
     private static final String KEY_DEFAULTS_VERSION = PREFIX + "glassDefaultsVersion";
-    private static final int GLASS_DEFAULTS_VERSION = 5;
+    private static final int GLASS_DEFAULTS_VERSION = 6;
 
     public static volatile int version = 1;
 
@@ -67,6 +67,7 @@ public final class LiquidGlassConfig {
     public static int glassIndex = 150;
     public static int glassDispersion = 38;
     public static int glassRim = 0;
+    public static int materialGlassRim = 100;
     public static int glassOpacity = 38;
     public static int glassBlur = 44;
     public static int glassHighlight = 0;
@@ -85,7 +86,7 @@ public final class LiquidGlassConfig {
     public static boolean glassMiniPlayer = false;
     public static boolean glassMessages = false;
     public static boolean glassMainHeader = false;
-    public static boolean glassFolders = false;
+    public static boolean glassFolders = true;
 
     static {
         init();
@@ -121,6 +122,15 @@ public final class LiquidGlassConfig {
                         editor.putBoolean(PREFIX + "glassShadow", false);
                         editor.putBoolean(PREFIX + "glassPreviewLook", false);
                     }
+                    if (savedVer < 6) {
+                        editor.putInt(PREFIX + "materialGlassRim", 100);
+                        if (savedVer < 4 || p.getInt(PREFIX + "glassBlur", 44) == 0) {
+                            editor.putInt(PREFIX + "glassBlur", 44);
+                        }
+                        if (p.getBoolean(PREFIX + "materialGlassCompose", false)) {
+                            editor.putBoolean(PREFIX + "glassFolders", true);
+                        }
+                    }
                 }
                 editor.putInt(KEY_DEFAULTS_VERSION, GLASS_DEFAULTS_VERSION).commit();
             }
@@ -143,6 +153,7 @@ public final class LiquidGlassConfig {
         glassIndex = p.getInt(PREFIX + "glassIndex", 150);
         glassDispersion = p.getInt(PREFIX + "glassDispersion", 38);
         glassRim = p.getInt(PREFIX + "glassRim", 0);
+        materialGlassRim = p.getInt(PREFIX + "materialGlassRim", 100);
         glassOpacity = p.getInt(PREFIX + "glassOpacity", 38);
         glassBlur = p.getInt(PREFIX + "glassBlur", 44);
         glassHighlight = p.getInt(PREFIX + "glassHighlight", 0);
@@ -161,7 +172,7 @@ public final class LiquidGlassConfig {
         glassMiniPlayer = p.getBoolean(PREFIX + "glassMiniPlayer", false);
         glassMessages = p.getBoolean(PREFIX + "glassMessages", false);
         glassMainHeader = p.getBoolean(PREFIX + "glassMainHeader", false);
-        glassFolders = p.getBoolean(PREFIX + "glassFolders", false);
+        glassFolders = p.getBoolean(PREFIX + "glassFolders", true);
     }
 
     private static void writeGlassDefaults(SharedPreferences.Editor editor) {
@@ -173,6 +184,7 @@ public final class LiquidGlassConfig {
             .putInt(PREFIX + "glassIndex", 150)
             .putInt(PREFIX + "glassDispersion", 38)
             .putInt(PREFIX + "glassRim", 0)
+            .putInt(PREFIX + "materialGlassRim", 100)
             .putInt(PREFIX + "glassOpacity", 38)
             .putInt(PREFIX + "glassBlur", 44)
             .putInt(PREFIX + "glassHighlight", 0)
@@ -191,7 +203,7 @@ public final class LiquidGlassConfig {
             .putBoolean(PREFIX + "glassMiniPlayer", false)
             .putBoolean(PREFIX + "glassMessages", false)
             .putBoolean(PREFIX + "glassMainHeader", false)
-            .putBoolean(PREFIX + "glassFolders", false);
+            .putBoolean(PREFIX + "glassFolders", true);
     }
 
     private static final Runnable postThemeChangedRunnable = () -> {
@@ -237,7 +249,6 @@ public final class LiquidGlassConfig {
                 .putInt(PREFIX + "glassRefraction", refraction)
                 .putInt(PREFIX + "glassThickness", thickness)
                 .putInt(PREFIX + "glassDispersion", dispersion)
-                .putInt(PREFIX + "glassRim", 0)
                 .putBoolean(PREFIX + "glassShadow", false)
                 .putBoolean(PREFIX + "glassPreviewLook", false)
                 .apply();
@@ -264,6 +275,10 @@ public final class LiquidGlassConfig {
 
     public static float materialGlassBevelScale() {
         return Math.max(0.4f, Math.min(2.0f, glassThickness / 100f));
+    }
+
+    public static float materialGlassRimScale() {
+        return Math.max(0f, Math.min(1.5f, materialGlassRim / 100f));
     }
 
     public static void putBoolean(String key, boolean value) {
@@ -360,6 +375,7 @@ public final class LiquidGlassConfig {
                 .putInt(PREFIX + "glassIndex", 150)
                 .putInt(PREFIX + "glassDispersion", 38)
                 .putInt(PREFIX + "glassRim", 0)
+                .putInt(PREFIX + "materialGlassRim", 100)
                 .putInt(PREFIX + "glassOpacity", 38)
                 .putInt(PREFIX + "glassBlur", 44)
                 .putInt(PREFIX + "glassHighlight", 0)

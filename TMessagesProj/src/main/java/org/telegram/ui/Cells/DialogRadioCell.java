@@ -173,6 +173,7 @@ public class DialogRadioCell extends FrameLayout {
     }
 
    public void setEnabled(boolean value, ArrayList<Animator> animators) {
+        super.setEnabled(value);
         if (animators != null) {
             animators.add(ObjectAnimator.ofFloat(textView, "alpha", value ? 1.0f : 0.5f));
             animators.add(ObjectAnimator.ofFloat(valueTextView, "alpha", value ? 1.0f : 0.5f));
@@ -182,6 +183,7 @@ public class DialogRadioCell extends FrameLayout {
             valueTextView.setAlpha(value ? 1.0f : 0.5f);
             radioButton.setAlpha(value ? 1.0f : 0.5f);
         }
+        app.exteraless.glass.MaterialGlassRadioHost.syncEnabled(this, value);
     }
 
     @Override

@@ -293,18 +293,22 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
                 }
         );
 
+        final boolean composeRim = LiquidGlassConfig.isMaterialGlassComposeEnabled();
         rimSlider = new IconSliderCell(
                 context,
                 getString(R.string.SG_GlassOptRim),
                 AppleGlyphView.GLYPH_RIM_OFF,
                 AppleGlyphView.GLYPH_RIM_ON,
                 0,
-                100,
-                Math.max(LiquidGlassConfig.glassRim, LiquidGlassConfig.glassHighlight),
+                composeRim ? 150 : 100,
+                composeRim ? LiquidGlassConfig.materialGlassRim : LiquidGlassConfig.glassRim,
                 getString(R.string.SG_GlassOptRim),
                 v -> {
-                    LiquidGlassConfig.putInt("glassRim", v);
-                    LiquidGlassConfig.putInt("glassHighlight", v);
+                    if (LiquidGlassConfig.isMaterialGlassComposeEnabled()) {
+                        LiquidGlassConfig.putInt("materialGlassRim", v);
+                    } else {
+                        LiquidGlassConfig.putInt("glassRim", v);
+                    }
                     if (glassPreview != null) {
                         glassPreview.refresh();
                     }
@@ -365,7 +369,13 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
             dispersionSlider.setValue(LiquidGlassConfig.glassDispersion, false);
         }
         if (rimSlider != null && !rimSlider.isDragging()) {
-            rimSlider.setValue(Math.max(LiquidGlassConfig.glassRim, LiquidGlassConfig.glassHighlight), false);
+            final boolean composeRim = LiquidGlassConfig.isMaterialGlassComposeEnabled();
+            rimSlider.setRangeAndValue(
+                    0,
+                    composeRim ? 150 : 100,
+                    composeRim ? LiquidGlassConfig.materialGlassRim : LiquidGlassConfig.glassRim,
+                    false
+            );
         }
         if (tintSwatchesCell != null) {
             tintSwatchesCell.setSelectedIndex(LiquidGlassConfig.glassTint);
@@ -544,11 +554,16 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
             case ID_STYLE_PRESET:
                 showStylePresetSelector();
                 break;
-            case ID_MATERIAL_GLASS_COMPOSE:
-                LiquidGlassConfig.putBoolean("materialGlassCompose", !LiquidGlassConfig.materialGlassCompose);
+            case ID_MATERIAL_GLASS_COMPOSE: {
+                final boolean enable = !LiquidGlassConfig.materialGlassCompose;
+                LiquidGlassConfig.putBoolean("materialGlassCompose", enable);
+                if (enable && !LiquidGlassConfig.glassFolders) {
+                    LiquidGlassConfig.putBoolean("glassFolders", true);
+                }
                 UiStylePresetHelper.dispatchLiveStyleRefresh(this);
                 refreshList();
                 break;
+            }
             case ID_MATERIAL_GLASS_DEMO: {
                 Activity activity = getParentActivity();
                 if (activity != null && Build.VERSION.SDK_INT >= 34) {
@@ -746,8 +761,8 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
         private final AppleGlyphView leftIcon;
         private final AppleGlyphView rightIcon;
         private final SeekBarView seekBarView;
-        private final int min;
-        private final int max;
+        private int min;
+        private int max;
         private final String contentDesc;
         private final boolean compactCaption;
         private int currentValue;
@@ -821,16 +836,6 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
                     if (!sliderEnabled) {
                         return false;
                     }
-                    final int action = event.getActionMasked();
-                    if (action == MotionEvent.ACTION_DOWN && event.getRawX() >= dp(40)) {
-                        if (getParent() != null) {
-                            getParent().requestDisallowInterceptTouchEvent(true);
-                        }
-                    } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                        if (getParent() != null) {
-                            getParent().requestDisallowInterceptTouchEvent(false);
-                        }
-                    }
                     return super.onTouchEvent(event);
                 }
 
@@ -838,16 +843,6 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
                 public boolean onInterceptTouchEvent(MotionEvent ev) {
                     if (!sliderEnabled) {
                         return false;
-                    }
-                    final int action = ev.getActionMasked();
-                    if (action == MotionEvent.ACTION_DOWN && ev.getRawX() >= dp(40)) {
-                        if (getParent() != null) {
-                            getParent().requestDisallowInterceptTouchEvent(true);
-                        }
-                    } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                        if (getParent() != null) {
-                            getParent().requestDisallowInterceptTouchEvent(false);
-                        }
                     }
                     return super.onInterceptTouchEvent(ev);
                 }
@@ -881,7 +876,7 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
                     return IconSliderCell.this.contentDesc;
                 }
             });
-            row.addView(seekBarView, LayoutHelper.createLinear(0, 44, 1f, Gravity.CENTER_VERTICAL));
+            row.addView(seekBarView, LayoutHelper.createLinear(0, 48, 1f, Gravity.CENTER_VERTICAL));
 
             rightIcon = new AppleGlyphView(context, rightGlyph);
             row.addView(rightIcon, LayoutHelper.createLinear(24, 24, Gravity.CENTER_VERTICAL, 8, 0, 2, 0));
@@ -894,7 +889,7 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
         }
 
         int getRecommendedHeightDp() {
-            return compactCaption ? 68 : 58;
+            return compactCaption ? 76 : 62;
         }
 
         private int clamp(int v) {
@@ -903,6 +898,12 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
 
         boolean isDragging() {
             return seekBarView.isDragging();
+        }
+
+        void setRangeAndValue(int min, int max, int value, boolean animated) {
+            this.min = min;
+            this.max = Math.max(min + 1, max);
+            setValue(value, animated);
         }
 
         void setValue(int value, boolean animated) {

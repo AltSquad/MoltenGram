@@ -138,10 +138,16 @@ import androidx.dynamicanimation.animation.DynamicAnimation;
 import androidx.dynamicanimation.animation.FloatValueHolder;
 import androidx.dynamicanimation.animation.SpringAnimation;
 import androidx.dynamicanimation.animation.SpringForce;
+import androidx.lifecycle.LifecycleOwner;
+import androidx.lifecycle.ViewModelStoreOwner;
+import androidx.lifecycle.ViewTreeLifecycleOwner;
+import androidx.lifecycle.ViewTreeViewModelStoreOwner;
 import androidx.recyclerview.widget.DefaultItemAnimator;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import org.telegram.ui.recyclerview.LinearSmoothScrollerEnd;
 import androidx.recyclerview.widget.RecyclerView;
+import androidx.savedstate.SavedStateRegistryOwner;
+import androidx.savedstate.ViewTreeSavedStateRegistryOwner;
 
 import androidx.annotation.OptIn;
 import androidx.media3.common.util.UnstableApi;
@@ -4965,6 +4971,15 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         textureImageView = null;
 
         windowView = new PhotoViewerWindowView(activity);
+        if (activity instanceof LifecycleOwner) {
+            ViewTreeLifecycleOwner.set(windowView, (LifecycleOwner) activity);
+        }
+        if (activity instanceof SavedStateRegistryOwner) {
+            ViewTreeSavedStateRegistryOwner.set(windowView, (SavedStateRegistryOwner) activity);
+        }
+        if (activity instanceof ViewModelStoreOwner) {
+            ViewTreeViewModelStoreOwner.set(windowView, (ViewModelStoreOwner) activity);
+        }
         windowView.setBackground(backgroundDrawable);
         windowView.setFocusable(false);
 

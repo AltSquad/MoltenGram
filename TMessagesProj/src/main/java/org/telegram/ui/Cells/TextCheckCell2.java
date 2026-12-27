@@ -122,6 +122,7 @@ public class TextCheckCell2 extends FrameLayout {
 
     public TextCheckCell2(Context context, Theme.ResourcesProvider resourcesProvider) {
         super(context);
+        setClipChildren(false);
 
         textView = new TextView(context);
         textView.setTypeface(AndroidUtilities.regular());
@@ -265,6 +266,7 @@ public class TextCheckCell2 extends FrameLayout {
 
     public void setEnabled(boolean value, boolean animated) {
         super.setEnabled(value);
+        app.exteraless.glass.MaterialGlassSwitchHost.syncEnabled(this, value);
         if (animated) {
             textView.clearAnimation();
             valueTextView.clearAnimation();

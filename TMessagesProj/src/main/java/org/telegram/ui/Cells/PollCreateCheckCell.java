@@ -46,6 +46,7 @@ public class PollCreateCheckCell extends FrameLayout {
 
     public PollCreateCheckCell(Context context, Theme.ResourcesProvider resourcesProvider) {
         super(context);
+        setClipChildren(false);
         this.resourcesProvider = resourcesProvider;
 
         imageView = new ImageView(context);
@@ -92,6 +93,7 @@ public class PollCreateCheckCell extends FrameLayout {
         imageView.setImageResource(iconResId);
         SettingsActivity.SettingCell.applyIconColors(imageView, drawable, color.top, color.bottom, resourcesProvider);
         checkBox.setChecked(checked, 0, animationsEnabled);
+        app.exteraless.glass.MaterialGlassSwitchHost.sync(this, checkBox, checkBox.getVisibility() != android.view.View.GONE);
         multilineValueTextView.setText(value);
         checkBox.setContentDescription(text);
     }
@@ -107,6 +109,13 @@ public class PollCreateCheckCell extends FrameLayout {
 
     public void setChecked(boolean checked) {
         checkBox.setChecked(checked, 0, true);
+        app.exteraless.glass.MaterialGlassSwitchHost.syncChecked(this, checkBox, checked);
+    }
+
+    @Override
+    public void setEnabled(boolean enabled) {
+        super.setEnabled(enabled);
+        app.exteraless.glass.MaterialGlassSwitchHost.syncEnabled(this, enabled);
     }
 
     public boolean isChecked() {

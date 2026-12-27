@@ -134,7 +134,7 @@ object MaterialGlassSwitchHost {
                         currentGlassAppearance(GlassSwitchDefaults.TrackHeight, isSwitch = true)
                     }
                     val tintAlpha = remember(version) {
-                        currentGlassTintAlpha().coerceAtLeast(0.62f)
+                        currentGlassTintAlpha(GlassSwitchDefaults.TintAlpha)
                     }
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         InlineGlass {
