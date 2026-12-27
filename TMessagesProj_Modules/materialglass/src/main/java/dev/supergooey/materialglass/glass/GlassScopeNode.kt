@@ -2,7 +2,11 @@ package dev.supergooey.materialglass.glass
 
 import android.graphics.RuntimeShader
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -108,6 +112,32 @@ internal class GlassScopeNode(
         val root = coordinates?.takeIf { it.isAttached } ?: return
         val batches = batchElements(root)
         val scopeBounds = IntRect(0, 0, ceil(size.width).toInt(), ceil(size.height).toInt())
+
+        // Overlay mode: keep the captured layer in the on-screen display tree
+        // (some HWUI builds drop layers only reachable through RenderEffect
+        // surfaces), but only inside the glass shapes, which the glass covers.
+        if (!drawBackdropToScreen && batches.isNotEmpty()) {
+            val clip = Path()
+            for (batch in batches) {
+                for (member in batch.members) {
+                    val b = member.bounds
+                    val r = b.cornerRadii
+                    clip.addRoundRect(
+                        RoundRect(
+                            left = b.center.x - b.halfSize.width,
+                            top = b.center.y - b.halfSize.height,
+                            right = b.center.x + b.halfSize.width,
+                            bottom = b.center.y + b.halfSize.height,
+                            topLeftCornerRadius = CornerRadius(r.topLeft),
+                            topRightCornerRadius = CornerRadius(r.topRight),
+                            bottomRightCornerRadius = CornerRadius(r.bottomRight),
+                            bottomLeftCornerRadius = CornerRadius(r.bottomLeft),
+                        ),
+                    )
+                }
+            }
+            clipPath(clip) { with(backdrop) { drawCaptured() } }
+        }
 
         for (batch in batches) {
             val renderer = renderers.getOrPut(batch.key) { GlassBatchRenderer(backdrop.createSurface()) }

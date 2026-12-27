@@ -28,6 +28,9 @@ internal interface GlassBackdrop {
      */
     fun ContentDrawScope.drawScopeContent(drawToScreen: Boolean = true)
 
+    /** Draws the last captured content to screen (callers clip it). */
+    fun DrawScope.drawCaptured()
+
     /** Creates a surface that draws one glass batch. */
     fun createSurface(): Surface
 
@@ -62,6 +65,10 @@ private class CapturedGlassBackdrop(
         if (drawToScreen) {
             drawLayer(contentLayer)
         }
+    }
+
+    override fun DrawScope.drawCaptured() {
+        drawLayer(contentLayer)
     }
 
     override fun createSurface(): GlassBackdrop.Surface = object : GlassBackdrop.Surface {
