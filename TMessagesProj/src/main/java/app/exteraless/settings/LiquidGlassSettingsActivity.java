@@ -700,7 +700,6 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
             case ID_SLIDER_DISPERSION:
                 targetTab = TAB_OPTICS;
                 break;
-            case ID_HEADER_BUTTONS:
             case ID_FROSTED_HEADERS:
                 targetTab = TAB_SURFACES;
                 targetId = ID_GLASS_MAIN_HEADER;
