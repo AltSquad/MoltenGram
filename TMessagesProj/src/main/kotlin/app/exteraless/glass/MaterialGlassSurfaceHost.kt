@@ -60,7 +60,7 @@ object MaterialGlassSurfaceHost {
         fun onAttachedChanged(attached: Boolean)
     }
 
-    private data class CornersSpec(
+    internal data class CornersSpec(
         val topStartDp: Float,
         val topEndDp: Float,
         val bottomEndDp: Float,

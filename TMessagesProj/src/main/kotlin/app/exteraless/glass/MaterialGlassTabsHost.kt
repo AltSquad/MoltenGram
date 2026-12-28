@@ -99,7 +99,7 @@ object MaterialGlassTabsHost {
         val badgeCount: Int,
     )
 
-    private class RenderState {
+    internal class RenderState {
         var composedOnce = false
         var readyFired = false
         var disposed = false

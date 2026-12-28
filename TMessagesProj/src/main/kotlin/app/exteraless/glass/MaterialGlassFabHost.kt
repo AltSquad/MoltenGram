@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
@@ -81,7 +82,7 @@ object MaterialGlassFabHost {
         val iconRes: Int = 0,
     )
 
-    private class RenderState {
+    internal class RenderState {
         var composedOnce = false
         var readyFired = false
         var disposed = false
