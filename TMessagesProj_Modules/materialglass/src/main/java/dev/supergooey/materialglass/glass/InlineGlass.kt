@@ -2,6 +2,7 @@ package dev.supergooey.materialglass.glass
 
 import android.graphics.Paint
 import android.graphics.RuntimeShader
+import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -154,8 +155,8 @@ private fun DrawScope.drawInlineGlass(shape: GlassShape, appearance: GlassAppear
     val top = center.y - half.height
     val right = center.x + half.width
     val bottom = center.y + half.height
-    if (!canvas.isHardwareAccelerated) {
-        // Runtime shaders need the GPU. In a screenshot or preview: flat tint.
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !canvas.isHardwareAccelerated) {
+        // Runtime shaders need API 33+ and the GPU. On older devices, screenshots or previews: flat tint.
         val radius = radii.topLeft.coerceIn(0f, minOf(half.width, half.height))
         val flat = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = shape.tint.toArgb() }
         canvas.drawRoundRect(left, top, right, bottom, radius, radius, flat)

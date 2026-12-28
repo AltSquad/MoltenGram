@@ -40,26 +40,34 @@ object MaterialGlassSnackbarHost {
         private val actionLabel: MutableState<String?>,
         private val backdropTick: MutableIntState,
     ) {
+        internal var detached: Boolean = false
+            private set
+
         fun show(text: String, action: String?) {
+            if (detached) return
             view.visibility = View.VISIBLE
-            message.value = text
-            actionLabel.value = action
-            visible.value = true
+            if (message.value != text) message.value = text
+            if (actionLabel.value != action) actionLabel.value = action
+            if (!visible.value) visible.value = true
             invalidateBackdrop()
         }
 
         fun hide() {
-            visible.value = false
+            if (detached) return
+            if (visible.value) visible.value = false
         }
 
         fun invalidateBackdrop() {
+            if (detached || !view.isAttachedToWindow) return
             backdropTick.intValue = if (backdropTick.intValue == Int.MAX_VALUE) 0 else backdropTick.intValue + 1
             composeView.invalidate()
             view.invalidate()
         }
 
         fun detach() {
-            visible.value = false
+            if (detached) return
+            detached = true
+            if (visible.value) visible.value = false
             view.visibility = View.GONE
             (view.parent as? ViewGroup)?.removeView(view)
         }
@@ -105,72 +113,82 @@ object MaterialGlassSnackbarHost {
             isClickable = false
             isFocusable = false
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
-            setContent {
-                val version = rememberGlassConfigVersion()
-                MoltenMaterialGlassTheme(version = version) {
-                    val dark = remember(version) { Theme.isCurrentThemeDark() }
-                    val scheme = MaterialTheme.colorScheme
-                    val appearance = remember(version) {
-                        currentGlassAppearance(GlassSnackbarDefaults.MinHeight, isSwitch = true)
+        }
+        val controller = Controller(wrapper, composeView, visibleState, messageState, actionState, backdropTick)
+        composeView.setContent {
+            val version = rememberGlassConfigVersion()
+            MoltenMaterialGlassTheme(version = version) {
+                val dark = remember(version) { Theme.isCurrentThemeDark() }
+                val scheme = MaterialTheme.colorScheme
+                val appearance = remember(version) {
+                    currentGlassAppearance(GlassSnackbarDefaults.MinHeight, isSwitch = true)
+                }
+                val tintAlpha = remember(version) {
+                    currentGlassTintAlpha(GlassSnackbarDefaults.TintAlpha)
+                }
+                val containerColor = remember(version, dark, scheme) {
+                    currentGlassSurfaceTint(dark, scheme)
+                }
+                val contentColor = remember(version, scheme, containerColor) {
+                    currentGlassSurfaceContentColor(scheme, containerColor)
+                }
+                val actionContainer = remember(version, scheme) {
+                    applyGlassTint(scheme.primary)
+                }
+                val actionContent = remember(version, scheme, actionContainer) {
+                    currentGlassSurfaceContentColor(scheme, actionContainer)
+                }
+                val snackbarColors = GlassSnackbarDefaults.colors(
+                    containerColor = containerColor,
+                    contentColor = contentColor,
+                    actionContainerColor = actionContainer,
+                    actionContentColor = actionContent,
+                )
+                val backdropModifier = remember(backdropTick) {
+                    Modifier.drawBehind {
+                        @Suppress("UNUSED_EXPRESSION")
+                        backdropTick.intValue
                     }
-                    val tintAlpha = remember(version) {
-                        currentGlassTintAlpha(GlassSnackbarDefaults.TintAlpha)
-                    }
-                    val containerColor = remember(version, dark, scheme) {
-                        currentGlassSurfaceTint(dark, scheme)
-                    }
-                    val contentColor = remember(version, scheme, containerColor) {
-                        currentGlassSurfaceContentColor(scheme, containerColor)
-                    }
-                    val actionContainer = remember(version, scheme) {
-                        applyGlassTint(scheme.primary)
-                    }
-                    val actionContent = remember(version, scheme, actionContainer) {
-                        currentGlassSurfaceContentColor(scheme, actionContainer)
-                    }
-                    val snackbarColors = GlassSnackbarDefaults.colors(
-                        containerColor = containerColor,
-                        contentColor = contentColor,
-                        actionContainerColor = actionContainer,
-                        actionContentColor = actionContent,
+                }
+                GlassScope(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 128.dp),
+                    appearance = appearance,
+                    drawBackdropToScreen = false,
+                ) {
+                    GlassCapturedBackdrop(
+                        hostView = composeView,
+                        backdropRoot = backdropRoot,
+                        modifier = backdropModifier,
+                        fallbackColor = android.graphics.Color.TRANSPARENT,
                     )
-                    GlassScope(
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 128.dp),
-                        appearance = appearance,
-                        drawBackdropToScreen = false,
+                            .heightIn(min = 128.dp)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.BottomCenter,
                     ) {
-                        GlassCapturedBackdrop(
-                            hostView = this@apply,
-                            backdropRoot = backdropRoot,
-                            modifier = Modifier.drawBehind {
-                                @Suppress("UNUSED_EXPRESSION")
-                                backdropTick.intValue
-                            },
-                            fallbackColor = android.graphics.Color.TRANSPARENT,
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 128.dp)
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            contentAlignment = Alignment.BottomCenter,
-                        ) {
-                            GlassSnackbar(
-                                visible = visibleState.value,
-                                message = messageState.value,
-                                onDismiss = {
+                        GlassSnackbar(
+                            visible = visibleState.value,
+                            message = messageState.value,
+                            onDismiss = {
+                                if (!controller.detached) {
                                     visibleState.value = false
                                     onDismiss?.run()
-                                },
-                                actionLabel = actionState.value,
-                                onAction = { onAction?.run() },
-                                colors = snackbarColors,
-                                appearance = appearance,
-                                tintAlpha = tintAlpha,
-                            )
-                        }
+                                }
+                            },
+                            actionLabel = actionState.value,
+                            onAction = {
+                                if (!controller.detached) {
+                                    onAction?.run()
+                                }
+                            },
+                            colors = snackbarColors,
+                            appearance = appearance,
+                            tintAlpha = tintAlpha,
+                        )
                     }
                 }
             }
@@ -183,7 +201,7 @@ object MaterialGlassSnackbarHost {
                 Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
             ),
         )
-        return Controller(wrapper, composeView, visibleState, messageState, actionState, backdropTick)
+        return controller
     }
 
     @JvmStatic

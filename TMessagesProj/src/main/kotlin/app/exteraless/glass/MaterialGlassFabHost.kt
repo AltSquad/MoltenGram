@@ -15,7 +15,6 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -38,7 +37,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,6 +64,8 @@ import org.telegram.messenger.FileLog
 import org.telegram.ui.ActionBar.Theme
 import kotlin.math.roundToInt
 
+private const val SOFT_INVALIDATION_INTERVAL_MS = 16L
+
 /**
  * Full-screen overlay hosting a real Compose `:materialglass` [GlassFabMenu] (blobbing morphing FAB
  * + staggered menu pills) for `DialogsActivity` when MaterialGlass (Compose) and `glassFab` are
@@ -87,6 +87,12 @@ object MaterialGlassFabHost {
         var composedOnce = false
         var readyFired = false
         var disposed = false
+        var compositionAlive = false
+        var hostAttached = false
+        var hostSized = false
+        var pendingReady: Runnable? = null
+        var pendingSoftTick: Runnable? = null
+        var cleanup: (() -> Unit)? = null
     }
 
     private fun isBackdropReady(root: View?): Boolean =
@@ -114,13 +120,28 @@ object MaterialGlassFabHost {
         private val useMenu: MutableState<Boolean>,
         private val backdropRoot: MutableState<View?>,
         private val backdropTick: MutableIntState,
-        private val onExpandedChanged: ExpandedListener?,
+        onExpandedChanged: ExpandedListener?,
     ) {
+        private var expandedListener: ExpandedListener? = onExpandedChanged
         private var lastSoftTickMs = 0L
+
+        private fun notifyExpandedChanged(open: Boolean) {
+            if (renderState.disposed) return
+            val listener = expandedListener ?: return
+            try {
+                listener.onExpandedChanged(open)
+            } catch (t: Throwable) {
+                FileLog.e(t)
+            }
+        }
 
         fun isRendered(): Boolean =
             !renderState.disposed &&
+                renderState.compositionAlive &&
                 renderState.composedOnce &&
+                renderState.hostAttached &&
+                renderState.hostSized &&
+                view.isAttachedToWindow &&
                 composeView.isAttachedToWindow &&
                 composeView.width > 0 &&
                 composeView.height > 0
@@ -128,10 +149,26 @@ object MaterialGlassFabHost {
         fun dispose() {
             if (renderState.disposed) return
             renderState.disposed = true
-            (composeView as? ComposeView)?.disposeComposition()
+            renderState.compositionAlive = false
+            renderState.hostAttached = false
+            renderState.hostSized = false
+            renderState.cleanup?.invoke()
+            renderState.cleanup = null
+            renderState.pendingReady?.let { view.removeCallbacks(it) }
+            renderState.pendingReady = null
+            renderState.pendingSoftTick?.let { view.removeCallbacks(it) }
+            renderState.pendingSoftTick = null
+            expandedListener = null
+            try {
+                (composeView as? ComposeView)?.disposeComposition()
+            } catch (t: Throwable) {
+                FileLog.e(t)
+            }
+            (view.parent as? ViewGroup)?.removeView(view)
         }
 
         fun updateBackdropRoot(root: View?) {
+            if (renderState.disposed) return
             if (backdropRoot.value !== root) {
                 backdropRoot.value = root
                 val ready = isBackdropReady(root)
@@ -148,13 +185,16 @@ object MaterialGlassFabHost {
         }
 
         fun updateActions(list: List<ActionEntry>) {
-            val trimmed = list.take(12)
+            if (renderState.disposed) return
+            if (list.size <= 12 && actions.value == list) return
+            val trimmed = if (list.size <= 12) list.toList() else list.take(12)
             if (actions.value != trimmed) {
                 actions.value = trimmed
             }
         }
 
         fun updateBottomOffset(px: Int) {
+            if (renderState.disposed) return
             val clamped = px.coerceAtLeast(0)
             if (bottomOffsetPx.intValue != clamped) {
                 bottomOffsetPx.intValue = clamped
@@ -162,6 +202,7 @@ object MaterialGlassFabHost {
         }
 
         fun updateConfig(left: Boolean, fabSizeDp: Int, menuEnabled: Boolean) {
+            if (renderState.disposed) return
             updateFullConfig(
                 left = left,
                 fabSizeDp = fabSizeDp,
@@ -192,6 +233,7 @@ object MaterialGlassFabHost {
             animSpeedPercent: Int,
             menuEnabled: Boolean,
         ) {
+            if (renderState.disposed) return
             if (isLeft.value != left) isLeft.value = left
             val safeSize = fabSizeDp.coerceIn(36, 96)
             if (sizeDp.intValue != safeSize) sizeDp.intValue = safeSize
@@ -210,42 +252,70 @@ object MaterialGlassFabHost {
                 useMenu.value = menuEnabled
                 if (!menuEnabled && expanded.value) {
                     expanded.value = false
-                    onExpandedChanged?.onExpandedChanged(false)
+                    notifyExpandedChanged(false)
                 }
             }
         }
 
-        fun isExpanded(): Boolean = expanded.value
+        fun isExpanded(): Boolean = !renderState.disposed && expanded.value
 
         fun setExpanded(open: Boolean) {
+            if (renderState.disposed) return
+            if (open && !isRendered()) return
             if (expanded.value != open) {
                 expanded.value = open
-                onExpandedChanged?.onExpandedChanged(open)
+                notifyExpandedChanged(open)
             }
         }
 
-        fun invalidateBackdrop() {
-            val ready = isBackdropReady(backdropRoot.value)
-            if (backdropReadyState.value != ready) {
-                backdropReadyState.value = ready
-            }
+        private fun bumpBackdropTick() {
             backdropTick.intValue = if (backdropTick.intValue == Int.MAX_VALUE) 0 else backdropTick.intValue + 1
             composeView.invalidate()
             view.invalidate()
         }
 
+        fun invalidateBackdrop() {
+            if (renderState.disposed) return
+            val ready = isBackdropReady(backdropRoot.value)
+            if (backdropReadyState.value != ready) {
+                backdropReadyState.value = ready
+            }
+            bumpBackdropTick()
+        }
+
         fun invalidateBackdropSoft() {
+            if (renderState.disposed) return
             val ready = isBackdropReady(backdropRoot.value)
             if (backdropReadyState.value != ready) {
                 backdropReadyState.value = ready
             }
             val now = SystemClock.uptimeMillis()
-            if (now - lastSoftTickMs >= 16L) {
+            val elapsed = now - lastSoftTickMs
+            if (elapsed >= SOFT_INVALIDATION_INTERVAL_MS) {
+                val pending = renderState.pendingSoftTick
+                if (pending != null) {
+                    view.removeCallbacks(pending)
+                    renderState.pendingSoftTick = null
+                }
                 lastSoftTickMs = now
-                backdropTick.intValue = if (backdropTick.intValue == Int.MAX_VALUE) 0 else backdropTick.intValue + 1
+                bumpBackdropTick()
+                return
             }
-            composeView.invalidate()
-            view.invalidate()
+            if (renderState.pendingSoftTick != null || !view.isAttachedToWindow) return
+            val delayMs = (SOFT_INVALIDATION_INTERVAL_MS - elapsed).coerceAtLeast(1L)
+            val runnable = object : Runnable {
+                override fun run() {
+                    if (renderState.pendingSoftTick !== this) return
+                    renderState.pendingSoftTick = null
+                    if (renderState.disposed || !view.isAttachedToWindow) return
+                    lastSoftTickMs = SystemClock.uptimeMillis()
+                    bumpBackdropTick()
+                }
+            }
+            renderState.pendingSoftTick = runnable
+            if (!view.postDelayed(runnable, delayMs)) {
+                renderState.pendingSoftTick = null
+            }
         }
     }
 
@@ -293,6 +363,9 @@ object MaterialGlassFabHost {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             return null
         }
+        if (!parent.isAttachedToWindow || parent.windowToken == null) {
+            return null
+        }
         if (!ensureComposeOwners(parent)) {
             return null
         }
@@ -316,15 +389,33 @@ object MaterialGlassFabHost {
         val backdropTick = mutableIntStateOf(0)
         val renderState = RenderState()
 
+        fun canInteractNow(): Boolean =
+            !renderState.disposed &&
+                renderState.compositionAlive &&
+                renderState.composedOnce &&
+                renderState.hostAttached &&
+                renderState.hostSized
+
         fun applyExpanded(open: Boolean) {
+            if (renderState.disposed) return
+            if (open && !canInteractNow()) return
             if (expandedState.value != open) {
                 expandedState.value = open
-                onExpandedChanged?.onExpandedChanged(open)
+                try {
+                    onExpandedChanged?.onExpandedChanged(open)
+                } catch (t: Throwable) {
+                    FileLog.e(t)
+                }
             }
         }
 
         val container = object : GlassGuardFrameLayout(parent.context) {
             private var trackingFabTouch = false
+
+            override fun onDetachedFromWindow() {
+                trackingFabTouch = false
+                super.onDetachedFromWindow()
+            }
 
             override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
                 if (visibility != View.VISIBLE) {
@@ -382,23 +473,37 @@ object MaterialGlassFabHost {
         lateinit var composeView: ComposeView
 
         fun maybeNotifyReady() {
-            if (renderState.disposed || renderState.readyFired || onReady == null) return
-            if (!renderState.composedOnce ||
-                !composeView.isAttachedToWindow ||
-                composeView.width <= 0 ||
-                composeView.height <= 0
-            ) {
-                return
-            }
-            renderState.readyFired = true
-            container.post {
-                if (!renderState.disposed) {
-                    onReady.run()
+            val readyCallback = onReady ?: return
+            if (renderState.disposed || renderState.readyFired) return
+            if (renderState.pendingReady != null) return
+            if (!renderState.compositionAlive || !renderState.composedOnce) return
+            if (!renderState.hostAttached || !renderState.hostSized) return
+            if (!container.isAttachedToWindow || !composeView.isAttachedToWindow) return
+            if (composeView.width <= 0 || composeView.height <= 0) return
+            val runnable = object : Runnable {
+                override fun run() {
+                    if (renderState.pendingReady !== this) return
+                    renderState.pendingReady = null
+                    if (renderState.disposed || renderState.readyFired) return
+                    if (!renderState.compositionAlive || !renderState.composedOnce) return
+                    if (!renderState.hostAttached || !renderState.hostSized) return
+                    if (!container.isAttachedToWindow || !composeView.isAttachedToWindow) return
+                    if (composeView.width <= 0 || composeView.height <= 0) return
+                    renderState.readyFired = true
+                    try {
+                        readyCallback.run()
+                    } catch (t: Throwable) {
+                        FileLog.e(t)
+                    }
                 }
+            }
+            renderState.pendingReady = runnable
+            if (!container.post(runnable)) {
+                renderState.pendingReady = null
             }
         }
 
-        container.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+        val containerLayoutListener = View.OnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
             if (!loggedFirstLayout && v.width > 0 && v.height > 0) {
                 loggedFirstLayout = true
                 FileLog.d(
@@ -410,15 +515,63 @@ object MaterialGlassFabHost {
             maybeNotifyReady()
         }
 
+        val composeLayoutListener = View.OnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            if (v.isAttachedToWindow) {
+                renderState.hostSized = v.width > 0 && v.height > 0
+            }
+            maybeNotifyReady()
+        }
+
+        val containerAttachListener = object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                if (renderState.disposed) return
+                renderState.hostAttached = true
+                renderState.hostSized = composeView.width > 0 && composeView.height > 0
+                maybeNotifyReady()
+            }
+
+            override fun onViewDetachedFromWindow(v: View) {
+                renderState.hostAttached = false
+                renderState.hostSized = false
+                val pendingReady = renderState.pendingReady
+                if (pendingReady != null) {
+                    container.removeCallbacks(pendingReady)
+                    renderState.pendingReady = null
+                }
+                val pendingSoft = renderState.pendingSoftTick
+                if (pendingSoft != null) {
+                    container.removeCallbacks(pendingSoft)
+                    renderState.pendingSoftTick = null
+                }
+                if (!renderState.disposed && expandedState.value) {
+                    applyExpanded(false)
+                }
+            }
+        }
+
         composeView = ComposeView(parent.context).apply {
             clipChildren = false
             clipToPadding = false
             elevation = 0f
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-                maybeNotifyReady()
-            }
+            addOnLayoutChangeListener(composeLayoutListener)
             setContent {
+                DisposableEffect(Unit) {
+                    renderState.compositionAlive = true
+                    onDispose {
+                        renderState.compositionAlive = false
+                        val pendingReady = renderState.pendingReady
+                        if (pendingReady != null) {
+                            container.removeCallbacks(pendingReady)
+                            renderState.pendingReady = null
+                        }
+                        val pendingSoft = renderState.pendingSoftTick
+                        if (pendingSoft != null) {
+                            container.removeCallbacks(pendingSoft)
+                            renderState.pendingSoftTick = null
+                        }
+                    }
+                }
                 val version = rememberGlassConfigVersion()
                 val activeBackdropRoot = backdropRootState.value
                 DisposableEffect(activeBackdropRoot) {
@@ -534,14 +687,16 @@ object MaterialGlassFabHost {
                     }
                     val itemBorderWidth = if (itemStyle == AppearanceConfig.FAB_ITEM_STYLE_OUTLINE) 1.dp else 0.dp
 
-                    val menuColors = GlassFabMenuColors(
-                        fabContainerColor = fabBg,
-                        fabContentColor = fabFg,
-                        closeContainerColor = closeBg,
-                        closeContentColor = closeFg,
-                        itemContainerColor = itemBg,
-                        itemContentColor = itemFg,
-                    )
+                    val menuColors = remember(fabBg, fabFg, closeBg, closeFg, itemBg, itemFg) {
+                        GlassFabMenuColors(
+                            fabContainerColor = fabBg,
+                            fabContentColor = fabFg,
+                            closeContainerColor = closeBg,
+                            closeContentColor = closeFg,
+                            itemContainerColor = itemBg,
+                            itemContentColor = itemFg,
+                        )
+                    }
 
                     val durationMult = 100f / animSpeedPct
                     val speedScale = animSpeedPct / 100f
@@ -578,32 +733,16 @@ object MaterialGlassFabHost {
                         }
                     }
 
-                    val scrimInteraction = remember { MutableInteractionSource() }
-                    val scrimAlpha by animateFloatAsState(
-                        targetValue = if (open) 0.24f else 0f,
-                        animationSpec = tween(durationMillis = (220f * durationMult).roundToInt().coerceAtLeast(80)),
-                        label = "fab_scrim_alpha",
-                    )
+                    val scrimDurationMs = remember(animSpeedPct) {
+                        (220f * 100f / animSpeedPct).roundToInt().coerceAtLeast(80)
+                    }
 
                     Box(modifier = Modifier.fillMaxSize()) {
-                        if (open || scrimAlpha > 0.001f) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(Color.Black.copy(alpha = scrimAlpha))
-                                    .then(
-                                        if (open) {
-                                            Modifier.clickable(
-                                                interactionSource = scrimInteraction,
-                                                indication = null,
-                                                onClick = { applyExpanded(false) },
-                                            )
-                                        } else {
-                                            Modifier
-                                        },
-                                    ),
-                            )
-                        }
+                        FabScrimOverlay(
+                            open = open,
+                            durationMillis = scrimDurationMs,
+                            onDismiss = { applyExpanded(false) },
+                        )
                         SideEffect {
                             if (!renderState.composedOnce) {
                                 renderState.composedOnce = true
@@ -631,8 +770,14 @@ object MaterialGlassFabHost {
                                     expanded = open,
                                     onExpandedChange = { next ->
                                         if (!menuEnabled || items.isEmpty()) {
-                                            onSimpleClick.run()
-                                        } else {
+                                            if (!renderState.disposed) {
+                                                try {
+                                                    onSimpleClick.run()
+                                                } catch (t: Throwable) {
+                                                    FileLog.e(t)
+                                                }
+                                            }
+                                        } else if (!next || canInteractNow()) {
                                             applyExpanded(next)
                                         }
                                     },
@@ -657,7 +802,13 @@ object MaterialGlassFabHost {
                                         GlassFabMenuItem(
                                             onClick = {
                                                 applyExpanded(false)
-                                                onAction.onAction(entry.key)
+                                                if (!renderState.disposed) {
+                                                    try {
+                                                        onAction.onAction(entry.key)
+                                                    } catch (t: Throwable) {
+                                                        FileLog.e(t)
+                                                    }
+                                                }
                                             },
                                             text = {
                                                 Text(
@@ -697,7 +848,7 @@ object MaterialGlassFabHost {
                                         @Suppress("UNUSED_EXPRESSION")
                                         backdropTick.intValue
                                     },
-                                    fallbackColorProvider = { Theme.getColor(Theme.key_windowBackgroundWhite) },
+                                    fallbackColorProvider = windowBackgroundFallback,
                                     captureScale = 0.5f,
                                     maxDimensionPx = 720,
                                     eraseColor = AndroidColor.TRANSPARENT,
@@ -721,6 +872,13 @@ object MaterialGlassFabHost {
                 Gravity.FILL,
             ),
         )
+        container.addOnLayoutChangeListener(containerLayoutListener)
+        container.addOnAttachStateChangeListener(containerAttachListener)
+        renderState.cleanup = {
+            container.removeOnLayoutChangeListener(containerLayoutListener)
+            composeView.removeOnLayoutChangeListener(composeLayoutListener)
+            container.removeOnAttachStateChangeListener(containerAttachListener)
+        }
         return Controller(
             container,
             composeView,
@@ -744,6 +902,45 @@ object MaterialGlassFabHost {
             backdropRootState,
             backdropTick,
             onExpandedChanged,
+        )
+    }
+
+    private val windowBackgroundFallback: () -> Int = {
+        Theme.getColor(Theme.key_windowBackgroundWhite)
+    }
+
+    @Composable
+    private fun FabScrimOverlay(
+        open: Boolean,
+        durationMillis: Int,
+        onDismiss: () -> Unit,
+    ) {
+        val interaction = remember { MutableInteractionSource() }
+        val scrimAlpha = animateFloatAsState(
+            targetValue = if (open) 0.24f else 0f,
+            animationSpec = remember(durationMillis) { tween(durationMillis = durationMillis) },
+            label = "fab_scrim_alpha",
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawBehind {
+                    val alpha = scrimAlpha.value
+                    if (alpha > 0.001f) {
+                        drawRect(Color.Black, alpha = alpha)
+                    }
+                }
+                .then(
+                    if (open) {
+                        Modifier.clickable(
+                            interactionSource = interaction,
+                            indication = null,
+                            onClick = onDismiss,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
         )
     }
 

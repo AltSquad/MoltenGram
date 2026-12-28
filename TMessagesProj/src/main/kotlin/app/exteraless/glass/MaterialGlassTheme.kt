@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
 import android.os.Build
+import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -31,6 +32,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -67,6 +69,8 @@ import org.telegram.messenger.NotificationCenter
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.LaunchActivity
 import tw.nekomimi.nekogram.helpers.MonetHelper
+import java.util.WeakHashMap
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -312,25 +316,232 @@ object GlassCaptureGuard {
     }
 }
 
-internal fun View.hasWindowBoundContent(maxDepth: Int = 6, maxNodes: Int = 96): Boolean {
-    val visited = IntArray(1)
-    fun scan(v: View, depth: Int): Boolean {
-        if (visited[0]++ >= maxNodes || v.visibility != View.VISIBLE) return false
-        if (v is WebView) return true
-        if (depth >= maxDepth || v !is ViewGroup) return false
-        for (i in 0 until v.childCount) {
-            if (scan(v.getChildAt(i), depth + 1)) return true
-        }
-        return false
+/**
+ * Tuning and explicit invalidation hooks for [GlassCapturedBackdrop]'s throttled backdrop capture.
+ *
+ * Captures are coalesced behind a per-backdrop throttle, so frequent host invalidations (for
+ * example `invalidateBackdropSoft()` called every 16 ms while scrolling) refresh the cached bitmap
+ * at most about once per [throttleIntervalMs] instead of triggering a full software capture for
+ * every drawn frame. Hosts that know the backdrop content changed can call [invalidate] to request
+ * a refresh on the next draw; that request is still rate-limited by the same throttle window.
+ */
+object GlassBackdropCapture {
+    /** Minimum time between two capture attempts for the same [GlassCapturedBackdrop]. */
+    @Volatile
+    @JvmField
+    var throttleIntervalMs: Long = 100L
+
+    /**
+     * Maximum age of a cached capture before the next draw refreshes it even when no size, offset,
+     * theme or explicit invalidation signal changed. Keeps live backdrop content (scrolling lists,
+     * animated media) reasonably fresh while staying well below one capture per frame.
+     */
+    @Volatile
+    @JvmField
+    var cacheTtlMs: Long = 120L
+
+    /**
+     * How long [captureBackdropRegionBitmap] may reuse a [hasWindowBoundContent] scan result for
+     * the same backdrop root. Set to `0` (or less) to rescan on every capture.
+     */
+    @Volatile
+    @JvmField
+    var contentScanTtlMs: Long = 300L
+
+    private val globalEpochCounter = AtomicLong(0L)
+    private val hostEpochCounters = WeakHashMap<View, Long>()
+
+    /**
+     * Requests a recapture for every [GlassCapturedBackdrop] on its next draw (throttled). Also
+     * drops cached [hasWindowBoundContent] scan results.
+     */
+    @JvmStatic
+    fun invalidateAll() {
+        globalEpochCounter.incrementAndGet()
+        WindowBoundContentScanCache.clear()
     }
-    return scan(this, 0)
+
+    /**
+     * Requests a recapture for the [GlassCapturedBackdrop] hosted by [hostView] on its next draw
+     * (throttled). Passing `null` is equivalent to [invalidateAll]. Safe to call from any
+     * host-side invalidation hook, including very frequent ones.
+     */
+    @JvmStatic
+    fun invalidate(hostView: View?) {
+        if (hostView == null) {
+            invalidateAll()
+            return
+        }
+        synchronized(hostEpochCounters) {
+            hostEpochCounters[hostView] = (hostEpochCounters[hostView] ?: 0L) + 1L
+        }
+    }
+
+    internal fun globalEpoch(): Long = globalEpochCounter.get()
+
+    internal fun hostEpoch(hostView: View): Long = synchronized(hostEpochCounters) {
+        hostEpochCounters[hostView] ?: 0L
+    }
 }
+
+private val windowBoundContentScanScratch = object : ThreadLocal<IntArray>() {
+    override fun initialValue(): IntArray = IntArray(1)
+}
+
+private fun scanWindowBoundContent(
+    view: View,
+    depth: Int,
+    maxDepth: Int,
+    maxNodes: Int,
+    visited: IntArray,
+): Boolean {
+    if (visited[0]++ >= maxNodes || view.visibility != View.VISIBLE) return false
+    if (view is WebView) return true
+    if (depth >= maxDepth || view !is ViewGroup) return false
+    val childCount = view.childCount
+    for (i in 0 until childCount) {
+        val child = view.getChildAt(i) ?: continue
+        if (scanWindowBoundContent(child, depth + 1, maxDepth, maxNodes, visited)) return true
+    }
+    return false
+}
+
+internal fun View.hasWindowBoundContent(maxDepth: Int = 6, maxNodes: Int = 96): Boolean {
+    val visited = windowBoundContentScanScratch.get() ?: IntArray(1)
+    visited[0] = 0
+    return scanWindowBoundContent(this, 0, maxDepth, maxNodes, visited)
+}
+
+/**
+ * Short-lived cache for [hasWindowBoundContent] scans performed by [captureBackdropRegionBitmap].
+ * Backdrop roots rarely change their WebView membership, so a brief TTL removes repeated
+ * depth-limited tree walks from the capture path while keeping the safety guard effective.
+ * Guarded by its own monitor because [GlassBackdropCapture.invalidateAll] may be called from any
+ * thread.
+ */
+private object WindowBoundContentScanCache {
+    private class Entry(val result: Boolean, val timestampMs: Long)
+
+    private val entries = WeakHashMap<View, Entry>()
+
+    fun hasWindowBoundContent(root: View): Boolean {
+        val now = SystemClock.uptimeMillis()
+        val ttlMs = GlassBackdropCapture.contentScanTtlMs
+        if (ttlMs > 0L) {
+            synchronized(entries) {
+                val cached = entries[root]
+                if (cached != null) {
+                    val age = now - cached.timestampMs
+                    if (age >= 0L && age < ttlMs) return cached.result
+                }
+            }
+        }
+        val result = root.hasWindowBoundContent()
+        synchronized(entries) {
+            entries[root] = Entry(result, now)
+        }
+        return result
+    }
+
+    fun clear() {
+        synchronized(entries) {
+            entries.clear()
+        }
+    }
+}
+
+private const val GLASS_CAPTURE_OFFSET_EPSILON_PX = 0.5f
 
 private class CapturedBitmapHolder {
     var bitmap: Bitmap? = null
     var imageBitmap: ImageBitmap? = null
+
+    /** Latest position of the glass region inside the Compose root, in pixels. */
     var offsetX: Float = 0f
     var offsetY: Float = 0f
+
+    /** Region geometry, offset and capture parameters the cached bitmap was captured with. */
+    var capturedOffsetX: Float = 0f
+    var capturedOffsetY: Float = 0f
+    var capturedWidth: Int = 0
+    var capturedHeight: Int = 0
+    var capturedScale: Float = Float.NaN
+    var capturedMaxDimension: Int = -1
+    var capturedEraseColor: Int = 0
+    var capturedConfigVersion: Int = Int.MIN_VALUE
+    var capturedGlobalEpoch: Long = Long.MIN_VALUE
+    var capturedHostEpoch: Long = Long.MIN_VALUE
+
+    /** Uptime of the last capture attempt (successful or not) and of the last successful one. */
+    var lastAttemptMs: Long = 0L
+    var lastSuccessMs: Long = 0L
+
+    /** Draw-phase state read by `drawBehind` to turn a coalesced invalidation into a redraw. */
+    val redrawState = mutableIntStateOf(0)
+
+    /** Set when a throttled draw scheduled a trailing redraw, so that redraw always recaptures. */
+    var pendingCaptureOnRedraw: Boolean = false
+
+    private var pendingRedraw: Runnable? = null
+    private var pendingRedrawHost: View? = null
+
+    fun hasCachedImage(): Boolean =
+        bitmap != null &&
+            imageBitmap != null &&
+            capturedWidth > 0 &&
+            capturedHeight > 0
+
+    fun scheduleRedraw(hostView: View, delayMs: Long) {
+        if (pendingRedraw != null && pendingRedrawHost === hostView) return
+        cancelPendingRedraw()
+        val runnable = Runnable {
+            pendingRedraw = null
+            pendingRedrawHost = null
+            if (hostView.isAttachedToWindow) {
+                redrawState.intValue = redrawState.intValue + 1
+            }
+        }
+        pendingRedraw = runnable
+        pendingRedrawHost = hostView
+        try {
+            hostView.postDelayed(runnable, delayMs.coerceAtLeast(1L))
+        } catch (_: Throwable) {
+            pendingRedraw = null
+            pendingRedrawHost = null
+        }
+    }
+
+    fun cancelPendingRedraw() {
+        val runnable = pendingRedraw
+        val host = pendingRedrawHost
+        pendingRedraw = null
+        pendingRedrawHost = null
+        if (runnable != null && host != null) {
+            try {
+                host.removeCallbacks(runnable)
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    fun release() {
+        cancelPendingRedraw()
+        pendingCaptureOnRedraw = false
+        bitmap = null
+        imageBitmap = null
+        capturedOffsetX = 0f
+        capturedOffsetY = 0f
+        capturedWidth = 0
+        capturedHeight = 0
+        capturedScale = Float.NaN
+        capturedMaxDimension = -1
+        capturedEraseColor = 0
+        capturedConfigVersion = Int.MIN_VALUE
+        capturedGlobalEpoch = Long.MIN_VALUE
+        capturedHostEpoch = Long.MIN_VALUE
+        lastAttemptMs = 0L
+        lastSuccessMs = 0L
+    }
 }
 
 /**
@@ -341,6 +552,12 @@ private class CapturedBitmapHolder {
  * Never draws [backdropRoot] directly into Compose's hardware `RecordingCanvas`; wraps allocation,
  * erasing, and drawing inside [GlassCaptureGuard] + `try/catch (Throwable)` for `HARDWARE` bitmap
  * and OOM safety. Returns `null` if capture is skipped or fails.
+ *
+ * Callers that draw per frame should cache the returned bitmap (see [GlassCapturedBackdrop], which
+ * throttles captures via [GlassBackdropCapture]); this function itself always captures when its
+ * preconditions hold. [hasWindowBoundContent] scans are cached briefly in
+ * [WindowBoundContentScanCache] so repeated calls stay cheap while the WebView guard remains
+ * effective.
  */
 @JvmOverloads
 fun captureBackdropRegionBitmap(
@@ -360,16 +577,19 @@ fun captureBackdropRegionBitmap(
     val root = backdropRoot ?: return null
     if (GlassCaptureGuard.isCapturing
         || root === hostView
-        || root.visibility != View.VISIBLE
         || !root.isAttachedToWindow
         || !hostView.isAttachedToWindow
+        || !root.isShown
+        || !hostView.isShown
+        || root.windowVisibility != View.VISIBLE
+        || hostView.windowVisibility != View.VISIBLE
         || hostView.rootView == null
         || !hostView.rootView.isAttachedToWindow
         || root.width <= 0
         || root.height <= 0
         || regionWidthPx <= 0
         || regionHeightPx <= 0
-        || root.hasWindowBoundContent()
+        || WindowBoundContentScanCache.hasWindowBoundContent(root)
     ) {
         return null
     }
@@ -402,27 +622,43 @@ fun captureBackdropRegionBitmap(
         }
     }
 
-    hostView.getLocationInWindow(locHost)
-    root.getLocationInWindow(locRoot)
-    val dx = (locRoot[0] - locHost[0]).toFloat() - offsetX
-    val dy = (locRoot[1] - locHost[1]).toFloat() - offsetY
+    val hostLoc = if (locHost.size >= 2) locHost else IntArray(2)
+    val rootLoc = if (locRoot.size >= 2) locRoot else IntArray(2)
 
     GlassCaptureGuard.enter()
-    val canvas = Canvas(bitmap)
-    val saveCount = canvas.save()
+    var canvas: Canvas? = null
+    var saveCount = 0
+    var saved = false
     return try {
+        hostView.getLocationInWindow(hostLoc)
+        root.getLocationInWindow(rootLoc)
+        val dx = (rootLoc[0] - hostLoc[0]).toFloat() - offsetX
+        val dy = (rootLoc[1] - hostLoc[1]).toFloat() - offsetY
+        val target = Canvas(bitmap)
+        canvas = target
+        saveCount = target.save()
+        saved = true
         bitmap.eraseColor(eraseColor)
-        canvas.scale(sx, sy)
-        canvas.translate(dx, dy)
-        root.draw(canvas)
+        target.scale(sx, sy)
+        target.translate(dx, dy)
+        root.draw(target)
         bitmap
     } catch (_: Throwable) {
         if (allocated && !bitmap.isRecycled) {
-            bitmap.recycle()
+            try {
+                bitmap.recycle()
+            } catch (_: Throwable) {
+            }
         }
         null
     } finally {
-        canvas.restoreToCount(saveCount)
+        val target = canvas
+        if (target != null && saved) {
+            try {
+                target.restoreToCount(saveCount)
+            } catch (_: Throwable) {
+            }
+        }
         GlassCaptureGuard.exit()
     }
 }
@@ -432,6 +668,16 @@ fun captureBackdropRegionBitmap(
  * live theme background using an offscreen downscaled software [Bitmap] via
  * [captureBackdropRegionBitmap], avoiding nested RenderEffects, recursion, and direct
  * `root.draw(nativeCanvas)` on Compose's `RecordingCanvas`.
+ *
+ * The captured [ImageBitmap] is cached across draws and reused while the region size, region
+ * offset, capture parameters and theme/config version stay unchanged. Captures are rate-limited
+ * by [GlassBackdropCapture.throttleIntervalMs] and considered stale after
+ * [GlassBackdropCapture.cacheTtlMs], so hosts that invalidate on every frame (for example
+ * `invalidateBackdropSoft()` every 16 ms) refresh the backdrop at most about once per throttle
+ * window instead of triggering a full software capture for every drawn frame. A throttled
+ * invalidation (size/offset shift) is coalesced into one deferred redraw at the end of the
+ * throttle window. Hosts can also request a (throttled) refresh through
+ * [GlassBackdropCapture.invalidate].
  *
  * When neither [fallbackColorProvider] nor [fallbackColor] is specified, reads
  * `Theme.getColor(Theme.key_windowBackgroundWhite)` freshly inside `drawBehind` on every frame.
@@ -450,10 +696,11 @@ fun GlassScope.GlassCapturedBackdrop(
     val locView = remember { IntArray(2) }
     val locRoot = remember { IntArray(2) }
     val holder = remember(hostView, backdropRoot) { CapturedBitmapHolder() }
+    val configVersion = rememberGlassConfigVersion()
+    val configVersionState = rememberUpdatedState(configVersion)
     DisposableEffect(holder) {
         onDispose {
-            holder.imageBitmap = null
-            holder.bitmap = null
+            holder.release()
         }
     }
     Spacer(
@@ -461,10 +708,22 @@ fun GlassScope.GlassCapturedBackdrop(
             .fillMaxSize()
             .onGloballyPositioned { coords ->
                 val pos = coords.positionInRoot()
+                val moved = abs(holder.offsetX - pos.x) >= GLASS_CAPTURE_OFFSET_EPSILON_PX ||
+                    abs(holder.offsetY - pos.y) >= GLASS_CAPTURE_OFFSET_EPSILON_PX
                 holder.offsetX = pos.x
                 holder.offsetY = pos.y
+                // A pure move may not invalidate this draw node on its own; nudge one throttled
+                // redraw so the cached region is recaptured for the new offset.
+                if (moved && holder.hasCachedImage()) {
+                    holder.scheduleRedraw(hostView, 0L)
+                }
             }
             .drawBehind {
+                // Draw-phase snapshot reads: theme/config changes and deferred redraw requests
+                // invalidate only this draw node (no recomposition, no per-frame allocation).
+                val version = configVersionState.value
+                @Suppress("UNUSED_EXPRESSION")
+                holder.redrawState.intValue
                 val bg = fallbackColorProvider?.invoke()
                     ?: fallbackColor
                     ?: Theme.getColor(Theme.key_windowBackgroundWhite)
@@ -472,24 +731,91 @@ fun GlassScope.GlassCapturedBackdrop(
                 val widthPx = size.width.roundToInt()
                 val heightPx = size.height.roundToInt()
                 if (widthPx <= 0 || heightPx <= 0) return@drawBehind
-                val bmp = captureBackdropRegionBitmap(
-                    hostView = hostView,
-                    backdropRoot = backdropRoot,
-                    regionWidthPx = widthPx,
-                    regionHeightPx = heightPx,
-                    reuse = holder.bitmap,
-                    scale = captureScale,
-                    maxDimensionPx = maxDimensionPx,
-                    eraseColor = eraseColor,
-                    offsetX = holder.offsetX,
-                    offsetY = holder.offsetY,
-                    locHost = locView,
-                    locRoot = locRoot,
-                ) ?: return@drawBehind
-                if (bmp !== holder.bitmap || holder.imageBitmap == null) {
-                    holder.bitmap = bmp
-                    holder.imageBitmap = bmp.asImageBitmap()
+                val root = backdropRoot ?: return@drawBehind
+
+                val now = SystemClock.uptimeMillis()
+                val offX = holder.offsetX
+                val offY = holder.offsetY
+                val globalEpoch = GlassBackdropCapture.globalEpoch()
+                val hostEpoch = GlassBackdropCapture.hostEpoch(hostView)
+                val hasImage = holder.hasCachedImage()
+                val paramsChanged = holder.capturedScale != captureScale ||
+                    holder.capturedMaxDimension != maxDimensionPx ||
+                    holder.capturedEraseColor != eraseColor
+                val versionChanged = holder.capturedConfigVersion != version
+                val epochChanged = holder.capturedGlobalEpoch != globalEpoch ||
+                    holder.capturedHostEpoch != hostEpoch
+                val sizeChanged = holder.capturedWidth != widthPx ||
+                    holder.capturedHeight != heightPx
+                val offsetChanged = abs(holder.capturedOffsetX - offX) >= GLASS_CAPTURE_OFFSET_EPSILON_PX ||
+                    abs(holder.capturedOffsetY - offY) >= GLASS_CAPTURE_OFFSET_EPSILON_PX
+                val dirty = epochChanged || sizeChanged || offsetChanged
+
+                val throttleMs = GlassBackdropCapture.throttleIntervalMs.coerceAtLeast(0L)
+                val ttlMs = GlassBackdropCapture.cacheTtlMs.coerceAtLeast(0L)
+                val sinceAttempt = if (now >= holder.lastAttemptMs) {
+                    now - holder.lastAttemptMs
+                } else {
+                    Long.MAX_VALUE
                 }
+                val cacheAge = if (now >= holder.lastSuccessMs) {
+                    now - holder.lastSuccessMs
+                } else {
+                    Long.MAX_VALUE
+                }
+                val stale = !hasImage || cacheAge >= ttlMs
+                // Missing cache, capture parameter changes and theme/config changes cannot wait
+                // for the throttle window: the cached bitmap is missing or no longer valid.
+                val critical = !hasImage || paramsChanged || versionChanged
+                val shouldCapture = critical || dirty || stale || holder.pendingCaptureOnRedraw
+                if (!critical && sinceAttempt < throttleMs) {
+                    // Burst of invalidations (soft ticks every 16 ms, animated layouts, ...):
+                    // coalesce into a single deferred redraw at the end of the throttle window.
+                    // Schedule even when this particular draw looks clean: host invalidation ticks
+                    // are consumed by the caller's outer drawBehind modifier and are not visible
+                    // here, so the final frame after scrolling/animation would otherwise stay stale.
+                    holder.pendingCaptureOnRedraw = true
+                    holder.scheduleRedraw(hostView, throttleMs - sinceAttempt)
+                } else if (shouldCapture) {
+                    holder.pendingCaptureOnRedraw = false
+                    val bmp = captureBackdropRegionBitmap(
+                        hostView = hostView,
+                        backdropRoot = root,
+                        regionWidthPx = widthPx,
+                        regionHeightPx = heightPx,
+                        reuse = holder.bitmap,
+                        scale = captureScale,
+                        maxDimensionPx = maxDimensionPx,
+                        eraseColor = eraseColor,
+                        offsetX = offX,
+                        offsetY = offY,
+                        locHost = locView,
+                        locRoot = locRoot,
+                    )
+                    holder.lastAttemptMs = now
+                    if (bmp != null) {
+                        if (bmp !== holder.bitmap) {
+                            holder.bitmap = bmp
+                            holder.imageBitmap = bmp.asImageBitmap()
+                        } else if (holder.imageBitmap == null) {
+                            holder.imageBitmap = bmp.asImageBitmap()
+                        }
+                        holder.capturedWidth = widthPx
+                        holder.capturedHeight = heightPx
+                        holder.capturedOffsetX = offX
+                        holder.capturedOffsetY = offY
+                        holder.capturedScale = captureScale
+                        holder.capturedMaxDimension = maxDimensionPx
+                        holder.capturedEraseColor = eraseColor
+                        holder.capturedConfigVersion = version
+                        holder.capturedGlobalEpoch = globalEpoch
+                        holder.capturedHostEpoch = hostEpoch
+                        holder.lastSuccessMs = now
+                    }
+                    // On failure (guard, detached/invisible, WebView present, OOM) keep drawing
+                    // the previously cached image; the next invalidation/draw retries.
+                }
+
                 val img = holder.imageBitmap ?: return@drawBehind
                 drawImage(
                     image = img,

@@ -10,6 +10,7 @@ import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableIntStateOf
@@ -25,7 +26,6 @@ import dev.supergooey.materialglass.glass.GlassScope
 import dev.supergooey.materialglass.glass.InlineGlass
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Components.LayoutHelper
-import java.util.WeakHashMap
 
 /**
  * Attaches a real Compose `:materialglass` stadium glass pill inside [GlassScope]
@@ -41,9 +41,15 @@ object MaterialGlassSearchHost {
         val backdropTick: MutableIntState = mutableIntStateOf(0)
         val backdropRoot: MutableState<View?> = mutableStateOf(initialBackdropRoot)
         var lastTickMs: Long = 0L
+        var wanted: Boolean = false
+        var composed: Boolean = false
+        var hostDetached: Boolean = false
     }
 
-    private val states = WeakHashMap<View, StateHolder>()
+    /** Stored in the wrapper's tag; avoids WeakHashMap values pinning legacy parent views. */
+    private class HostTag(val state: StateHolder)
+
+    private fun stateOf(view: View): StateHolder? = (view.tag as? HostTag)?.state
 
     fun interface TextCallback {
         fun onText(text: String)
@@ -51,6 +57,18 @@ object MaterialGlassSearchHost {
 
     fun interface CloseCallback {
         fun onClose()
+    }
+
+    private fun isRendered(host: View): Boolean {
+        if (host.visibility != View.VISIBLE || !host.isAttachedToWindow) return false
+        if (host.width <= 0 || host.height <= 0) return false
+        val state = stateOf(host) ?: return false
+        if (!state.wanted || !state.composed) return false
+        val compose = (host as? ViewGroup)?.getChildAt(0) as? ComposeView ?: return false
+        return compose.visibility == View.VISIBLE &&
+            compose.isAttachedToWindow &&
+            compose.width > 0 &&
+            compose.height > 0
     }
 
     @JvmStatic
@@ -63,11 +81,7 @@ object MaterialGlassSearchHost {
             return false
         }
         val child = findHost(field) ?: return false
-        if (child.visibility != View.VISIBLE || !child.isAttachedToWindow) {
-            return false
-        }
-        val compose = (child as? ViewGroup)?.getChildAt(0) as? ComposeView ?: return false
-        return compose.isAttachedToWindow
+        return isRendered(child)
     }
 
     @JvmStatic
@@ -85,27 +99,45 @@ object MaterialGlassSearchHost {
             && !LiquidGlassConfig.frostedHeaders
             && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
         val existing = findHost(field)
-        if (!composeEnabled || !allowed || !ensureComposeOwners(field)) {
-            existing?.visibility = View.GONE
+        if (!composeEnabled || !allowed) {
+            existing?.let { host ->
+                val state = stateOf(host)
+                if (state != null) {
+                    state.wanted = false
+                }
+                host.visibility = View.GONE
+            }
             return false
         }
         val host = existing ?: createHost(field, backdropRoot)
-        val state = states.getOrPut(host) { StateHolder(backdropRoot) }
-        state.backdropRoot.value = backdropRoot
+        val state = stateOf(host) ?: return false
+        state.wanted = true
+        if (state.backdropRoot.value !== backdropRoot) {
+            state.backdropRoot.value = backdropRoot
+        }
+        if (!field.isAttachedToWindow || field.windowToken == null || state.hostDetached) {
+            host.visibility = View.GONE
+            return false
+        }
+        if (!ensureComposeOwners(field)) {
+            host.visibility = View.GONE
+            return false
+        }
+        attachComposeIfNeeded(field, host, state)
         host.visibility = View.VISIBLE
         invalidateBackdrop(field)
-        return true
+        return isRendered(host)
     }
 
     @JvmStatic
     fun invalidateBackdrop(field: FrameLayout) {
         val host = findHost(field) ?: return
-        val state = states[host] ?: return
+        if (host.visibility != View.VISIBLE || !host.isAttachedToWindow) return
+        val state = stateOf(host) ?: return
         val now = SystemClock.uptimeMillis()
-        if (now - state.lastTickMs >= 16L) {
-            state.lastTickMs = now
-            state.backdropTick.intValue = if (state.backdropTick.intValue == Int.MAX_VALUE) 0 else state.backdropTick.intValue + 1
-        }
+        if (now - state.lastTickMs < 16L) return
+        state.lastTickMs = now
+        state.backdropTick.intValue = if (state.backdropTick.intValue == Int.MAX_VALUE) 0 else state.backdropTick.intValue + 1
         (host as? ViewGroup)?.getChildAt(0)?.invalidate()
         host.invalidate()
     }
@@ -121,26 +153,16 @@ object MaterialGlassSearchHost {
     private fun findHost(parent: FrameLayout): View? {
         for (i in 0 until parent.childCount) {
             val child = parent.getChildAt(i)
-            if (TAG == child.tag) {
+            if (child.tag is HostTag) {
                 return child
             }
         }
         return null
     }
 
-    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-    private fun createHost(field: FrameLayout, backdropRoot: View?): View {
-        val state = StateHolder(backdropRoot)
-        val wrapper = GlassGuardFrameLayout(field.context).apply {
-            tag = TAG
-            states[this] = state
-            clipChildren = false
-            clipToPadding = false
-            elevation = 0f
-            isClickable = false
-            isFocusable = false
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-        }
+    private fun attachComposeIfNeeded(field: FrameLayout, wrapper: View, state: StateHolder) {
+        if (wrapper !is ViewGroup || wrapper.childCount > 0) return
+        if (!wrapper.isAttachedToWindow || !ensureComposeOwners(wrapper)) return
         val composeView = ComposeView(field.context).apply {
             clipChildren = false
             clipToPadding = false
@@ -150,6 +172,12 @@ object MaterialGlassSearchHost {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
             setContent {
+                DisposableEffect(Unit) {
+                    state.composed = true
+                    onDispose {
+                        state.composed = false
+                    }
+                }
                 val version = rememberGlassConfigVersion()
                 MoltenMaterialGlassTheme(version = version) {
                     val dark = remember(version) { Theme.isCurrentThemeDark() }
@@ -203,6 +231,42 @@ object MaterialGlassSearchHost {
             }
         }
         wrapper.addView(composeView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER))
+    }
+
+    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    private fun createHost(field: FrameLayout, backdropRoot: View?): View {
+        val state = StateHolder(backdropRoot)
+        val wrapper = GlassGuardFrameLayout(field.context).apply {
+            tag = HostTag(state)
+            clipChildren = false
+            clipToPadding = false
+            elevation = 0f
+            isClickable = false
+            isFocusable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            visibility = View.GONE
+        }
+        wrapper.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                state.hostDetached = false
+                if (!state.wanted) {
+                    wrapper.visibility = View.GONE
+                    return
+                }
+                if (!ensureComposeOwners(field)) {
+                    wrapper.visibility = View.GONE
+                    return
+                }
+                attachComposeIfNeeded(field, wrapper, state)
+                wrapper.visibility = View.VISIBLE
+            }
+
+            override fun onViewDetachedFromWindow(v: View) {
+                state.hostDetached = true
+                state.composed = false
+                wrapper.visibility = View.GONE
+            }
+        })
         field.clipChildren = false
         field.addView(wrapper, 0, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER))
         return wrapper

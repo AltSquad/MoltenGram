@@ -80,6 +80,7 @@ object MaterialGlassHeaderButtonHost {
 
         private var lastBackButton: View? = null
         private var lastMenu: ViewGroup? = null
+        private val scratchPills = ArrayList<PillSpec>(4)
 
         private val attachRunnable = Runnable {
             attachPosted = false
@@ -105,22 +106,40 @@ object MaterialGlassHeaderButtonHost {
             override fun onViewAttachedToWindow(v: View) {
                 if (disposed) return
                 if (!tryAttachNow()) {
-                    v.post(attachRunnable)
+                    postAttachIfNeeded()
                 }
             }
 
             override fun onViewDetachedFromWindow(v: View) {
-                // Keep controller state until explicitly detached by ActionBar lifecycle / toggle change.
+                if (disposed) return
+                attachPosted = false
+                reorderPosted = false
+                actionBar.removeCallbacks(attachRunnable)
+                actionBar.removeCallbacks(reorderRunnable)
             }
         }
 
-        fun isAttached(): Boolean = !disposed && attached && guardContainer?.isAttachedToWindow == true
+        fun isAttached(): Boolean {
+            if (disposed || !attached || !isEnabledNow()) return false
+            val container = guardContainer ?: return false
+            val cv = composeView ?: return false
+            return container.parent === actionBar &&
+                container.isAttachedToWindow &&
+                container.width > 0 &&
+                container.height > 0 &&
+                cv.isAttachedToWindow &&
+                cv.width > 0 &&
+                cv.height > 0 &&
+                pillsState.value.isNotEmpty()
+        }
 
         fun sync(backButton: View?, menu: ViewGroup?, allowMutateHierarchy: Boolean = true) {
             if (disposed) return
             lastBackButton = backButton
             lastMenu = menu
             if (!isEnabledNow()) {
+                lastBackButton = null
+                lastMenu = null
                 if (allowMutateHierarchy) {
                     detach()
                 } else {
@@ -140,7 +159,8 @@ object MaterialGlassHeaderButtonHost {
                     postAttachIfNeeded()
                 }
             } else {
-                ensureAtBack(allowImmediate = allowMutateHierarchy)
+                // Never reorder ActionBar children synchronously from inside onLayout(); post it.
+                ensureAtBack(allowImmediate = false)
             }
         }
 
@@ -152,10 +172,9 @@ object MaterialGlassHeaderButtonHost {
         }
 
         private fun postAttachIfNeeded() {
-            if (!attachPosted) {
-                attachPosted = true
-                actionBar.post(attachRunnable)
-            }
+            if (disposed || attachPosted) return
+            attachPosted = true
+            actionBar.post(attachRunnable)
         }
 
         fun ensureAtBack() {
@@ -163,12 +182,17 @@ object MaterialGlassHeaderButtonHost {
         }
 
         private fun ensureAtBack(allowImmediate: Boolean) {
+            if (disposed) return
             val container = guardContainer ?: return
             if (container.parent === actionBar && actionBar.childCount > 1 && actionBar.getChildAt(0) !== container) {
                 if (allowImmediate) {
-                    actionBar.removeView(container)
-                    actionBar.addView(container, 0)
-                    layoutGuardToActionBar(container)
+                    try {
+                        actionBar.removeView(container)
+                        actionBar.addView(container, 0)
+                        layoutGuardToActionBar(container)
+                    } catch (t: Throwable) {
+                        FileLog.e(t)
+                    }
                 } else if (!reorderPosted) {
                     reorderPosted = true
                     actionBar.post(reorderRunnable)
@@ -212,7 +236,7 @@ object MaterialGlassHeaderButtonHost {
                     clipChildren = false
                     clipToPadding = false
                     elevation = 0f
-                    setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
+                    setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
                     setContent {
                         HeaderButtonsContent(pills = pillsState.value)
                     }
@@ -247,7 +271,9 @@ object MaterialGlassHeaderButtonHost {
         }
 
         private fun updatePills(backButton: View?, menu: ViewGroup?) {
-            val next = ArrayList<PillSpec>(4)
+            if (disposed) return
+            val next = scratchPills
+            next.clear()
             val defaultPill = AndroidUtilities.dp(42f)
             val maxCircleSide = AndroidUtilities.dp(52f)
             val padSide = AndroidUtilities.dp(8f)
@@ -316,7 +342,7 @@ object MaterialGlassHeaderButtonHost {
             }
 
             if (pillsState.value != next) {
-                pillsState.value = next
+                pillsState.value = ArrayList(next)
             }
         }
 
@@ -332,6 +358,10 @@ object MaterialGlassHeaderButtonHost {
                 }
             }
             if (container != null) {
+                try {
+                    container.removeAllViews()
+                } catch (_: Throwable) {
+                }
                 try {
                     (container.parent as? ViewGroup)?.removeView(container)
                 } catch (_: Throwable) {
@@ -351,6 +381,9 @@ object MaterialGlassHeaderButtonHost {
                 listenerRegistered = false
                 actionBar.removeOnAttachStateChangeListener(attachListener)
             }
+            lastBackButton = null
+            lastMenu = null
+            scratchPills.clear()
             pillsState.value = emptyList()
             cleanupViewsOnly()
         }

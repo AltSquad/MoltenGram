@@ -78,6 +78,7 @@ public class ButtonWithCounterView extends FrameLayout implements Loadable, Them
             setFilledBackground(); // bound to key_buttonNeutral
         }
         updateColors();
+        syncMaterialGlassButton();
         return this;
     }
 
@@ -347,6 +348,7 @@ public class ButtonWithCounterView extends FrameLayout implements Loadable, Them
                 public void onAnimationEnd(Animator animation) {
                     subTextVisible = false;
                     subText.setText(null, false);
+                    syncMaterialGlassButton();
                 }
             });
             subTextVisibleAnimator.setDuration(200);
@@ -368,6 +370,9 @@ public class ButtonWithCounterView extends FrameLayout implements Loadable, Them
             subTextVisibleAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
             subTextVisibleAnimator.start();
         }
+        // Compose glass buttons mirror text/subtext/neutral state; keep them in sync even when
+        // only the sublabel changes or setNeutral() is called on an already filled button.
+        syncMaterialGlassButton();
     }
 
     private LoadingDrawable flickeringLoadingDrawable;

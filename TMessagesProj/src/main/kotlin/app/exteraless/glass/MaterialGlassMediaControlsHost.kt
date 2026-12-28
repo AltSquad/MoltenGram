@@ -88,6 +88,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -200,7 +201,7 @@ object MaterialGlassMediaControlsHost {
         private var leftEdge = false
 
         private val longPressRunnable = Runnable {
-            if (!tracking || leftEdge || onLongClick == null) return@Runnable
+            if (!isAttachedToWindow || !tracking || leftEdge || onLongClick == null) return@Runnable
             longPressed = true
             tracking = false
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
@@ -273,11 +274,16 @@ object MaterialGlassMediaControlsHost {
         private val accentColorState: MutableIntState,
     ) {
         fun updatePlaying(isPlaying: Boolean) {
-            playing.value = isPlaying
+            if (playing.value != isPlaying) {
+                playing.value = isPlaying
+            }
         }
 
         fun updateScale(scale: Float) {
-            scaleState.floatValue = scale.coerceIn(0.6f, 1.4f)
+            val clamped = scale.coerceIn(0.6f, 1.4f)
+            if (scaleState.floatValue != clamped) {
+                scaleState.floatValue = clamped
+            }
         }
 
         fun updateModes(
@@ -286,14 +292,14 @@ object MaterialGlassMediaControlsHost {
             shuffleReversed: Boolean,
             repeatMode: Int,
         ) {
-            showModesState.value = showModes
-            shuffleActiveState.value = shuffleActive
-            shuffleReversedState.value = shuffleReversed
-            repeatModeState.intValue = repeatMode
+            if (showModesState.value != showModes) showModesState.value = showModes
+            if (shuffleActiveState.value != shuffleActive) shuffleActiveState.value = shuffleActive
+            if (shuffleReversedState.value != shuffleReversed) shuffleReversedState.value = shuffleReversed
+            if (repeatModeState.intValue != repeatMode) repeatModeState.intValue = repeatMode
         }
 
         fun updateAccentColor(accentArgb: Int) {
-            accentColorState.intValue = accentArgb
+            if (accentColorState.intValue != accentArgb) accentColorState.intValue = accentArgb
         }
 
         fun setBackdropRoot(root: View?) {
@@ -304,6 +310,7 @@ object MaterialGlassMediaControlsHost {
         }
 
         fun invalidateBackdrop() {
+            if (!view.isAttachedToWindow) return
             bumpTick(backdropTick)
             composeView.invalidate()
             view.invalidate()
@@ -319,11 +326,15 @@ object MaterialGlassMediaControlsHost {
         private val backdropRootState: MutableState<View?>,
     ) {
         fun setActive(active: Boolean) {
-            activeState.value = active
+            if (activeState.value != active) {
+                activeState.value = active
+            }
         }
 
         fun setAccentColor(accentArgb: Int) {
-            accentColorState.intValue = accentArgb
+            if (accentColorState.intValue != accentArgb) {
+                accentColorState.intValue = accentArgb
+            }
         }
 
         fun setBackdropRoot(root: View?) {
@@ -334,6 +345,7 @@ object MaterialGlassMediaControlsHost {
         }
 
         fun invalidateBackdrop() {
+            if (!view.isAttachedToWindow) return
             bumpTick(backdropTick)
             composeView.invalidate()
             view.invalidate()
@@ -354,8 +366,8 @@ object MaterialGlassMediaControlsHost {
         private val backdropRootState: MutableState<View?>,
     ) {
         fun updateActions(actions: List<String>, island: Boolean) {
-            actionsState.value = actions
-            islandState.value = island
+            if (actionsState.value != actions) actionsState.value = actions
+            if (islandState.value != island) islandState.value = island
         }
 
         fun updateStates(
@@ -364,14 +376,14 @@ object MaterialGlassMediaControlsHost {
             sleepActive: Boolean,
             likeActive: Boolean,
         ) {
-            speedActiveState.value = speedActive
-            lyricsActiveState.value = lyricsActive
-            sleepActiveState.value = sleepActive
-            likeActiveState.value = likeActive
+            if (speedActiveState.value != speedActive) speedActiveState.value = speedActive
+            if (lyricsActiveState.value != lyricsActive) lyricsActiveState.value = lyricsActive
+            if (sleepActiveState.value != sleepActive) sleepActiveState.value = sleepActive
+            if (likeActiveState.value != likeActive) likeActiveState.value = likeActive
         }
 
         fun setAccentColor(accentArgb: Int) {
-            accentColorState.intValue = accentArgb
+            if (accentColorState.intValue != accentArgb) accentColorState.intValue = accentArgb
         }
 
         fun setBackdropRoot(root: View?) {
@@ -382,6 +394,7 @@ object MaterialGlassMediaControlsHost {
         }
 
         fun invalidateBackdrop() {
+            if (!view.isAttachedToWindow) return
             bumpTick(backdropTick)
             composeView.invalidate()
             view.invalidate()
@@ -404,14 +417,21 @@ object MaterialGlassMediaControlsHost {
         }
 
         fun setCornerRadiusDp(radiusDp: Float) {
-            cornerRadiusDpState.floatValue = radiusDp.coerceAtLeast(0f)
+            val clamped = radiusDp.coerceAtLeast(0f)
+            if (cornerRadiusDpState.floatValue != clamped) {
+                cornerRadiusDpState.floatValue = clamped
+            }
         }
 
         fun setMorphProgress(progress: Float) {
-            morphProgressState.floatValue = progress.coerceIn(0f, 1f)
+            val clamped = progress.coerceIn(0f, 1f)
+            if (morphProgressState.floatValue != clamped) {
+                morphProgressState.floatValue = clamped
+            }
         }
 
         fun invalidateBackdrop() {
+            if (!view.isAttachedToWindow) return
             bumpTick(backdropTick)
             composeView.invalidate()
             view.invalidate()
@@ -434,11 +454,16 @@ object MaterialGlassMediaControlsHost {
         private val accentColorState: MutableIntState,
     ) {
         fun updatePlaying(isPlaying: Boolean) {
-            playing.value = isPlaying
+            if (playing.value != isPlaying) {
+                playing.value = isPlaying
+            }
         }
 
         fun updateProgress(progress: Float) {
-            progressState.floatValue = progress.coerceIn(0f, 1f)
+            val clamped = progress.coerceIn(0f, 1f)
+            if (progressState.floatValue != clamped) {
+                progressState.floatValue = clamped
+            }
         }
 
         fun updateConfig(
@@ -450,13 +475,13 @@ object MaterialGlassMediaControlsHost {
             compact: Boolean,
             accentArgb: Int,
         ) {
-            showPrevState.value = showPrev
-            showNextState.value = showNext
-            showCloseState.value = showClose
-            showRingState.value = showRing
-            wavyState.value = wavy
-            compactState.value = compact
-            accentColorState.intValue = accentArgb
+            if (showPrevState.value != showPrev) showPrevState.value = showPrev
+            if (showNextState.value != showNext) showNextState.value = showNext
+            if (showCloseState.value != showClose) showCloseState.value = showClose
+            if (showRingState.value != showRing) showRingState.value = showRing
+            if (wavyState.value != wavy) wavyState.value = wavy
+            if (compactState.value != compact) compactState.value = compact
+            if (accentColorState.intValue != accentArgb) accentColorState.intValue = accentArgb
         }
 
         fun setBackdropRoot(root: View?) {
@@ -467,6 +492,7 @@ object MaterialGlassMediaControlsHost {
         }
 
         fun invalidateBackdrop() {
+            if (!view.isAttachedToWindow) return
             bumpTick(backdropTick)
             composeView.invalidate()
             view.invalidate()
@@ -646,6 +672,17 @@ object MaterialGlassMediaControlsHost {
                     val forwardVec = if (useSkipIcons) Icons.Filled.SkipNext else Icons.Filled.Forward10
                     val replayDesc = if (useSkipIcons) "Previous" else "Replay 10 seconds"
                     val forwardDesc = if (useSkipIcons) "Next" else "Forward 10 seconds"
+                    val backdropModifier = remember(backdropTick) {
+                        Modifier.drawBehind {
+                            @Suppress("UNUSED_EXPRESSION")
+                            backdropTick.intValue
+                        }
+                    }
+                    val backdropFallback = remember(onArtwork) {
+                        {
+                            if (onArtwork) 0xFF101218.toInt() else Theme.getColor(Theme.key_player_background)
+                        }
+                    }
 
                     GlassScope(
                         modifier = Modifier.fillMaxSize(),
@@ -655,13 +692,8 @@ object MaterialGlassMediaControlsHost {
                         GlassCapturedBackdrop(
                             hostView = this@apply,
                             backdropRoot = backdropRootState.value,
-                            modifier = Modifier.drawBehind {
-                                @Suppress("UNUSED_EXPRESSION")
-                                backdropTick.intValue
-                            },
-                            fallbackColorProvider = {
-                                if (onArtwork) 0xFF101218.toInt() else Theme.getColor(Theme.key_player_background)
-                            },
+                            modifier = backdropModifier,
+                            fallbackColorProvider = backdropFallback,
                         )
                         Column(
                             modifier = Modifier.fillMaxSize(),
@@ -844,6 +876,12 @@ object MaterialGlassMediaControlsHost {
                         ICON_MORE -> "More"
                         else -> if (active) "Remove from profile" else "Save to profile"
                     }
+                    val backdropModifier = remember(backdropTick) {
+                        Modifier.drawBehind {
+                            @Suppress("UNUSED_EXPRESSION")
+                            backdropTick.intValue
+                        }
+                    }
 
                     GlassScope(
                         modifier = Modifier.fillMaxSize(),
@@ -853,11 +891,8 @@ object MaterialGlassMediaControlsHost {
                         GlassCapturedBackdrop(
                             hostView = this@apply,
                             backdropRoot = backdropRootState.value,
-                            modifier = Modifier.drawBehind {
-                                @Suppress("UNUSED_EXPRESSION")
-                                backdropTick.intValue
-                            },
-                            fallbackColorProvider = { 0xFF101218.toInt() },
+                            modifier = backdropModifier,
+                            fallbackColor = 0xFF101218.toInt(),
                         )
                         Box(
                             modifier = Modifier.fillMaxSize(),
@@ -958,6 +993,12 @@ object MaterialGlassMediaControlsHost {
                             else -> false
                         }
                     }
+                    val backdropModifier = remember(backdropTick) {
+                        Modifier.drawBehind {
+                            @Suppress("UNUSED_EXPRESSION")
+                            backdropTick.intValue
+                        }
+                    }
 
                     GlassScope(
                         modifier = Modifier.fillMaxSize(),
@@ -967,11 +1008,8 @@ object MaterialGlassMediaControlsHost {
                         GlassCapturedBackdrop(
                             hostView = this@apply,
                             backdropRoot = backdropRootState.value,
-                            modifier = Modifier.drawBehind {
-                                @Suppress("UNUSED_EXPRESSION")
-                                backdropTick.intValue
-                            },
-                            fallbackColorProvider = { 0xFF101218.toInt() },
+                            modifier = backdropModifier,
+                            fallbackColor = 0xFF101218.toInt(),
                         )
                         Box(
                             modifier = Modifier.fillMaxSize(),
@@ -1201,6 +1239,15 @@ object MaterialGlassMediaControlsHost {
                     }
                     val morph = morphProgressState.floatValue.coerceIn(0f, 1f)
                     val baseCornerDp = cornerRadiusDpState.floatValue.coerceAtLeast(0f)
+                    val backdropModifier = remember(backdropTick) {
+                        Modifier.drawBehind {
+                            @Suppress("UNUSED_EXPRESSION")
+                            backdropTick.intValue
+                        }
+                    }
+                    val backdropFallback = remember {
+                        { Theme.getColor(Theme.key_windowBackgroundWhite) }
+                    }
 
                     GlassScope(
                         modifier = Modifier.fillMaxSize(),
@@ -1210,13 +1257,8 @@ object MaterialGlassMediaControlsHost {
                         GlassCapturedBackdrop(
                             hostView = this@apply,
                             backdropRoot = backdropRootState.value,
-                            modifier = Modifier.drawBehind {
-                                @Suppress("UNUSED_EXPRESSION")
-                                backdropTick.intValue
-                            },
-                            fallbackColorProvider = {
-                                Theme.getColor(Theme.key_windowBackgroundWhite)
-                            },
+                            modifier = backdropModifier,
+                            fallbackColorProvider = backdropFallback,
                         )
                         Box(
                             modifier = Modifier
@@ -1362,6 +1404,12 @@ object MaterialGlassMediaControlsHost {
                         .width(rowWidth)
                         .height(rowHeight)
                     val currentBackdrop = backdropRootState.value
+                    val backdropModifier = remember(backdropTick) {
+                        Modifier.drawBehind {
+                            @Suppress("UNUSED_EXPRESSION")
+                            backdropTick.intValue
+                        }
+                    }
 
                     if (currentBackdrop == null) {
                         InlineGlass {
@@ -1374,7 +1422,7 @@ object MaterialGlassMediaControlsHost {
                                 showRing = showRingState.value,
                                 wavy = wavyState.value,
                                 isPlaying = playingState.value,
-                                progress = progressState.floatValue,
+                                progressState = progressState,
                                 primaryContainer = playTint,
                                 primaryContent = playContent,
                                 ringColor = if (dark) Color.White else accent,
@@ -1397,10 +1445,7 @@ object MaterialGlassMediaControlsHost {
                             GlassCapturedBackdrop(
                                 hostView = this@apply,
                                 backdropRoot = currentBackdrop,
-                                modifier = Modifier.drawBehind {
-                                    @Suppress("UNUSED_EXPRESSION")
-                                    backdropTick.intValue
-                                },
+                                modifier = backdropModifier,
                                 fallbackColor = android.graphics.Color.TRANSPARENT,
                             )
                             MiniButtonsRow(
@@ -1412,7 +1457,7 @@ object MaterialGlassMediaControlsHost {
                                 showRing = showRingState.value,
                                 wavy = wavyState.value,
                                 isPlaying = playingState.value,
-                                progress = progressState.floatValue,
+                                progressState = progressState,
                                 primaryContainer = playTint,
                                 primaryContent = playContent,
                                 ringColor = if (dark) Color.White else accent,
@@ -1465,7 +1510,7 @@ object MaterialGlassMediaControlsHost {
         showRing: Boolean,
         wavy: Boolean,
         isPlaying: Boolean,
-        progress: Float,
+        progressState: MutableFloatState,
         primaryContainer: Color,
         primaryContent: Color,
         ringColor: Color,
@@ -1508,7 +1553,7 @@ object MaterialGlassMediaControlsHost {
                 if (showRing) {
                     MiniProgressRing(
                         modifier = Modifier.fillMaxSize(),
-                        progress = progress,
+                        progressState = progressState,
                         playing = isPlaying,
                         wavy = wavy,
                         ringColor = ringColor,
@@ -1568,7 +1613,7 @@ object MaterialGlassMediaControlsHost {
     @Composable
     private fun MiniProgressRing(
         modifier: Modifier,
-        progress: Float,
+        progressState: MutableFloatState,
         playing: Boolean,
         wavy: Boolean,
         ringColor: Color,
@@ -1589,15 +1634,17 @@ object MaterialGlassMediaControlsHost {
             0f
         }
         val wavePath = remember { Path() }
+        val strokePx = with(LocalDensity.current) { 2.4.dp.toPx() }
+        val stroke = remember(strokePx) {
+            Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        }
         Canvas(modifier = modifier) {
-            val strokePx = 2.4.dp.toPx()
             val inset = strokePx / 2f + 0.5.dp.toPx()
             val radius = (minOf(size.width, size.height) / 2f - inset).coerceAtLeast(1f)
             val cx = size.width / 2f
             val cy = size.height / 2f
-            val p = progress.coerceIn(0f, 1f)
+            val p = progressState.floatValue.coerceIn(0f, 1f)
             val sweep = 360f * p
-            val stroke = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
             drawCircle(
                 color = trackColor,
                 radius = radius,

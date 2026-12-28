@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
@@ -26,14 +27,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.core.content.ContextCompat
 import dev.supergooey.materialglass.components.GlassSlider
 import dev.supergooey.materialglass.components.GlassSliderDefaults
 import dev.supergooey.materialglass.glass.InlineGlass
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.ui.ActionBar.Theme
-import java.util.WeakHashMap
 import kotlin.math.abs
 
 /**
@@ -50,13 +49,31 @@ object MaterialGlassSliderHost {
         val value: MutableFloatState = mutableFloatStateOf(0f)
         val steps: MutableIntState = mutableIntStateOf(0)
         val enabled: MutableState<Boolean> = mutableStateOf(true)
-        var onChange: ((Float, Boolean) -> Unit)? = null
+        var listener: ChangeListener? = null
+        var wanted: Boolean = false
+        var composed: Boolean = false
+        var hostDetached: Boolean = false
     }
 
-    private val states = WeakHashMap<View, StateHolder>()
+    /** Stored in the host/container tag; avoids WeakHashMap values pinning legacy parent views. */
+    private class HostTag(val state: StateHolder)
+
+    private fun stateOf(view: View): StateHolder? = (view.tag as? HostTag)?.state
 
     fun interface ChangeListener {
         fun onChange(fraction: Float, finished: Boolean)
+    }
+
+    private fun isRendered(host: View): Boolean {
+        if (host.visibility != View.VISIBLE || !host.isAttachedToWindow) return false
+        if (host.width <= 0 || host.height <= 0) return false
+        val state = stateOf(host) ?: return false
+        if (!state.wanted || !state.composed) return false
+        val compose = (host as? ViewGroup)?.getChildAt(0) as? ComposeView ?: return false
+        return compose.visibility == View.VISIBLE &&
+            compose.isAttachedToWindow &&
+            compose.width > 0 &&
+            compose.height > 0
     }
 
     @JvmStatic
@@ -65,11 +82,7 @@ object MaterialGlassSliderHost {
             return false
         }
         val child = findHost(host) ?: return false
-        if (child.visibility != View.VISIBLE || !child.isAttachedToWindow || child.width <= 0 || child.height <= 0) {
-            return false
-        }
-        val compose = (child as? ViewGroup)?.getChildAt(0) as? ComposeView ?: return false
-        return compose.isAttachedToWindow && compose.width > 0 && compose.height > 0
+        return isRendered(child)
     }
 
     @JvmStatic
@@ -84,27 +97,44 @@ object MaterialGlassSliderHost {
         val composeEnabled = LiquidGlassConfig.isMaterialGlassComposeEnabled()
             && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
         val existing = findHost(host)
-        if (!composeEnabled || !visible || !ensureComposeOwners(host)) {
-            existing?.visibility = View.GONE
+        if (!composeEnabled || !visible) {
+            existing?.let { wrapper ->
+                stateOf(wrapper)?.let { state ->
+                    state.wanted = false
+                    state.listener = null
+                }
+                wrapper.visibility = View.GONE
+            }
             return false
         }
         val wrapper = existing ?: createHost(host)
-        val state = states.getOrPut(wrapper) { StateHolder() }
+        val state = stateOf(wrapper) ?: return false
+        state.wanted = true
         val safeFraction = if (fraction.isNaN()) 0f else fraction.coerceIn(0f, 1f)
         if (abs(state.value.floatValue - safeFraction) > 1e-4f) {
             state.value.floatValue = safeFraction
         }
-        state.steps.intValue = if (steps in 1..MAX_VISUAL_STEPS) steps else 0
-        state.enabled.value = enabled
-        state.onChange = if (listener != null) {
-            { f, done -> listener.onChange(f, done) }
-        } else {
-            null
+        val safeSteps = if (steps in 1..MAX_VISUAL_STEPS) steps else 0
+        if (state.steps.intValue != safeSteps) {
+            state.steps.intValue = safeSteps
         }
+        if (state.enabled.value != enabled) {
+            state.enabled.value = enabled
+        }
+        state.listener = listener
+        if (!host.isAttachedToWindow || host.windowToken == null || state.hostDetached) {
+            wrapper.visibility = View.GONE
+            return false
+        }
+        if (!ensureComposeOwners(host)) {
+            wrapper.visibility = View.GONE
+            return false
+        }
+        attachComposeIfNeeded(host, wrapper, state)
         wrapper.visibility = View.VISIBLE
         wrapper.alpha = if (enabled) 1f else 0.5f
         ensureSizedToParent(host, wrapper)
-        return true
+        return isRendered(wrapper)
     }
 
     @JvmStatic
@@ -112,7 +142,7 @@ object MaterialGlassSliderHost {
         if (fraction.isNaN()) return
         val wrapper = findHost(host) ?: return
         val safe = fraction.coerceIn(0f, 1f)
-        val state = states[wrapper] ?: return
+        val state = stateOf(wrapper) ?: return
         if (abs(state.value.floatValue - safe) > 1e-4f) {
             state.value.floatValue = safe
         }
@@ -122,7 +152,8 @@ object MaterialGlassSliderHost {
      * Creates a standalone Apple iOS 26.1-style icon-flanked slider view:
      * `[leftIcon] ---(o)--- [rightIcon]`.
      * Returns `null` when Compose MaterialGlass is disabled or below Android 14 so callers
-     * can fall back cleanly to a `SeekBarView` layout.
+     * can fall back cleanly to a `SeekBarView` layout. The [ComposeView] is created lazily when
+     * the container is actually attached to a window with Compose owners.
      */
     @JvmStatic
     fun createIconSliderView(
@@ -145,15 +176,11 @@ object MaterialGlassSliderHost {
             value.floatValue = if (initialFraction.isNaN()) 0f else initialFraction.coerceIn(0f, 1f)
             this.steps.intValue = if (steps in 1..MAX_VISUAL_STEPS) steps else 0
             this.enabled.value = enabled
-            onChange = if (listener != null) {
-                { f, done -> listener.onChange(f, done) }
-            } else {
-                null
-            }
+            this.listener = listener
+            wanted = true
         }
         container.apply {
-            tag = TAG
-            states[this] = state
+            tag = HostTag(state)
             isClickable = true
             isFocusable = false
             clipChildren = false
@@ -187,7 +214,6 @@ object MaterialGlassSliderHost {
             }
             container.addView(rightIcon, lp)
         }
-        val composeView = createSliderComposeView(context, state)
         val sliderLp = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -196,7 +222,41 @@ object MaterialGlassSliderHost {
             leftMargin = AndroidUtilities.dp(if (leftIconRes != 0) 48f else 16f)
             rightMargin = AndroidUtilities.dp(if (rightIconRes != 0) 48f else 16f)
         }
-        container.addView(composeView, sliderLp)
+        var composeAdded = false
+        var pendingRetry: Runnable? = null
+        fun addComposeNow() {
+            if (composeAdded || !container.isAttachedToWindow) return
+            composeAdded = true
+            container.addView(createSliderComposeView(context, state), sliderLp)
+        }
+        container.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                state.hostDetached = false
+                if (composeAdded) {
+                    ensureComposeOwners(container)
+                    return
+                }
+                if (ensureComposeOwners(container)) {
+                    addComposeNow()
+                } else {
+                    pendingRetry?.let { container.removeCallbacks(it) }
+                    val r = Runnable {
+                        pendingRetry = null
+                        if (container.isAttachedToWindow && !composeAdded && ensureComposeOwners(container)) {
+                            addComposeNow()
+                        }
+                    }
+                    pendingRetry = r
+                    container.postDelayed(r, 32L)
+                }
+            }
+
+            override fun onViewDetachedFromWindow(v: View) {
+                state.hostDetached = true
+                pendingRetry?.let { container.removeCallbacks(it) }
+                pendingRetry = null
+            }
+        })
         return container
     }
 
@@ -204,7 +264,7 @@ object MaterialGlassSliderHost {
     fun updateIconSliderValue(view: View, fraction: Float) {
         if (fraction.isNaN()) return
         val safe = fraction.coerceIn(0f, 1f)
-        val state = states[view] ?: return
+        val state = stateOf(view) ?: return
         if (abs(state.value.floatValue - safe) > 1e-4f) {
             state.value.floatValue = safe
         }
@@ -212,7 +272,10 @@ object MaterialGlassSliderHost {
 
     @JvmStatic
     fun updateIconSliderEnabled(view: View, enabled: Boolean) {
-        states[view]?.enabled?.value = enabled
+        val state = stateOf(view)
+        if (state != null) {
+            state.enabled.value = enabled
+        }
         view.alpha = if (enabled) 1f else 0.5f
     }
 
@@ -228,11 +291,24 @@ object MaterialGlassSliderHost {
     private fun findHost(parent: FrameLayout): View? {
         for (i in 0 until parent.childCount) {
             val child = parent.getChildAt(i)
-            if (TAG == child.tag) {
+            if (child.tag is HostTag) {
                 return child
             }
         }
         return null
+    }
+
+    private fun attachComposeIfNeeded(parent: FrameLayout, wrapper: View, state: StateHolder) {
+        if (wrapper !is ViewGroup || wrapper.childCount > 0) return
+        if (!wrapper.isAttachedToWindow || !ensureComposeOwners(wrapper)) return
+        wrapper.addView(
+            createSliderComposeView(parent.context, state),
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                Gravity.CENTER,
+            ),
+        )
     }
 
     private fun ensureSizedToParent(parent: ViewGroup, wrapper: View) {
@@ -257,7 +333,7 @@ object MaterialGlassSliderHost {
                 || !compose.isAttachedToWindow
                 || compose.windowToken == null
                 || !compose.rootView.isAttachedToWindow
-                || (!ensureComposeOwners(compose) && compose.findViewTreeLifecycleOwner() == null)
+                || !ensureComposeOwners(compose)
             ) {
                 if (!wrapper.isLayoutRequested) {
                     wrapper.requestLayout()
@@ -281,6 +357,12 @@ object MaterialGlassSliderHost {
             clipToPadding = false
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
             setContent {
+                DisposableEffect(Unit) {
+                    state.composed = true
+                    onDispose {
+                        state.composed = false
+                    }
+                }
                 val version = rememberGlassConfigVersion()
                 MoltenMaterialGlassTheme(version = version) {
                     val dark = remember(version) { Theme.isCurrentThemeDark() }
@@ -316,10 +398,10 @@ object MaterialGlassSliderHost {
                                 value = state.value.floatValue,
                                 onValueChange = { v ->
                                     state.value.floatValue = v
-                                    state.onChange?.invoke(v, false)
+                                    state.listener?.onChange(v, false)
                                 },
                                 onValueChangeFinished = {
-                                    state.onChange?.invoke(state.value.floatValue, true)
+                                    state.listener?.onChange(state.value.floatValue, true)
                                 },
                                 enabled = state.enabled.value,
                                 steps = state.steps.intValue,
@@ -338,32 +420,50 @@ object MaterialGlassSliderHost {
     private fun createHost(parent: FrameLayout): View {
         val state = StateHolder()
         val wrapper = TouchLockFrameLayout(parent.context).apply {
-            tag = TAG
-            states[this] = state
+            tag = HostTag(state)
             isClickable = true
             isFocusable = false
             clipChildren = false
             clipToPadding = false
+            visibility = View.GONE
         }
-        val composeView = createSliderComposeView(parent.context, state)
-        wrapper.addView(
-            composeView,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                Gravity.CENTER,
-            ),
-        )
-        composeView.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+        var pendingSize: Runnable? = null
+        fun cancelPending() {
+            pendingSize?.let { wrapper.removeCallbacks(it) }
+            pendingSize = null
+        }
+        wrapper.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {
-                v.post {
-                    if (v.isAttachedToWindow && wrapper.visibility == View.VISIBLE) {
-                        ensureSizedToParent(parent, wrapper)
-                    }
+                state.hostDetached = false
+                if (!state.wanted) {
+                    wrapper.visibility = View.GONE
+                    return
                 }
+                if (!ensureComposeOwners(parent)) {
+                    wrapper.visibility = View.GONE
+                    return
+                }
+                attachComposeIfNeeded(parent, wrapper, state)
+                wrapper.visibility = View.VISIBLE
+                cancelPending()
+                val r = Runnable {
+                    pendingSize = null
+                    if (!state.wanted || !wrapper.isAttachedToWindow || wrapper.visibility != View.VISIBLE) {
+                        return@Runnable
+                    }
+                    ensureSizedToParent(parent, wrapper)
+                }
+                pendingSize = r
+                wrapper.post(r)
             }
 
-            override fun onViewDetachedFromWindow(v: View) = Unit
+            override fun onViewDetachedFromWindow(v: View) {
+                cancelPending()
+                state.hostDetached = true
+                state.composed = false
+                wrapper.visibility = View.GONE
+                state.listener = null
+            }
         })
         parent.clipChildren = false
         parent.addView(

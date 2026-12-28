@@ -369,25 +369,31 @@ public class MonetHelper {
         if (cached != null) {
             return cached;
         }
-        int seed = 0;
-        Context context = ApplicationLoader.applicationContext;
-        if (context != null) {
-            try {
-                SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-                if (!prefs.getBoolean(KEY_CUSTOM_SEED_RESET_V1, false)) {
-                    prefs.edit()
-                            .putInt(KEY_CUSTOM_SEED, 0)
-                            .putBoolean(KEY_CUSTOM_SEED_RESET_V1, true)
-                            .apply();
-                    seed = 0;
-                } else {
-                    seed = prefs.getInt(KEY_CUSTOM_SEED, 0);
-                }
-                cachedCustomSeed = seed;
-            } catch (Throwable ignore) {
+        synchronized (MonetHelper.class) {
+            cached = cachedCustomSeed;
+            if (cached != null) {
+                return cached;
             }
+            int seed = 0;
+            Context context = ApplicationLoader.applicationContext;
+            if (context != null) {
+                try {
+                    SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                    if (!prefs.getBoolean(KEY_CUSTOM_SEED_RESET_V1, false)) {
+                        prefs.edit()
+                                .putInt(KEY_CUSTOM_SEED, 0)
+                                .putBoolean(KEY_CUSTOM_SEED_RESET_V1, true)
+                                .apply();
+                        seed = 0;
+                    } else {
+                        seed = prefs.getInt(KEY_CUSTOM_SEED, 0);
+                    }
+                    cachedCustomSeed = seed;
+                } catch (Throwable ignore) {
+                }
+            }
+            return seed;
         }
-        return seed;
     }
 
     public static boolean hasCustomSeedColor() {
@@ -396,17 +402,21 @@ public class MonetHelper {
 
     public static void setCustomSeedColor(@ColorInt int color) {
         int normalized = (color & 0xffffff) != 0 ? (color | 0xff000000) : 0;
-        cachedCustomSeed = normalized;
-        Context context = ApplicationLoader.applicationContext;
-        if (context != null) {
-            try {
-                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                        .edit()
-                        .putInt(KEY_CUSTOM_SEED, normalized)
-                        .putBoolean(KEY_CUSTOM_SEED_RESET_V1, true)
-                        .apply();
-            } catch (Throwable ignore) {
+        synchronized (MonetHelper.class) {
+            // Persist before publishing the cache: a concurrent first read must never see a
+            // cached value whose RESET_V1 flag has not been written yet and wipe it back to 0.
+            Context context = ApplicationLoader.applicationContext;
+            if (context != null) {
+                try {
+                    context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                            .edit()
+                            .putInt(KEY_CUSTOM_SEED, normalized)
+                            .putBoolean(KEY_CUSTOM_SEED_RESET_V1, true)
+                            .apply();
+                } catch (Throwable ignore) {
+                }
             }
+            cachedCustomSeed = normalized;
         }
         refreshLiveTheme();
     }

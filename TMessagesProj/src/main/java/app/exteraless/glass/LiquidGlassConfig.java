@@ -105,12 +105,15 @@ public final class LiquidGlassConfig {
                 if (savedVer == 0) {
                     writeGlassDefaults(editor);
                 } else {
+                    // Work out the effective compose flag instead of reading prefs() back: writes
+                    // queued on this Editor are not visible to SharedPreferences until commit().
+                    final boolean compose = savedVer >= 3 && p.getBoolean(PREFIX + "materialGlassCompose", false);
                     if (savedVer < 2) {
                         editor.putBoolean(PREFIX + "liquidControls", false);
                     }
                     if (savedVer < 3) {
                         editor.putBoolean(PREFIX + "materialGlassCompose", false)
-            .putInt(PREFIX + "glassClarity", 50)
+            .putInt(PREFIX + "glassClarity", 40)
             .putBoolean(PREFIX + "glassOn", false);
                     }
                     if (savedVer < 4) {
@@ -124,49 +127,39 @@ public final class LiquidGlassConfig {
                     }
                     if (savedVer < 6) {
                         editor.putInt(PREFIX + "materialGlassRim", 100);
-                        if (savedVer < 4 || p.getInt(PREFIX + "glassBlur", 44) == 0) {
+                        if (savedVer < 4 || !p.contains(PREFIX + "glassBlur")) {
                             editor.putInt(PREFIX + "glassBlur", 44);
                         }
-                        if (p.getBoolean(PREFIX + "materialGlassCompose", false)) {
+                        if (compose && !p.contains(PREFIX + "glassFolders")) {
                             editor.putBoolean(PREFIX + "glassFolders", true);
                         }
                     }
+                    // Only auto-enable the standard surface set when the user has never configured
+                    // any surface: an explicit "all off" has stored false values and must be kept.
+                    boolean anySurfaceConfigured = p.contains(PREFIX + "glassMainHeader")
+                            || p.contains(PREFIX + "glassHeaderButtons")
+                            || p.contains(PREFIX + "glassFolders")
+                            || p.contains(PREFIX + "glassFab")
+                            || p.contains(PREFIX + "glassMiniPlayer")
+                            || p.contains(PREFIX + "glassMessages")
+                            || p.contains(PREFIX + "glassMenus")
+                            || p.contains(PREFIX + "glassDialogs")
+                            || p.contains(PREFIX + "glassSheets");
                     if (savedVer < 7) {
-                        if (p.getBoolean(PREFIX + "materialGlassCompose", false)) {
-                            boolean anySurface = p.getBoolean(PREFIX + "glassMainHeader", false)
-                                    || p.getBoolean(PREFIX + "glassFolders", false)
-                                    || p.getBoolean(PREFIX + "glassFab", false)
-                                    || p.getBoolean(PREFIX + "glassMiniPlayer", false)
-                                    || p.getBoolean(PREFIX + "glassMessages", false)
-                                    || p.getBoolean(PREFIX + "glassMenus", false)
-                                    || p.getBoolean(PREFIX + "glassDialogs", false)
-                                    || p.getBoolean(PREFIX + "glassSheets", false);
-                            if (!anySurface) {
-                                editor.putBoolean(PREFIX + "glassMainHeader", true)
-                                        .putBoolean(PREFIX + "glassFolders", true)
-                                        .putBoolean(PREFIX + "glassFab", true)
-                                        .putBoolean(PREFIX + "glassMiniPlayer", true)
-                                        .putBoolean(PREFIX + "glassMenus", true)
-                                        .putBoolean(PREFIX + "glassDialogs", true)
-                                        .putBoolean(PREFIX + "glassSheets", true);
-                            }
-                        }
                         if (p.getInt(PREFIX + "glassIndex", 150) < 101) {
                             editor.putInt(PREFIX + "glassIndex", 150);
                         }
                     }
-                    if (savedVer < 8) {
-                        if (p.getBoolean(PREFIX + "materialGlassCompose", false)
-                                && !p.getBoolean(PREFIX + "glassFab", false)
-                                && !p.getBoolean(PREFIX + "glassMiniPlayer", false)) {
-                            editor.putBoolean(PREFIX + "glassMainHeader", true)
-                                    .putBoolean(PREFIX + "glassFolders", true)
-                                    .putBoolean(PREFIX + "glassFab", true)
-                                    .putBoolean(PREFIX + "glassMiniPlayer", true)
-                                    .putBoolean(PREFIX + "glassMenus", true)
-                                    .putBoolean(PREFIX + "glassDialogs", true)
-                                    .putBoolean(PREFIX + "glassSheets", true);
-                        }
+                    // v7 and v8 both want unconfigured compose users to get the standard set once.
+                    if (savedVer < 8 && compose && !anySurfaceConfigured) {
+                        editor.putBoolean(PREFIX + "glassMainHeader", true)
+                                .putBoolean(PREFIX + "glassHeaderButtons", true)
+                                .putBoolean(PREFIX + "glassFolders", true)
+                                .putBoolean(PREFIX + "glassFab", true)
+                                .putBoolean(PREFIX + "glassMiniPlayer", true)
+                                .putBoolean(PREFIX + "glassMenus", true)
+                                .putBoolean(PREFIX + "glassDialogs", true)
+                                .putBoolean(PREFIX + "glassSheets", true);
                     }
                 }
                 editor.putInt(KEY_DEFAULTS_VERSION, GLASS_DEFAULTS_VERSION).commit();
@@ -333,27 +326,67 @@ public final class LiquidGlassConfig {
         return Math.max(0f, Math.min(1.5f, materialGlassRim / 100f));
     }
 
+    private static void syncGlassMessagesSetting(boolean value) {
+        try {
+            app.exteraless.appearance.AppearanceConfig.glassMessages.setConfigBool(value);
+        } catch (Throwable ignore) {
+        }
+    }
+
     public static void putBoolean(String key, boolean value) {
         if ("glassShadow".equals(key) || "glassPreviewLook".equals(key) || "glassVibrancy".equals(key)) {
             value = false;
         }
         prefs().edit().putBoolean(PREFIX + key, value).apply();
         if ("glassMessages".equals(key)) {
-            try {
-                app.exteraless.appearance.AppearanceConfig.glassMessages.setConfigBool(value);
-            } catch (Throwable ignore) {
-            }
+            syncGlassMessagesSetting(value);
         } else if ("glassOn".equals(key)) {
             if (value) {
                 enableTexturedGlass();
             } else {
                 disableTexturedGlass();
-                try {
-                    app.exteraless.appearance.AppearanceConfig.glassMessages.setConfigBool(false);
-                } catch (Throwable ignore) {
-                }
+                // Keep both storage locations in sync; otherwise MG_glassMessages stays true
+                // and the next reload() resurrects glass messages together with glassOn.
+                prefs().edit().putBoolean(PREFIX + "glassMessages", false).apply();
+                syncGlassMessagesSetting(false);
             }
         }
+        reload();
+        notifyChanged();
+        scheduleThemeBroadcast(true);
+    }
+
+    /**
+     * Toggles Compose MaterialGlass in a single prefs commit/reload instead of 8-9 heavy
+     * putBoolean() calls. When enabling and the user has no compose surface selected, enables
+     * the standard surface set (glassFolders is on by default and is not treated as a choice).
+     */
+    public static void setMaterialGlassComposeEnabled(boolean enabled) {
+        final SharedPreferences.Editor editor = prefs().edit()
+                .putBoolean(PREFIX + "materialGlassCompose", enabled);
+        if (enabled) {
+            final SharedPreferences current = prefs();
+            // glassFolders defaults to true, so it cannot be used as evidence that the user
+            // picked a compose surface; the other seven flags can.
+            boolean anySurface = current.getBoolean(PREFIX + "glassMainHeader", false)
+                    || current.getBoolean(PREFIX + "glassHeaderButtons", false)
+                    || current.getBoolean(PREFIX + "glassFab", false)
+                    || current.getBoolean(PREFIX + "glassMiniPlayer", false)
+                    || current.getBoolean(PREFIX + "glassMenus", false)
+                    || current.getBoolean(PREFIX + "glassDialogs", false)
+                    || current.getBoolean(PREFIX + "glassSheets", false);
+            if (!anySurface) {
+                editor.putBoolean(PREFIX + "glassMainHeader", true)
+                        .putBoolean(PREFIX + "glassHeaderButtons", true)
+                        .putBoolean(PREFIX + "glassFolders", true)
+                        .putBoolean(PREFIX + "glassFab", true)
+                        .putBoolean(PREFIX + "glassMiniPlayer", true)
+                        .putBoolean(PREFIX + "glassMenus", true)
+                        .putBoolean(PREFIX + "glassDialogs", true)
+                        .putBoolean(PREFIX + "glassSheets", true);
+            }
+        }
+        editor.commit();
         reload();
         notifyChanged();
         scheduleThemeBroadcast(true);
@@ -408,6 +441,7 @@ public final class LiquidGlassConfig {
         }
         editor.commit();
         reload();
+        syncGlassMessagesSetting(enabled);
         if (enabled) {
             enableTexturedGlass();
         } else {
@@ -452,6 +486,7 @@ public final class LiquidGlassConfig {
                 .putBoolean(PREFIX + "glassFolders", true);
         editor.commit();
         reload();
+        syncGlassMessagesSetting(true);
         enableTexturedGlass();
         notifyChanged();
         scheduleThemeBroadcast(true);
@@ -462,6 +497,7 @@ public final class LiquidGlassConfig {
         writeGlassDefaults(editor);
         editor.commit();
         reload();
+        syncGlassMessagesSetting(false);
         disableTexturedGlass();
         notifyChanged();
         scheduleThemeBroadcast(true);

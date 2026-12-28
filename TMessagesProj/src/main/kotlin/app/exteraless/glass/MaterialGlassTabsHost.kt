@@ -141,6 +141,7 @@ object MaterialGlassTabsHost {
         private val expressiveModeState: MutableState<Boolean>,
         private val speedDialDimState: MutableFloatState,
         private val speedDialScrimClickState: MutableState<Runnable?>,
+        private val cleanup: () -> Unit,
     ) {
         private var lastSoftTickMs = 0L
 
@@ -156,11 +157,25 @@ object MaterialGlassTabsHost {
         fun dispose() {
             if (renderState.disposed) return
             renderState.disposed = true
+            renderState.readyFired = false
+            renderState.composedOnce = false
+            try {
+                cleanup()
+            } catch (_: Throwable) {
+            }
             parentRef.removeOnLayoutChangeListener(parentLayoutListener)
-            composeView.disposeComposition()
+            try {
+                composeView.disposeComposition()
+            } catch (_: Throwable) {
+            }
+            try {
+                (view.parent as? ViewGroup)?.removeView(view)
+            } catch (_: Throwable) {
+            }
         }
 
         fun updateTabs(list: List<TabEntry>) {
+            if (renderState.disposed) return
             if (tabs.value != list) {
                 tabs.value = list
             }
@@ -171,12 +186,14 @@ object MaterialGlassTabsHost {
         }
 
         fun updateSelected(position: Int) {
+            if (renderState.disposed) return
             if (selectedPosition.intValue != position) {
                 selectedPosition.intValue = position
             }
         }
 
         fun updateBottomInset(extraPx: Int) {
+            if (renderState.disposed) return
             val clamped = extraPx.coerceAtLeast(0)
             if (extraBottomInsetPx.intValue != clamped) {
                 extraBottomInsetPx.intValue = clamped
@@ -203,6 +220,7 @@ object MaterialGlassTabsHost {
         }
 
         fun refreshAvatar(account: Int) {
+            if (renderState.disposed) return
             if (accountState.intValue != account) {
                 accountState.intValue = account
             }
@@ -210,6 +228,7 @@ object MaterialGlassTabsHost {
         }
 
         fun refreshTheme() {
+            if (renderState.disposed) return
             val hideNow = MainTabsHelper.isMainTabsHideTitleStyle()
             if (hideTitles.value != hideNow) {
                 hideTitles.value = hideNow
@@ -218,7 +237,7 @@ object MaterialGlassTabsHost {
             if (expressiveModeState.value != expressiveNow) {
                 expressiveModeState.value = expressiveNow
             }
-            themeVersion.intValue++
+            themeVersion.intValue = if (themeVersion.intValue == Int.MAX_VALUE) 0 else themeVersion.intValue + 1
             invalidateBackdrop()
         }
 
@@ -228,6 +247,7 @@ object MaterialGlassTabsHost {
             fabFactor: Float,
             expressiveMode: Boolean,
         ) {
+            if (renderState.disposed) return
             val clampedLeft = leftInsetPx.coerceAtLeast(0f)
             val clampedRight = rightInsetPx.coerceAtLeast(0f)
             val clampedFactor = fabFactor.coerceIn(0f, 1f)
@@ -246,6 +266,7 @@ object MaterialGlassTabsHost {
         }
 
         fun updateSpeedDialDim(dimProgress: Float, onScrimClick: Runnable?) {
+            if (renderState.disposed) return
             val clamped = dimProgress.coerceIn(0f, 1f)
             if (kotlin.math.abs(speedDialDimState.floatValue - clamped) > 0.002f) {
                 speedDialDimState.floatValue = clamped
@@ -256,6 +277,7 @@ object MaterialGlassTabsHost {
         }
 
         fun invalidateBackdrop() {
+            if (renderState.disposed) return
             val ready = isBackdropReady(backdropRoot)
             if (backdropReadyState.value != ready) {
                 backdropReadyState.value = ready
@@ -266,17 +288,23 @@ object MaterialGlassTabsHost {
         }
 
         fun invalidateBackdropSoft() {
+            if (renderState.disposed) return
             val ready = isBackdropReady(backdropRoot)
+            var needsInvalidate = false
             if (backdropReadyState.value != ready) {
                 backdropReadyState.value = ready
+                needsInvalidate = true
             }
             val now = SystemClock.uptimeMillis()
-            if (now - lastSoftTickMs >= 16L) {
+            if (now - lastSoftTickMs >= 16L || now < lastSoftTickMs) {
                 lastSoftTickMs = now
                 backdropTick.intValue = if (backdropTick.intValue == Int.MAX_VALUE) 0 else backdropTick.intValue + 1
+                needsInvalidate = true
             }
-            composeView.invalidate()
-            view.invalidate()
+            if (needsInvalidate) {
+                composeView.invalidate()
+                view.invalidate()
+            }
         }
     }
 
@@ -350,20 +378,37 @@ object MaterialGlassTabsHost {
         }
         lateinit var composeView: ComposeView
 
+        fun isReadyForCallback(): Boolean =
+            !renderState.disposed &&
+                renderState.composedOnce &&
+                composeView.isAttachedToWindow &&
+                composeView.width > 0 &&
+                composeView.height > 0
+
+        val readyRunnable = Runnable {
+            if (renderState.disposed || !renderState.readyFired) return@Runnable
+            if (!isReadyForCallback()) {
+                renderState.readyFired = false
+                return@Runnable
+            }
+            onReady?.run()
+        }
+
         fun maybeNotifyReady() {
             if (renderState.disposed || renderState.readyFired || onReady == null) return
-            if (!renderState.composedOnce ||
-                !composeView.isAttachedToWindow ||
-                composeView.width <= 0 ||
-                composeView.height <= 0
-            ) {
-                return
-            }
+            if (!isReadyForCallback()) return
             renderState.readyFired = true
-            wrapper.post {
-                if (!renderState.disposed) {
-                    onReady.run()
-                }
+            wrapper.removeCallbacks(readyRunnable)
+            wrapper.post(readyRunnable)
+        }
+
+        val relayoutRunnable = Runnable {
+            if (renderState.disposed || wrapper.parent !== parent) return@Runnable
+            if (!wrapper.isLayoutRequested) {
+                wrapper.requestLayout()
+            }
+            if (!composeView.isLayoutRequested) {
+                composeView.requestLayout()
             }
         }
 
@@ -397,24 +442,23 @@ object MaterialGlassTabsHost {
             if (lpChanged || (sizeMismatch && (renderState.lastSyncedW != expectedW || renderState.lastSyncedH != desiredH))) {
                 renderState.lastSyncedW = expectedW
                 renderState.lastSyncedH = desiredH
-                wrapper.post {
-                    if (renderState.disposed || wrapper.parent !== parent) return@post
-                    if (!wrapper.isLayoutRequested) {
-                        wrapper.requestLayout()
-                    }
-                    if (!composeView.isLayoutRequested) {
-                        composeView.requestLayout()
-                    }
-                }
+                wrapper.removeCallbacks(relayoutRunnable)
+                wrapper.post(relayoutRunnable)
             }
+        }
+
+        val composeViewLayoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (renderState.disposed) return@OnLayoutChangeListener
+            maybeNotifyReady()
         }
 
         var loggedAttach = false
         var loggedFirstLayout = false
         var loggedPositiveLayout = false
         var loggedComposition = false
-        wrapper.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+        val wrapperAttachListener = object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {
+                if (renderState.disposed) return
                 parent.removeOnLayoutChangeListener(parentLayoutListener)
                 parent.addOnLayoutChangeListener(parentLayoutListener)
                 val ready = isBackdropReady(backdropRoot)
@@ -431,10 +475,15 @@ object MaterialGlassTabsHost {
             }
 
             override fun onViewDetachedFromWindow(v: View) {
+                if (renderState.disposed) return
                 parent.removeOnLayoutChangeListener(parentLayoutListener)
+                wrapper.removeCallbacks(readyRunnable)
+                renderState.readyFired = false
             }
-        })
-        wrapper.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+        }
+        wrapper.addOnAttachStateChangeListener(wrapperAttachListener)
+        val wrapperLayoutListener = View.OnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            if (renderState.disposed) return@OnLayoutChangeListener
             if (!loggedFirstLayout) {
                 loggedFirstLayout = true
                 FileLog.d(
@@ -451,16 +500,22 @@ object MaterialGlassTabsHost {
             }
             maybeNotifyReady()
         }
+        wrapper.addOnLayoutChangeListener(wrapperLayoutListener)
         composeView = ComposeView(parent.context).apply {
             clipChildren = false
             clipToPadding = false
             isClickable = false
             isFocusable = false
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-                maybeNotifyReady()
-            }
+            addOnLayoutChangeListener(composeViewLayoutListener)
             setContent {
+                DisposableEffect(Unit) {
+                    onDispose {
+                        renderState.composedOnce = false
+                        renderState.readyFired = false
+                        wrapper.removeCallbacks(readyRunnable)
+                    }
+                }
                 val version = rememberGlassConfigVersion() + themeVersionState.intValue
                 val currentAccount = accountState.intValue
                 val avatarVer = avatarVersionState.intValue
@@ -487,6 +542,7 @@ object MaterialGlassTabsHost {
                     }
                 }
                 DisposableEffect(this@apply, currentAccount, avatarVer) {
+                    var active = true
                     val user = try {
                         MessagesController.getInstance(currentAccount)
                             .getUser(UserConfig.getInstance(currentAccount).getClientUserId())
@@ -494,8 +550,12 @@ object MaterialGlassTabsHost {
                         null
                     }
                     if (user == null) {
-                        avatarBitmapState.value = null
-                        onDispose {}
+                        if (!renderState.disposed) {
+                            avatarBitmapState.value = null
+                        }
+                        onDispose {
+                            active = false
+                        }
                     } else {
                         val sizePx = AndroidUtilities.dp(24f).coerceAtLeast(24)
                         val avatarDrawable = AvatarDrawable(user)
@@ -509,20 +569,26 @@ object MaterialGlassTabsHost {
                                 thumb: Boolean,
                                 memCache: Boolean,
                             ) {
+                                if (!active || renderState.disposed) return
                                 val bmp = if (set) imageReceiver.bitmap else null
-                                avatarBitmapState.value = copySafeImageBitmap(bmp)
+                                val next = copySafeImageBitmap(bmp)
                                     ?: renderAvatarFallback(avatarDrawable, sizePx)
+                                if (active && !renderState.disposed) {
+                                    avatarBitmapState.value = next
+                                }
                             }
                         })
                         receiver.setForUserOrChat(user, avatarDrawable)
                         receiver.onAttachedToWindow()
                         val initial = copySafeImageBitmap(receiver.bitmap)
                             ?: renderAvatarFallback(avatarDrawable, sizePx)
-                        if (initial != null) {
+                        if (active && !renderState.disposed && initial != null) {
                             avatarBitmapState.value = initial
                         }
                         onDispose {
+                            active = false
                             try {
+                                receiver.setDelegate(null)
                                 receiver.onDetachedFromWindow()
                                 receiver.clearImage()
                             } catch (_: Throwable) {
@@ -633,22 +699,28 @@ object MaterialGlassTabsHost {
                                             val itemCoords = remember(entry.index) { arrayOfNulls<LayoutCoordinates>(1) }
                                             GlassToolbarItem(
                                                 selected = isSelected,
-                                                onClick = { onTabClick.onClick(entry.index, entry.position) },
+                                                onClick = {
+                                                    if (!renderState.disposed) {
+                                                        onTabClick.onClick(entry.index, entry.position)
+                                                    }
+                                                },
                                                 onLongClick = if (onTabLongClick != null) {
                                                     {
-                                                        val c = itemCoords[0]
-                                                        if (c != null && c.isAttached) {
-                                                            val pos = c.positionInWindow()
-                                                            onTabLongClick.onLongClick(
-                                                                entry.index,
-                                                                entry.position,
-                                                                pos.x.roundToInt(),
-                                                                pos.y.roundToInt(),
-                                                                c.size.width,
-                                                                c.size.height,
-                                                            )
-                                                        } else {
-                                                            onTabLongClick.onLongClick(entry.index, entry.position, 0, 0, 0, 0)
+                                                        if (!renderState.disposed) {
+                                                            val c = itemCoords[0]
+                                                            if (c != null && c.isAttached) {
+                                                                val pos = c.positionInWindow()
+                                                                onTabLongClick.onLongClick(
+                                                                    entry.index,
+                                                                    entry.position,
+                                                                    pos.x.roundToInt(),
+                                                                    pos.y.roundToInt(),
+                                                                    c.size.width,
+                                                                    c.size.height,
+                                                                )
+                                                            } else {
+                                                                onTabLongClick.onLongClick(entry.index, entry.position, 0, 0, 0, 0)
+                                                            }
                                                         }
                                                     }
                                                 } else {
@@ -684,7 +756,11 @@ object MaterialGlassTabsHost {
                                                 .clickable(
                                                     interactionSource = scrimInteraction,
                                                     indication = null,
-                                                    onClick = { scrimClick?.run() },
+                                                    onClick = {
+                                                        if (!renderState.disposed) {
+                                                            scrimClick?.run()
+                                                        }
+                                                    },
                                                 ),
                                         )
                                     }
@@ -728,6 +804,13 @@ object MaterialGlassTabsHost {
                 Gravity.BOTTOM,
             ),
         )
+        val cleanup: () -> Unit = {
+            wrapper.removeCallbacks(readyRunnable)
+            wrapper.removeCallbacks(relayoutRunnable)
+            wrapper.removeOnAttachStateChangeListener(wrapperAttachListener)
+            wrapper.removeOnLayoutChangeListener(wrapperLayoutListener)
+            composeView.removeOnLayoutChangeListener(composeViewLayoutListener)
+        }
         return Controller(
             wrapper,
             composeView,
@@ -750,6 +833,7 @@ object MaterialGlassTabsHost {
             expressiveModeState,
             speedDialDimState,
             speedDialScrimClickState,
+            cleanup,
         )
     }
 

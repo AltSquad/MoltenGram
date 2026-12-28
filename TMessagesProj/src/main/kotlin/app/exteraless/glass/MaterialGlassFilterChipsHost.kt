@@ -66,9 +66,9 @@ import dev.supergooey.materialglass.glass.GlassCorners
 import dev.supergooey.materialglass.glass.GlassScope
 import dev.supergooey.materialglass.glass.InlineGlass
 import org.telegram.messenger.AndroidUtilities
+import org.telegram.messenger.FileLog
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Components.LayoutHelper
-import java.util.WeakHashMap
 import kotlin.math.roundToInt
 
 /**
@@ -91,11 +91,13 @@ object MaterialGlassFilterChipsHost {
         val entries: MutableState<List<ChipEntry>> = mutableStateOf(emptyList())
         val selectedId: MutableIntState = mutableIntStateOf(-1)
         val backdropRoot: MutableState<View?> = mutableStateOf(null)
+        val backdropScrolled: MutableState<Boolean> = mutableStateOf(false)
         val backdropTick: MutableIntState = mutableIntStateOf(0)
         val chipConfigTick: MutableIntState = mutableIntStateOf(0)
         var lastTickMs: Long = 0L
-        var onSelect: ((Int, Int) -> Unit)? = null
-        var onLongSelect: ((Int, Int, IntArray) -> Unit)? = null
+        var selectListener: ChipSelectListener? = null
+        var longPressListener: ChipLongPressListener? = null
+        var pendingSizeRunnable: Runnable? = null
     }
 
     private data class ChipCornersConfig(
@@ -204,8 +206,6 @@ object MaterialGlassFilterChipsHost {
         return false
     }
 
-    private val states = WeakHashMap<View, StateHolder>()
-
     fun interface ChipSelectListener {
         fun onSelect(position: Int, id: Int)
     }
@@ -214,21 +214,99 @@ object MaterialGlassFilterChipsHost {
         fun onLongPress(position: Int, id: Int, windowBounds: IntArray)
     }
 
+    private fun isComposeChipsEnabled(): Boolean {
+        return AppearanceConfig.chipFoldersEnabled.Bool()
+            && LiquidGlassConfig.glassFolders
+            && LiquidGlassConfig.isMaterialGlassComposeEnabled()
+            && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+    }
+
+    private fun stateOf(wrapper: View): StateHolder? {
+        val compose = (wrapper as? ViewGroup)?.getChildAt(0) ?: return null
+        return compose.tag as? StateHolder
+    }
+
+    private fun isWrapperActive(host: FrameLayout, wrapper: View): Boolean {
+        if (!isComposeChipsEnabled()) return false
+        if (!host.isAttachedToWindow || host.visibility != View.VISIBLE || !host.isShown) return false
+        if (wrapper.visibility != View.VISIBLE || !wrapper.isAttachedToWindow) return false
+        if (wrapper.width <= 0 || wrapper.height <= 0) return false
+        val state = stateOf(wrapper) ?: return false
+        if (state.entries.value.isEmpty()) return false
+        val compose = (wrapper as? ViewGroup)?.getChildAt(0) as? ComposeView ?: return false
+        return compose.visibility == View.VISIBLE &&
+            compose.isAttachedToWindow &&
+            compose.width > 0 &&
+            compose.height > 0
+    }
+
+    private fun updateNativeListVisibility(host: FrameLayout, wrapper: View, forceVisible: Boolean = false) {
+        val hide = !forceVisible && isWrapperActive(host, wrapper)
+        val target = if (hide) View.INVISIBLE else View.VISIBLE
+        for (i in 0 until host.childCount) {
+            val child = host.getChildAt(i)
+            if (child !== wrapper && child is RecyclerView) {
+                if (child.visibility != target) {
+                    child.visibility = target
+                }
+                break
+            }
+        }
+    }
+
+    private fun cancelPendingSizeUpdate(wrapper: View, state: StateHolder) {
+        state.pendingSizeRunnable?.let { wrapper.removeCallbacks(it) }
+        state.pendingSizeRunnable = null
+    }
+
+    private fun postSizeUpdate(wrapper: View, state: StateHolder) {
+        state.pendingSizeRunnable?.let { wrapper.removeCallbacks(it) }
+        val runnable = object : Runnable {
+            override fun run() {
+                if (state.pendingSizeRunnable === this) {
+                    state.pendingSizeRunnable = null
+                }
+                val parent = wrapper.parent as? FrameLayout ?: return
+                if (wrapper.isAttachedToWindow && wrapper.visibility == View.VISIBLE) {
+                    ensureSizedToParent(parent, wrapper)
+                    updateNativeListVisibility(parent, wrapper)
+                }
+            }
+        }
+        state.pendingSizeRunnable = runnable
+        wrapper.post(runnable)
+    }
+
+    private fun hideWrapper(host: FrameLayout, wrapper: View) {
+        val state = stateOf(wrapper)
+        if (state != null) {
+            cancelPendingSizeUpdate(wrapper, state)
+            state.selectListener = null
+            state.longPressListener = null
+            if (state.backdropRoot.value != null) {
+                state.backdropRoot.value = null
+            }
+            if (state.backdropScrolled.value) {
+                state.backdropScrolled.value = false
+            }
+            if (state.entries.value.isNotEmpty()) {
+                state.entries.value = emptyList()
+            }
+            state.selectedId.intValue = -1
+            state.lastTickMs = 0L
+        }
+        if (wrapper.visibility != View.GONE) {
+            wrapper.visibility = View.GONE
+        }
+        updateNativeListVisibility(host, wrapper, forceVisible = true)
+    }
+
     @JvmStatic
     fun isActive(host: FrameLayout): Boolean {
-        if (!AppearanceConfig.chipFoldersEnabled.Bool()
-            || !LiquidGlassConfig.glassFolders
-            || !LiquidGlassConfig.isMaterialGlassComposeEnabled()
-            || Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE
-        ) {
-            return false
-        }
+        if (!isComposeChipsEnabled()) return false
+        if (!host.isAttachedToWindow || host.visibility != View.VISIBLE || !host.isShown) return false
         val child = findHost(host) ?: return false
-        if (child.visibility != View.VISIBLE || !child.isAttachedToWindow || child.width <= 0 || child.height <= 0) {
-            return false
-        }
-        val compose = (child as? ViewGroup)?.getChildAt(0) as? ComposeView ?: return false
-        return compose.isAttachedToWindow && compose.width > 0 && compose.height > 0
+        return isWrapperActive(host, child)
     }
 
     @JvmStatic
@@ -242,48 +320,72 @@ object MaterialGlassFilterChipsHost {
         longPressListener: ChipLongPressListener? = null,
         backdropRoot: View? = null,
     ): Boolean {
-        val composeEnabled = AppearanceConfig.chipFoldersEnabled.Bool()
-            && LiquidGlassConfig.glassFolders
-            && LiquidGlassConfig.isMaterialGlassComposeEnabled()
-            && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+        val composeEnabled = isComposeChipsEnabled()
         val list = entries.orEmpty()
         val existing = findHost(host)
-        if (!composeEnabled || !allowed || list.isEmpty() || !ensureComposeOwners(host)) {
-            existing?.visibility = View.GONE
+        if (!composeEnabled || !allowed || list.isEmpty()) {
+            if (existing != null) {
+                hideWrapper(host, existing)
+            }
             return false
         }
-        val wrapper = existing ?: createHost(host)
-        val state = states.getOrPut(wrapper) { StateHolder() }
-        state.entries.value = list
+        val ownersReady = ensureComposeOwners(host)
+        val wrapper = existing ?: run {
+            if (!ownersReady) return false
+            try {
+                createHost(host)
+            } catch (t: Throwable) {
+                FileLog.e(t)
+                return false
+            }
+        }
+        val state = stateOf(wrapper) ?: return false
+        if (state.entries.value != list) {
+            state.entries.value = list
+        }
         state.selectedId.intValue = selectedId
-        state.backdropRoot.value = backdropRoot
+        if (state.backdropRoot.value !== backdropRoot) {
+            state.backdropRoot.value = backdropRoot
+            if (state.backdropScrolled.value) {
+                state.backdropScrolled.value = false
+            }
+        }
         state.chipConfigTick.intValue = if (state.chipConfigTick.intValue == Int.MAX_VALUE) 0 else state.chipConfigTick.intValue + 1
-        state.onSelect = if (listener != null) {
-            { pos, id -> listener.onSelect(pos, id) }
-        } else {
-            null
+        state.selectListener = listener
+        state.longPressListener = longPressListener
+        if (wrapper.visibility != View.VISIBLE) {
+            wrapper.visibility = View.VISIBLE
         }
-        state.onLongSelect = if (longPressListener != null) {
-            { pos, id, bounds -> longPressListener.onLongPress(pos, id, bounds) }
-        } else {
-            null
-        }
-        wrapper.visibility = View.VISIBLE
         ensureSizedToParent(host, wrapper)
-        return true
+        updateNativeListVisibility(host, wrapper)
+        if (wrapper.isAttachedToWindow) {
+            postSizeUpdate(wrapper, state)
+        }
+        return isWrapperActive(host, wrapper)
     }
 
     @JvmStatic
     fun invalidateBackdrop(host: FrameLayout) {
         val wrapper = findHost(host) ?: return
-        val state = states[wrapper] ?: return
+        if (wrapper.visibility != View.VISIBLE || !wrapper.isAttachedToWindow || !wrapper.isShown) return
+        val state = stateOf(wrapper) ?: return
         val now = SystemClock.uptimeMillis()
-        if (now - state.lastTickMs >= 16L) {
-            state.lastTickMs = now
-            state.backdropTick.intValue = if (state.backdropTick.intValue == Int.MAX_VALUE) 0 else state.backdropTick.intValue + 1
+        if (now - state.lastTickMs < 16L) return
+        state.lastTickMs = now
+        val root = state.backdropRoot.value
+        val scrolled = root != null &&
+            AppearanceConfig.chipFoldersScrollDivider.Bool() &&
+            isBackdropScrolled(root)
+        if (state.backdropScrolled.value != scrolled) {
+            state.backdropScrolled.value = scrolled
         }
-        (wrapper as? ViewGroup)?.getChildAt(0)?.invalidate()
-        wrapper.invalidate()
+        state.backdropTick.intValue = if (state.backdropTick.intValue == Int.MAX_VALUE) 0 else state.backdropTick.intValue + 1
+        val compose = (wrapper as? ViewGroup)?.getChildAt(0)
+        if (compose != null) {
+            compose.invalidate()
+        } else {
+            wrapper.invalidate()
+        }
     }
 
     private fun ensureSizedToParent(parent: ViewGroup, wrapper: View) {
@@ -328,7 +430,7 @@ object MaterialGlassFilterChipsHost {
     @JvmStatic
     fun syncSelected(host: FrameLayout, selectedId: Int) {
         val wrapper = findHost(host) ?: return
-        states[wrapper]?.selectedId?.intValue = selectedId
+        stateOf(wrapper)?.selectedId?.intValue = selectedId
     }
 
     private fun findHost(parent: FrameLayout): View? {
@@ -347,7 +449,6 @@ object MaterialGlassFilterChipsHost {
         val leftEdgePx = AndroidUtilities.dp(40f).toFloat()
         val wrapper = TouchLockFrameLayout(parent.context, releaseVertical = true).apply {
             tag = TAG
-            states[this] = state
             clipChildren = false
             clipToPadding = false
             elevation = 0f
@@ -358,6 +459,8 @@ object MaterialGlassFilterChipsHost {
             elevation = 0f
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
             setContent {
+                val items = state.entries.value
+                if (items.isEmpty()) return@setContent
                 val version = rememberGlassConfigVersion()
                 val cfgTick = state.chipConfigTick.intValue
                 MoltenMaterialGlassTheme(version = version) {
@@ -500,9 +603,9 @@ object MaterialGlassFilterChipsHost {
                         selectedContainerColor = selectedContainer,
                         selectedContentColor = selectedContent,
                     )
-                    val items = state.entries.value
                     val activeId = state.selectedId.intValue
                     val activeBackdropRoot = state.backdropRoot.value
+                    val backdropScrolled = state.backdropScrolled.value
                     val listState = rememberLazyListState()
                     val haptics = LocalHapticFeedback.current
                     LaunchedEffect(activeId, items) {
@@ -566,10 +669,10 @@ object MaterialGlassFilterChipsHost {
                                                         true
                                                     }
                                                     if (finishedBeforeTimeout == null) {
-                                                        val longSelect = state.onLongSelect
+                                                        val longSelect = state.longPressListener
                                                         if (longSelect != null) {
                                                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                            longSelect.invoke(index, entry.id, chipBounds.copyOf())
+                                                            longSelect.onLongPress(index, entry.id, chipBounds.copyOf())
                                                             while (true) {
                                                                 val event = awaitPointerEvent(PointerEventPass.Initial)
                                                                 var anyPressed = false
@@ -587,7 +690,7 @@ object MaterialGlassFilterChipsHost {
                                         GlassFilterChip(
                                             selected = isSelected,
                                             onSelectedChange = { _ ->
-                                                state.onSelect?.invoke(index, entry.id)
+                                                state.selectListener?.onSelect(index, entry.id)
                                             },
                                             leadingIcon = if (entry.iconRes != 0 && !iconOnly) {
                                                 {
@@ -630,19 +733,15 @@ object MaterialGlassFilterChipsHost {
                                     }
                                 }
                             }
-                            if (scrollDividerEnabled) {
-                                @Suppress("UNUSED_EXPRESSION")
-                                state.backdropTick.intValue
-                                if (isBackdropScrolled(activeBackdropRoot)) {
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.BottomCenter)
-                                            .padding(start = 12.dp, end = 12.dp, bottom = barBottomPaddingDp.dp)
-                                            .fillMaxWidth()
-                                            .height(0.75.dp)
-                                            .background(scheme.outlineVariant.copy(alpha = 0.55f)),
-                                    )
-                                }
+                            if (scrollDividerEnabled && backdropScrolled) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .padding(start = 12.dp, end = 12.dp, bottom = barBottomPaddingDp.dp)
+                                        .fillMaxWidth()
+                                        .height(0.75.dp)
+                                        .background(scheme.outlineVariant.copy(alpha = 0.55f)),
+                                )
                             }
                         }
                     }
@@ -671,27 +770,31 @@ object MaterialGlassFilterChipsHost {
             }
         }
         wrapper.addView(composeView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER))
-        val parentLayoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+        composeView.tag = state
+        val layoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             if (wrapper.isAttachedToWindow && wrapper.visibility == View.VISIBLE) {
-                wrapper.post {
-                    if (wrapper.isAttachedToWindow && wrapper.visibility == View.VISIBLE) {
-                        ensureSizedToParent(parent, wrapper)
-                    }
-                }
+                postSizeUpdate(wrapper, state)
             }
         }
         composeView.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {
-                parent.addOnLayoutChangeListener(parentLayoutListener)
-                v.post {
-                    if (v.isAttachedToWindow && wrapper.visibility == View.VISIBLE) {
-                        ensureSizedToParent(parent, wrapper)
-                    }
-                }
+                parent.removeOnLayoutChangeListener(layoutListener)
+                parent.addOnLayoutChangeListener(layoutListener)
+                wrapper.removeOnLayoutChangeListener(layoutListener)
+                wrapper.addOnLayoutChangeListener(layoutListener)
+                postSizeUpdate(wrapper, state)
             }
 
             override fun onViewDetachedFromWindow(v: View) {
-                parent.removeOnLayoutChangeListener(parentLayoutListener)
+                parent.removeOnLayoutChangeListener(layoutListener)
+                wrapper.removeOnLayoutChangeListener(layoutListener)
+                cancelPendingSizeUpdate(wrapper, state)
+                // Keep the last backdrop root across detach/reattach: clearing it here made the
+                // chips fall back to InlineGlass on reattach unless the parent happened to resync.
+                if (state.backdropScrolled.value) {
+                    state.backdropScrolled.value = false
+                }
+                updateNativeListVisibility(parent, wrapper, forceVisible = true)
             }
         })
         parent.addView(wrapper, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER))

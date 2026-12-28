@@ -6,7 +6,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,6 +16,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableIntStateOf
@@ -33,13 +33,13 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.exteraless.appearance.MoltenTabBar
 import dev.supergooey.materialglass.components.GlassSegmentedControl
 import dev.supergooey.materialglass.components.GlassSegmentedControlDefaults
 import dev.supergooey.materialglass.glass.GlassScope
 import dev.supergooey.materialglass.glass.InlineGlass
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Components.LayoutHelper
-import java.util.WeakHashMap
 
 /**
  * Attaches a real Compose `:materialglass` [GlassSegmentedControl] inside [InlineGlass] to
@@ -57,13 +57,38 @@ object MaterialGlassSegmentedHost {
         val backdropRoot: MutableState<View?> = mutableStateOf(null)
         val backdropTick: MutableIntState = mutableIntStateOf(0)
         var lastTickMs: Long = 0L
-        var onSelect: ((Int) -> Unit)? = null
+        var listener: SelectListener? = null
+        var wanted: Boolean = false
+        var composed: Boolean = false
+        var hostDetached: Boolean = false
+        var reportedReady: Boolean = false
+        var notifyReadyCheck: (() -> Unit)? = null
     }
 
-    private val states = WeakHashMap<View, StateHolder>()
+    /** Stored in the wrapper's tag; avoids WeakHashMap values pinning legacy parent views. */
+    private class HostTag(val state: StateHolder)
+
+    private fun stateOf(view: View): StateHolder? = (view.tag as? HostTag)?.state
 
     fun interface SelectListener {
         fun onSelect(index: Int)
+    }
+
+    private fun isRendered(wrapper: View): Boolean {
+        if (wrapper.visibility != View.VISIBLE || !wrapper.isAttachedToWindow) return false
+        if (wrapper.width <= 0 || wrapper.height <= 0) return false
+        val state = stateOf(wrapper) ?: return false
+        if (!state.wanted || !state.composed) return false
+        val compose = (wrapper as? ViewGroup)?.getChildAt(0) as? ComposeView ?: return false
+        return compose.visibility == View.VISIBLE &&
+            compose.isAttachedToWindow &&
+            compose.width > 0 &&
+            compose.height > 0
+    }
+
+    private fun resyncParent(wrapper: View) {
+        val parent = wrapper.parent as? MoltenTabBar ?: return
+        parent.updateColors()
     }
 
     @JvmStatic
@@ -72,11 +97,7 @@ object MaterialGlassSegmentedHost {
             return false
         }
         val wrapper = findHost(host) ?: return false
-        if (wrapper.visibility != View.VISIBLE || !wrapper.isAttachedToWindow || wrapper.width <= 0 || wrapper.height <= 0) {
-            return false
-        }
-        val compose = (wrapper as? ViewGroup)?.getChildAt(0) as? ComposeView ?: return false
-        return compose.isAttachedToWindow && compose.width > 0 && compose.height > 0
+        return isRendered(wrapper)
     }
 
     @JvmStatic
@@ -96,11 +117,14 @@ object MaterialGlassSegmentedHost {
         val list = titles?.map { it.toString() }.orEmpty()
         val existing = findHost(host)
         if (!composeEnabled || !equalWidth || list.size !in 2..5) {
-            existing?.visibility = View.GONE
-            return false
-        }
-        if (!ensureComposeOwners(host)) {
-            existing?.visibility = View.GONE
+            existing?.let { wrapper ->
+                stateOf(wrapper)?.let { state ->
+                    state.wanted = false
+                    state.reportedReady = false
+                    state.listener = null
+                }
+                wrapper.visibility = View.GONE
+            }
             return false
         }
         val icons = if (iconResIds != null && iconResIds.size == list.size) {
@@ -109,110 +133,75 @@ object MaterialGlassSegmentedHost {
             List(list.size) { 0 }
         }
         val wrapper = existing ?: createHost(host)
-        val state = states.getOrPut(wrapper) { StateHolder() }
-        state.labels.value = list
-        state.iconResIds.value = icons
-        state.edgePaddingDp.intValue = edgePaddingDp
-        state.backdropRoot.value = backdropRoot
-        state.selectedIndex.intValue = if (selectedIndex in list.indices) selectedIndex else -1
-        state.onSelect = if (listener != null) {
-            { idx -> listener.onSelect(idx) }
-        } else {
-            null
+        val state = stateOf(wrapper) ?: return false
+        state.wanted = true
+        if (state.labels.value != list) {
+            state.labels.value = list
         }
+        if (state.iconResIds.value != icons) {
+            state.iconResIds.value = icons
+        }
+        if (state.edgePaddingDp.intValue != edgePaddingDp) {
+            state.edgePaddingDp.intValue = edgePaddingDp
+        }
+        if (state.backdropRoot.value !== backdropRoot) {
+            state.backdropRoot.value = backdropRoot
+        }
+        val safeSelected = if (selectedIndex in list.indices) selectedIndex else -1
+        if (state.selectedIndex.intValue != safeSelected) {
+            state.selectedIndex.intValue = safeSelected
+        }
+        state.listener = listener
+
+        if (!host.isAttachedToWindow || host.windowToken == null || state.hostDetached) {
+            state.reportedReady = false
+            wrapper.visibility = View.GONE
+            return false
+        }
+        if (!ensureComposeOwners(host)) {
+            wrapper.visibility = View.GONE
+            return false
+        }
+        attachComposeIfNeeded(host, wrapper, state)
         wrapper.visibility = View.VISIBLE
         ensureSizedToParent(host, wrapper)
-        return true
+        val ready = isRendered(wrapper)
+        if (ready) {
+            state.reportedReady = true
+        }
+        return ready
     }
 
     @JvmStatic
     fun invalidateBackdrop(host: FrameLayout) {
         val wrapper = findHost(host) ?: return
-        val state = states[wrapper] ?: return
+        if (wrapper.visibility != View.VISIBLE || !wrapper.isAttachedToWindow) return
+        val state = stateOf(wrapper) ?: return
         val now = SystemClock.uptimeMillis()
-        if (now - state.lastTickMs >= 16L) {
-            state.lastTickMs = now
-            state.backdropTick.intValue = if (state.backdropTick.intValue == Int.MAX_VALUE) 0 else state.backdropTick.intValue + 1
-        }
+        if (now - state.lastTickMs < 16L) return
+        state.lastTickMs = now
+        state.backdropTick.intValue = if (state.backdropTick.intValue == Int.MAX_VALUE) 0 else state.backdropTick.intValue + 1
         (wrapper as? ViewGroup)?.getChildAt(0)?.invalidate()
         wrapper.invalidate()
     }
 
-    private fun ensureSizedToParent(parent: ViewGroup, wrapper: View) {
-        val pl = parent.paddingLeft
-        val pt = parent.paddingTop
-        val pw = (parent.width - pl - parent.paddingRight).coerceAtLeast(0)
-        val ph = (parent.height - pt - parent.paddingBottom).coerceAtLeast(0)
-        if (pw <= 0 || ph <= 0) {
-            return
-        }
-        if (wrapper.left != pl
-            || wrapper.top != pt
-            || wrapper.width != pw
-            || wrapper.height != ph
-            || wrapper.measuredWidth != pw
-            || wrapper.measuredHeight != ph
-            || wrapper.isLayoutRequested
-        ) {
-            val compose = (wrapper as? ViewGroup)?.getChildAt(0) as? ComposeView
-            if (compose == null
-                || !wrapper.isAttachedToWindow
-                || !compose.isAttachedToWindow
-                || compose.windowToken == null
-                || !compose.rootView.isAttachedToWindow
-                || (!ensureComposeOwners(compose) && compose.findViewTreeLifecycleOwner() == null)
-            ) {
-                if (!wrapper.isLayoutRequested) {
-                    wrapper.requestLayout()
-                }
-                return
-            }
-            wrapper.measure(
-                View.MeasureSpec.makeMeasureSpec(pw, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(ph, View.MeasureSpec.EXACTLY),
-            )
-            wrapper.layout(pl, pt, pl + pw, pt + ph)
-        }
-    }
-
-    @JvmStatic
-    fun syncSelected(host: FrameLayout, selectedIndex: Int) {
-        val wrapper = findHost(host) ?: return
-        val state = states[wrapper] ?: return
-        val size = state.labels.value.size
-        if (selectedIndex < 0) {
-            state.selectedIndex.intValue = -1
-        } else if (size > 0 && selectedIndex in 0 until size) {
-            state.selectedIndex.intValue = selectedIndex
-        }
-    }
-
-    private fun findHost(parent: FrameLayout): View? {
-        for (i in 0 until parent.childCount) {
-            val child = parent.getChildAt(i)
-            if (TAG == child.tag) {
-                return child
-            }
-        }
-        return null
-    }
-
-    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-    private fun createHost(parent: FrameLayout): View {
-        val state = StateHolder()
-        val wrapper = TouchLockFrameLayout(parent.context, releaseVertical = true).apply {
-            tag = TAG
-            states[this] = state
-            clipChildren = false
-            clipToPadding = false
-            elevation = 0f
-        }
+    private fun attachComposeIfNeeded(parent: FrameLayout, wrapper: View, state: StateHolder) {
+        if (wrapper !is ViewGroup || wrapper.childCount > 0) return
+        if (!wrapper.isAttachedToWindow || !ensureComposeOwners(wrapper)) return
         val composeView = ComposeView(parent.context).apply {
             clipChildren = false
             clipToPadding = false
             elevation = 0f
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
             setContent {
+                DisposableEffect(Unit) {
+                    state.composed = true
+                    state.notifyReadyCheck?.invoke()
+                    onDispose {
+                        state.composed = false
+                        state.reportedReady = false
+                    }
+                }
                 val version = rememberGlassConfigVersion()
                 MoltenMaterialGlassTheme(version = version) {
                     val dark = remember(version) { Theme.isCurrentThemeDark() }
@@ -276,7 +265,7 @@ object MaterialGlassSegmentedHost {
                                     selectedIndex = activeIdx,
                                     onSelect = { idx ->
                                         state.selectedIndex.intValue = idx
-                                        state.onSelect?.invoke(idx)
+                                        state.listener?.onSelect(idx)
                                     },
                                     count = labels.size,
                                     colors = controlColors,
@@ -328,18 +317,148 @@ object MaterialGlassSegmentedHost {
                     }
                 }
             }
+            addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> state.notifyReadyCheck?.invoke() }
         }
         wrapper.addView(composeView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER))
-        composeView.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-            override fun onViewAttachedToWindow(v: View) {
-                v.post {
-                    if (v.isAttachedToWindow && wrapper.visibility == View.VISIBLE) {
-                        ensureSizedToParent(parent, wrapper)
-                    }
+    }
+
+    private fun ensureSizedToParent(parent: ViewGroup, wrapper: View) {
+        val pl = parent.paddingLeft
+        val pt = parent.paddingTop
+        val pw = (parent.width - pl - parent.paddingRight).coerceAtLeast(0)
+        val ph = (parent.height - pt - parent.paddingBottom).coerceAtLeast(0)
+        if (pw <= 0 || ph <= 0) {
+            return
+        }
+        if (wrapper.left != pl
+            || wrapper.top != pt
+            || wrapper.width != pw
+            || wrapper.height != ph
+            || wrapper.measuredWidth != pw
+            || wrapper.measuredHeight != ph
+            || wrapper.isLayoutRequested
+        ) {
+            val compose = (wrapper as? ViewGroup)?.getChildAt(0) as? ComposeView
+            if (compose == null
+                || !wrapper.isAttachedToWindow
+                || !compose.isAttachedToWindow
+                || compose.windowToken == null
+                || !compose.rootView.isAttachedToWindow
+                || !ensureComposeOwners(compose)
+            ) {
+                if (!wrapper.isLayoutRequested) {
+                    wrapper.requestLayout()
+                }
+                return
+            }
+            wrapper.measure(
+                View.MeasureSpec.makeMeasureSpec(pw, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(ph, View.MeasureSpec.EXACTLY),
+            )
+            wrapper.layout(pl, pt, pl + pw, pt + ph)
+        }
+    }
+
+    @JvmStatic
+    fun syncSelected(host: FrameLayout, selectedIndex: Int) {
+        val wrapper = findHost(host) ?: return
+        val state = stateOf(wrapper) ?: return
+        val size = state.labels.value.size
+        if (selectedIndex < 0) {
+            state.selectedIndex.intValue = -1
+        } else if (size > 0 && selectedIndex in 0 until size) {
+            state.selectedIndex.intValue = selectedIndex
+        }
+    }
+
+    private fun findHost(parent: FrameLayout): View? {
+        for (i in 0 until parent.childCount) {
+            val child = parent.getChildAt(i)
+            if (child.tag is HostTag) {
+                return child
+            }
+        }
+        return null
+    }
+
+    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    private fun createHost(parent: FrameLayout): View {
+        val state = StateHolder()
+        val wrapper = TouchLockFrameLayout(parent.context, releaseVertical = true).apply {
+            tag = HostTag(state)
+            clipChildren = false
+            clipToPadding = false
+            elevation = 0f
+            visibility = View.GONE
+        }
+        var pendingWork: Runnable? = null
+        var pendingNotify: Runnable? = null
+        fun cancelPending() {
+            pendingWork?.let { wrapper.removeCallbacks(it) }
+            pendingNotify?.let { wrapper.removeCallbacks(it) }
+            pendingWork = null
+            pendingNotify = null
+        }
+        fun scheduleReadyNotify() {
+            if (!state.wanted || state.reportedReady || !state.composed) return
+            if (!wrapper.isAttachedToWindow || wrapper.parent == null) return
+            if (pendingNotify != null) return
+            val r = Runnable {
+                pendingNotify = null
+                if (!state.wanted || !state.composed || state.reportedReady) return@Runnable
+                if (!wrapper.isAttachedToWindow) return@Runnable
+                if (isRendered(wrapper)) {
+                    state.reportedReady = true
+                    resyncParent(wrapper)
                 }
             }
+            pendingNotify = r
+            wrapper.post(r)
+        }
+        state.notifyReadyCheck = {
+            if (isRendered(wrapper)) {
+                scheduleReadyNotify()
+            } else if (!state.wanted || !wrapper.isAttachedToWindow) {
+                state.reportedReady = false
+            }
+        }
+        wrapper.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            state.notifyReadyCheck?.invoke()
+        }
+        wrapper.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                state.hostDetached = false
+                if (!state.wanted) {
+                    wrapper.visibility = View.GONE
+                    return
+                }
+                if (!ensureComposeOwners(parent)) {
+                    wrapper.visibility = View.GONE
+                    return
+                }
+                attachComposeIfNeeded(parent, wrapper, state)
+                wrapper.visibility = View.VISIBLE
+                pendingWork?.let { wrapper.removeCallbacks(it) }
+                val r = Runnable {
+                    pendingWork = null
+                    if (!state.wanted || !wrapper.isAttachedToWindow || wrapper.visibility != View.VISIBLE) {
+                        return@Runnable
+                    }
+                    ensureSizedToParent(parent, wrapper)
+                    state.notifyReadyCheck?.invoke()
+                }
+                pendingWork = r
+                wrapper.post(r)
+            }
 
-            override fun onViewDetachedFromWindow(v: View) = Unit
+            override fun onViewDetachedFromWindow(v: View) {
+                cancelPending()
+                state.hostDetached = true
+                state.composed = false
+                state.reportedReady = false
+                wrapper.visibility = View.GONE
+                resyncParent(wrapper)
+            }
         })
         parent.addView(wrapper, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER))
         return wrapper

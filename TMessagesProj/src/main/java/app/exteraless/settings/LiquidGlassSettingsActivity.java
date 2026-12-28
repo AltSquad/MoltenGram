@@ -306,11 +306,10 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
                 composeRim ? LiquidGlassConfig.materialGlassRim : LiquidGlassConfig.glassRim,
                 getString(R.string.SG_GlassOptRim),
                 v -> {
+                    // Compose and native glass keep independent rim values; writing one into the
+                    // other silently destroyed the user's native rim choice.
                     if (LiquidGlassConfig.isMaterialGlassComposeEnabled()) {
                         LiquidGlassConfig.putInt("materialGlassRim", v);
-                        if (LiquidGlassConfig.glassOn) {
-                            LiquidGlassConfig.putInt("glassRim", Math.min(100, v));
-                        }
                     } else {
                         LiquidGlassConfig.putInt("glassRim", v);
                     }
@@ -563,30 +562,7 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
                 break;
             case ID_MATERIAL_GLASS_COMPOSE: {
                 final boolean enable = !LiquidGlassConfig.materialGlassCompose;
-                LiquidGlassConfig.putBoolean("materialGlassCompose", enable);
-                if (enable) {
-                    boolean anyCoreSurface = LiquidGlassConfig.glassMainHeader
-                            || LiquidGlassConfig.glassHeaderButtons
-                            || LiquidGlassConfig.glassFolders
-                            || LiquidGlassConfig.glassFab
-                            || LiquidGlassConfig.glassMiniPlayer
-                            || LiquidGlassConfig.glassMenus
-                            || LiquidGlassConfig.glassDialogs
-                            || LiquidGlassConfig.glassSheets;
-                    if (!anyCoreSurface) {
-                        LiquidGlassConfig.putBoolean("glassMainHeader", true);
-                        LiquidGlassConfig.putBoolean("glassHeaderButtons", true);
-                        LiquidGlassConfig.putBoolean("glassFolders", true);
-                        LiquidGlassConfig.putBoolean("glassFab", true);
-                        LiquidGlassConfig.putBoolean("glassMiniPlayer", true);
-                        LiquidGlassConfig.putBoolean("glassMenus", true);
-                        LiquidGlassConfig.putBoolean("glassDialogs", true);
-                        LiquidGlassConfig.putBoolean("glassSheets", true);
-                    }
-                    if (LiquidGlassConfig.glassOn) {
-                        LiquidGlassConfig.putInt("glassRim", Math.min(100, LiquidGlassConfig.materialGlassRim));
-                    }
-                }
+                LiquidGlassConfig.setMaterialGlassComposeEnabled(enable);
                 UiStylePresetHelper.dispatchLiveStyleRefresh(this);
                 refreshList();
                 break;
@@ -601,9 +577,6 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
             case ID_GLASS_ON: {
                 final boolean enable = !LiquidGlassConfig.glassOn;
                 LiquidGlassConfig.putBoolean("glassOn", enable);
-                if (enable && LiquidGlassConfig.materialGlassCompose) {
-                    LiquidGlassConfig.putInt("glassRim", Math.min(100, LiquidGlassConfig.materialGlassRim));
-                }
                 UiStylePresetHelper.dispatchLiveStyleRefresh(this);
                 refreshList();
                 break;

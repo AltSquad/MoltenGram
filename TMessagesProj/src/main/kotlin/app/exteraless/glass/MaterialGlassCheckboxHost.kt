@@ -9,7 +9,9 @@ import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -24,6 +26,7 @@ import dev.supergooey.materialglass.glass.InlineGlass
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.LocaleController
 import org.telegram.ui.ActionBar.Theme
+import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 
 /**
@@ -38,21 +41,88 @@ object MaterialGlassCheckboxHost {
     private class StateHolder {
         val checked: MutableState<Boolean> = mutableStateOf(false)
         val enabled: MutableState<Boolean> = mutableStateOf(true)
+        @Volatile var composedOnce: Boolean = false
+        @Volatile var wantVisible: Boolean = false
+        @Volatile var compositionToken: Any? = null
+        @Volatile var legacyRef: WeakReference<View>? = null
     }
 
     private val states = WeakHashMap<View, StateHolder>()
 
-    @JvmStatic
-    fun isActive(cell: FrameLayout): Boolean {
-        if (!LiquidGlassConfig.isMaterialGlassComposeEnabled() || Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+    private fun isComposeAllowed(): Boolean =
+        LiquidGlassConfig.isMaterialGlassComposeEnabled() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+
+    private fun isHostCompositionReady(host: View): Boolean {
+        if (!isComposeAllowed()) {
             return false
         }
-        val host = findHost(cell) ?: return false
-        if (host.visibility != View.VISIBLE || !host.isAttachedToWindow || host.width <= 0 || host.height <= 0) {
+        val state = states[host] ?: return false
+        if (!state.composedOnce) {
+            return false
+        }
+        if (!host.isAttachedToWindow || host.windowToken == null) {
+            return false
+        }
+        if (host.width <= 0 || host.height <= 0) {
             return false
         }
         val compose = (host as? ViewGroup)?.getChildAt(0) as? ComposeView ?: return false
-        return compose.isAttachedToWindow && compose.width > 0 && compose.height > 0
+        if (compose.parent !== host) {
+            return false
+        }
+        if (!compose.isAttachedToWindow || compose.windowToken == null) {
+            return false
+        }
+        if (!compose.rootView.isAttachedToWindow) {
+            return false
+        }
+        if (compose.width <= 0 || compose.height <= 0) {
+            return false
+        }
+        return true
+    }
+
+    private fun isHostRendered(host: View): Boolean =
+        host.visibility == View.VISIBLE && isHostCompositionReady(host)
+
+    private fun restoreLegacy(legacy: View?) {
+        if (legacy != null && legacy.visibility == View.INVISIBLE) {
+            legacy.visibility = View.VISIBLE
+        }
+    }
+
+    private fun refreshHost(host: View) {
+        val state = states[host] ?: return
+        val legacy = state.legacyRef?.get()
+        if (!state.wantVisible || !isComposeAllowed()) {
+            if (host.visibility != View.GONE) {
+                host.visibility = View.GONE
+            }
+            restoreLegacy(legacy)
+            return
+        }
+        if (isHostCompositionReady(host)) {
+            if (host.visibility != View.VISIBLE) {
+                host.visibility = View.VISIBLE
+            }
+            if (legacy != null && legacy.visibility == View.VISIBLE) {
+                legacy.visibility = View.INVISIBLE
+            }
+        } else {
+            if (host.visibility != View.INVISIBLE) {
+                host.visibility = View.INVISIBLE
+            }
+            restoreLegacy(legacy)
+        }
+    }
+
+    @JvmStatic
+    fun isActive(cell: FrameLayout): Boolean {
+        if (!isComposeAllowed()) {
+            return false
+        }
+        val host = findHost(cell) ?: return false
+        return isHostRendered(host)
     }
 
     @JvmStatic
@@ -60,26 +130,36 @@ object MaterialGlassCheckboxHost {
         if (legacyCheck == null) {
             return
         }
-        val composeEnabled = LiquidGlassConfig.isMaterialGlassComposeEnabled()
-            && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+        val composeEnabled = isComposeAllowed()
         val existing = findHost(cell)
         if (!composeEnabled || !visible || !ensureComposeOwners(cell)) {
-            existing?.visibility = View.GONE
-            if (visible && legacyCheck.visibility == View.INVISIBLE) {
-                legacyCheck.visibility = View.VISIBLE
+            if (existing != null) {
+                val state = states[existing]
+                state?.wantVisible = false
+                state?.legacyRef = WeakReference<View>(legacyCheck)
+                if (existing.visibility != View.GONE) {
+                    existing.visibility = View.GONE
+                }
             }
+            restoreLegacy(legacyCheck)
             return
         }
-        legacyCheck.visibility = View.INVISIBLE
         val host = existing ?: createHost(cell, legacyCheck)
         val state = states.getOrPut(host) { StateHolder() }
+        state.wantVisible = true
+        state.legacyRef = WeakReference<View>(legacyCheck)
         state.checked.value = checked
         val isEnabled = cell.isEnabled && legacyCheck.isEnabled
         state.enabled.value = isEnabled
         host.alpha = if (isEnabled) 1f else 0.5f
-        host.visibility = View.VISIBLE
         host.translationX = legacyCheck.translationX
+        if (host.visibility == View.GONE) {
+            // Pending composition/layout; stays INVISIBLE until the Compose child is actually sized
+            // and composed so the legacy control remains visible during fallback.
+            host.visibility = View.INVISIBLE
+        }
         syncLayout(host, legacyCheck)
+        refreshHost(host)
     }
 
     @JvmStatic
@@ -113,6 +193,8 @@ object MaterialGlassCheckboxHost {
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     private fun createHost(cell: FrameLayout, legacyCheck: View): View {
         val state = StateHolder()
+        state.wantVisible = true
+        state.legacyRef = WeakReference<View>(legacyCheck)
         val wrapper = GlassGuardFrameLayout(cell.context).apply {
             tag = TAG
             states[this] = state
@@ -120,6 +202,7 @@ object MaterialGlassCheckboxHost {
             isFocusable = false
             clipChildren = false
             clipToPadding = false
+            visibility = View.INVISIBLE
         }
         val composeView = ComposeView(cell.context).apply {
             isClickable = false
@@ -129,6 +212,21 @@ object MaterialGlassCheckboxHost {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
             setContent {
                 val version = rememberGlassConfigVersion()
+                val compositionToken = remember { Any() }
+                DisposableEffect(compositionToken) {
+                    onDispose {
+                        if (state.compositionToken === compositionToken) {
+                            state.compositionToken = null
+                            state.composedOnce = false
+                            refreshHost(wrapper)
+                        }
+                    }
+                }
+                SideEffect {
+                    state.compositionToken = compositionToken
+                    state.composedOnce = true
+                    refreshHost(wrapper)
+                }
                 MoltenMaterialGlassTheme(version = version) {
                     val dark = remember(version) { Theme.isCurrentThemeDark() }
                     val scheme = MaterialTheme.colorScheme
@@ -179,26 +277,62 @@ object MaterialGlassCheckboxHost {
                 Gravity.CENTER,
             ),
         )
-        cell.clipChildren = false
-        cell.addView(wrapper, createParams(legacyCheck))
         // CheckBoxCell.onMeasure skips super.onMeasure in standard modes, so keep the
         // Compose checkbox explicitly measured and centered over legacyCheck.
         legacyCheck.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            if (wrapper.visibility == View.VISIBLE) {
+            val currentState = states[wrapper]
+            if (currentState != null && currentState.wantVisible) {
                 layoutHostFromLegacy(wrapper, legacyCheck)
             }
         }
         composeView.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {
                 v.post {
-                    if (v.isAttachedToWindow && wrapper.visibility == View.VISIBLE) {
+                    if (v.isAttachedToWindow && state.wantVisible) {
                         layoutHostFromLegacy(wrapper, legacyCheck)
+                        refreshHost(wrapper)
                     }
                 }
             }
 
             override fun onViewDetachedFromWindow(v: View) = Unit
         })
+        wrapper.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                state.composedOnce = false
+                if (state.wantVisible && isComposeAllowed()) {
+                    if (v.visibility != View.VISIBLE) {
+                        v.visibility = View.INVISIBLE
+                    }
+                    v.requestLayout()
+                    v.post {
+                        val legacy = state.legacyRef?.get()
+                        if (v.isAttachedToWindow && state.wantVisible && legacy != null) {
+                            layoutHostFromLegacy(v, legacy)
+                        }
+                        refreshHost(v)
+                    }
+                }
+                refreshHost(v)
+            }
+
+            override fun onViewDetachedFromWindow(v: View) {
+                state.composedOnce = false
+                restoreLegacy(state.legacyRef?.get())
+                if (v.visibility == View.VISIBLE) {
+                    v.visibility = View.INVISIBLE
+                }
+                refreshHost(v)
+            }
+        })
+        wrapper.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            refreshHost(wrapper)
+        }
+        composeView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            refreshHost(wrapper)
+        }
+        cell.clipChildren = false
+        cell.addView(wrapper, createParams(legacyCheck))
         return wrapper
     }
 
@@ -244,6 +378,7 @@ object MaterialGlassCheckboxHost {
 
     private fun layoutHostFromLegacy(host: View, legacyCheck: View) {
         if (legacyCheck.width <= 0 || legacyCheck.height <= 0) {
+            refreshHost(host)
             return
         }
         val compose = (host as? ViewGroup)?.getChildAt(0) as? ComposeView
@@ -257,6 +392,7 @@ object MaterialGlassCheckboxHost {
             if (!host.isLayoutRequested) {
                 host.requestLayout()
             }
+            refreshHost(host)
             return
         }
         val sizePx = AndroidUtilities.dp(32f)
@@ -278,5 +414,6 @@ object MaterialGlassCheckboxHost {
             )
             host.layout(l, t, l + sizePx, t + sizePx)
         }
+        refreshHost(host)
     }
 }

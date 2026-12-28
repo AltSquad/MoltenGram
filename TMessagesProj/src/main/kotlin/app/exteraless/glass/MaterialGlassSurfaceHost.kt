@@ -4,6 +4,9 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -52,9 +55,12 @@ import kotlin.math.roundToInt
  *   (screen-space `getLocationOnScreen` for cross-window popups/dialogs/sheets, or
  *   [GlassCapturedBackdrop] when same-window), automatically falling back to [InlineGlass] when
  *   no live backdrop root is available or eligible.
- * - Never intercepts or consumes touch events.
+ * - Never intercepts or consumes touches.
  */
 object MaterialGlassSurfaceHost {
+
+    private const val CROSS_WINDOW_CAPTURE_TTL_MS = 100L
+    private const val BACKDROP_ELIGIBILITY_TTL_MS = 500L
 
     fun interface AttachListener {
         fun onAttachedChanged(attached: Boolean)
@@ -72,6 +78,37 @@ object MaterialGlassSurfaceHost {
         var imageBitmap: ImageBitmap? = null
         var offsetX: Float = 0f
         var offsetY: Float = 0f
+        var hasAttempted: Boolean = false
+        var hasCapture: Boolean = false
+        var lastAttemptMs: Long = 0L
+        var lastTick: Int = Int.MIN_VALUE
+        var lastRegionW: Int = -1
+        var lastRegionH: Int = -1
+        var lastOffsetX: Float = Float.NaN
+        var lastOffsetY: Float = Float.NaN
+        var redrawScheduled: Boolean = false
+    }
+
+    /**
+     * Short-lived cache for the relatively expensive [hasWindowBoundContent] tree walk
+     * (WebView detection). The cheap attached/visible/size checks are still done every draw.
+     */
+    private class BackdropEligibilityCache {
+        private var checkedRoot: View? = null
+        private var checkedAtMs: Long = Long.MIN_VALUE
+        private var windowBound: Boolean = true
+
+        fun isEligible(root: View, nowMs: Long): Boolean {
+            if (checkedRoot !== root ||
+                nowMs < checkedAtMs ||
+                nowMs - checkedAtMs >= BACKDROP_ELIGIBILITY_TTL_MS
+            ) {
+                checkedRoot = root
+                checkedAtMs = nowMs
+                windowBound = root.hasWindowBoundContent()
+            }
+            return !windowBound
+        }
     }
 
     class SurfaceController internal constructor(
@@ -80,28 +117,29 @@ object MaterialGlassSurfaceHost {
         initialCorners: CornersSpec,
         private val tintDefault: Float,
         private val autoSyncToParent: Boolean,
-        private val listener: AttachListener?,
+        listener: AttachListener?,
     ) {
+        private val mainHandler = Handler(Looper.getMainLooper())
         private val backdropRootState: MutableState<View?> = mutableStateOf(initialBackdropRoot)
         private val cornersState: MutableState<CornersSpec> = mutableStateOf(initialCorners)
         private val backdropTick: MutableIntState = mutableIntStateOf(0)
-        private val insetLeftState: MutableIntState = mutableIntStateOf(0)
-        private val insetTopState: MutableIntState = mutableIntStateOf(0)
-        private val insetRightState: MutableIntState = mutableIntStateOf(0)
-        private val insetBottomState: MutableIntState = mutableIntStateOf(0)
         private val visibleState: MutableState<Boolean> = mutableStateOf(true)
         private val alphaState: MutableFloatState = mutableFloatStateOf(1f)
 
+        private var listener: AttachListener? = listener
         private var guardContainer: NonInterceptingGlassGuard? = null
         private var composeView: ComposeView? = null
         private var attached = false
         private var disposed = false
+        private var started = false
         private var listenerRegistered = false
         private var parentLayoutListenerRegistered = false
         private var reorderPosted = false
         private var manualBoundsOverride = false
+        private var viewsCleanupPosted = false
+        private var lastNotifiedAttached: Boolean? = null
 
-        private var pendingMargins = IntArray(4)
+        private val pendingMargins = IntArray(4)
         private var pendingScaleX = 1f
         private var pendingScaleY = 1f
         private var pendingPivotX = Float.NaN
@@ -126,18 +164,23 @@ object MaterialGlassSurfaceHost {
             }
         }
 
+        private val cleanupViewsRunnable = Runnable {
+            viewsCleanupPosted = false
+            if (!disposed && !attached) {
+                cleanupViewsOnly()
+            }
+        }
+
         private val attachListener = object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {
                 if (disposed) return
-                if (!tryAttachNow()) {
-                    v.post(attachRunnable)
-                }
+                // Never mutate the parent's child list from inside its own attach dispatch.
+                mainHandler.post(attachRunnable)
             }
 
             override fun onViewDetachedFromWindow(v: View) {
-                if (attached) {
-                    notifyAttached(false)
-                }
+                if (disposed) return
+                handleParentDetached()
             }
         }
 
@@ -152,33 +195,83 @@ object MaterialGlassSurfaceHost {
         }
 
         internal fun start() {
-            if (disposed) return
-            if (!tryAttachNow()) {
-                if (!listenerRegistered) {
-                    listenerRegistered = true
-                    parent.addOnAttachStateChangeListener(attachListener)
+            if (disposed || started) return
+            started = true
+            if (!listenerRegistered) {
+                listenerRegistered = true
+                parent.addOnAttachStateChangeListener(attachListener)
+            }
+            if (parent.isAttachedToWindow) {
+                if (!tryAttachNow()) {
+                    mainHandler.post(attachRunnable)
                 }
-                parent.post(attachRunnable)
+            } else {
+                notifyAttached(false)
             }
         }
 
-        private fun notifyAttached(next: Boolean) {
+        private fun notifyAttached(next: Boolean, allowDisposed: Boolean = false) {
+            if (disposed && !allowDisposed) return
+            if (lastNotifiedAttached == next) return
+            lastNotifiedAttached = next
+            val callback = listener ?: return
             try {
-                listener?.onAttachedChanged(next)
+                callback.onAttachedChanged(next)
             } catch (t: Throwable) {
                 FileLog.e(t)
             }
         }
 
-        private fun tryAttachNow(): Boolean {
-            if (disposed || attached) return attached
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return false
-            if (!LiquidGlassConfig.isMaterialGlassComposeEnabled()) return false
-            if (!parent.isAttachedToWindow || parent.windowToken == null) return false
-            val root = parent.rootView ?: return false
-            if (!root.isAttachedToWindow) return false
-            if (!ensureComposeOwners(parent)) return false
+        private fun handleParentDetached() {
+            if (disposed) return
+            attached = false
+            mainHandler.removeCallbacks(attachRunnable)
+            mainHandler.removeCallbacks(reorderRunnable)
+            reorderPosted = false
+            disposeCompositionOnly()
+            if (!viewsCleanupPosted) {
+                viewsCleanupPosted = true
+                mainHandler.post(cleanupViewsRunnable)
+            }
+            notifyAttached(false)
+        }
 
+        private fun tryAttachNow(): Boolean {
+            if (disposed) return false
+            if (attached) {
+                val existing = guardContainer
+                if (existing != null && existing.parent === parent && existing.isAttachedToWindow) {
+                    return true
+                }
+                cleanupViewsOnly()
+            }
+            if (guardContainer != null || composeView != null) {
+                cleanupViewsOnly()
+            }
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                notifyAttached(false)
+                return false
+            }
+            if (!LiquidGlassConfig.isMaterialGlassComposeEnabled()) {
+                notifyAttached(false)
+                return false
+            }
+            if (!parent.isAttachedToWindow || parent.windowToken == null) {
+                notifyAttached(false)
+                return false
+            }
+            val root = parent.rootView
+            if (root == null || !root.isAttachedToWindow) {
+                notifyAttached(false)
+                return false
+            }
+            if (!ensureComposeOwners(parent)) {
+                notifyAttached(false)
+                return false
+            }
+
+            var createdContainer: NonInterceptingGlassGuard? = null
+            var createdCompose: ComposeView? = null
             return try {
                 val container = NonInterceptingGlassGuard(parent.context, autoSyncToParent).apply {
                     isClickable = false
@@ -197,6 +290,7 @@ object MaterialGlassSurfaceHost {
                     if (!pendingPivotY.isNaN()) pivotY = pendingPivotY
                     usesExactBounds = !autoSyncToParent && pendingCustomSize
                 }
+                createdContainer = container
                 val cv = ComposeView(parent.context).apply {
                     isClickable = false
                     isFocusable = false
@@ -204,19 +298,23 @@ object MaterialGlassSurfaceHost {
                     clipChildren = false
                     clipToPadding = false
                     elevation = 0f
-                    setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
+                    // Reordering moves the guard view inside the parent; do not tear down the
+                    // composition on detach. Explicit disposal is done in cleanup paths and when
+                    // the host lifecycle is destroyed.
+                    setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
                     setContent {
                         SurfaceGlassContent(
                             hostView = container,
                             backdropRoot = backdropRootState.value,
                             cornersSpec = cornersState.value,
                             tintDefault = tintDefault,
-                            backdropTick = backdropTick.intValue,
+                            backdropTickState = backdropTick,
                             visible = visibleState.value,
                             contentAlpha = alphaState.floatValue,
                         )
                     }
                 }
+                createdCompose = cv
                 container.addView(
                     cv,
                     FrameLayout.LayoutParams(
@@ -250,14 +348,41 @@ object MaterialGlassSurfaceHost {
                 true
             } catch (t: Throwable) {
                 FileLog.e(t)
-                cleanupViewsOnly()
+                guardContainer = null
+                composeView = null
                 attached = false
+                val c = createdContainer
+                val v = createdCompose
+                if (c != null) {
+                    try {
+                        (c.parent as? ViewGroup)?.removeView(c)
+                    } catch (_: Throwable) {
+                    }
+                }
+                if (v != null) {
+                    try {
+                        v.disposeComposition()
+                    } catch (_: Throwable) {
+                    }
+                }
                 notifyAttached(false)
                 false
             }
         }
 
+        private fun disposeCompositionOnly() {
+            val cv = composeView
+            composeView = null
+            if (cv != null) {
+                try {
+                    cv.disposeComposition()
+                } catch (_: Throwable) {
+                }
+            }
+        }
+
         private fun cleanupViewsOnly() {
+            attached = false
             val container = guardContainer
             val cv = composeView
             guardContainer = null
@@ -277,6 +402,7 @@ object MaterialGlassSurfaceHost {
         }
 
         fun setBackdropRoot(root: View?) {
+            if (disposed) return
             if (backdropRootState.value !== root) {
                 backdropRootState.value = root
                 invalidateBackdrop()
@@ -284,6 +410,7 @@ object MaterialGlassSurfaceHost {
         }
 
         fun setCornerRadii(topStartDp: Float, topEndDp: Float, bottomEndDp: Float, bottomStartDp: Float) {
+            if (disposed) return
             val next = CornersSpec(
                 topStartDp.coerceAtLeast(0f),
                 topEndDp.coerceAtLeast(0f),
@@ -359,6 +486,7 @@ object MaterialGlassSurfaceHost {
         }
 
         fun setInsets(left: Int, top: Int, right: Int, bottom: Int) {
+            if (disposed) return
             val l = left.coerceAtLeast(0)
             val t = top.coerceAtLeast(0)
             val r = right.coerceAtLeast(0)
@@ -371,10 +499,6 @@ object MaterialGlassSurfaceHost {
             pendingMargins[1] = t
             pendingMargins[2] = r
             pendingMargins[3] = b
-            insetLeftState.intValue = l
-            insetTopState.intValue = t
-            insetRightState.intValue = r
-            insetBottomState.intValue = b
             if (autoSyncToParent) {
                 manualBoundsOverride = false
                 if (parent.width > 0 && parent.height > 0) {
@@ -391,6 +515,7 @@ object MaterialGlassSurfaceHost {
         }
 
         fun setBounds(left: Int, top: Int, width: Int, height: Int) {
+            if (disposed) return
             val safeW = width.coerceAtLeast(0)
             val safeH = height.coerceAtLeast(0)
             pendingCustomSize = true
@@ -407,8 +532,14 @@ object MaterialGlassSurfaceHost {
             }
             val container = guardContainer ?: return
             container.usesExactBounds = safeW > 0 && safeH > 0
-            val lp = container.layoutParams as? FrameLayout.LayoutParams ?: return
-            if (lp.width != safeW || lp.height != safeH || lp.leftMargin != left || lp.topMargin != top) {
+            val lp = container.layoutParams as? ViewGroup.MarginLayoutParams ?: return
+            if (lp.width != safeW ||
+                lp.height != safeH ||
+                lp.leftMargin != left ||
+                lp.topMargin != top ||
+                lp.rightMargin != 0 ||
+                lp.bottomMargin != 0
+            ) {
                 lp.width = safeW
                 lp.height = safeH
                 lp.setMargins(left, top, 0, 0)
@@ -423,6 +554,7 @@ object MaterialGlassSurfaceHost {
             pivotX: Float,
             pivotY: Float,
         ) {
+            if (disposed) return
             val safeAlpha = alpha.coerceIn(0f, 1f)
             pendingAlpha = safeAlpha
             pendingScaleX = scaleX
@@ -439,6 +571,7 @@ object MaterialGlassSurfaceHost {
         }
 
         fun setTranslation(tx: Float, ty: Float) {
+            if (disposed) return
             pendingTranslationX = tx
             pendingTranslationY = ty
             val container = guardContainer ?: return
@@ -447,9 +580,12 @@ object MaterialGlassSurfaceHost {
         }
 
         fun setVisible(visible: Boolean) {
+            if (disposed) return
             val nextVis = if (visible) View.VISIBLE else View.GONE
             pendingVisibility = nextVis
-            visibleState.value = visible
+            if (visibleState.value != visible) {
+                visibleState.value = visible
+            }
             val container = guardContainer ?: return
             if (container.visibility != nextVis) {
                 container.visibility = nextVis
@@ -458,11 +594,18 @@ object MaterialGlassSurfaceHost {
 
         private val reorderRunnable = Runnable {
             reorderPosted = false
+            if (disposed) return@Runnable
             val container = guardContainer ?: return@Runnable
-            if (!disposed && container.parent === parent && parent.childCount > 1 && parent.getChildAt(0) !== container) {
+            if (!parent.isAttachedToWindow || !container.isAttachedToWindow) return@Runnable
+            if (container.parent === parent && parent.childCount > 1 && parent.getChildAt(0) !== container) {
                 try {
+                    val lp = container.layoutParams
                     parent.removeView(container)
-                    parent.addView(container, 0)
+                    if (lp != null) {
+                        parent.addView(container, 0, lp)
+                    } else {
+                        parent.addView(container, 0)
+                    }
                     if (autoSyncToParent && parent.width > 0 && parent.height > 0) {
                         syncToParentBounds()
                     }
@@ -472,19 +615,22 @@ object MaterialGlassSurfaceHost {
         }
 
         fun ensureAtBack() {
+            if (disposed) return
             val container = guardContainer ?: return
-            if (container.parent === parent && parent.childCount > 1 && parent.getChildAt(0) !== container) {
-                if (!reorderPosted) {
-                    reorderPosted = true
-                    parent.post(reorderRunnable)
+            if (container.parent !== parent) return
+            if (parent.childCount > 1 && parent.getChildAt(0) !== container && !reorderPosted) {
+                reorderPosted = true
+                if (!mainHandler.post(reorderRunnable)) {
+                    reorderPosted = false
                 }
             }
         }
 
         fun syncPositionToView(target: View, padLeft: Int, padTop: Int, padRight: Int, padBottom: Int) {
+            if (disposed) return
             val w = target.width - padLeft - padRight
             val h = target.height - padTop - padBottom
-            if (w <= 0 || h <= 0) {
+            if (!target.isAttachedToWindow || w <= 0 || h <= 0) {
                 setVisible(false)
                 return
             }
@@ -512,11 +658,13 @@ object MaterialGlassSurfaceHost {
         }
 
         fun syncToView(target: View, padLeft: Int, padTop: Int, padRight: Int, padBottom: Int) {
+            if (disposed) return
             syncPositionToView(target, padLeft, padTop, padRight, padBottom)
             invalidateBackdrop()
         }
 
         fun invalidateBackdrop() {
+            if (disposed) return
             backdropTick.intValue = if (backdropTick.intValue == Int.MAX_VALUE) 0 else backdropTick.intValue + 1
             composeView?.invalidate()
             guardContainer?.invalidate()
@@ -524,21 +672,28 @@ object MaterialGlassSurfaceHost {
 
         fun detach() {
             if (disposed) return
+            val wasNotifiedAttached = lastNotifiedAttached == true
             disposed = true
             attached = false
-            parent.removeCallbacks(attachRunnable)
-            parent.removeCallbacks(reorderRunnable)
+            mainHandler.removeCallbacks(attachRunnable)
+            mainHandler.removeCallbacks(reorderRunnable)
+            mainHandler.removeCallbacks(cleanupViewsRunnable)
             reorderPosted = false
             if (parentLayoutListenerRegistered) {
                 parentLayoutListenerRegistered = false
                 parent.removeOnLayoutChangeListener(parentLayoutListener)
             }
+            viewsCleanupPosted = false
             if (listenerRegistered) {
                 listenerRegistered = false
                 parent.removeOnAttachStateChangeListener(attachListener)
             }
             cleanupViewsOnly()
-            notifyAttached(false)
+            backdropRootState.value = null
+            if (wasNotifiedAttached) {
+                notifyAttached(false, allowDisposed = true)
+            }
+            listener = null
         }
     }
 
@@ -583,21 +738,56 @@ object MaterialGlassSurfaceHost {
         }
     }
 
+    private fun isBackdropRootCandidateForComposition(root: View): Boolean {
+        if (!root.isAttachedToWindow) return false
+        if (root.visibility != View.VISIBLE) return false
+        if (root.width <= 0 || root.height <= 0) return false
+        val rootView = root.rootView
+        return rootView != null && rootView.isAttachedToWindow
+    }
+
+    private fun isHostDrawableForCapture(hostView: View): Boolean {
+        if (!hostView.isAttachedToWindow) return false
+        if (hostView.visibility != View.VISIBLE) return false
+        if (hostView.windowVisibility != View.VISIBLE) return false
+        if (!hostView.isShown) return false
+        if (hostView.width <= 0 || hostView.height <= 0) return false
+        val rootView = hostView.rootView
+        return rootView != null && rootView.isAttachedToWindow
+    }
+
+    private fun isViewDrawableForCapture(view: View): Boolean {
+        if (!view.isAttachedToWindow) return false
+        if (view.visibility != View.VISIBLE) return false
+        if (view.windowVisibility != View.VISIBLE) return false
+        if (!view.isShown) return false
+        if (view.width <= 0 || view.height <= 0) return false
+        val rootView = view.rootView
+        return rootView != null && rootView.isAttachedToWindow
+    }
+
     @JvmStatic
     fun resolveActivityBackdropRoot(): View? {
         val activity = LaunchActivity.instance ?: return null
-        if (activity.isDestroyed) return null
+        if (activity.isDestroyed || activity.isFinishing) return null
+        val window = activity.window ?: return null
         val actionLayout: View? = activity.actionBarLayout
         if (actionLayout != null &&
             actionLayout.isAttachedToWindow &&
+            actionLayout.windowVisibility == View.VISIBLE &&
             actionLayout.visibility == View.VISIBLE &&
             actionLayout.width > 0 &&
             actionLayout.height > 0
         ) {
             return actionLayout
         }
-        val decor = activity.window?.decorView ?: return null
-        return if (decor.isAttachedToWindow && decor.visibility == View.VISIBLE && decor.width > 0 && decor.height > 0) {
+        val decor = window.decorView ?: return null
+        return if (decor.isAttachedToWindow &&
+            decor.windowVisibility == View.VISIBLE &&
+            decor.visibility == View.VISIBLE &&
+            decor.width > 0 &&
+            decor.height > 0
+        ) {
             decor
         } else {
             null
@@ -672,7 +862,7 @@ object MaterialGlassSurfaceHost {
         backdropRoot: View?,
         cornersSpec: CornersSpec,
         tintDefault: Float,
-        backdropTick: Int,
+        backdropTickState: MutableIntState,
         visible: Boolean,
         contentAlpha: Float,
     ) {
@@ -687,20 +877,19 @@ object MaterialGlassSurfaceHost {
                 bottomEnd = cornersSpec.bottomEndDp.dp,
                 bottomStart = cornersSpec.bottomStartDp.dp,
             )
-            val appearance = remember(version, cornersSpec.topStartDp) {
+            val appearance = remember(version) {
                 currentGlassAppearance(56.dp)
             }
             val tintAlpha = remember(version, tintDefault) {
                 currentGlassTintAlpha(tintDefault)
             }
             val surfaceTint = currentGlassNeutralSurfaceTint(dark, scheme).copy(alpha = tintAlpha)
+            val fallbackColor = Theme.getColor(Theme.key_windowBackgroundWhite)
+            val eligibilityCache = remember(backdropRoot) { BackdropEligibilityCache() }
             val canCapture = backdropRoot != null &&
                 backdropRoot !== hostView &&
-                backdropRoot.isAttachedToWindow &&
-                backdropRoot.visibility == View.VISIBLE &&
-                backdropRoot.width > 0 &&
-                backdropRoot.height > 0 &&
-                !backdropRoot.hasWindowBoundContent()
+                isBackdropRootCandidateForComposition(backdropRoot) &&
+                eligibilityCache.isEligible(backdropRoot, SystemClock.uptimeMillis())
 
             if (canCapture) {
                 val sameWindow = hostView.rootView === backdropRoot.rootView
@@ -715,15 +904,17 @@ object MaterialGlassSurfaceHost {
                             backdropRoot = backdropRoot,
                             modifier = Modifier.drawBehind {
                                 @Suppress("UNUSED_EXPRESSION")
-                                backdropTick
+                                backdropTickState.intValue
                             },
-                            fallbackColorProvider = { Theme.getColor(Theme.key_windowBackgroundWhite) },
+                            fallbackColor = fallbackColor,
                         )
                     } else {
                         CrossWindowCapturedBackdrop(
                             hostView = hostView,
                             backdropRoot = backdropRoot,
-                            backdropTick = backdropTick,
+                            backdropTickState = backdropTickState,
+                            eligibilityCache = eligibilityCache,
+                            fallbackColor = fallbackColor,
                         )
                     }
                     Box(modifier = Modifier.fillMaxSize()) {
@@ -739,6 +930,11 @@ object MaterialGlassSurfaceHost {
                     }
                 }
             } else {
+                // While on the fallback path, observe backdrop invalidations so a root that becomes
+                // attached/sized/eligible later can switch this surface over to captured glass.
+                // Only read in this branch: the captured path must not recompose on every tick.
+                @Suppress("UNUSED_EXPRESSION")
+                backdropTickState.intValue
                 InlineGlass {
                     Spacer(
                         modifier = Modifier
@@ -758,13 +954,25 @@ object MaterialGlassSurfaceHost {
     private fun GlassScope.CrossWindowCapturedBackdrop(
         hostView: View,
         backdropRoot: View,
-        backdropTick: Int,
+        backdropTickState: MutableIntState,
+        eligibilityCache: BackdropEligibilityCache,
+        fallbackColor: Int,
     ) {
         val locHost = remember { IntArray(2) }
         val locRoot = remember { IntArray(2) }
         val holder = remember(hostView, backdropRoot) { CrossWindowBitmapHolder() }
-        DisposableEffect(holder) {
+        val redrawState = remember { mutableIntStateOf(0) }
+        val scheduleRedraw = remember(hostView, holder) {
+            Runnable {
+                holder.redrawScheduled = false
+                redrawState.intValue = if (redrawState.intValue == Int.MAX_VALUE) 0 else redrawState.intValue + 1
+            }
+        }
+        DisposableEffect(holder, scheduleRedraw) {
             onDispose {
+                hostView.removeCallbacks(scheduleRedraw)
+                holder.redrawScheduled = false
+                holder.hasCapture = false
                 holder.imageBitmap = null
                 holder.bitmap = null
             }
@@ -778,28 +986,66 @@ object MaterialGlassSurfaceHost {
                     holder.offsetY = pos.y
                 }
                 .drawBehind {
+                    val backdropTick = backdropTickState.intValue
                     @Suppress("UNUSED_EXPRESSION")
-                    backdropTick
-                    val bg = Theme.getColor(Theme.key_windowBackgroundWhite)
-                    drawRect(Color(bg))
+                    redrawState.intValue
+                    drawRect(Color(fallbackColor))
                     val widthPx = size.width.roundToInt()
                     val heightPx = size.height.roundToInt()
                     if (widthPx <= 0 || heightPx <= 0) return@drawBehind
-                    val bmp = captureCrossWindowRegion(
-                        hostView = hostView,
-                        backdropRoot = backdropRoot,
-                        regionWidthPx = widthPx,
-                        regionHeightPx = heightPx,
-                        reuse = holder.bitmap,
-                        offsetX = holder.offsetX,
-                        offsetY = holder.offsetY,
-                        locHost = locHost,
-                        locRoot = locRoot,
-                    ) ?: return@drawBehind
-                    if (bmp !== holder.bitmap || holder.imageBitmap == null) {
-                        holder.bitmap = bmp
-                        holder.imageBitmap = bmp.asImageBitmap()
+                    if (!isHostDrawableForCapture(hostView)) {
+                        holder.hasCapture = false
+                        return@drawBehind
                     }
+                    val now = SystemClock.uptimeMillis()
+                    val elapsed = if (holder.hasAttempted) now - holder.lastAttemptMs else Long.MAX_VALUE
+                    val changed = holder.lastTick != backdropTick ||
+                        holder.lastRegionW != widthPx ||
+                        holder.lastRegionH != heightPx ||
+                        holder.lastOffsetX != holder.offsetX ||
+                        holder.lastOffsetY != holder.offsetY
+                    val shouldCapture = !holder.hasAttempted || elapsed >= CROSS_WINDOW_CAPTURE_TTL_MS
+                    if (shouldCapture) {
+                        holder.lastAttemptMs = now
+                        holder.hasAttempted = true
+                        holder.lastTick = backdropTick
+                        holder.lastRegionW = widthPx
+                        holder.lastRegionH = heightPx
+                        holder.lastOffsetX = holder.offsetX
+                        holder.lastOffsetY = holder.offsetY
+                        val bmp = captureCrossWindowRegion(
+                            hostView = hostView,
+                            backdropRoot = backdropRoot,
+                            regionWidthPx = widthPx,
+                            regionHeightPx = heightPx,
+                            reuse = holder.bitmap,
+                            offsetX = holder.offsetX,
+                            offsetY = holder.offsetY,
+                            locHost = locHost,
+                            locRoot = locRoot,
+                            nowMs = now,
+                            eligibilityCache = eligibilityCache,
+                        )
+                        if (bmp != null) {
+                            if (bmp !== holder.bitmap || holder.imageBitmap == null) {
+                                holder.bitmap = bmp
+                                holder.imageBitmap = bmp.asImageBitmap()
+                            }
+                            holder.hasCapture = true
+                        } else {
+                            holder.hasCapture = false
+                        }
+                    } else if (changed && !holder.redrawScheduled) {
+                        // Geometry/tick changed while inside the TTL window: make sure one more
+                        // draw happens after the window so the final geometry is captured even if
+                        // the source animation stops emitting frames before then.
+                        holder.redrawScheduled = true
+                        val delayMs = (CROSS_WINDOW_CAPTURE_TTL_MS - elapsed).coerceAtLeast(1L)
+                        if (!hostView.postDelayed(scheduleRedraw, delayMs)) {
+                            holder.redrawScheduled = false
+                        }
+                    }
+                    if (!holder.hasCapture) return@drawBehind
                     val img = holder.imageBitmap ?: return@drawBehind
                     drawImage(
                         image = img,
@@ -820,19 +1066,16 @@ object MaterialGlassSurfaceHost {
         offsetY: Float,
         locHost: IntArray,
         locRoot: IntArray,
+        nowMs: Long,
+        eligibilityCache: BackdropEligibilityCache,
     ): Bitmap? {
         if (GlassCaptureGuard.isCapturing ||
             backdropRoot === hostView ||
-            backdropRoot.visibility != View.VISIBLE ||
-            !backdropRoot.isAttachedToWindow ||
-            !hostView.isAttachedToWindow ||
-            hostView.rootView == null ||
-            !hostView.rootView.isAttachedToWindow ||
-            backdropRoot.width <= 0 ||
-            backdropRoot.height <= 0 ||
+            !isHostDrawableForCapture(hostView) ||
+            !isViewDrawableForCapture(backdropRoot) ||
             regionWidthPx <= 0 ||
             regionHeightPx <= 0 ||
-            backdropRoot.hasWindowBoundContent()
+            !eligibilityCache.isEligible(backdropRoot, nowMs)
         ) {
             return null
         }
@@ -871,13 +1114,16 @@ object MaterialGlassSurfaceHost {
         val dy = (locRoot[1] - locHost[1]).toFloat() - offsetY
 
         GlassCaptureGuard.enter()
-        val canvas = Canvas(bitmap)
-        val saveCount = canvas.save()
+        var canvas: Canvas? = null
+        var saveCount = -1
         return try {
+            val c = Canvas(bitmap)
+            canvas = c
+            saveCount = c.save()
             bitmap.eraseColor(AndroidColor.TRANSPARENT)
-            canvas.scale(sx, sy)
-            canvas.translate(dx, dy)
-            backdropRoot.draw(canvas)
+            c.scale(sx, sy)
+            c.translate(dx, dy)
+            backdropRoot.draw(c)
             bitmap
         } catch (_: Throwable) {
             if (allocated && !bitmap.isRecycled) {
@@ -885,7 +1131,12 @@ object MaterialGlassSurfaceHost {
             }
             null
         } finally {
-            canvas.restoreToCount(saveCount)
+            if (saveCount >= 0) {
+                try {
+                    canvas?.restoreToCount(saveCount)
+                } catch (_: Throwable) {
+                }
+            }
             GlassCaptureGuard.exit()
         }
     }
