@@ -26,6 +26,9 @@ jobs:
         with:
           fetch-depth: 1
 
+      - name: Init settings submodules
+        run: git submodule update --init --depth 1 TMessagesProj_Modules/media TMessagesProj_Modules/jlatexmath
+
       - name: Set up JDK
         uses: actions/setup-java@v5
         with:
