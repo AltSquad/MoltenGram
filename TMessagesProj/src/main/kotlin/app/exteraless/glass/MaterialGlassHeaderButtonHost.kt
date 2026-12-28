@@ -1,0 +1,380 @@
+package app.exteraless.glass
+
+import android.os.Build
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.annotation.RequiresApi
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import dev.supergooey.materialglass.glass.GlassCorners
+import dev.supergooey.materialglass.glass.InlineGlass
+import org.telegram.messenger.AndroidUtilities
+import org.telegram.messenger.FileLog
+import org.telegram.ui.ActionBar.ActionBarMenuItem
+import org.telegram.ui.ActionBar.Theme
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * Lightweight, non-intercepting circular `InlineGlass` pill backdrop host attached behind
+ * `ActionBar`'s `backButtonImageView` and visible `ActionBarMenuItem` children when API 34+,
+ * `LiquidGlassConfig.isMaterialGlassComposeEnabled()`, and `LiquidGlassConfig.glassHeaderButtons`
+ * are all enabled.
+ *
+ * Renders all pills inside a single deferred [ComposeView] wrapped in [GlassGuardFrameLayout]
+ * with zero per-button `ComposeView` allocations and zero touch interception.
+ */
+object MaterialGlassHeaderButtonHost {
+
+    internal data class PillSpec(
+        val leftPx: Int,
+        val topPx: Int,
+        val widthPx: Int,
+        val heightPx: Int,
+        val alpha: Float,
+    )
+
+    private class NonInterceptingGuard(context: android.content.Context) : GlassGuardFrameLayout(context) {
+        override fun dispatchTouchEvent(ev: MotionEvent): Boolean = false
+        override fun onInterceptTouchEvent(ev: MotionEvent): Boolean = false
+        override fun onTouchEvent(event: MotionEvent): Boolean = false
+    }
+
+    class Controller internal constructor(
+        private val actionBar: ViewGroup,
+    ) {
+        private val pillsState: MutableState<List<PillSpec>> = mutableStateOf(emptyList())
+        private var guardContainer: GlassGuardFrameLayout? = null
+        private var composeView: ComposeView? = null
+        private var attached = false
+        private var disposed = false
+        private var listenerRegistered = false
+        private var reorderPosted = false
+        private var attachPosted = false
+
+        private var lastBackButton: View? = null
+        private var lastMenu: ViewGroup? = null
+
+        private val attachRunnable = Runnable {
+            attachPosted = false
+            if (!disposed && !attached) {
+                tryAttachNow()
+            }
+        }
+
+        private val reorderRunnable = Runnable {
+            reorderPosted = false
+            val container = guardContainer ?: return@Runnable
+            if (!disposed && container.parent === actionBar && actionBar.childCount > 1 && actionBar.getChildAt(0) !== container) {
+                try {
+                    actionBar.removeView(container)
+                    actionBar.addView(container, 0)
+                } catch (_: Throwable) {
+                }
+            }
+        }
+
+        private val attachListener = object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                if (disposed) return
+                if (!tryAttachNow()) {
+                    v.post(attachRunnable)
+                }
+            }
+
+            override fun onViewDetachedFromWindow(v: View) {
+                // Keep controller state until explicitly detached by ActionBar lifecycle / toggle change.
+            }
+        }
+
+        fun isAttached(): Boolean = !disposed && attached && guardContainer?.isAttachedToWindow == true
+
+        fun sync(backButton: View?, menu: ViewGroup?, allowMutateHierarchy: Boolean = true) {
+            if (disposed) return
+            lastBackButton = backButton
+            lastMenu = menu
+            if (!isEnabledNow()) {
+                if (allowMutateHierarchy) {
+                    detach()
+                } else {
+                    pillsState.value = emptyList()
+                }
+                return
+            }
+            updatePills(backButton, menu)
+            if (!attached) {
+                if (allowMutateHierarchy) {
+                    if (!tryAttachNow()) {
+                        registerAttachListenerIfNeeded()
+                        postAttachIfNeeded()
+                    }
+                } else {
+                    registerAttachListenerIfNeeded()
+                    postAttachIfNeeded()
+                }
+            } else {
+                ensureAtBack(allowImmediate = allowMutateHierarchy)
+            }
+        }
+
+        private fun registerAttachListenerIfNeeded() {
+            if (!listenerRegistered) {
+                listenerRegistered = true
+                actionBar.addOnAttachStateChangeListener(attachListener)
+            }
+        }
+
+        private fun postAttachIfNeeded() {
+            if (!attachPosted) {
+                attachPosted = true
+                actionBar.post(attachRunnable)
+            }
+        }
+
+        fun ensureAtBack() {
+            ensureAtBack(allowImmediate = true)
+        }
+
+        private fun ensureAtBack(allowImmediate: Boolean) {
+            val container = guardContainer ?: return
+            if (container.parent === actionBar && actionBar.childCount > 1 && actionBar.getChildAt(0) !== container) {
+                if (allowImmediate) {
+                    actionBar.removeView(container)
+                    actionBar.addView(container, 0)
+                } else if (!reorderPosted) {
+                    reorderPosted = true
+                    actionBar.post(reorderRunnable)
+                }
+            }
+        }
+
+        private fun tryAttachNow(): Boolean {
+            if (disposed || attached) return attached
+            if (!isEnabledNow()) return false
+            if (!actionBar.isAttachedToWindow || actionBar.windowToken == null) return false
+            val root = actionBar.rootView ?: return false
+            if (!root.isAttachedToWindow) return false
+            if (!ensureComposeOwners(actionBar)) return false
+
+            return try {
+                val container = NonInterceptingGuard(actionBar.context).apply {
+                    isClickable = false
+                    isFocusable = false
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                    clipChildren = false
+                    clipToPadding = false
+                    elevation = 0f
+                }
+                val cv = ComposeView(actionBar.context).apply {
+                    isClickable = false
+                    isFocusable = false
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                    clipChildren = false
+                    clipToPadding = false
+                    elevation = 0f
+                    setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
+                    setContent {
+                        HeaderButtonsContent(pills = pillsState.value)
+                    }
+                }
+                container.addView(
+                    cv,
+                    FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    ),
+                )
+                actionBar.addView(
+                    container,
+                    0,
+                    FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    ),
+                )
+                guardContainer = container
+                composeView = cv
+                attached = true
+                updatePills(lastBackButton, lastMenu)
+                true
+            } catch (t: Throwable) {
+                FileLog.e(t)
+                cleanupViewsOnly()
+                attached = false
+                false
+            }
+        }
+
+        private fun updatePills(backButton: View?, menu: ViewGroup?) {
+            val next = ArrayList<PillSpec>(4)
+            val defaultPill = AndroidUtilities.dp(42f)
+            val maxCircleSide = AndroidUtilities.dp(52f)
+            val padSide = AndroidUtilities.dp(8f)
+
+            if (backButton != null &&
+                backButton.visibility == View.VISIBLE &&
+                backButton.alpha > 0.01f &&
+                backButton.width > 0 &&
+                backButton.height > 0
+            ) {
+                val side = min(defaultPill, min(backButton.width, backButton.height) - AndroidUtilities.dp(2f))
+                    .coerceAtLeast(AndroidUtilities.dp(28f))
+                val cx = backButton.left + backButton.translationX + backButton.width * 0.5f
+                val cy = backButton.top + backButton.translationY + backButton.height * 0.5f
+                next.add(
+                    PillSpec(
+                        leftPx = (cx - side * 0.5f).roundToInt(),
+                        topPx = (cy - side * 0.5f).roundToInt(),
+                        widthPx = side,
+                        heightPx = side,
+                        alpha = backButton.alpha.coerceIn(0f, 1f),
+                    ),
+                )
+            }
+
+            if (menu != null &&
+                menu.visibility == View.VISIBLE &&
+                menu.alpha > 0.01f &&
+                menu.width > 0 &&
+                menu.height > 0
+            ) {
+                val menuLeft = menu.left + menu.translationX
+                val menuTop = menu.top + menu.translationY
+                val menuAlpha = menu.alpha
+                for (i in 0 until menu.childCount) {
+                    val child = menu.getChildAt(i)
+                    if (child !is ActionBarMenuItem) continue
+                    if (child.visibility != View.VISIBLE) continue
+                    if (child.isSearchFieldVisible) continue
+                    val alpha = (menuAlpha * child.alpha).coerceIn(0f, 1f)
+                    if (alpha <= 0.01f || child.width <= 0 || child.height <= 0) continue
+                    val h = min(defaultPill, child.height - AndroidUtilities.dp(2f))
+                        .coerceAtLeast(AndroidUtilities.dp(28f))
+                    val w = if (child.width > maxCircleSide) {
+                        (child.width - padSide).coerceAtLeast(h)
+                    } else {
+                        min(h, child.width.coerceAtLeast(AndroidUtilities.dp(28f)))
+                    }
+                    val cx = menuLeft + child.left + child.translationX + child.width * 0.5f
+                    val cy = menuTop + child.top + child.translationY + child.height * 0.5f
+                    next.add(
+                        PillSpec(
+                            leftPx = (cx - w * 0.5f).roundToInt(),
+                            topPx = (cy - h * 0.5f).roundToInt(),
+                            widthPx = w,
+                            heightPx = h,
+                            alpha = alpha,
+                        ),
+                    )
+                }
+            }
+
+            if (pillsState.value != next) {
+                pillsState.value = next
+            }
+        }
+
+        private fun cleanupViewsOnly() {
+            val container = guardContainer
+            val cv = composeView
+            guardContainer = null
+            composeView = null
+            if (cv != null) {
+                try {
+                    cv.disposeComposition()
+                } catch (_: Throwable) {
+                }
+            }
+            if (container != null) {
+                try {
+                    (container.parent as? ViewGroup)?.removeView(container)
+                } catch (_: Throwable) {
+                }
+            }
+        }
+
+        fun detach() {
+            if (disposed) return
+            disposed = true
+            attached = false
+            actionBar.removeCallbacks(attachRunnable)
+            actionBar.removeCallbacks(reorderRunnable)
+            attachPosted = false
+            reorderPosted = false
+            if (listenerRegistered) {
+                listenerRegistered = false
+                actionBar.removeOnAttachStateChangeListener(attachListener)
+            }
+            pillsState.value = emptyList()
+            cleanupViewsOnly()
+        }
+    }
+
+    @JvmStatic
+    fun isEnabledNow(): Boolean {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+            LiquidGlassConfig.isMaterialGlassComposeEnabled() &&
+            LiquidGlassConfig.glassHeaderButtons
+    }
+
+    @JvmStatic
+    fun create(actionBar: ViewGroup): Controller? {
+        if (!isEnabledNow()) return null
+        return Controller(actionBar)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    @Composable
+    private fun HeaderButtonsContent(pills: List<PillSpec>) {
+        if (pills.isEmpty()) return
+        val version = rememberGlassConfigVersion()
+        MoltenMaterialGlassTheme(version = version) {
+            val scheme = MaterialTheme.colorScheme
+            val dark = Theme.isCurrentThemeDark()
+            val density = LocalDensity.current
+            val baseAppearance = remember(version) {
+                currentGlassAppearance(42.dp)
+            }
+            val tintAlpha = remember(version) {
+                currentGlassTintAlpha(0.75f)
+            }
+            val surfaceTint = currentGlassNeutralSurfaceTint(dark, scheme).copy(alpha = tintAlpha)
+
+            InlineGlass {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    pills.forEach { pill ->
+                        val widthDp = with(density) { pill.widthPx.toDp() }
+                        val heightDp = with(density) { pill.heightPx.toDp() }
+                        Box(
+                            modifier = Modifier
+                                .offset { IntOffset(pill.leftPx, pill.topPx) }
+                                .size(widthDp, heightDp)
+                                .graphicsLayer { alpha = pill.alpha }
+                                .glass(
+                                    corners = GlassCorners(heightDp / 2f),
+                                    tint = surfaceTint,
+                                    appearance = baseAppearance,
+                                ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

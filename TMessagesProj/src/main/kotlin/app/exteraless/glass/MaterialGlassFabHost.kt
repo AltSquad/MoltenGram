@@ -33,8 +33,10 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +58,7 @@ import dev.supergooey.materialglass.components.GlassFabMenuDefaults
 import dev.supergooey.materialglass.components.GlassFabMenuItem
 import dev.supergooey.materialglass.components.GlassFabSize
 import dev.supergooey.materialglass.glass.GlassScope
+import dev.supergooey.materialglass.glass.InlineGlass
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.FileLog
 import org.telegram.ui.ActionBar.Theme
@@ -78,9 +81,20 @@ object MaterialGlassFabHost {
         val iconRes: Int = 0,
     )
 
+    private class RenderState {
+        var composedOnce = false
+        var readyFired = false
+        var disposed = false
+    }
+
+    private fun isBackdropReady(root: View?): Boolean =
+        root != null && root.isAttachedToWindow && root.width > 0 && root.height > 0
+
     class Controller internal constructor(
         val view: View,
         private val composeView: View,
+        private val renderState: RenderState,
+        private val backdropReadyState: MutableState<Boolean>,
         private val actions: MutableState<List<ActionEntry>>,
         private val expanded: MutableState<Boolean>,
         private val bottomOffsetPx: MutableIntState,
@@ -102,10 +116,32 @@ object MaterialGlassFabHost {
     ) {
         private var lastSoftTickMs = 0L
 
+        fun isRendered(): Boolean =
+            !renderState.disposed &&
+                renderState.composedOnce &&
+                composeView.isAttachedToWindow &&
+                composeView.width > 0 &&
+                composeView.height > 0
+
+        fun dispose() {
+            if (renderState.disposed) return
+            renderState.disposed = true
+            (composeView as? ComposeView)?.disposeComposition()
+        }
+
         fun updateBackdropRoot(root: View?) {
             if (backdropRoot.value !== root) {
                 backdropRoot.value = root
+                val ready = isBackdropReady(root)
+                if (backdropReadyState.value != ready) {
+                    backdropReadyState.value = ready
+                }
                 invalidateBackdropSoft()
+            } else {
+                val ready = isBackdropReady(root)
+                if (backdropReadyState.value != ready) {
+                    backdropReadyState.value = ready
+                }
             }
         }
 
@@ -187,12 +223,20 @@ object MaterialGlassFabHost {
         }
 
         fun invalidateBackdrop() {
+            val ready = isBackdropReady(backdropRoot.value)
+            if (backdropReadyState.value != ready) {
+                backdropReadyState.value = ready
+            }
             backdropTick.intValue = if (backdropTick.intValue == Int.MAX_VALUE) 0 else backdropTick.intValue + 1
             composeView.invalidate()
             view.invalidate()
         }
 
         fun invalidateBackdropSoft() {
+            val ready = isBackdropReady(backdropRoot.value)
+            if (backdropReadyState.value != ready) {
+                backdropReadyState.value = ready
+            }
             val now = SystemClock.uptimeMillis()
             if (now - lastSoftTickMs >= 16L) {
                 lastSoftTickMs = now
@@ -222,7 +266,7 @@ object MaterialGlassFabHost {
         onAction: ActionListener,
         onSimpleClick: SimpleCallback,
         useMenu: Boolean,
-    ): Controller? = create(parent, backdropRoot, onAction, onSimpleClick, useMenu, null)
+    ): Controller? = create(parent, backdropRoot, onAction, onSimpleClick, useMenu, null, null)
 
     @JvmStatic
     fun create(
@@ -232,6 +276,17 @@ object MaterialGlassFabHost {
         onSimpleClick: SimpleCallback,
         useMenu: Boolean,
         onExpandedChanged: ExpandedListener?,
+    ): Controller? = create(parent, backdropRoot, onAction, onSimpleClick, useMenu, onExpandedChanged, null)
+
+    @JvmStatic
+    fun create(
+        parent: ViewGroup,
+        backdropRoot: View?,
+        onAction: ActionListener,
+        onSimpleClick: SimpleCallback,
+        useMenu: Boolean,
+        onExpandedChanged: ExpandedListener?,
+        onReady: Runnable?,
     ): Controller? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             return null
@@ -255,7 +310,9 @@ object MaterialGlassFabHost {
         val animSpeedPercentState = mutableIntStateOf(AppearanceConfig.getFabAnimSpeedPercent())
         val useMenuState = mutableStateOf(useMenu)
         val backdropRootState = mutableStateOf(backdropRoot)
+        val backdropReadyState = mutableStateOf(isBackdropReady(backdropRoot))
         val backdropTick = mutableIntStateOf(0)
+        val renderState = RenderState()
 
         fun applyExpanded(open: Boolean) {
             if (expandedState.value != open) {
@@ -320,24 +377,74 @@ object MaterialGlassFabHost {
         }
         var loggedFirstLayout = false
         var loggedComposition = false
+        lateinit var composeView: ComposeView
+
+        fun maybeNotifyReady() {
+            if (renderState.disposed || renderState.readyFired || onReady == null) return
+            if (!renderState.composedOnce ||
+                !composeView.isAttachedToWindow ||
+                composeView.width <= 0 ||
+                composeView.height <= 0
+            ) {
+                return
+            }
+            renderState.readyFired = true
+            container.post {
+                if (!renderState.disposed) {
+                    onReady.run()
+                }
+            }
+        }
+
         container.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
             if (!loggedFirstLayout && v.width > 0 && v.height > 0) {
                 loggedFirstLayout = true
                 FileLog.d(
                     "MaterialGlassFabHost layout w=${v.width} h=${v.height} attached=${v.isAttachedToWindow} " +
-                        "backdrop=${backdropRootState.value != null} vis=${v.visibility} alpha=${v.alpha} " +
+                        "backdrop=${backdropReadyState.value} vis=${v.visibility} alpha=${v.alpha} " +
                         "actions=${actionsState.value.size} sizeDp=${sizeDpState.intValue} bottomOffset=${bottomOffsetState.intValue}"
                 )
             }
+            maybeNotifyReady()
         }
 
-        val composeView = ComposeView(parent.context).apply {
+        composeView = ComposeView(parent.context).apply {
             clipChildren = false
             clipToPadding = false
             elevation = 0f
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                maybeNotifyReady()
+            }
             setContent {
                 val version = rememberGlassConfigVersion()
+                val activeBackdropRoot = backdropRootState.value
+                DisposableEffect(activeBackdropRoot) {
+                    val syncBackdropReady = {
+                        val ready = isBackdropReady(activeBackdropRoot)
+                        if (backdropReadyState.value != ready) {
+                            backdropReadyState.value = ready
+                        }
+                    }
+                    syncBackdropReady()
+                    if (activeBackdropRoot == null) {
+                        onDispose {}
+                    } else {
+                        val attachListener = object : View.OnAttachStateChangeListener {
+                            override fun onViewAttachedToWindow(v: View) = syncBackdropReady()
+                            override fun onViewDetachedFromWindow(v: View) = syncBackdropReady()
+                        }
+                        val layoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                            syncBackdropReady()
+                        }
+                        activeBackdropRoot.addOnAttachStateChangeListener(attachListener)
+                        activeBackdropRoot.addOnLayoutChangeListener(layoutListener)
+                        onDispose {
+                            activeBackdropRoot.removeOnAttachStateChangeListener(attachListener)
+                            activeBackdropRoot.removeOnLayoutChangeListener(layoutListener)
+                        }
+                    }
+                }
                 MoltenMaterialGlassTheme(version = version) {
                     val leftAligned = isLeftState.value
                     val restingDpInt = sizeDpState.intValue.coerceIn(36, 96)
@@ -479,29 +586,19 @@ object MaterialGlassFabHost {
                                     ),
                             )
                         }
-                        GlassScope(
-                            modifier = Modifier.fillMaxSize(),
-                            appearance = appearance,
-                            drawBackdropToScreen = false,
-                        ) {
+                        SideEffect {
+                            if (!renderState.composedOnce) {
+                                renderState.composedOnce = true
+                            }
+                            maybeNotifyReady()
+                        }
+                        val fabContent: @Composable GlassScope.() -> Unit = {
                             if (!loggedComposition) {
                                 loggedComposition = true
                                 FileLog.d(
                                     "MaterialGlassFabHost composed actions=${items.size} sizeDp=$restingDpInt bottomOffsetDp=$bottomOffsetDp"
                                 )
                             }
-                            GlassCapturedBackdrop(
-                                hostView = this@apply,
-                                backdropRoot = backdropRootState.value,
-                                modifier = Modifier.drawBehind {
-                                    @Suppress("UNUSED_EXPRESSION")
-                                    backdropTick.intValue
-                                },
-                                fallbackColorProvider = { Theme.getColor(Theme.key_windowBackgroundWhite) },
-                                captureScale = 0.5f,
-                                maxDimensionPx = 720,
-                                eraseColor = AndroidColor.TRANSPARENT,
-                            )
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -569,6 +666,31 @@ object MaterialGlassFabHost {
                                 }
                             }
                         }
+                        if (activeBackdropRoot != null && backdropReadyState.value) {
+                            GlassScope(
+                                modifier = Modifier.fillMaxSize(),
+                                appearance = appearance,
+                                drawBackdropToScreen = false,
+                            ) {
+                                GlassCapturedBackdrop(
+                                    hostView = this@apply,
+                                    backdropRoot = activeBackdropRoot,
+                                    modifier = Modifier.drawBehind {
+                                        @Suppress("UNUSED_EXPRESSION")
+                                        backdropTick.intValue
+                                    },
+                                    fallbackColorProvider = { Theme.getColor(Theme.key_windowBackgroundWhite) },
+                                    captureScale = 0.5f,
+                                    maxDimensionPx = 720,
+                                    eraseColor = AndroidColor.TRANSPARENT,
+                                )
+                                fabContent()
+                            }
+                        } else {
+                            InlineGlass {
+                                fabContent()
+                            }
+                        }
                     }
                 }
             }
@@ -584,6 +706,8 @@ object MaterialGlassFabHost {
         return Controller(
             container,
             composeView,
+            renderState,
+            backdropReadyState,
             actionsState,
             expandedState,
             bottomOffsetState,

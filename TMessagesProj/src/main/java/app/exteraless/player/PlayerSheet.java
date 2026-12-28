@@ -71,7 +71,14 @@ import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
+import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
+import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundProvider;
+import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundProviderBuilder;
+import org.telegram.ui.Components.chat.ViewPositionWatcher;
 import org.telegram.ui.LaunchActivity;
+import org.telegram.utils.glass.source.GlassSourceColor;
+import org.telegram.utils.glass.source.GlassSourceRenderNode;
 
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
@@ -262,6 +269,26 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
     private final int touchSlop;
     private boolean glassOverlayMode;
     private boolean useComposeTransport;
+    private ValueAnimator glassSheetAnimator;
+    private GlassSourceColor nativeGlassFallbackColor;
+    private GlassSourceRenderNode nativeGlassSource;
+    private BlurredBackgroundDrawableViewFactory nativeGlassFactory;
+    private ViewPositionWatcher nativeGlassPositionWatcher;
+    private boolean nativeGlassSourceDirty = true;
+    private float lastNativeGlassBlurPx = -1f;
+    private int lastNativeGlassW = -1;
+    private int lastNativeGlassH = -1;
+    private int lastNativeGlassSurface = -1;
+    private int lastNativeGlassPrimaryContainer = -1;
+    private final RectF tmpNativeGlassRect = new RectF();
+    private BlurredBackgroundDrawable collapseGlassDrawable;
+    private BlurredBackgroundDrawable moreGlassDrawable;
+    private BlurredBackgroundDrawable likeGlassDrawable;
+    private BlurredBackgroundDrawable prevGlassDrawable;
+    private BlurredBackgroundDrawable playGlassDrawable;
+    private BlurredBackgroundDrawable nextGlassDrawable;
+    private BlurredBackgroundDrawable groupGlassDrawable;
+    private final Map<View, BlurredBackgroundDrawable> bottomActionGlassDrawables = new HashMap<>();
     private final LiquidGlassConfig.Listener glassConfigListener = this::onGlassConfigChanged;
     private final Paint artworkBasePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint artworkPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -339,7 +366,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
 
             @Override
             protected void dispatchDraw(@NonNull Canvas canvas) {
-                if (morphProgress < 0f) {
+                if (morphProgress < 0f || glassOverlayMode) {
                     super.dispatchDraw(canvas);
                     return;
                 }
@@ -405,7 +432,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         artworkBackdropView = new View(context) {
             @Override
             protected void onDraw(@NonNull Canvas canvas) {
-                drawGlassArtworkBackdrop(canvas, getWidth(), getHeight());
+                drawGlassArtworkBackdrop(canvas, getWidth(), getHeight(), true);
             }
         };
         artworkBackdropView.setVisibility(View.GONE);
@@ -798,12 +825,315 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         }
     }
 
+    private boolean isNativeGlassActive() {
+        return glassOverlayMode && !useComposeTransport && Build.VERSION.SDK_INT >= 33;
+    }
+
+    private float artworkGlassAlpha(boolean accent) {
+        float t = Math.max(0f, Math.min(1f, LiquidGlassConfig.glassClarity / 100f));
+        if (accent) {
+            return 0.24f + t * 0.38f;
+        }
+        return 0.18f + t * 0.38f;
+    }
+
+    private BlurredBackgroundProvider createArtworkGlassProvider(int role) {
+        return new BlurredBackgroundProviderBuilder(resourcesProvider)
+                .setBackgroundColor((r, isDark) -> {
+                    if (role == 1) {
+                        int accent = (AppearanceConfig.playerColorStyle() == 1 || colors == null) ? 0xFFFFFFFF : colors.primary;
+                        int base = ColorUtils.blendARGB(accent, 0xFFFFFFFF, 0.22f);
+                        return ColorUtils.setAlphaComponent(base, Math.round(artworkGlassAlpha(true) * 255f));
+                    }
+                    if (role == 2) {
+                        int base = ColorUtils.blendARGB(0xFF141820, 0xFFFFFFFF, 0.32f);
+                        return ColorUtils.setAlphaComponent(base, Math.round(artworkGlassAlpha(false) * 0.88f * 255f));
+                    }
+                    int base = ColorUtils.blendARGB(0xFF141820, 0xFFFFFFFF, 0.36f);
+                    return ColorUtils.setAlphaComponent(base, Math.round(artworkGlassAlpha(false) * 255f));
+                })
+                .setStrokeColorTop(0x66FFFFFF, 0x55FFFFFF)
+                .setStrokeColorBottom(0x28FFFFFF, 0x20FFFFFF)
+                .setStrokeWidth(AndroidUtilities.dpf2(0.85f), AndroidUtilities.dpf2(0.65f))
+                .setShadowColor(0, 0)
+                .setShadowLayer(0, 0, 0)
+                .build();
+    }
+
+    private BlurredBackgroundDrawable createNativeGlassDrawable(View view, int role, int paddingPx, float radiusPx, float intensity) {
+        BlurredBackgroundDrawable d = nativeGlassFactory.create(view, createArtworkGlassProvider(role));
+        d.setPadding(paddingPx);
+        d.setRadius(radiusPx);
+        d.setShadowAlpha(0f);
+        d.setClipToOutline(true);
+        d.setIntensity(intensity);
+        d.setLiquidGlassEffectAllowed(true);
+        return d;
+    }
+
+    private void ensureNativeGlass() {
+        if (Build.VERSION.SDK_INT < 33 || !isNativeGlassActive()) {
+            return;
+        }
+        if (nativeGlassFallbackColor == null) {
+            nativeGlassFallbackColor = new GlassSourceColor();
+            nativeGlassFallbackColor.setColor(0x4412141A);
+        }
+        if (nativeGlassSource == null) {
+            nativeGlassSource = new GlassSourceRenderNode(nativeGlassFallbackColor);
+        }
+        if (nativeGlassPositionWatcher == null) {
+            nativeGlassPositionWatcher = new ViewPositionWatcher(layout);
+        }
+        if (nativeGlassFactory == null) {
+            nativeGlassFactory = new BlurredBackgroundDrawableViewFactory(nativeGlassSource);
+            nativeGlassFactory.setLiquidGlassEffectAllowed(true);
+            nativeGlassFactory.setSourceRootView(nativeGlassPositionWatcher, layout);
+        }
+        if (collapseGlassDrawable == null) {
+            collapseGlassDrawable = createNativeGlassDrawable(collapseButton, 0, dp(4), dp(20), 0.85f);
+        }
+        if (moreGlassDrawable == null) {
+            moreGlassDrawable = createNativeGlassDrawable(moreButton, 0, dp(4), dp(20), 0.85f);
+        }
+        if (likeGlassDrawable == null) {
+            boolean saved = current != null && PlayerActions.isSavedToProfile(current);
+            likeGlassDrawable = createNativeGlassDrawable(likeButton, 0, 0, dp(saved ? 14 : 24), 0.85f);
+        }
+        if (prevGlassDrawable == null) {
+            prevGlassDrawable = createNativeGlassDrawable(controls.prev, 0, 0, dp(32), 0.85f);
+        }
+        if (playGlassDrawable == null) {
+            boolean isPlaying = !MediaController.getInstance().isMessagePaused();
+            playGlassDrawable = createNativeGlassDrawable(controls.play, 1, 0, dp(isPlaying ? 28 : 44), 1.0f);
+        }
+        if (nextGlassDrawable == null) {
+            nextGlassDrawable = createNativeGlassDrawable(controls.next, 0, 0, dp(32), 0.85f);
+        }
+        if (groupGlassDrawable == null) {
+            groupGlassDrawable = createNativeGlassDrawable(group, 2, 0, dp(28), 0.78f);
+        }
+    }
+
+    private BlurredBackgroundDrawable getOrCreateBottomGlassDrawable(View v) {
+        BlurredBackgroundDrawable d = bottomActionGlassDrawables.get(v);
+        if (d == null && Build.VERSION.SDK_INT >= 33 && nativeGlassFactory != null) {
+            d = createNativeGlassDrawable(v, 0, 0, dp(20), 0.82f);
+            bottomActionGlassDrawables.put(v, d);
+        }
+        return d;
+    }
+
+    private void clearNativeGlassFromView(View v) {
+        if (v == null) {
+            return;
+        }
+        if (nativeGlassPositionWatcher != null) {
+            nativeGlassPositionWatcher.unsubscribe(v);
+        }
+        if (v.getBackground() instanceof BlurredBackgroundDrawable) {
+            v.setBackground(null);
+        }
+    }
+
+    private void clearNativeGlassAttachments() {
+        boolean hasAny = collapseGlassDrawable != null || moreGlassDrawable != null || likeGlassDrawable != null
+                || prevGlassDrawable != null || playGlassDrawable != null || nextGlassDrawable != null
+                || groupGlassDrawable != null || !bottomActionGlassDrawables.isEmpty();
+        if (!hasAny) {
+            return;
+        }
+        clearNativeGlassFromView(collapseButton);
+        clearNativeGlassFromView(moreButton);
+        clearNativeGlassFromView(likeButton);
+        if (controls != null) {
+            clearNativeGlassFromView(controls.prev);
+            clearNativeGlassFromView(controls.play);
+            clearNativeGlassFromView(controls.next);
+        }
+        clearNativeGlassFromView(group);
+        for (View v : bottomActionGlassDrawables.keySet()) {
+            clearNativeGlassFromView(v);
+        }
+        collapseGlassDrawable = null;
+        moreGlassDrawable = null;
+        likeGlassDrawable = null;
+        prevGlassDrawable = null;
+        playGlassDrawable = null;
+        nextGlassDrawable = null;
+        groupGlassDrawable = null;
+        bottomActionGlassDrawables.clear();
+        if (Build.VERSION.SDK_INT >= 23) {
+            if (collapseButton != null && collapseButton.getForeground() != null) {
+                collapseButton.setForeground(null);
+            }
+            if (moreButton != null && moreButton.getForeground() != null) {
+                moreButton.setForeground(null);
+            }
+        }
+    }
+
+    private void setSourceOffsetForView(View v, BlurredBackgroundDrawable d) {
+        if (v == null || d == null || layout == null || v.getVisibility() == View.GONE) {
+            return;
+        }
+        if (ViewPositionWatcher.computeRectInParent(v, layout, tmpNativeGlassRect)) {
+            d.setSourceOffset(tmpNativeGlassRect.left, tmpNativeGlassRect.top);
+        }
+    }
+
+    private void syncNativeGlassOffsets() {
+        if (!isNativeGlassActive()) {
+            return;
+        }
+        setSourceOffsetForView(collapseButton, collapseGlassDrawable);
+        setSourceOffsetForView(moreButton, moreGlassDrawable);
+        setSourceOffsetForView(likeButton, likeGlassDrawable);
+        if (controls != null) {
+            setSourceOffsetForView(controls.prev, prevGlassDrawable);
+            setSourceOffsetForView(controls.play, playGlassDrawable);
+            setSourceOffsetForView(controls.next, nextGlassDrawable);
+        }
+        if (islandActions) {
+            setSourceOffsetForView(group, groupGlassDrawable);
+        } else {
+            for (Map.Entry<View, BlurredBackgroundDrawable> entry : bottomActionGlassDrawables.entrySet()) {
+                View v = entry.getKey();
+                if (v.getParent() == group) {
+                    setSourceOffsetForView(v, entry.getValue());
+                }
+            }
+        }
+    }
+
+    private void syncNativeGlassRadii() {
+        if (!isNativeGlassActive()) {
+            return;
+        }
+        if (likeGlassDrawable != null) {
+            boolean saved = current != null && PlayerActions.isSavedToProfile(current);
+            likeGlassDrawable.setRadius(dp(saved ? 14 : 24));
+        }
+        if (controls != null) {
+            if (prevGlassDrawable != null) {
+                float prevH = controls.prev.getHeight() > 0 ? controls.prev.getHeight() : dp(64);
+                prevGlassDrawable.setRadius(prevH * 0.5f);
+            }
+            if (nextGlassDrawable != null) {
+                float nextH = controls.next.getHeight() > 0 ? controls.next.getHeight() : dp(64);
+                nextGlassDrawable.setRadius(nextH * 0.5f);
+            }
+            if (playGlassDrawable != null) {
+                float playH = controls.play.getHeight() > 0 ? controls.play.getHeight() : dp(88);
+                boolean isPlaying = !MediaController.getInstance().isMessagePaused();
+                playGlassDrawable.setRadius(isPlaying ? playH * (28f / 88f) : playH * 0.5f);
+            }
+        }
+        if (groupGlassDrawable != null) {
+            groupGlassDrawable.setRadius(dp(28));
+        }
+    }
+
+    private void updateNativeGlassDrawable(BlurredBackgroundDrawable d, View v) {
+        if (d == null) {
+            return;
+        }
+        d.setLiquidGlassEffectAllowed(true);
+        d.updateColors();
+        d.invalidateDisplayList();
+        d.invalidateSelf();
+        if (v != null) {
+            v.invalidate();
+        }
+    }
+
+    private void invalidateNativeGlassSource(boolean refreshColors) {
+        nativeGlassSourceDirty = true;
+        if (!isNativeGlassActive()) {
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 33 && nativeGlassSource != null) {
+            nativeGlassSource.invalidateDisplayListForDrawables();
+        }
+        if (refreshColors) {
+            updateNativeGlassDrawable(collapseGlassDrawable, collapseButton);
+            updateNativeGlassDrawable(moreGlassDrawable, moreButton);
+            updateNativeGlassDrawable(likeGlassDrawable, likeButton);
+            if (controls != null) {
+                updateNativeGlassDrawable(prevGlassDrawable, controls.prev);
+                updateNativeGlassDrawable(playGlassDrawable, controls.play);
+                updateNativeGlassDrawable(nextGlassDrawable, controls.next);
+            }
+            updateNativeGlassDrawable(groupGlassDrawable, group);
+            for (Map.Entry<View, BlurredBackgroundDrawable> entry : bottomActionGlassDrawables.entrySet()) {
+                updateNativeGlassDrawable(entry.getValue(), entry.getKey());
+            }
+        } else {
+            if (collapseButton != null) collapseButton.invalidate();
+            if (moreButton != null) moreButton.invalidate();
+            if (likeButton != null) likeButton.invalidate();
+            if (controls != null) {
+                controls.prev.invalidate();
+                controls.play.invalidate();
+                controls.next.invalidate();
+            }
+            if (group != null) group.invalidate();
+            for (View v : bottomActionGlassDrawables.keySet()) {
+                v.invalidate();
+            }
+        }
+    }
+
+    private void recordNativeGlassSourceIfNeeded() {
+        if (Build.VERSION.SDK_INT < 33 || !isNativeGlassActive() || artworkBackdropView == null) {
+            return;
+        }
+        ensureNativeGlass();
+        if (nativeGlassSource == null || nativeGlassSource.inRecording()) {
+            return;
+        }
+        int w = artworkBackdropView.getWidth();
+        int h = artworkBackdropView.getHeight();
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        float blurPx = AndroidUtilities.dpf2(LiquidGlassConfig.materialGlassBlurDp());
+        boolean blurChanged = Math.abs(blurPx - lastNativeGlassBlurPx) > 0.05f;
+        if (blurChanged) {
+            lastNativeGlassBlurPx = blurPx;
+            nativeGlassSource.setBlur(blurPx);
+        }
+        if (!nativeGlassSourceDirty && !blurChanged && !nativeGlassSource.needUpdateDisplayList(w, h)) {
+            return;
+        }
+        if (nativeGlassFallbackColor != null && colors != null) {
+            nativeGlassFallbackColor.setColor(ColorUtils.setAlphaComponent(colors.surface, 0x66));
+        }
+        Canvas rc = nativeGlassSource.beginRecording(w, h);
+        try {
+            drawGlassArtworkBackdrop(rc, w, h, false);
+        } finally {
+            nativeGlassSource.endRecording();
+        }
+        nativeGlassSourceDirty = false;
+        nativeGlassSource.invalidateDisplayListForDrawables();
+    }
+
+    private void cancelGlassSheetAnimator() {
+        if (glassSheetAnimator != null) {
+            glassSheetAnimator.removeAllListeners();
+            glassSheetAnimator.cancel();
+            glassSheetAnimator = null;
+        }
+    }
+
     private void onGlassConfigChanged() {
         if (detached || closing) {
             return;
         }
         syncGlassOverlayMode(true);
         applyStyle(false);
+        invalidateNativeGlassSource(true);
         invalidateComposeBackdrop();
     }
 
@@ -911,6 +1241,16 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             }
         }
         useComposeTransport = wantCompose && composeArtworkControls != null;
+        if (glassOverlayMode && morphProgress >= 0f) {
+            restoreMorphCover();
+            clearMorph();
+        }
+        if (isNativeGlassActive()) {
+            ensureNativeGlass();
+            invalidateNativeGlassSource(true);
+        } else {
+            clearNativeGlassAttachments();
+        }
         if (composeArtworkControls != null) {
             composeArtworkControls.getView().setVisibility(useComposeTransport ? View.VISIBLE : View.GONE);
             composeArtworkControls.updatePlaying(!MediaController.getInstance().isMessagePaused());
@@ -979,11 +1319,11 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         return new android.graphics.drawable.InsetDrawable(ripple, dp(4));
     }
 
-    private void drawGlassArtworkBackdrop(Canvas canvas, int w, int h) {
+    private void drawGlassArtworkBackdrop(Canvas canvas, int w, int h, boolean applyCornerClip) {
         if (w <= 0 || h <= 0) {
             return;
         }
-        float r = editorFraction > 0f ? 0f : dp(28) * clamp01(root.getTranslationY() / dp(56));
+        float r = (!applyCornerClip || editorFraction > 0f) ? 0f : dp(28) * clamp01(root.getTranslationY() / dp(56));
         if (r > 0f) {
             artworkClipPath.rewind();
             artworkDstRect.set(0, 0, w, h + r);
@@ -1195,6 +1535,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             morphAnimator.cancel();
             morphAnimator = null;
         }
+        cancelGlassSheetAnimator();
         if (morphProgress >= 0f) {
             cancelBackAnimator();
             backPreview = false;
@@ -1204,6 +1545,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         if (miniSource != null) {
             miniSource.setTransitionHidden(false);
         }
+        closing = true;
         super.dismiss();
     }
 
@@ -1219,6 +1561,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
 
     @Override
     public void dismissInternal() {
+        cancelGlassSheetAnimator();
         if (miniSource != null) {
             miniSource.setTransitionHidden(false);
         }
@@ -1226,8 +1569,107 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
     }
 
     @Override
+    protected boolean onCustomCloseAnimation() {
+        if (!glassOverlayMode || skipMorph || root == null || root.getWidth() == 0 || root.getHeight() == 0) {
+            return false;
+        }
+        cancelGlassSheetAnimator();
+        final float fromY = root.getTranslationY();
+        final float endY = Math.max(fromY + dp(180), root.getHeight() * 0.30f);
+        final float fromScaleX = root.getScaleX();
+        final float fromScaleY = root.getScaleY();
+        final float endScale = 0.955f;
+        final float fromAlpha = root.getAlpha();
+        final int fromDim = backDrawable.getAlpha();
+        root.setPivotX(root.getWidth() / 2f);
+        root.setPivotY(root.getHeight());
+        glassSheetAnimator = ValueAnimator.ofFloat(0f, 1f);
+        glassSheetAnimator.addUpdateListener(a -> {
+            float t = (float) a.getAnimatedValue();
+            root.setTranslationY(fromY + (endY - fromY) * t);
+            root.setScaleX(fromScaleX + (endScale - fromScaleX) * t);
+            root.setScaleY(fromScaleY + (endScale - fromScaleY) * t);
+            root.setAlpha(fromAlpha * (1f - t));
+            backDrawable.setAlpha((int) (fromDim * (1f - t)));
+        });
+        glassSheetAnimator.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (glassSheetAnimator != animation) {
+                    return;
+                }
+                glassSheetAnimator = null;
+                root.setVisibility(View.INVISIBLE);
+                backDrawable.setAlpha(0);
+                AndroidUtilities.runOnUIThread(() -> {
+                    try {
+                        dismissInternal();
+                    } catch (Exception e) {
+                        FileLog.e(e);
+                    }
+                });
+            }
+        });
+        glassSheetAnimator.setDuration(280);
+        glassSheetAnimator.setInterpolator(EMPHASIZED);
+        glassSheetAnimator.start();
+        return true;
+    }
+
+    @Override
     protected boolean onCustomOpenAnimation() {
         root.setTranslationY(0);
+        if (glassOverlayMode) {
+            if (root.getWidth() == 0 || root.getHeight() == 0) {
+                return false;
+            }
+            cancelGlassSheetAnimator();
+            final float startY = Math.max(dp(180), root.getHeight() * 0.28f);
+            final float startScale = 0.955f;
+            final int targetDim = dimBehind ? dimBehindAlpha : 0;
+            root.setPivotX(root.getWidth() / 2f);
+            root.setPivotY(root.getHeight());
+            root.setTranslationY(startY);
+            root.setScaleX(startScale);
+            root.setScaleY(startScale);
+            root.setAlpha(0f);
+            backDrawable.setAlpha(0);
+            glassSheetAnimator = ValueAnimator.ofFloat(0f, 1f);
+            glassSheetAnimator.addUpdateListener(a -> {
+                float t = (float) a.getAnimatedValue();
+                root.setTranslationY(startY * (1f - t));
+                float s = startScale + (1f - startScale) * t;
+                root.setScaleX(s);
+                root.setScaleY(s);
+                root.setAlpha(clamp01(t * 1.15f));
+                backDrawable.setAlpha((int) (targetDim * clamp01(t)));
+            });
+            glassSheetAnimator.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    if (glassSheetAnimator != animation) {
+                        return;
+                    }
+                    glassSheetAnimator = null;
+                    root.setTranslationY(0f);
+                    root.setScaleX(1f);
+                    root.setScaleY(1f);
+                    root.setAlpha(1f);
+                    backDrawable.setAlpha(targetDim);
+                    applySystemBars(true);
+                    invalidateNativeGlassSource(false);
+                    invalidateComposeBackdrop();
+                    onOpenAnimationEnd();
+                    if (delegate != null) {
+                        delegate.onOpenAnimationEnd();
+                    }
+                }
+            });
+            glassSheetAnimator.setDuration(300);
+            glassSheetAnimator.setInterpolator(EMPHASIZED);
+            glassSheetAnimator.start();
+            return true;
+        }
         if (!prepareMorph(true)) {
             return false;
         }
@@ -1373,14 +1815,13 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
 
     private boolean prepareMorph(boolean hideCover) {
         PlayerMiniView mini = miniSource;
-        if (skipMorph || editing || editorFraction > 0f || mini == null || !mini.canTransition() || root.getWidth() == 0 || !root.isAttachedToWindow()) {
+        if (glassOverlayMode || skipMorph || editing || editorFraction > 0f || mini == null || !mini.canTransition() || root.getWidth() == 0 || !root.isAttachedToWindow()) {
             return false;
         }
         if (lyricsAnimator != null && lyricsAnimator.isRunning()) {
             lyricsAnimator.end();
         }
-        boolean fullBleedMorph = glassOverlayMode && lyricsFraction < 0.5f;
-        View coverView = lyricsFraction >= 0.5f ? smallCover : (fullBleedMorph ? null : cover);
+        View coverView = lyricsFraction >= 0.5f ? smallCover : cover;
         morphCoverView = coverView;
         int[] loc = new int[2];
         root.getLocationOnScreen(loc);
@@ -1393,17 +1834,10 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         morphFromColor = mini.getCardColor();
         recycleSnapshot();
         morphSnapshot = mini.captureCard();
-        Bitmap bitmap = fullBleedMorph
-                ? (cover != null ? cover.getImageReceiver().getBitmap() : null)
-                : (coverView instanceof CoverImage ? ((CoverImage) coverView).getImageReceiver().getBitmap() : null);
+        Bitmap bitmap = coverView instanceof CoverImage ? ((CoverImage) coverView).getImageReceiver().getBitmap() : null;
         morphCoverBitmap = bitmap != null ? bitmap : mini.getCoverBitmap();
-        if (fullBleedMorph) {
-            morphCoverTo.set(0, 0, root.getWidth(), root.getHeight());
-            morphCoverToRadius = 0f;
-        } else {
-            rectInRoot(coverView, morphCoverTo);
-            morphCoverToRadius = coverView == cover ? dp(28) * cover.getScaleX() : dp(16);
-        }
+        rectInRoot(coverView, morphCoverTo);
+        morphCoverToRadius = coverView == cover ? dp(28) * cover.getScaleX() : dp(16);
         if (activity != null && activity.getWindow() != null) {
             int flags = activity.getWindow().getDecorView().getSystemUiVisibility();
             underLightStatus = (flags & View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR) != 0;
@@ -1520,13 +1954,16 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             }
         }
         canvas.restore();
-        if (backPreview) {
+        if (backPreview || morphCoverView == null || morphCoverFrom.isEmpty()) {
             return;
         }
         lerpRect(morphCoverFrom, morphCoverTo, p, morphCover);
+        if (morphCover.width() <= 0f || morphCover.height() <= 0f) {
+            return;
+        }
         float r = morphCoverFromRadius + (morphCoverToRadius - morphCoverFromRadius) * p;
         morphPath.rewind();
-        int fullShape = glassOverlayMode ? -1 : cover.getShapeId();
+        int fullShape = morphCoverView instanceof CoverImage ? ((CoverImage) morphCoverView).getShapeId() : -1;
         int miniShape = miniSource != null ? miniSource.getCoverShapeId() : -1;
         if (fullShape >= 0 || miniShape >= 0) {
             Path customShape = null;
@@ -1574,10 +2011,12 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             if (customShape != null) {
                 morphPath.set(customShape);
             } else {
-                morphPath.addRoundRect(morphCover, r, r, Path.Direction.CW);
+                float safeR = Math.max(0f, Math.min(Math.min(morphCover.width(), morphCover.height()) * 0.5f, r));
+                morphPath.addRoundRect(morphCover, safeR, safeR, Path.Direction.CW);
             }
         } else {
-            morphPath.addRoundRect(morphCover, r, r, Path.Direction.CW);
+            float safeR = Math.max(0f, Math.min(Math.min(morphCover.width(), morphCover.height()) * 0.5f, r));
+            morphPath.addRoundRect(morphCover, safeR, safeR, Path.Direction.CW);
         }
         canvas.save();
         canvas.clipPath(morphPath);
@@ -1622,6 +2061,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         if (artworkBackdropView != null) {
             artworkBackdropView.invalidate();
         }
+        invalidateNativeGlassSource(false);
         invalidateComposeBackdrop();
         if (root != null) {
             root.invalidate();
@@ -1733,6 +2173,10 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         if (artworkDragAnimator != null) {
             artworkDragAnimator.cancel();
             artworkDragAnimator = null;
+        }
+        if (nativeGlassPositionWatcher != null) {
+            nativeGlassPositionWatcher.shutdown();
+            nativeGlassPositionWatcher = null;
         }
         if (colorAnimator != null) {
             colorAnimator.cancel();
@@ -1930,6 +2374,9 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         boolean saved = PlayerActions.isSavedToProfile(mo);
         likeButton.setActive(saved, animated);
         likeButton.setRadius(dp(saved ? 14 : 24), animated);
+        if (likeGlassDrawable != null && isNativeGlassActive()) {
+            likeGlassDrawable.setRadius(dp(saved ? 14 : 24));
+        }
         if (composeLikeButton != null) {
             composeLikeButton.setActive(saved);
         }
@@ -2507,6 +2954,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
                     if (artworkBackdropView != null) {
                         artworkBackdropView.invalidate();
                     }
+                    invalidateNativeGlassSource(false);
                     invalidateComposeBackdrop();
                 });
                 artworkScaleAnimator.setDuration(480);
@@ -2517,7 +2965,14 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
                 if (artworkBackdropView != null) {
                     artworkBackdropView.invalidate();
                 }
+                invalidateNativeGlassSource(false);
             }
+        }
+        if (playGlassDrawable != null && isNativeGlassActive()) {
+            float playH = controls.play.getHeight() > 0 ? controls.play.getHeight() : dp(88);
+            playGlassDrawable.setRadius(playing ? playH * (28f / 88f) : playH * 0.5f);
+            playGlassDrawable.invalidateDisplayList();
+            controls.play.invalidate();
         }
         float scale = playing ? 1f : 0.92f;
         if (cover.getScaleX() != scale) {
@@ -2657,6 +3112,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         lyricsPanel.setVisibility(f <= 0f ? View.GONE : View.VISIBLE);
         if (artworkBackdropView != null && glassOverlayMode) {
             artworkBackdropView.invalidate();
+            invalidateNativeGlassSource(false);
         }
         if (useComposeTransport) {
             invalidateComposeBackdrop();
@@ -3601,6 +4057,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
                 if (dragActive) {
                     artworkDragX = dx;
                     artworkBackdropView.invalidate();
+                    invalidateNativeGlassSource(false);
                     invalidateComposeBackdrop();
                 }
                 return true;
@@ -3644,6 +4101,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             if (artworkBackdropView != null) {
                 artworkBackdropView.invalidate();
             }
+            invalidateNativeGlassSource(false);
             invalidateComposeBackdrop();
         });
         artworkDragAnimator.setDuration(320);
@@ -3759,7 +4217,13 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
     }
 
     private void applyColors(PlayerColors c) {
+        boolean backdropTintChanged = c.surface != lastNativeGlassSurface || c.primaryContainer != lastNativeGlassPrimaryContainer;
         colors = c;
+        lastNativeGlassSurface = c.surface;
+        lastNativeGlassPrimaryContainer = c.primaryContainer;
+        if (backdropTintChanged) {
+            nativeGlassSourceDirty = true;
+        }
         root.invalidate();
         if (artworkBackdropView != null) {
             artworkBackdropView.invalidate();
@@ -3768,12 +4232,23 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             int white = 0xFFFFFFFF;
             int whiteSub = 0xCCFFFFFF;
             int glassRipple = 0x33FFFFFF;
+            boolean nativeGlass = isNativeGlassActive();
             collapseIcon.setColor(white);
             moreIcon.setColor(white);
             if (useComposeTransport) {
+                clearNativeGlassAttachments();
                 collapseButton.setBackground(null);
                 moreButton.setBackground(null);
+            } else if (nativeGlass) {
+                ensureNativeGlass();
+                collapseButton.setBackground(collapseGlassDrawable);
+                moreButton.setBackground(moreGlassDrawable);
+                if (Build.VERSION.SDK_INT >= 23) {
+                    collapseButton.setForeground(Theme.createSelectorDrawable(glassRipple, Theme.RIPPLE_MASK_CIRCLE_20DP));
+                    moreButton.setForeground(Theme.createSelectorDrawable(glassRipple, Theme.RIPPLE_MASK_CIRCLE_20DP));
+                }
             } else {
+                clearNativeGlassAttachments();
                 int glassFill = 0x26FFFFFF;
                 int glassStroke = 0x38FFFFFF;
                 collapseButton.setBackground(createGlassCircleButtonDrawable(glassFill, glassStroke, glassRipple));
@@ -3791,8 +4266,12 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             artistView.setTextColor(whiteSub);
             smallTitle.setTextColor(white);
             smallArtist.setTextColor(whiteSub);
+            int activeTintAlpha = Math.round(artworkGlassAlpha(true) * 255f);
             if (useComposeTransport) {
                 likeButton.setColors(0, white, 0, white);
+            } else if (nativeGlass) {
+                likeButton.setBackground(likeGlassDrawable);
+                likeButton.setColors(0, white, ColorUtils.setAlphaComponent(c.primary, activeTintAlpha), white);
             } else {
                 likeButton.setColors(0x26FFFFFF, white, ColorUtils.setAlphaComponent(c.primary, 0xCC), white);
             }
@@ -3825,6 +4304,29 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
                 glassIslandBg.setStroke(0, 0);
                 islandBackground.setColor(0);
                 group.setBackground(null);
+            } else if (nativeGlass) {
+                int glassFillActive = 0x38FFFFFF;
+                controls.shuffle.setColors(0, 0xB8FFFFFF, glassFillActive, white);
+                controls.repeat.setColors(0, 0xB8FFFFFF, glassFillActive, white);
+                controls.repeat.setBadgeColors(white, 0xFF101218);
+                controls.prev.setBackground(prevGlassDrawable);
+                controls.next.setBackground(nextGlassDrawable);
+                controls.play.setBackground(playGlassDrawable);
+                controls.prev.setColors(0, white, 0, white);
+                controls.next.setColors(0, white, 0, white);
+                controls.play.setColors(0, white, 0, white);
+                int btnActive = ColorUtils.setAlphaComponent(c.primary, activeTintAlpha);
+                speedButton.setColors(0, white, btnActive, white);
+                lyricsButton.setColors(0, white, btnActive, white);
+                playlistButton.setColors(0, white, glassFillActive, white);
+                sleepButton.setColors(0, white, btnActive, white);
+                queueButton.setColors(0, white, glassFillActive, white);
+                shareButton.setColors(0, white, glassFillActive, white);
+                bottomLikeButton.setColors(0, white, btnActive, white);
+                group.setBackground(islandActions ? groupGlassDrawable : null);
+                syncNativeGlassRadii();
+                syncNativeGlassOffsets();
+                invalidateNativeGlassSource(true);
             } else {
                 int glassFill = 0x26FFFFFF;
                 int glassFillActive = 0x42FFFFFF;
@@ -3856,6 +4358,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             applySystemBars(false);
             return;
         }
+        clearNativeGlassAttachments();
         collapseIcon.setColor(c.onSurface);
         moreIcon.setColor(c.onSurface);
         collapseButton.setBackground(Theme.createSelectorDrawable(c.ripple(), Theme.RIPPLE_MASK_CIRCLE_20DP));
@@ -3916,10 +4419,14 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         group.removeAllViews();
         islandActions = PlayerStyle.actionsIsland();
         boolean useComposeActions = useComposeTransport && composeActionGroup != null;
+        boolean useNativeGlass = isNativeGlassActive();
+        if (useNativeGlass) {
+            ensureNativeGlass();
+        }
         boolean showActions = PlayerStyle.showActions();
         group.setGravity(Gravity.CENTER_VERTICAL);
         group.setPadding(islandActions ? dp(6) : 0, 0, islandActions ? dp(6) : 0, 0);
-        group.setBackground(!useComposeActions && islandActions ? (glassOverlayMode ? glassIslandBg : islandBackground) : null);
+        group.setBackground(!useComposeActions && islandActions ? (useNativeGlass ? groupGlassDrawable : (glassOverlayMode ? glassIslandBg : islandBackground)) : null);
         group.setElevation(glassOverlayMode || useComposeActions ? 0f : (islandActions ? dp(2) : 0));
         group.setVisibility(showActions && !useComposeActions ? View.VISIBLE : View.GONE);
 
@@ -3946,18 +4453,34 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             composeActionGroup.updateActions(actionIds, islandActions);
             composeActionGroup.getView().setVisibility(showActions && useComposeActions ? View.VISIBLE : View.GONE);
         }
+        for (View bv : new View[]{speedButton, lyricsButton, playlistButton, sleepButton, queueButton, shareButton, bottomLikeButton}) {
+            if (bv != null && bv.getBackground() instanceof BlurredBackgroundDrawable) {
+                bv.setBackground(null);
+            }
+        }
         int btnSize = views.size() > 5 ? 38 : 44;
         int gapDp = views.size() > 5 ? 2 : 4;
         for (int i = 0; i < views.size(); i++) {
             View v = views.get(i);
+            int leftR;
+            int rightR;
+            if (islandActions) {
+                leftR = dp(btnSize / 2);
+                rightR = dp(btnSize / 2);
+            } else {
+                leftR = (i == 0) ? dp(26) : dp(8);
+                rightR = (i == views.size() - 1) ? dp(26) : dp(8);
+            }
             if (v instanceof MorphButton) {
-                MorphButton mb = (MorphButton) v;
-                if (islandActions) {
-                    mb.setRadius(dp(btnSize / 2), dp(btnSize / 2), false);
-                } else {
-                    int leftR = (i == 0) ? dp(26) : dp(8);
-                    int rightR = (i == views.size() - 1) ? dp(26) : dp(8);
-                    mb.setRadius(leftR, rightR, false);
+                ((MorphButton) v).setRadius(leftR, rightR, false);
+            }
+            if (useNativeGlass && !islandActions) {
+                BlurredBackgroundDrawable bd = getOrCreateBottomGlassDrawable(v);
+                if (bd != null) {
+                    bd.setRadius(leftR, rightR, rightR, leftR);
+                    bd.updateColors();
+                    bd.invalidateDisplayList();
+                    v.setBackground(bd);
                 }
             }
             if (islandActions) {
@@ -3965,6 +4488,9 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             } else {
                 group.addView(v, LayoutHelper.createLinear(0, 52, 1f, i == 0 ? 0 : 3, 0, 0, 0));
             }
+        }
+        if (useNativeGlass) {
+            syncNativeGlassOffsets();
         }
         updateSpeed();
     }
@@ -4098,6 +4624,9 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
                 overlayPaint.setColor(colors.surface);
                 canvas.drawRect(previewRect, overlayPaint);
                 drawBackdrop(canvas, previewRect, r);
+            }
+            if (isNativeGlassActive()) {
+                recordNativeGlassSourceIfNeeded();
             }
             super.dispatchDraw(canvas);
             if (clip) {
@@ -4297,6 +4826,15 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             if (group.getVisibility() != GONE) {
                 int groupLeft = side + (contentW - group.getMeasuredWidth()) / 2;
                 group.layout(groupLeft, groupTop, groupLeft + group.getMeasuredWidth(), groupTop + group.getMeasuredHeight());
+            }
+            if (isNativeGlassActive()) {
+                syncNativeGlassRadii();
+                syncNativeGlassOffsets();
+                if (changed || lastNativeGlassW != width || lastNativeGlassH != height) {
+                    lastNativeGlassW = width;
+                    lastNativeGlassH = height;
+                    invalidateNativeGlassSource(false);
+                }
             }
             if (seeking) {
                 layoutBubble();

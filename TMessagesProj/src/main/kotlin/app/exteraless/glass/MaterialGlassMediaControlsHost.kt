@@ -136,12 +136,47 @@ object MaterialGlassMediaControlsHost {
     private fun resolveArtworkAccent(accentArgb: Int, schemePrimary: Color): Color =
         if (accentArgb != 0) Color(accentArgb or 0xFF000000.toInt()) else schemePrimary
 
+    /**
+     * Optical tint opacity tuned for controls layered directly over full-bleed album art:
+     * Clear (0) stays translucent so cover art refracts cleanly (~0.22–0.32 effective alpha at
+     * default/low clarity), while Tinted (100) rises to a rich frosted tint (~0.55–0.70).
+     */
+    private fun currentArtworkTintAlpha(): Float {
+        val t = LiquidGlassConfig.glassClarity.coerceIn(0, 100) / 100f
+        return (0.22f + t * 0.46f).coerceIn(0.22f, 0.68f)
+    }
+
+    /**
+     * Optical tint opacity tuned for the compact mini-player glass pill and controls so album
+     * artwork/list content refracts visibly instead of reading as opaque tinted disks.
+     */
+    private fun currentMiniGlassTintAlpha(): Float {
+        val t = LiquidGlassConfig.glassClarity.coerceIn(0, 100) / 100f
+        return (0.24f + t * 0.44f).coerceIn(0.22f, 0.68f)
+    }
+
+    /**
+     * Keeps a crisp specular bevel edge over busy artwork/backdrops without overriding an explicit
+     * zero rim preference from Glass settings.
+     */
+    private fun currentOpticalGlassAppearance(height: androidx.compose.ui.unit.Dp): GlassAppearance {
+        val base = currentGlassAppearance(height)
+        if (LiquidGlassConfig.materialGlassRim <= 0) {
+            return base
+        }
+        return base.copy(
+            rimStrength = maxOf(base.rimStrength, 0.95f),
+            rimFloor = maxOf(base.rimFloor, 0.16f),
+            shadeStrength = maxOf(base.shadeStrength, 0.45f),
+        )
+    }
+
     private fun resolveOnArtworkAccent(
         accent: Color,
         effectiveAlpha: Float,
         onArtwork: Boolean,
     ): Color {
-        if (onArtwork && effectiveAlpha < 0.45f) {
+        if (onArtwork && effectiveAlpha < 0.50f) {
             return Color.White
         }
         return if (accent.luminance() > 0.55f) Color(0xFF101218) else Color.White
@@ -558,29 +593,34 @@ object MaterialGlassMediaControlsHost {
                     val dark = Theme.isCurrentThemeDark()
                     val scheme = MaterialTheme.colorScheme
                     val safeScale = scaleState.floatValue.coerceIn(0.6f, 1.4f)
-                    val appearance = remember(version, safeScale) {
-                        currentGlassAppearance(GlassMediaControlsDefaults.Height * safeScale)
+                    val appearance = remember(version, safeScale, onArtwork) {
+                        val targetH = GlassMediaControlsDefaults.Height * safeScale
+                        if (onArtwork) currentOpticalGlassAppearance(targetH) else currentGlassAppearance(targetH)
                     }
-                    val modeAppearance = remember(version) {
-                        currentGlassAppearance(GlassButtonSize.Small.height)
+                    val modeAppearance = remember(version, onArtwork) {
+                        if (onArtwork) currentOpticalGlassAppearance(GlassButtonSize.Small.height) else currentGlassAppearance(GlassButtonSize.Small.height)
                     }
-                    val tintAlpha = remember(version) {
-                        currentGlassTintAlpha(0.75f)
+                    val tintAlpha = remember(version, onArtwork) {
+                        if (onArtwork) currentArtworkTintAlpha() else currentGlassTintAlpha(0.75f)
                     }
                     val accent = resolveArtworkAccent(accentColorState.intValue, scheme.primary)
-                    val playingContainer = if (onArtwork) accent.copy(alpha = 0.88f) else accent
+                    val playingContainer = if (onArtwork) {
+                        lerp(accent, Color.White, 0.12f).copy(alpha = 0.92f)
+                    } else {
+                        accent
+                    }
                     val onAccent = resolveOnArtworkAccent(
-                        accent = accent,
+                        accent = playingContainer,
                         effectiveAlpha = playingContainer.alpha * tintAlpha,
                         onArtwork = onArtwork,
                     )
                     val sideContainer = if (onArtwork) {
-                        lerp(scheme.surfaceContainerHigh, accent, 0.22f).copy(alpha = 0.78f)
+                        lerp(scheme.surfaceContainerHigh, Color.White, 0.14f).copy(alpha = 0.78f)
                     } else {
                         currentGlassNeutralSurfaceTint(dark, scheme)
                     }
                     val pausedContainer = if (onArtwork) {
-                        lerp(scheme.primaryContainer, accent, 0.30f).copy(alpha = 0.84f)
+                        lerp(scheme.surfaceContainerHighest, accent, 0.22f).copy(alpha = 0.84f)
                     } else {
                         sideContainer
                     }
@@ -632,9 +672,9 @@ object MaterialGlassMediaControlsHost {
                                 val shuffleOn = shuffleActiveState.value || shuffleReversedState.value
                                 val repeatMode = repeatModeState.intValue
                                 val repeatOn = repeatMode == 1 || repeatMode == 2
-                                val activeContainer = accent.copy(alpha = 0.85f)
+                                            val activeContainer = accent.copy(alpha = 0.90f)
                                 val activeContent = resolveOnArtworkAccent(
-                                    accent = accent,
+                                    accent = activeContainer,
                                     effectiveAlpha = activeContainer.alpha * tintAlpha,
                                     onArtwork = onArtwork,
                                 )
@@ -777,17 +817,17 @@ object MaterialGlassMediaControlsHost {
                 MoltenMaterialGlassTheme(version = version) {
                     val scheme = MaterialTheme.colorScheme
                     val appearance = remember(version) {
-                        currentGlassAppearance(GlassButtonSize.Small.height)
+                        currentOpticalGlassAppearance(GlassButtonSize.Small.height)
                     }
                     val tintAlpha = remember(version) {
-                        currentGlassTintAlpha(0.75f)
+                        currentArtworkTintAlpha()
                     }
                     val active = activeState.value
                     val accent = resolveArtworkAccent(accentColorState.intValue, scheme.primary)
                     val containerColor = if (active && iconType == ICON_LIKE) {
-                        accent.copy(alpha = 0.88f)
+                        lerp(accent, Color.White, 0.12f).copy(alpha = 0.90f)
                     } else {
-                        lerp(scheme.surfaceContainerHigh, accent, 0.20f).copy(alpha = 0.76f)
+                        lerp(scheme.surfaceContainerHigh, Color.White, 0.14f).copy(alpha = 0.76f)
                     }
                     val contentColor = if (active && iconType == ICON_LIKE) {
                         resolveOnArtworkAccent(accent, containerColor.alpha * tintAlpha, true)
@@ -903,10 +943,10 @@ object MaterialGlassMediaControlsHost {
                     val island = islandState.value
                     val targetHeight = if (island) 52.dp else GlassButtonSize.Medium.height
                     val appearance = remember(version, targetHeight) {
-                        currentGlassAppearance(targetHeight)
+                        currentOpticalGlassAppearance(targetHeight)
                     }
                     val tintAlpha = remember(version) {
-                        currentGlassTintAlpha(0.75f)
+                        currentArtworkTintAlpha()
                     }
                     val accent = resolveArtworkAccent(accentColorState.intValue, scheme.primary)
                     val checkedList = actions.map { id ->
@@ -939,7 +979,7 @@ object MaterialGlassMediaControlsHost {
                         ) {
                             if (actions.isNotEmpty()) {
                                 if (island) {
-                                    val islandContainer = lerp(scheme.surfaceContainerHigh, accent, 0.20f).copy(alpha = 0.78f)
+                                    val islandContainer = lerp(scheme.surfaceContainerHigh, Color.White, 0.12f).copy(alpha = 0.76f)
                                     val islandContent = resolveOnArtworkAccent(islandContainer, islandContainer.alpha * tintAlpha, true)
                                     ActionIslandRow(
                                         actions = actions,
@@ -953,11 +993,11 @@ object MaterialGlassMediaControlsHost {
                                         onActionLongClick = onActionLongClick,
                                     )
                                 } else {
-                                    val groupContainer = lerp(scheme.surfaceContainerHigh, accent, 0.20f).copy(alpha = 0.78f)
+                                    val groupContainer = lerp(scheme.surfaceContainerHigh, Color.White, 0.12f).copy(alpha = 0.76f)
                                     val groupContent = resolveOnArtworkAccent(groupContainer, groupContainer.alpha * tintAlpha, true)
-                                    val checkedContainer = accent.copy(alpha = 0.88f)
+                                    val checkedContainer = lerp(accent, Color.White, 0.12f).copy(alpha = 0.90f)
                                     val checkedContent = resolveOnArtworkAccent(
-                                        accent = accent,
+                                        accent = checkedContainer,
                                         effectiveAlpha = checkedContainer.alpha * tintAlpha,
                                         onArtwork = true,
                                     )
@@ -1046,7 +1086,7 @@ object MaterialGlassMediaControlsHost {
     ) {
         val itemSize = if (actions.size > 5) 38.dp else 44.dp
         val gap = if (actions.size > 5) 2.dp else 4.dp
-        val activeContainer = accent.copy(alpha = 0.82f)
+        val activeContainer = accent.copy(alpha = (0.28f + tintAlpha * 0.56f).coerceIn(0.28f, 0.70f))
         val activeContent = resolveOnArtworkAccent(accent, activeContainer.alpha, true)
 
         Row(
@@ -1151,10 +1191,10 @@ object MaterialGlassMediaControlsHost {
                     val dark = Theme.isCurrentThemeDark()
                     val scheme = MaterialTheme.colorScheme
                     val appearance = remember(version) {
-                        currentGlassAppearance(58.dp)
+                        currentOpticalGlassAppearance(58.dp)
                     }
                     val tintAlpha = remember(version) {
-                        currentGlassTintAlpha(0.75f)
+                        currentMiniGlassTintAlpha()
                     }
                     val baseTint = remember(version, dark, scheme) {
                         currentGlassNeutralSurfaceTint(dark, scheme)
@@ -1283,13 +1323,13 @@ object MaterialGlassMediaControlsHost {
                     val scheme = MaterialTheme.colorScheme
                     val btnSize = if (compactState.value) GlassButtonSize.ExtraSmall else GlassButtonSize.Small
                     val appearance = remember(version, btnSize) {
-                        currentGlassAppearance(btnSize.height)
+                        currentOpticalGlassAppearance(btnSize.height)
                     }
                     val tintAlpha = remember(version) {
-                        currentGlassTintAlpha(0.75f)
+                        currentMiniGlassTintAlpha()
                     }
                     val accent = resolveArtworkAccent(accentColorState.intValue, scheme.primary)
-                    val playTint = accent.copy(alpha = 0.85f)
+                    val playTint = lerp(if (dark) Color.White else accent, accent, 0.70f).copy(alpha = 0.78f)
                     val effectivePlayAlpha = playTint.alpha * tintAlpha
                     val playContent = if (effectivePlayAlpha < 0.45f) {
                         if (dark) Color.White else Color(0xFF14161A)
@@ -1299,11 +1339,11 @@ object MaterialGlassMediaControlsHost {
                         Color.White
                     }
                     val secondaryContainer = if (dark) {
-                        lerp(scheme.surfaceContainerHigh, accent, 0.16f).copy(alpha = 0.72f)
+                        lerp(scheme.surfaceContainerHigh, Color.White, 0.12f).copy(alpha = 0.68f)
                     } else {
-                        lerp(Color.White, scheme.primaryContainer, 0.28f).copy(alpha = 0.78f)
+                        lerp(Color.White, scheme.surfaceContainerHigh, 0.14f).copy(alpha = 0.72f)
                     }
-                    val secondaryContent = if (secondaryContainer.alpha * tintAlpha < 0.40f) {
+                    val secondaryContent = if (secondaryContainer.alpha * tintAlpha < 0.44f) {
                         if (dark) Color.White else Color(0xFF14161A)
                     } else if (secondaryContainer.luminance() > 0.45f) {
                         Color(0xFF101218)

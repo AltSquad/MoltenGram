@@ -586,8 +586,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabsViewWrapper.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override
             public void onViewAttachedToWindow(@NonNull View v) {
-                syncMaterialGlassTabs();
-                checkUi_tabsPosition();
+                v.post(() -> {
+                    if (!destroyed && v.isAttachedToWindow()) {
+                        syncMaterialGlassTabs();
+                        checkUi_tabsPosition();
+                    }
+                });
             }
 
             @Override
@@ -656,13 +660,37 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             return;
         }
         tabsViewWrapper.setClickable(false);
+        final float factor = animatorTabsVisible.getFloatValue();
         if (materialGlassTabs == null) {
+            if (!tabsViewWrapper.isAttachedToWindow() || tabsViewWrapper.getWindowToken() == null) {
+                tabsViewWrapper.setClickable(!MainTabsUiHelper.isExpressiveToolbar());
+                if (tabsView != null) {
+                    tabsView.setVisibility(factor > 0f ? View.VISIBLE : View.GONE);
+                    tabsView.setAlpha(factor);
+                    tabsView.setClickable(factor > 1);
+                    tabsView.setEnabled(factor > 1);
+                }
+                final String logMsg = "syncMaterialGlassTabs hidden=" + hidden + " enabled=true created=false deferred=true"
+                    + " factor=" + factor + " tabsCount=" + (tabs != null ? tabs.length : 0)
+                    + " wrapperVis=" + tabsViewWrapper.getVisibility() + " wrapperH=" + tabsViewWrapper.getHeight();
+                if (!logMsg.equals(lastMaterialGlassTabsLog)) {
+                    lastMaterialGlassTabsLog = logMsg;
+                    FileLog.d(logMsg);
+                }
+                return;
+            }
             materialGlassTabs = app.exteraless.glass.MaterialGlassTabsHost.create(
                 tabsViewWrapper,
                 viewPager != null ? viewPager : contentView,
                 currentAccount,
                 this::onMaterialGlassTabClick,
-                this::onMaterialGlassTabLongClick
+                this::onMaterialGlassTabLongClick,
+                () -> {
+                    if (!destroyed && tabsViewWrapper != null && tabsViewWrapper.isAttachedToWindow()) {
+                        syncMaterialGlassTabs();
+                        checkUi_tabsPosition();
+                    }
+                }
             );
             if (materialGlassTabs != null) {
                 tabsViewWrapper.addView(
@@ -675,7 +703,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             if (tabsViewWrapper.indexOfChild(materialGlassTabs.getView()) != tabsViewWrapper.getChildCount() - 1) {
                 tabsViewWrapper.bringChildToFront(materialGlassTabs.getView());
             }
-            final float factor = animatorTabsVisible.getFloatValue();
             if (factor > 0f) {
                 tabsViewWrapper.setVisibility(View.VISIBLE);
             }
@@ -686,12 +713,25 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             if (viewPager != null) {
                 materialGlassTabs.updateSelected(viewPager.getCurrentPosition());
             }
-            if (tabsView != null) {
-                tabsView.setVisibility(View.INVISIBLE);
-                tabsView.setClickable(false);
-                tabsView.setEnabled(false);
+            final boolean glassReady = materialGlassTabs.isRendered();
+            if (glassReady) {
+                tabsViewWrapper.setClickable(false);
+                if (tabsView != null) {
+                    tabsView.setVisibility(View.INVISIBLE);
+                    tabsView.setClickable(false);
+                    tabsView.setEnabled(false);
+                }
+            } else {
+                tabsViewWrapper.setClickable(!MainTabsUiHelper.isExpressiveToolbar());
+                if (tabsView != null) {
+                    tabsView.setVisibility(factor > 0f ? View.VISIBLE : View.GONE);
+                    tabsView.setAlpha(factor);
+                    tabsView.setClickable(factor > 1);
+                    tabsView.setEnabled(factor > 1);
+                }
             }
             final String logMsg = "syncMaterialGlassTabs hidden=" + hidden + " enabled=true created=true"
+                + " rendered=" + glassReady
                 + " factor=" + factor + " tabsCount=" + (tabs != null ? tabs.length : 0)
                 + " wrapperVis=" + tabsViewWrapper.getVisibility() + " wrapperH=" + tabsViewWrapper.getHeight();
             if (!logMsg.equals(lastMaterialGlassTabsLog)) {
@@ -701,10 +741,13 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         } else {
             tabsViewWrapper.setClickable(!MainTabsUiHelper.isExpressiveToolbar());
             if (tabsView != null) {
-                tabsView.setVisibility(View.VISIBLE);
+                tabsView.setVisibility(factor > 0f ? View.VISIBLE : View.GONE);
+                tabsView.setAlpha(factor);
+                tabsView.setClickable(factor > 1);
+                tabsView.setEnabled(factor > 1);
             }
             final String logMsg = "syncMaterialGlassTabs hidden=" + hidden + " enabled=true created=false"
-                + " factor=" + animatorTabsVisible.getFloatValue() + " tabsCount=" + (tabs != null ? tabs.length : 0)
+                + " factor=" + factor + " tabsCount=" + (tabs != null ? tabs.length : 0)
                 + " wrapperVis=" + tabsViewWrapper.getVisibility() + " wrapperH=" + tabsViewWrapper.getHeight();
             if (!logMsg.equals(lastMaterialGlassTabsLog)) {
                 lastMaterialGlassTabsLog = logMsg;
@@ -1710,6 +1753,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     @Override
     public void onFragmentDestroy() {
         destroyed = true;
+        if (materialGlassTabs != null) {
+            materialGlassTabs.dispose();
+            materialGlassTabs = null;
+        }
         Bulletin.removeDelegate(this);
         Bulletin.removeDelegate(contentView);
 
@@ -1887,13 +1934,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             syncMaterialGlassTabs();
         }
         final boolean useComposeGlass = materialGlassTabs != null && wantComposeGlass;
+        final boolean hideNativeTabs = useComposeGlass && materialGlassTabs.isRendered();
         tabsViewWrapper.setTranslationY(lerp(hiddenY, normalY, factor));
         tabsViewWrapper.setVisibility(factor > 0f ? View.VISIBLE : View.GONE);
         if (useComposeGlass) {
-            tabsViewWrapper.setClickable(false);
-            tabsView.setClickable(false);
-            tabsView.setEnabled(false);
-            tabsView.setVisibility(View.INVISIBLE);
             materialGlassTabs.getView().setAlpha(factor);
             materialGlassTabs.getView().setVisibility(factor > 0f ? View.VISIBLE : View.GONE);
             materialGlassTabs.getView().setClickable(false);
@@ -1904,6 +1948,13 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             if (materialGlassTabs != null) {
                 materialGlassTabs.getView().setVisibility(View.GONE);
             }
+        }
+        if (hideNativeTabs) {
+            tabsViewWrapper.setClickable(false);
+            tabsView.setClickable(false);
+            tabsView.setEnabled(false);
+            tabsView.setVisibility(View.INVISIBLE);
+        } else {
             tabsViewWrapper.setClickable(!MainTabsUiHelper.isExpressiveToolbar());
             tabsView.setClickable(factor > 1);
             tabsView.setEnabled(factor > 1);

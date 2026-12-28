@@ -170,6 +170,8 @@ public class ActionBarPopupWindow extends PopupWindow {
         }
 
         private app.exteraless.glass.SolegramLiveGlass solegramGlass;
+        private app.exteraless.glass.MaterialGlassSurfaceHost.SurfaceController materialGlassSurface;
+        private boolean materialGlassSurfaceAttached;
         private Drawable solegramPlainBackground;
         @androidx.annotation.Nullable
         private app.exteraless.glass.SolegramLiveGlass.Host solegramGlassHost;
@@ -177,9 +179,38 @@ public class ActionBarPopupWindow extends PopupWindow {
         public int solegramGlassRecipe = app.exteraless.glass.SolegramLiveGlass.CLEAR;
         boolean solegramManaged;
 
+        private boolean isMaterialGlassMenuAllowed() {
+            return app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()
+                    && app.exteraless.glass.LiquidGlassConfig.glassMenus;
+        }
+
         public void solegramUseGlass(View windowRoot) {
             if (backgroundDrawable == null) {
                 return;
+            }
+            if (isMaterialGlassMenuAllowed()) {
+                if (materialGlassSurface == null) {
+                    materialGlassSurface = app.exteraless.glass.MaterialGlassSurfaceHost.attachMenu(
+                            this,
+                            app.exteraless.glass.MaterialGlassSurfaceHost.resolveActivityBackdropRoot(),
+                            attached -> {
+                                materialGlassSurfaceAttached = attached;
+                                invalidate();
+                            }
+                    );
+                } else {
+                    materialGlassSurface.setBackdropRoot(app.exteraless.glass.MaterialGlassSurfaceHost.resolveActivityBackdropRoot());
+                    materialGlassSurface.invalidateBackdrop();
+                }
+                if (materialGlassSurface != null && materialGlassSurfaceAttached && materialGlassSurface.isAttached()) {
+                    syncMaterialGlassTransform();
+                    invalidate();
+                    return;
+                }
+            } else if (materialGlassSurface != null) {
+                materialGlassSurface.detach();
+                materialGlassSurface = null;
+                materialGlassSurfaceAttached = false;
             }
             final boolean ours = solegramGlass != null && backgroundDrawable == solegramGlass.drawable;
             if (!ours && backgroundDrawable instanceof org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable) {
@@ -232,6 +263,22 @@ public class ActionBarPopupWindow extends PopupWindow {
             return null;
         }
 
+        private void syncMaterialGlassTransform() {
+            if (materialGlassSurface == null) {
+                return;
+            }
+            final float pivotX = (swipeBackLayout != null && swipeBackLayout.stickToRight) ? getMeasuredWidth() : 0f;
+            final float pivotY = shownFromBottom ? getMeasuredHeight() : 0f;
+            materialGlassSurface.setVisualTransform(
+                    backAlpha / 255f,
+                    Math.max(0f, backScaleX),
+                    Math.max(0f, backScaleY),
+                    pivotX,
+                    pivotY
+            );
+            materialGlassSurface.ensureAtBack();
+        }
+
         @Override
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
@@ -242,7 +289,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                     }
                 }
                 try {
-                    if (app.exteraless.glass.SolegramLiveGlass.menusOn()) {
+                    if (app.exteraless.glass.SolegramLiveGlass.menusOn() || isMaterialGlassMenuAllowed()) {
                         solegramUseGlass(getRootView());
                     } else {
                         solegramDropGlass();
@@ -254,6 +301,11 @@ public class ActionBarPopupWindow extends PopupWindow {
         }
 
         public void solegramDropGlass() {
+            if (materialGlassSurface != null) {
+                materialGlassSurface.detach();
+                materialGlassSurface = null;
+                materialGlassSurfaceAttached = false;
+            }
             if (solegramGlass == null) {
                 return;
             }
@@ -682,7 +734,11 @@ public class ActionBarPopupWindow extends PopupWindow {
                         AndroidUtilities.lerp(rect, AndroidUtilities.rectTmp2, reactionsEnterProgress, AndroidUtilities.rectTmp2);
                     }
                     backgroundDrawable.setBounds(AndroidUtilities.rectTmp2);
-                    backgroundDrawable.draw(canvas);
+                    if (materialGlassSurface != null && materialGlassSurfaceAttached && materialGlassSurface.isAttached()) {
+                        syncMaterialGlassTransform();
+                    } else {
+                        backgroundDrawable.draw(canvas);
+                    }
                     if (clipChildren) {
                         AndroidUtilities.rectTmp2.left += bgPaddings.left;
                         AndroidUtilities.rectTmp2.top += bgPaddings.top;
@@ -1123,7 +1179,9 @@ public class ActionBarPopupWindow extends PopupWindow {
 
     private void solegramApplyGlass() {
         try {
-            final boolean glass = solegramAllowGlass && app.exteraless.glass.SolegramLiveGlass.menusOn();
+            final boolean glass = solegramAllowGlass && (app.exteraless.glass.SolegramLiveGlass.menusOn()
+                    || (app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()
+                    && app.exteraless.glass.LiquidGlassConfig.glassMenus));
             final View root = getContentView().getRootView();
             for (int i = 0; i < solegramPanels.size(); i++) {
                 if (glass) {

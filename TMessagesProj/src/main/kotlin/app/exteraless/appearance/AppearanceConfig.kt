@@ -1447,6 +1447,18 @@ object AppearanceConfig {
         return playerColorStyle.Int()
     }
 
+    /** Алгоритм тональной палитры только для плеера (не влияет на глобальный Monet). */
+    @JvmField
+    val playerPaletteStyle =
+        addConfig("OEAppearancePlayerPaletteStyle", ConfigItem.configTypeInt, MONET_PALETTE_FOLLOW_THEME)
+
+    @JvmStatic
+    fun playerPaletteStyle(): Int {
+        ensureLoaded()
+        val p = playerPaletteStyle.Int()
+        return if (p in -1..8) p else MONET_PALETTE_FOLLOW_THEME
+    }
+
     /** Свайп по обложке влево/вправо для переключения треков. */
     @JvmField
     val playerSwipeTrack =
@@ -2273,8 +2285,11 @@ object AppearanceConfig {
         loadConfig(false)
     }
 
+    private const val MONET_PALETTE_RESET_V1 = "OEAppearanceMonetPaletteResetV1"
+
     @JvmStatic
     fun loadConfig(force: Boolean) {
+        var monetPaletteWasReset = false
         synchronized(sync) {
             if (configLoaded && !force) return
             if (ApplicationLoader.applicationContext == null) return
@@ -2301,7 +2316,22 @@ object AppearanceConfig {
                     FileLog.e(e)
                 }
             }
+            if (!preferences.getBoolean(MONET_PALETTE_RESET_V1, false)) {
+                val editor = preferences.edit()
+                if (monetPaletteStyle.Int() != MONET_PALETTE_FOLLOW_THEME) {
+                    monetPaletteStyle.value = MONET_PALETTE_FOLLOW_THEME
+                    editor.putInt(monetPaletteStyle.key, MONET_PALETTE_FOLLOW_THEME)
+                    monetPaletteWasReset = true
+                }
+                editor.putBoolean(MONET_PALETTE_RESET_V1, true).apply()
+            }
             configLoaded = true
+        }
+        if (monetPaletteWasReset && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                MonetHelper.invalidateCache()
+            } catch (_: Throwable) {
+            }
         }
         migrateLegacyKeys()
     }

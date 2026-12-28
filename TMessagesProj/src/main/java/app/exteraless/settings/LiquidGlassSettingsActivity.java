@@ -512,6 +512,8 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
                 case TAB_SURFACES:
                     items.add(UItem.asCheck(ID_GLASS_MAIN_HEADER, getString(R.string.SG_SurfaceHeader))
                             .setChecked(LiquidGlassConfig.glassMainHeader));
+                    items.add(UItem.asCheck(ID_HEADER_BUTTONS, getString(R.string.SG_HeaderButtons))
+                            .setChecked(LiquidGlassConfig.glassHeaderButtons));
                     items.add(UItem.asCheck(ID_GLASS_FOLDERS, getString(R.string.SG_SurfaceFolders))
                             .setChecked(LiquidGlassConfig.glassFolders));
                     items.add(UItem.asCheck(ID_GLASS_FAB, getString(R.string.SG_SurfaceFab))
@@ -562,6 +564,7 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
                 LiquidGlassConfig.putBoolean("materialGlassCompose", enable);
                 if (enable) {
                     boolean anyCoreSurface = LiquidGlassConfig.glassMainHeader
+                            || LiquidGlassConfig.glassHeaderButtons
                             || LiquidGlassConfig.glassFolders
                             || LiquidGlassConfig.glassFab
                             || LiquidGlassConfig.glassMiniPlayer
@@ -570,6 +573,7 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
                             || LiquidGlassConfig.glassSheets;
                     if (!anyCoreSurface) {
                         LiquidGlassConfig.putBoolean("glassMainHeader", true);
+                        LiquidGlassConfig.putBoolean("glassHeaderButtons", true);
                         LiquidGlassConfig.putBoolean("glassFolders", true);
                         LiquidGlassConfig.putBoolean("glassFab", true);
                         LiquidGlassConfig.putBoolean("glassMiniPlayer", true);
@@ -604,6 +608,10 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
             }
             case ID_GLASS_MAIN_HEADER:
                 LiquidGlassConfig.putBoolean("glassMainHeader", !LiquidGlassConfig.glassMainHeader);
+                refreshList();
+                break;
+            case ID_HEADER_BUTTONS:
+                LiquidGlassConfig.putBoolean("glassHeaderButtons", !LiquidGlassConfig.glassHeaderButtons);
                 refreshList();
                 break;
             case ID_GLASS_FOLDERS:
@@ -698,6 +706,7 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
                 targetId = ID_GLASS_MAIN_HEADER;
                 break;
             case ID_GLASS_MAIN_HEADER:
+            case ID_HEADER_BUTTONS:
             case ID_GLASS_FOLDERS:
             case ID_GLASS_FAB:
             case ID_GLASS_MINI_PLAYER:

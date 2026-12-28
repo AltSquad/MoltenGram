@@ -2043,7 +2043,6 @@ public class Md3FabAppearanceActivity extends BaseNekoSettingsActivity {
 
         private void addColorToolButtons(Context context, LinearLayout target, boolean forIcon) {
             int textColor = getThemedColor(Theme.key_windowBackgroundWhiteBlackText);
-            int accent = accentColor();
 
             FrameLayout pickerBtn = new FrameLayout(context);
             GradientDrawable pBg = new GradientDrawable();
@@ -2056,44 +2055,6 @@ public class Md3FabAppearanceActivity extends BaseNekoSettingsActivity {
             pickerBtn.addView(pIv, LayoutHelper.createFrame(18, 18, Gravity.CENTER));
             pickerBtn.setOnClickListener(v -> showColorPickerSheet(forIcon));
             target.addView(pickerBtn, LayoutHelper.createLinear(36, 36, Gravity.CENTER_VERTICAL, 0, 0, 10, 0));
-
-            FrameLayout tunerBtn = new FrameLayout(context);
-            GradientDrawable tBg = new GradientDrawable();
-            tBg.setShape(GradientDrawable.OVAL);
-            tBg.setColor(Theme.multAlpha(accent, 0.15f));
-            tunerBtn.setBackground(tBg);
-            ImageView tIv = new ImageView(context);
-            tIv.setImageResource(R.drawable.msg_theme);
-            tIv.setColorFilter(accent, PorterDuff.Mode.SRC_IN);
-            tunerBtn.addView(tIv, LayoutHelper.createFrame(18, 18, Gravity.CENTER));
-            tunerBtn.setOnClickListener(v -> showAccentTunerSheet(forIcon));
-            target.addView(tunerBtn, LayoutHelper.createLinear(36, 36, Gravity.CENTER_VERTICAL, 0, 0, 10, 0));
-        }
-
-        private void showAccentTunerSheet(boolean forIcon) {
-            Context context = getParentActivity();
-            if (context == null) return;
-            int curColor = forIcon ? getIconColorForCurrentMode() : getColorForCurrentMode();
-            AccentColorTunerBottomSheet sheet = new AccentColorTunerBottomSheet(
-                    context,
-                    getResourceProvider(),
-                    curColor,
-                    forIcon,
-                    newColor -> {
-                        if (forIcon) {
-                            applyIconColorForCurrentMode(newColor);
-                            rebuildIconColorSwatches();
-                        } else {
-                            applyColorForCurrentMode(newColor);
-                            rebuildColorSwatches();
-                            rebuildIconColorSwatches();
-                        }
-                        liveStage.syncFromConfig(true);
-                        notifyFabChanged();
-                    },
-                    liveColor -> liveStage.previewLiveColor(selectedMode, forIcon, liveColor)
-            );
-            sheet.show();
         }
 
         private void showColorPickerSheet(boolean forIcon) {

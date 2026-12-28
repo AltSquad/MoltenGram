@@ -278,6 +278,10 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
     private boolean blurredBackground;
     private boolean blurredNativeBackground;
     private boolean solegramGlass;
+    private boolean materialGlassDialog;
+    private FrameLayout materialGlassWrapper;
+    private app.exteraless.glass.MaterialGlassSurfaceHost.SurfaceController materialGlassSurface;
+    private boolean materialGlassSurfaceAttached;
     @Nullable
     private app.exteraless.glass.SolegramLiveGlass solegramLive;
     private final Rect solegramGlassBounds = new Rect();
@@ -378,10 +382,13 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         // the snapshot is blurred once on the CPU, so it needs no RenderEffect: below it the blur setting is hidden
         blurredBackground = (blurredNativeBackground || !supportsNativeBlur() && SharedConfig.getDevicePerformanceClass() >= SharedConfig.PERFORMANCE_CLASS_HIGH
             && (!LiteMode.isBlurSupported() || LiteMode.isEnabled(LiteMode.FLAG_CHAT_BLUR))) && isDark;
+        materialGlassDialog = app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()
+            && app.exteraless.glass.LiquidGlassConfig.glassDialogs
+            && progressStyle != ALERT_TYPE_LOADING;
         solegramGlass = (app.exteraless.glass.LiquidGlassConfig.glassOn || app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled())
             && app.exteraless.glass.LiquidGlassConfig.glassDialogs
             && progressStyle != ALERT_TYPE_LOADING && app.exteraless.glass.SolegramLiveGlass.available();
-        if (solegramGlass) {
+        if (solegramGlass || materialGlassDialog) {
             blurredNativeBackground = false;
             blurredBackground = true;
         }
@@ -699,7 +706,17 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                     AndroidUtilities.rectTmp.set(getPaddingLeft(), getPaddingTop(), getMeasuredWidth() - getPaddingRight(), getMeasuredHeight() - getPaddingBottom());
                 }
 
-                if (solegramGlass) {
+                if (materialGlassSurface != null && materialGlassSurfaceAttached && materialGlassSurface.isAttached()) {
+                    final float cornerDp = progressViewStyle == ALERT_TYPE_SPINNER ? 18f : 28f;
+                    materialGlassSurface.setBounds(
+                            Math.round(AndroidUtilities.rectTmp.left),
+                            Math.round(AndroidUtilities.rectTmp.top),
+                            Math.max(0, Math.round(AndroidUtilities.rectTmp.width())),
+                            Math.max(0, Math.round(AndroidUtilities.rectTmp.height()))
+                    );
+                    materialGlassSurface.setCornerRadii(cornerDp, cornerDp, cornerDp, cornerDp);
+                    materialGlassSurface.ensureAtBack();
+                } else if (solegramGlass) {
                     solegramDrawGlass(canvas, r);
                 } else if (blurDrawable != null) {
                     blurDrawable.setRadius(r);
@@ -902,6 +919,25 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
             }
         }
         View rootView = containerView;
+        if (materialGlassDialog) {
+            materialGlassWrapper = new FrameLayout(getContext());
+            materialGlassWrapper.setClipChildren(false);
+            materialGlassWrapper.setClipToPadding(false);
+            materialGlassWrapper.addView(containerView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+            final float cornerDp = progressViewStyle == ALERT_TYPE_SPINNER ? 18f : 28f;
+            materialGlassSurface = app.exteraless.glass.MaterialGlassSurfaceHost.attachDialog(
+                    materialGlassWrapper,
+                    app.exteraless.glass.MaterialGlassSurfaceHost.resolveActivityBackdropRoot(),
+                    cornerDp,
+                    attached -> {
+                        materialGlassSurfaceAttached = attached;
+                        if (containerView != null) {
+                            containerView.invalidate();
+                        }
+                    }
+            );
+            rootView = materialGlassWrapper;
+        }
         if (needStarsBalance) {
             if (fullscreenContainerView == null) {
                 fullscreenContainerView = new FrameLayout(getContext());
@@ -916,9 +952,9 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                     new StarsIntroActivity.StarsOptionsSheet(getContext(), resourcesProvider).show();
                 });
             }
-            AndroidUtilities.removeFromParent(containerView);
+            AndroidUtilities.removeFromParent(rootView);
             AndroidUtilities.removeFromParent(starsBalanceCloud);
-            fullscreenContainerView.addView(containerView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER));
+            fullscreenContainerView.addView(rootView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER));
             fullscreenContainerView.addView(starsBalanceCloud, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 48, 0, 0));
             rootView = fullscreenContainerView;
         }
@@ -1852,6 +1888,12 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         }
         AndroidUtilities.cancelRunOnUIThread(showRunnable);
 
+        if (materialGlassSurface != null) {
+            materialGlassSurface.detach();
+            materialGlassSurface = null;
+            materialGlassSurfaceAttached = false;
+        }
+        materialGlassWrapper = null;
         if (solegramLive != null) {
             solegramLive.release();
             solegramLive = null;
@@ -1955,8 +1997,9 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         AndroidUtilities.cancelRunOnUIThread(exitTimeout);
         cancelWindowAnimation();
         if (!fromExit) {
-            containerView.setScaleX(WINDOW_ANIMATION_SCALE);
-            containerView.setScaleY(WINDOW_ANIMATION_SCALE);
+            final View scaleTarget = materialGlassWrapper != null ? materialGlassWrapper : containerView;
+            scaleTarget.setScaleX(WINDOW_ANIMATION_SCALE);
+            scaleTarget.setScaleY(WINDOW_ANIMATION_SCALE);
             windowContentView.setAlpha(0f);
         }
         windowAnimator = createWindowAnimator(1f, 1f);
@@ -2018,8 +2061,9 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         final Interpolator scaleInterpolator = new DecelerateInterpolator(2.5f);
         final Interpolator alphaInterpolator = new DecelerateInterpolator(1.5f);
         final ArrayList<Animator> animators = new ArrayList<>();
-        final ObjectAnimator scaleX = ObjectAnimator.ofFloat(containerView, View.SCALE_X, containerView.getScaleX(), scale);
-        final ObjectAnimator scaleY = ObjectAnimator.ofFloat(containerView, View.SCALE_Y, containerView.getScaleY(), scale);
+        final View scaleTarget = materialGlassWrapper != null ? materialGlassWrapper : containerView;
+        final ObjectAnimator scaleX = ObjectAnimator.ofFloat(scaleTarget, View.SCALE_X, scaleTarget.getScaleX(), scale);
+        final ObjectAnimator scaleY = ObjectAnimator.ofFloat(scaleTarget, View.SCALE_Y, scaleTarget.getScaleY(), scale);
         scaleX.setDuration(WINDOW_ANIMATION_SCALE_DURATION).setInterpolator(scaleInterpolator);
         scaleY.setDuration(WINDOW_ANIMATION_SCALE_DURATION).setInterpolator(scaleInterpolator);
         animators.add(scaleX);

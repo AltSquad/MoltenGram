@@ -108,6 +108,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     private boolean drawGlassMiddlePill = true;
     private BlurredBackgroundDrawable glassDrawableBack;
     private BlurredBackgroundDrawable glassDrawableMenu;
+    private app.exteraless.glass.MaterialGlassHeaderButtonHost.Controller materialGlassHeaderHost;
     private INavigationLayout.BackButtonState backButtonState = INavigationLayout.BackButtonState.BACK;
     public UnreadImageView backButtonImageView;
     private BackupImageView avatarSearchImageView;
@@ -2064,6 +2065,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             }
             child.layout(childLeft, childTop, childLeft + width, childTop + height);
         }
+        syncMaterialGlassHeaderButtons(true);
     }
 
     public void onMenuButtonPressed() {
@@ -2515,10 +2517,29 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         if (lastRightDrawable instanceof AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable) {
             ((AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable) lastRightDrawable).setParentView(titleTextView[0]);
         }
+        syncMaterialGlassHeaderButtons(true);
+    }
+
+    private void syncMaterialGlassHeaderButtons(boolean allowMutateHierarchy) {
+        if (app.exteraless.glass.MaterialGlassHeaderButtonHost.isEnabledNow()) {
+            if (materialGlassHeaderHost == null) {
+                materialGlassHeaderHost = app.exteraless.glass.MaterialGlassHeaderButtonHost.create(this);
+            }
+            if (materialGlassHeaderHost != null) {
+                materialGlassHeaderHost.sync(backButtonImageView, menu, allowMutateHierarchy);
+            }
+        } else if (materialGlassHeaderHost != null && allowMutateHierarchy) {
+            materialGlassHeaderHost.detach();
+            materialGlassHeaderHost = null;
+        }
     }
 
     @Override
     protected void onDetachedFromWindow() {
+        if (materialGlassHeaderHost != null) {
+            materialGlassHeaderHost.detach();
+            materialGlassHeaderHost = null;
+        }
         super.onDetachedFromWindow();
         attached = false;
         updateAttachState();
@@ -2807,6 +2828,8 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 glassDrawableMenu.invalidateDisplayList();
             }
         }
+        syncMaterialGlassHeaderButtons(false);
+        final boolean composeHeaderButtonsActive = materialGlassHeaderHost != null && materialGlassHeaderHost.isAttached();
 
         final int p = glassPadding;
         final int g = getGlassPillGap();
@@ -2866,12 +2889,12 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 }
             }
         }
-        if (glassDrawableBack != null && hasBackButton) {
+        if (glassDrawableBack != null && hasBackButton && !composeHeaderButtonsActive) {
             final int o = Math.round(sideButtonsOffset);
             glassDrawableBack.setBounds(o, t, s + p * 2 + o, b);
             glassDrawableBack.draw(canvas);
         }
-        if (glassDrawableMenu != null && menuWidth > 0 && !glassOnlyBack && !doNotDrawGlassMenu && !isMenuPillInOverlay()) {
+        if (glassDrawableMenu != null && menuWidth > 0 && !glassOnlyBack && !doNotDrawGlassMenu && !isMenuPillInOverlay() && !composeHeaderButtonsActive) {
             final int o = Math.round(sideButtonsOffset);
             int menuLeft = getWidth() - Math.max(s, menuWidth) - p * 2 - o;
             int menuTop = t;

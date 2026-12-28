@@ -61,6 +61,9 @@ public final class Md3Player {
         if (!miniEnabled() || fragment == null || messageObject == null || !messageObject.isMusic()) {
             return false;
         }
+        if (fragment instanceof org.telegram.ui.ProfileActivity) {
+            return true;
+        }
         Bundle args = fragment.getArguments();
         return args != null && args.getBoolean("hasMainTabs", false);
     }

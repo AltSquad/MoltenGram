@@ -1773,6 +1773,10 @@ public class FilterTabsView extends FrameLayout implements NotificationCenter.No
         app.exteraless.glass.MaterialGlassFilterChipsHost.invalidateBackdrop(this);
     }
 
+    public boolean isMaterialGlassChipsActive() {
+        return app.exteraless.glass.MaterialGlassFilterChipsHost.isActive(this);
+    }
+
     private void syncMaterialGlassChips() {
         final boolean allowed = !isEditing
                 && delegate != null
@@ -1828,13 +1832,26 @@ public class FilterTabsView extends FrameLayout implements NotificationCenter.No
                     Tab clicked = tabs.get(position);
                     if (clicked == null) return;
                     if (composeMenuAnchor == null) {
-                        composeMenuAnchor = new TabView(getContext());
+                        composeMenuAnchor = new TabView(getContext()) {
+                            @Override
+                            public void draw(@NonNull Canvas canvas) {
+                            }
+
+                            @Override
+                            protected void onDraw(@NonNull Canvas canvas) {
+                            }
+                        };
+                        composeMenuAnchor.setBackground(null);
+                        composeMenuAnchor.setAlpha(0f);
+                        composeMenuAnchor.setWillNotDraw(true);
                         composeMenuAnchor.setVisibility(View.INVISIBLE);
                         composeMenuAnchor.setClickable(false);
                         composeMenuAnchor.setFocusable(false);
                         composeMenuAnchor.setTab(clicked, position);
                         addView(composeMenuAnchor, LayoutHelper.createFrame(0, 0, Gravity.LEFT | Gravity.TOP));
                     } else {
+                        composeMenuAnchor.setBackground(null);
+                        composeMenuAnchor.setAlpha(0f);
                         composeMenuAnchor.setTab(clicked, position);
                     }
                     if (windowBounds != null && windowBounds.length >= 4 && windowBounds[2] > 0 && windowBounds[3] > 0) {

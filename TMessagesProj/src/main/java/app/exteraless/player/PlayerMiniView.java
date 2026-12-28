@@ -153,6 +153,8 @@ public class PlayerMiniView extends FrameLayout implements NotificationCenter.No
 
     public void invalidateGlass() {
         if (cardGlassDrawable != null) {
+            cardGlassDrawable.setRadius(cardPillRadiusPx());
+            cardGlassDrawable.updateColors();
             cardGlassDrawable.invalidateDisplayList();
             cardGlassDrawable.invalidateSelf();
         }
@@ -735,13 +737,18 @@ public class PlayerMiniView extends FrameLayout implements NotificationCenter.No
             }
         }
 
-        cardBg.setCornerRadius(baseRadius + (compactSize / 2f - baseRadius) * progress);
+        float morphedRadius = baseRadius + (compactSize / 2f - baseRadius) * progress;
+        cardBg.setCornerRadius(morphedRadius);
+        if (cardGlassDrawable != null && isNativeGlassActive()) {
+            cardGlassDrawable.setRadius(morphedRadius);
+        }
         card.setContentDescription(progress >= 0.8f && playButton != null
                 ? playButton.getContentDescription()
                 : getString(R.string.OEPlayerOpen));
 
         if (composeMiniPillBackdrop != null) {
             composeMiniPillBackdrop.setMorphProgress(progress);
+            composeMiniPillBackdrop.invalidateBackdrop();
         }
         syncComposeMiniGlass();
         card.invalidateOutline();

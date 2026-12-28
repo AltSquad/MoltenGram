@@ -43,6 +43,7 @@ import xyz.nextalone.nagram.NaConfig;
 public class MonetHelper {
     public static final String PREFS_NAME = "molten_monet_prefs";
     public static final String KEY_CUSTOM_SEED = "monet_custom_seed";
+    public static final String KEY_CUSTOM_SEED_RESET_V1 = "monet_custom_seed_reset_v1";
     public static final String KEY_TRUE_AMOLED = "monet_true_amoled";
 
     private static volatile Integer cachedCustomSeed;
@@ -373,11 +374,19 @@ public class MonetHelper {
         if (context != null) {
             try {
                 SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-                seed = prefs.getInt(KEY_CUSTOM_SEED, 0);
+                if (!prefs.getBoolean(KEY_CUSTOM_SEED_RESET_V1, false)) {
+                    prefs.edit()
+                            .putInt(KEY_CUSTOM_SEED, 0)
+                            .putBoolean(KEY_CUSTOM_SEED_RESET_V1, true)
+                            .apply();
+                    seed = 0;
+                } else {
+                    seed = prefs.getInt(KEY_CUSTOM_SEED, 0);
+                }
+                cachedCustomSeed = seed;
             } catch (Throwable ignore) {
             }
         }
-        cachedCustomSeed = seed;
         return seed;
     }
 
@@ -394,6 +403,7 @@ public class MonetHelper {
                 context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                         .edit()
                         .putInt(KEY_CUSTOM_SEED, normalized)
+                        .putBoolean(KEY_CUSTOM_SEED_RESET_V1, true)
                         .apply();
             } catch (Throwable ignore) {
             }

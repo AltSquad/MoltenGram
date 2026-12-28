@@ -159,13 +159,10 @@ public class PlayerStyleEditor extends LinearLayout {
         for (int i = 0; i < paletteValues.length; i++) {
             final int paletteVal = paletteValues[i];
             Chip chip = new Chip(context, getString(paletteLabels[i]),
-                    () -> AppearanceConfig.monetPaletteStyle() == paletteVal,
+                    () -> AppearanceConfig.playerPaletteStyle() == paletteVal,
                     ignored -> {
-                        if (AppearanceConfig.monetPaletteStyle() != paletteVal) {
-                            AppearanceConfig.monetPaletteStyle.setConfigInt(paletteVal);
-                            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                                tw.nekomimi.nekogram.helpers.MonetHelper.invalidateCache();
-                            }
+                        if (AppearanceConfig.playerPaletteStyle() != paletteVal) {
+                            AppearanceConfig.playerPaletteStyle.setConfigInt(paletteVal);
                             for (Chip c : paletteChipViews) {
                                 if (c != null) {
                                     c.refresh();

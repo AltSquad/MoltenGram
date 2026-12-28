@@ -58,58 +58,72 @@ public final class PlayerColors {
     }
 
     public static PlayerColors fromSeed(int seed, boolean dark) {
-        int palette = app.exteraless.appearance.AppearanceConfig.monetPaletteStyle();
+        int palette = app.exteraless.appearance.AppearanceConfig.playerPaletteStyle();
         boolean isAmoled = dark && app.exteraless.appearance.AppearanceConfig.isCurrentThemeAmoled();
-        if (palette == app.exteraless.appearance.AppearanceConfig.MONET_PALETTE_FOLLOW_THEME
-                && Build.VERSION.SDK_INT >= 31
-                && Theme.getActiveTheme() != null
-                && Theme.getActiveTheme().isMonet()
-                && app.exteraless.appearance.AppearanceConfig.playerColorStyle() == 1) {
-            String suffix = dark ? "_dark" : "_light";
-            Integer surf = MonetHelper.getColorOrNull("surface" + suffix);
-            Integer surfLow = MonetHelper.getColorOrNull("surface_container_low" + suffix);
-            Integer surfCont = MonetHelper.getColorOrNull("surface_container" + suffix);
-            Integer surfHigh = MonetHelper.getColorOrNull("surface_container_high" + suffix);
-            Integer onSurf = MonetHelper.getColorOrNull("on_surface" + suffix);
-            Integer onSurfVar = MonetHelper.getColorOrNull("on_surface_variant" + suffix);
-            Integer outVar = MonetHelper.getColorOrNull("outline_variant" + suffix);
-            Integer prim = MonetHelper.getColorOrNull("primary" + suffix);
-            Integer onPrim = MonetHelper.getColorOrNull("on_primary" + suffix);
-            Integer primCont = MonetHelper.getColorOrNull("primary_container" + suffix);
-            Integer onPrimCont = MonetHelper.getColorOrNull("on_primary_container" + suffix);
-            Integer secCont = MonetHelper.getColorOrNull("secondary_container" + suffix);
-            Integer onSecCont = MonetHelper.getColorOrNull("on_secondary_container" + suffix);
-            if (surf != null && prim != null && onSurf != null) {
-                int resolvedSurface = isAmoled ? 0xff000000 : surf;
-                int resolvedLow = isAmoled
-                        ? Hct.from(Hct.fromInt(surf | 0xff000000).getHue(), Math.min(8.0, Hct.fromInt(surf | 0xff000000).getChroma()), 6.0).toInt() | 0xff000000
-                        : (surfLow != null ? surfLow : surf);
-                int resolvedContainer = isAmoled
-                        ? Hct.from(Hct.fromInt(surf | 0xff000000).getHue(), Math.min(8.0, Hct.fromInt(surf | 0xff000000).getChroma()), 10.0).toInt() | 0xff000000
-                        : (surfCont != null ? surfCont : surf);
-                int resolvedHigh = isAmoled
-                        ? Hct.from(Hct.fromInt(surf | 0xff000000).getHue(), Math.min(10.0, Hct.fromInt(surf | 0xff000000).getChroma()), 15.0).toInt() | 0xff000000
-                        : (surfHigh != null ? surfHigh : surf);
-                return new PlayerColors(dark, new int[]{
-                        resolvedSurface,
-                        resolvedLow,
-                        resolvedContainer,
-                        resolvedHigh,
-                        onSurf,
-                        onSurfVar != null ? onSurfVar : onSurf,
-                        outVar != null ? outVar : onSurf,
-                        prim,
-                        onPrim != null ? onPrim : resolvedSurface,
-                        primCont != null ? primCont : prim,
-                        onPrimCont != null ? onPrimCont : onSurf,
-                        secCont != null ? secCont : (primCont != null ? primCont : resolvedSurface),
-                        onSecCont != null ? onSecCont : onSurf
-                });
+        boolean followTheme = palette == app.exteraless.appearance.AppearanceConfig.MONET_PALETTE_FOLLOW_THEME
+                && app.exteraless.appearance.AppearanceConfig.playerColorStyle() == 1;
+        if (followTheme) {
+            Theme.ThemeInfo activeTheme = Theme.getActiveTheme();
+            if (Build.VERSION.SDK_INT >= 31 && activeTheme != null && activeTheme.isMonet()) {
+                String suffix = dark ? "_dark" : "_light";
+                Integer surf = MonetHelper.getColorOrNull("surface" + suffix);
+                Integer surfLow = MonetHelper.getColorOrNull("surface_container_low" + suffix);
+                Integer surfCont = MonetHelper.getColorOrNull("surface_container" + suffix);
+                Integer surfHigh = MonetHelper.getColorOrNull("surface_container_high" + suffix);
+                Integer onSurf = MonetHelper.getColorOrNull("on_surface" + suffix);
+                Integer onSurfVar = MonetHelper.getColorOrNull("on_surface_variant" + suffix);
+                Integer outVar = MonetHelper.getColorOrNull("outline_variant" + suffix);
+                Integer prim = MonetHelper.getColorOrNull("primary" + suffix);
+                Integer onPrim = MonetHelper.getColorOrNull("on_primary" + suffix);
+                Integer primCont = MonetHelper.getColorOrNull("primary_container" + suffix);
+                Integer onPrimCont = MonetHelper.getColorOrNull("on_primary_container" + suffix);
+                Integer secCont = MonetHelper.getColorOrNull("secondary_container" + suffix);
+                Integer onSecCont = MonetHelper.getColorOrNull("on_secondary_container" + suffix);
+                if (surf != null && prim != null && onSurf != null) {
+                    int resolvedSurface = isAmoled ? 0xff000000 : surf;
+                    int resolvedLow = isAmoled
+                            ? Hct.from(Hct.fromInt(surf | 0xff000000).getHue(), Math.min(8.0, Hct.fromInt(surf | 0xff000000).getChroma()), 6.0).toInt() | 0xff000000
+                            : (surfLow != null ? surfLow : surf);
+                    int resolvedContainer = isAmoled
+                            ? Hct.from(Hct.fromInt(surf | 0xff000000).getHue(), Math.min(8.0, Hct.fromInt(surf | 0xff000000).getChroma()), 10.0).toInt() | 0xff000000
+                            : (surfCont != null ? surfCont : surf);
+                    int resolvedHigh = isAmoled
+                            ? Hct.from(Hct.fromInt(surf | 0xff000000).getHue(), Math.min(10.0, Hct.fromInt(surf | 0xff000000).getChroma()), 15.0).toInt() | 0xff000000
+                            : (surfHigh != null ? surfHigh : surf);
+                    return new PlayerColors(dark, new int[]{
+                            resolvedSurface,
+                            resolvedLow,
+                            resolvedContainer,
+                            resolvedHigh,
+                            onSurf,
+                            onSurfVar != null ? onSurfVar : onSurf,
+                            outVar != null ? outVar : onSurf,
+                            prim,
+                            onPrim != null ? onPrim : resolvedSurface,
+                            primCont != null ? primCont : prim,
+                            onPrimCont != null ? onPrimCont : onSurf,
+                            secCont != null ? secCont : (primCont != null ? primCont : resolvedSurface),
+                            onSecCont != null ? onSecCont : onSurf
+                    });
+                }
+            }
+            if (dark == Theme.isCurrentThemeDark()) {
+                return fromActiveTheme(seed, dark, isAmoled);
             }
         }
-        int effectivePalette = palette == app.exteraless.appearance.AppearanceConfig.MONET_PALETTE_FOLLOW_THEME
-                ? app.exteraless.appearance.AppearanceConfig.MONET_PALETTE_EXPRESSIVE
-                : palette;
+        int effectivePalette;
+        if (palette == app.exteraless.appearance.AppearanceConfig.MONET_PALETTE_FOLLOW_THEME) {
+            if (followTheme) {
+                int globalPalette = app.exteraless.appearance.AppearanceConfig.monetPaletteStyle();
+                effectivePalette = globalPalette == app.exteraless.appearance.AppearanceConfig.MONET_PALETTE_FOLLOW_THEME
+                        ? app.exteraless.appearance.AppearanceConfig.MONET_PALETTE_TONAL_SPOT
+                        : globalPalette;
+            } else {
+                effectivePalette = app.exteraless.appearance.AppearanceConfig.MONET_PALETTE_EXPRESSIVE;
+            }
+        } else {
+            effectivePalette = palette;
+        }
         DynamicScheme s = app.exteraless.appearance.AppearanceConfig.createDynamicScheme(
                 effectivePalette, Hct.fromInt(seed | 0xff000000), dark, 0.0);
         // Use monotonic HCT tonal elevation directly from DynamicScheme (no sRGB blendARGB distortion)
@@ -123,6 +137,60 @@ public final class PlayerColors {
                 s.getOnSurface(), s.getOnSurfaceVariant(), s.getOutlineVariant(),
                 s.getPrimary(), s.getOnPrimary(), s.getPrimaryContainer(), s.getOnPrimaryContainer(),
                 s.getSecondaryContainer(), s.getOnSecondaryContainer()
+        });
+    }
+
+    private static PlayerColors fromActiveTheme(int seed, boolean dark, boolean isAmoled) {
+        int rawSurf = Theme.getColor(Theme.key_windowBackgroundWhite);
+        int surf = Color.alpha(rawSurf) != 0 ? (rawSurf | 0xff000000) : (dark ? 0xff1c1b1f : 0xfffef7ff);
+        int rawGray = Theme.getColor(Theme.key_windowBackgroundGray);
+        int gray = Color.alpha(rawGray) != 0 ? (rawGray | 0xff000000) : surf;
+        int rawOnSurf = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);
+        int onSurf = Color.alpha(rawOnSurf) != 0 ? (rawOnSurf | 0xff000000) : (dark ? 0xffffffff : 0xff1c1b1f);
+        int rawOnSurfVar = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText);
+        int onSurfVar = Color.alpha(rawOnSurfVar) != 0 ? (rawOnSurfVar | 0xff000000)
+                : ColorUtils.blendARGB(onSurf, surf, 0.35f);
+        int rawDivider = Theme.getColor(Theme.key_divider);
+        int outVar = Color.alpha(rawDivider) != 0 ? rawDivider
+                : ColorUtils.setAlphaComponent(onSurf, dark ? 0x2e : 0x22);
+        int rawPrim = Theme.getColor(Theme.key_featuredStickers_addButton);
+        int prim = Color.alpha(rawPrim) != 0 ? (rawPrim | 0xff000000)
+                : (Color.alpha(seed) != 0 ? (seed | 0xff000000) : 0xff4285f4);
+        int rawOnPrim = Theme.getColor(Theme.key_featuredStickers_buttonText);
+        int onPrim = (Color.alpha(rawOnPrim) != 0
+                && ColorUtils.calculateContrast(rawOnPrim | 0xff000000, prim) >= 4.5)
+                ? (rawOnPrim | 0xff000000)
+                : app.exteraless.appearance.AppearanceConfig.contrastOnAccent(prim);
+
+        int resolvedSurface = isAmoled ? 0xff000000 : surf;
+        Hct surfHct = Hct.fromInt(surf);
+        int resolvedLow = isAmoled
+                ? (Hct.from(surfHct.getHue(), Math.min(8.0, surfHct.getChroma()), 6.0).toInt() | 0xff000000)
+                : gray;
+        int resolvedContainer = isAmoled
+                ? (Hct.from(surfHct.getHue(), Math.min(8.0, surfHct.getChroma()), 10.0).toInt() | 0xff000000)
+                : ColorUtils.blendARGB(resolvedSurface, onSurf, dark ? 0.06f : 0.04f);
+        int resolvedHigh = isAmoled
+                ? (Hct.from(surfHct.getHue(), Math.min(10.0, surfHct.getChroma()), 15.0).toInt() | 0xff000000)
+                : ColorUtils.blendARGB(resolvedSurface, onSurf, dark ? 0.10f : 0.07f);
+        int primCont = ColorUtils.blendARGB(resolvedSurface, prim, dark ? 0.24f : 0.14f) | 0xff000000;
+        int onPrimCont = app.exteraless.appearance.AppearanceConfig.contrastOnAccent(primCont);
+        int secCont = ColorUtils.blendARGB(resolvedSurface, prim, dark ? 0.16f : 0.10f) | 0xff000000;
+        int onSecCont = app.exteraless.appearance.AppearanceConfig.contrastOnAccent(secCont);
+        return new PlayerColors(dark, new int[]{
+                resolvedSurface,
+                resolvedLow,
+                resolvedContainer,
+                resolvedHigh,
+                onSurf,
+                onSurfVar,
+                outVar,
+                prim,
+                onPrim,
+                primCont,
+                onPrimCont,
+                secCont,
+                onSecCont
         });
     }
 

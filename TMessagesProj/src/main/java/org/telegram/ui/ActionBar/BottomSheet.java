@@ -1431,6 +1431,9 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
             @Override
             protected void dispatchDraw(Canvas canvas) {
+                if (materialGlassSurface != null) {
+                    syncMaterialGlassSheet();
+                }
                 super.dispatchDraw(canvas);
                 mainContainerDispatchDraw(canvas);
             }
@@ -1824,8 +1827,73 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     }
 
     private final Rect solegramPanelPadding = new Rect();
+    private app.exteraless.glass.MaterialGlassSurfaceHost.SurfaceController materialGlassSurface;
+    private boolean materialGlassSurfaceAttached;
+    private View.OnLayoutChangeListener materialGlassLayoutListener;
+
+    private boolean isMaterialGlassSheetAllowed() {
+        return app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()
+                && app.exteraless.glass.LiquidGlassConfig.glassSheets
+                && !(this instanceof app.exteraless.player.PlayerSheet);
+    }
+
+    private void syncMaterialGlassSheet() {
+        if (materialGlassSurface == null || containerView == null) {
+            return;
+        }
+        materialGlassSurface.syncPositionToView(
+                containerView,
+                solegramPanelPadding.left,
+                solegramPanelPadding.top,
+                solegramPanelPadding.right,
+                0
+        );
+        materialGlassSurface.ensureAtBack();
+    }
+
+    private void releaseMaterialGlassSheet() {
+        if (materialGlassLayoutListener != null && containerView != null) {
+            containerView.removeOnLayoutChangeListener(materialGlassLayoutListener);
+            materialGlassLayoutListener = null;
+        }
+        if (materialGlassSurface != null) {
+            materialGlassSurface.detach();
+            materialGlassSurface = null;
+        }
+        if (materialGlassSurfaceAttached && shadowDrawable != null) {
+            shadowDrawable.setAlpha(255);
+        }
+        materialGlassSurfaceAttached = false;
+    }
 
     private void solegramAttachGlass() {
+        if (isMaterialGlassSheetAllowed() && container != null && containerView != null) {
+            if (materialGlassSurface == null) {
+                materialGlassSurface = app.exteraless.glass.MaterialGlassSurfaceHost.attachSheet(
+                        container,
+                        app.exteraless.glass.MaterialGlassSurfaceHost.resolveActivityBackdropRoot(),
+                        attached -> {
+                            materialGlassSurfaceAttached = attached;
+                            if (shadowDrawable != null) {
+                                shadowDrawable.setAlpha(attached ? 0 : 255);
+                            }
+                            if (attached) {
+                                syncMaterialGlassSheet();
+                            }
+                            if (containerView != null) {
+                                containerView.invalidate();
+                            }
+                        }
+                );
+            }
+            if (materialGlassLayoutListener == null) {
+                materialGlassLayoutListener = (v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> syncMaterialGlassSheet();
+                containerView.addOnLayoutChangeListener(materialGlassLayoutListener);
+            }
+            syncMaterialGlassSheet();
+        } else if (materialGlassSurface != null) {
+            releaseMaterialGlassSheet();
+        }
         if (!solegramGlass() || containerView == null) {
             return;
         }
@@ -1839,7 +1907,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 shadowDrawable = new app.exteraless.glass.SolegramLiveGlass.SheetDrawable(own, color,
                     app.exteraless.glass.SolegramGlass.menuAlpha(solegramIsDark()), resourcesProvider);
                 shadowDrawable.setBounds(own.getBounds());
-                shadowDrawable.setAlpha(own.getAlpha());
+                shadowDrawable.setAlpha(materialGlassSurfaceAttached ? 0 : own.getAlpha());
                 if (containerView.getBackground() == own) {
                     containerView.setBackground(shadowDrawable);
                 }
@@ -1847,6 +1915,9 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         }
         if (shadowDrawable instanceof app.exteraless.glass.SolegramLiveGlass.SheetDrawable) {
             ((app.exteraless.glass.SolegramLiveGlass.SheetDrawable) shadowDrawable).setOwner(containerView);
+            if (materialGlassSurfaceAttached) {
+                shadowDrawable.setAlpha(0);
+            }
         }
     }
 
@@ -2589,7 +2660,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     }
 
     protected void onContainerViewTranslation() {
-
+        syncMaterialGlassSheet();
     }
 
     @Override
@@ -2623,6 +2694,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     }
 
     public void dismissInternal() {
+        releaseMaterialGlassSheet();
         org.telegram.ui.Wallet.WalletPluginFreeze.leave(this);
         if (attachedFragment != null) {
             attachedFragment.removeSheet(this);

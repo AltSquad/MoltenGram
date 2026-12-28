@@ -628,12 +628,8 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
             };
             showSelector(getString(R.string.MonetPaletteHeader), options, which -> {
                 int paletteVal = which - 1;
-                AppearanceConfig.monetPaletteStyle.setConfigInt(paletteVal);
-                tw.nekomimi.nekogram.helpers.MonetHelper.invalidateCache();
-                Theme.ThemeInfo activeTheme = Theme.getActiveTheme();
-                if (activeTheme != null) {
-                    Theme.applyTheme(activeTheme, false, Theme.isCurrentThemeNight());
-                }
+                AppearanceConfig.playerPaletteStyle.setConfigInt(paletteVal);
+                PlayerMiniView.styleChanged();
                 refreshPlayerUi();
                 if (listAdapter != null) listAdapter.notifyItemChanged(monetPaletteRow);
             });
@@ -1420,7 +1416,7 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
                     String colorName = colorStyle == 1 ? getString(R.string.OEAppearancePlayerColorStyleTheme) : getString(R.string.OEAppearancePlayerColorStyleCover);
                     cell.setTextAndValue(getString(R.string.OEAppearancePlayerColorStyle), colorName, true);
                 } else if (position == monetPaletteRow) {
-                    int p = AppearanceConfig.monetPaletteStyle();
+                    int p = AppearanceConfig.playerPaletteStyle();
                     int resId;
                     switch (p) {
                         case AppearanceConfig.MONET_PALETTE_FOLLOW_THEME: resId = R.string.MonetPaletteFollowTheme; break;

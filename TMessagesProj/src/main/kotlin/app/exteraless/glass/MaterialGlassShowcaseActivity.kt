@@ -7,32 +7,63 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Mood
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -57,8 +88,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
@@ -66,6 +100,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -79,6 +115,7 @@ import dev.supergooey.materialglass.components.GlassButtonDefaults
 import dev.supergooey.materialglass.components.GlassButtonGroup
 import dev.supergooey.materialglass.components.GlassButtonSize
 import dev.supergooey.materialglass.components.GlassCheckbox
+import dev.supergooey.materialglass.components.GlassChipDefaults
 import dev.supergooey.materialglass.components.GlassFabMenu
 import dev.supergooey.materialglass.components.GlassFabMenuItem
 import dev.supergooey.materialglass.components.GlassFabSize
@@ -90,11 +127,13 @@ import dev.supergooey.materialglass.components.GlassInputChip
 import dev.supergooey.materialglass.components.GlassMediaControls
 import dev.supergooey.materialglass.components.GlassMediaControlsDefaults
 import dev.supergooey.materialglass.components.GlassMenu
+import dev.supergooey.materialglass.components.GlassMenuDefaults
 import dev.supergooey.materialglass.components.GlassMenuItem
 import dev.supergooey.materialglass.components.GlassRadioButton
 import dev.supergooey.materialglass.components.GlassRadioGroup
 import dev.supergooey.materialglass.components.GlassRangeSlider
 import dev.supergooey.materialglass.components.GlassSearchBar
+import dev.supergooey.materialglass.components.GlassSearchBarDefaults
 import dev.supergooey.materialglass.components.GlassSegmentedControl
 import dev.supergooey.materialglass.components.GlassSlider
 import dev.supergooey.materialglass.components.GlassSnackbar
@@ -103,6 +142,7 @@ import dev.supergooey.materialglass.components.GlassSplitButtonDefaults
 import dev.supergooey.materialglass.components.GlassStepper
 import dev.supergooey.materialglass.components.GlassSwitch
 import dev.supergooey.materialglass.components.GlassToolbarItem
+import dev.supergooey.materialglass.glass.GlassCorners
 import dev.supergooey.materialglass.glass.GlassScope
 import org.telegram.ui.ActionBar.Theme
 
@@ -143,7 +183,7 @@ private val ShowcaseSeeds: List<Color?> = listOf(
     Color(0xFF7E57C2),
 )
 
-private val LineupTabs = listOf("Pieces", "Controls")
+private val LineupTabs = listOf("Pieces", "Controls", "MoltenGram")
 private val GroupLabels = listOf("Day", "Week", "Month")
 
 @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
@@ -315,6 +355,17 @@ private fun ShowcaseContent(
                 ShowcaseControlLineup(
                     onNextSeed = onNextSeed,
                     modifier = Modifier.padding(top = statusBarHeight + topGap, bottom = navBarHeight),
+                )
+                return@Box
+            }
+
+            if (tab == 2) {
+                ShowcaseMoltenGramLineup(
+                    dark = dark,
+                    onNextSeed = onNextSeed,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = statusBarHeight + topGap, bottom = navBarHeight),
                 )
                 return@Box
             }
@@ -535,6 +586,773 @@ private fun GlassScope.ShowcaseControlLineup(
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
         )
     }
+}
+
+@Composable
+private fun ShowcaseMoltenGramLineup(
+    dark: Boolean,
+    onNextSeed: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val version = rememberGlassConfigVersion()
+    val scheme = MaterialTheme.colorScheme
+    val scrollState = rememberScrollState()
+
+    val surfaceAppearance = remember(version) { currentGlassAppearance(56.dp) }
+    val buttonAppearance = remember(version) { currentGlassAppearance(40.dp) }
+    val chipAppearance = remember(version) { currentGlassAppearance(32.dp) }
+    val mediaAppearance = remember(version) { currentGlassAppearance(GlassMediaControlsDefaults.Height) }
+    val toolbarAppearance = remember(version) { currentGlassAppearance(GlassFloatingToolbarDefaults.PillHeight) }
+    val tintAlpha = remember(version) { currentGlassTintAlpha(0.75f) }
+    val surfaceTintAlpha = remember(version) { currentGlassTintAlpha(0.80f) }
+    val neutralTint = currentGlassNeutralSurfaceTint(dark, scheme).copy(alpha = surfaceTintAlpha)
+    val accentTint = currentGlassSurfaceTint(dark, scheme).copy(alpha = tintAlpha)
+
+    var searching by remember { mutableStateOf(false) }
+    val query = rememberTextFieldState()
+    var selectedFolder by remember { mutableIntStateOf(0) }
+    var miniPlaying by remember { mutableStateOf(true) }
+    var playerPlaying by remember { mutableStateOf(false) }
+    var seekPos by remember { mutableFloatStateOf(0.38f) }
+    var playerLiked by remember { mutableStateOf(true) }
+    var lyricsOn by remember { mutableStateOf(false) }
+    var queueOn by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var activeNavTab by remember { mutableIntStateOf(0) }
+    var fabExpanded by remember { mutableStateOf(false) }
+    var switchOn by remember { mutableStateOf(true) }
+    var checkboxOn by remember { mutableStateOf(true) }
+    var radioOn by remember { mutableStateOf(true) }
+    var sliderValue by remember { mutableFloatStateOf(0.55f) }
+    var segIndex by remember { mutableIntStateOf(0) }
+    var snackbarVisible by remember { mutableStateOf(false) }
+
+    val folders = remember {
+        listOf(
+            "All" to 12,
+            "Unread" to 5,
+            "Work" to 3,
+            "Music" to 0,
+            "Channels" to 8,
+        )
+    }
+
+    Box(modifier = modifier.clipToBounds()) {
+        GlassScope(
+            modifier = Modifier.fillMaxSize(),
+            appearance = surfaceAppearance,
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                ShowcaseDotGrid()
+                ShowcaseDemoBackdropStrips(dark = dark)
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(scrollState)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                ) {
+                    // 1. Header Action Buttons + Chat Search Bar
+                    DemoSectionLabel("Header Actions & Search")
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            GlassIconButton(
+                                onClick = {},
+                                size = GlassButtonSize.Small,
+                                containerColor = currentGlassNeutralSurfaceTint(dark, scheme),
+                                contentColor = currentGlassNeutralContentColor(dark, scheme, currentGlassNeutralSurfaceTint(dark, scheme)),
+                                tintAlpha = tintAlpha,
+                                appearance = buttonAppearance,
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            }
+                            Text(
+                                text = "MoltenGram Chats",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                GlassIconButton(
+                                    onClick = { searching = !searching },
+                                    size = GlassButtonSize.Small,
+                                    containerColor = currentGlassNeutralSurfaceTint(dark, scheme),
+                                    contentColor = currentGlassNeutralContentColor(dark, scheme, currentGlassNeutralSurfaceTint(dark, scheme)),
+                                    tintAlpha = tintAlpha,
+                                    appearance = buttonAppearance,
+                                ) {
+                                    Icon(Icons.Filled.Search, contentDescription = "Search")
+                                }
+                                GlassIconButton(
+                                    onClick = onNextSeed,
+                                    size = GlassButtonSize.Small,
+                                    containerColor = currentGlassNeutralSurfaceTint(dark, scheme),
+                                    contentColor = currentGlassNeutralContentColor(dark, scheme, currentGlassNeutralSurfaceTint(dark, scheme)),
+                                    tintAlpha = tintAlpha,
+                                    appearance = buttonAppearance,
+                                ) {
+                                    Icon(Icons.Filled.MoreVert, contentDescription = "More")
+                                }
+                            }
+                        }
+                        GlassSearchBar(
+                            expanded = searching,
+                            onExpandedChange = { searching = it },
+                            state = query,
+                            openDescription = "Search chats",
+                            closeDescription = "Close search",
+                            placeholder = "Search messages, channels...",
+                            anchor = Alignment.Start,
+                            colors = GlassSearchBarDefaults.colors(
+                                containerColor = currentGlassNeutralSurfaceTint(dark, scheme),
+                                contentColor = scheme.onSurface,
+                                placeholderColor = scheme.onSurfaceVariant,
+                                cursorColor = scheme.primary,
+                                closeContainerColor = scheme.primary,
+                                closeContentColor = scheme.onPrimary,
+                            ),
+                            appearance = surfaceAppearance,
+                            tintAlpha = tintAlpha,
+                        ) {
+                            Icon(Icons.Filled.Search, contentDescription = null)
+                        }
+                    }
+
+                    // 2. MD3 Folder Chips row with unread GlassBadge
+                    DemoSectionLabel("MD3 Folder Chips")
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        folders.forEachIndexed { index, (label, unread) ->
+                            val chipBg = currentGlassNeutralSurfaceTint(dark, scheme)
+                            val chipColors = GlassChipDefaults.colors(
+                                containerColor = chipBg,
+                                contentColor = scheme.onSurface,
+                                selectedContainerColor = scheme.primary,
+                                selectedContentColor = scheme.onPrimary,
+                            )
+                            if (unread > 0) {
+                                BadgedBox(badge = { GlassBadge(count = unread) }) {
+                                    GlassFilterChip(
+                                        selected = selectedFolder == index,
+                                        onSelectedChange = { selectedFolder = index },
+                                        colors = chipColors,
+                                        appearance = chipAppearance,
+                                        tintAlpha = tintAlpha,
+                                    ) {
+                                        Text(label)
+                                    }
+                                }
+                            } else {
+                                GlassFilterChip(
+                                    selected = selectedFolder == index,
+                                    onSelectedChange = { selectedFolder = index },
+                                    colors = chipColors,
+                                    appearance = chipAppearance,
+                                    tintAlpha = tintAlpha,
+                                ) {
+                                    Text(label)
+                                }
+                            }
+                        }
+                    }
+
+                    // 3. Mini-Player glass pill
+                    DemoSectionLabel("Mini-Player")
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .glass(
+                                corners = GlassCorners(32.dp),
+                                tint = neutralTint,
+                                appearance = surfaceAppearance,
+                            )
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(scheme.primary, scheme.tertiary, Color(0xFFFF7043)),
+                                    ),
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Filled.MusicNote,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Midnight Refraction",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "Molten Audio Session",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = scheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        GlassIconButton(
+                            onClick = { miniPlaying = !miniPlaying },
+                            size = GlassButtonSize.Small,
+                            containerColor = scheme.primary,
+                            contentColor = scheme.onPrimary,
+                            tintAlpha = tintAlpha,
+                            appearance = buttonAppearance,
+                        ) {
+                            Icon(
+                                if (miniPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                contentDescription = if (miniPlaying) "Pause" else "Play",
+                            )
+                        }
+                        GlassIconButton(
+                            onClick = {},
+                            size = GlassButtonSize.Small,
+                            containerColor = currentGlassNeutralSurfaceTint(dark, scheme),
+                            contentColor = scheme.onSurface,
+                            tintAlpha = tintAlpha,
+                            appearance = buttonAppearance,
+                        ) {
+                            Icon(Icons.Filled.SkipNext, contentDescription = "Next")
+                        }
+                        GlassIconButton(
+                            onClick = { miniPlaying = false },
+                            size = GlassButtonSize.Small,
+                            containerColor = currentGlassNeutralSurfaceTint(dark, scheme),
+                            contentColor = scheme.onSurface,
+                            tintAlpha = tintAlpha,
+                            appearance = buttonAppearance,
+                        ) {
+                            Icon(Icons.Filled.Close, contentDescription = "Close")
+                        }
+                    }
+
+                    // 4. Full Media Player over Cover Art
+                    DemoSectionLabel("Full Media Player")
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(28.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    colors = listOf(
+                                        Color(0xFF1A237E),
+                                        Color(0xFF6A1B9A),
+                                        Color(0xFFD81B60),
+                                        Color(0xFFFF7043),
+                                    ),
+                                ),
+                            )
+                            .padding(16.dp),
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                GlassIconButton(
+                                    onClick = {},
+                                    size = GlassButtonSize.Small,
+                                    containerColor = Color.White.copy(alpha = 0.28f),
+                                    contentColor = Color.White,
+                                    tintAlpha = tintAlpha,
+                                    appearance = buttonAppearance,
+                                ) {
+                                    Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Collapse")
+                                }
+                                Text(
+                                    text = "Now Playing",
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                                GlassIconButton(
+                                    onClick = {},
+                                    size = GlassButtonSize.Small,
+                                    containerColor = Color.White.copy(alpha = 0.28f),
+                                    contentColor = Color.White,
+                                    tintAlpha = tintAlpha,
+                                    appearance = buttonAppearance,
+                                ) {
+                                    Icon(Icons.Filled.MoreVert, contentDescription = "Player menu")
+                                }
+                            }
+
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = "Prismatic Waves",
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = "Liquid Glass Soundtrack",
+                                    color = Color.White.copy(alpha = 0.80f),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
+
+                            GlassSlider(
+                                value = seekPos,
+                                onValueChange = { seekPos = it },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+
+                            GlassMediaControls(
+                                playing = playerPlaying,
+                                onPlayingChange = { playerPlaying = it },
+                                onReplay = { seekPos = (seekPos - 0.1f).coerceAtLeast(0f) },
+                                onForward = { seekPos = (seekPos + 0.1f).coerceAtMost(1f) },
+                                colors = GlassMediaControlsDefaults.colors(
+                                    sideContainerColor = Color.White.copy(alpha = 0.28f),
+                                    sideContentColor = Color.White,
+                                    pausedContainerColor = Color.White.copy(alpha = 0.34f),
+                                    pausedContentColor = Color.White,
+                                    playingContainerColor = scheme.primary,
+                                    playingContentColor = scheme.onPrimary,
+                                ),
+                                appearance = mediaAppearance,
+                                tintAlpha = tintAlpha,
+                                replayIcon = Icons.Filled.SkipPrevious,
+                                forwardIcon = Icons.Filled.SkipNext,
+                                alwaysShowSides = true,
+                                scale = 0.82f,
+                            )
+
+                            val playerActionChecks = listOf(playerLiked, lyricsOn, queueOn, false)
+                            GlassButtonGroup(
+                                checked = playerActionChecks,
+                                onCheckedChange = { index, _ ->
+                                    when (index) {
+                                        0 -> playerLiked = !playerLiked
+                                        1 -> lyricsOn = !lyricsOn
+                                        2 -> queueOn = !queueOn
+                                    }
+                                },
+                                role = Role.Checkbox,
+                                size = GlassButtonSize.Small,
+                                tintAlpha = tintAlpha,
+                                appearance = buttonAppearance,
+                            ) { index ->
+                                when (index) {
+                                    0 -> Icon(Icons.Filled.Favorite, contentDescription = "Like")
+                                    1 -> Icon(Icons.Filled.Subtitles, contentDescription = "Lyrics")
+                                    2 -> Icon(Icons.Filled.QueueMusic, contentDescription = "Queue")
+                                    else -> Icon(Icons.Filled.Share, contentDescription = "Share")
+                                }
+                            }
+                        }
+                    }
+
+                    // 5. Chat Composer pill + Incoming/Outgoing Glass Message Bubbles
+                    DemoSectionLabel("Glass Messages & Composer")
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.Start)
+                                .widthIn(max = 270.dp)
+                                .glass(
+                                    corners = GlassCorners(20.dp, 20.dp, 20.dp, 6.dp),
+                                    tint = neutralTint,
+                                    appearance = surfaceAppearance,
+                                )
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "Incoming bubble refracts live strips cleanly at 120 FPS.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                Text(
+                                    text = "10:42",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = scheme.onSurfaceVariant,
+                                    modifier = Modifier.align(Alignment.End),
+                                )
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.End)
+                                .widthIn(max = 270.dp)
+                                .glass(
+                                    corners = GlassCorners(20.dp, 20.dp, 6.dp, 20.dp),
+                                    tint = accentTint,
+                                    appearance = surfaceAppearance,
+                                )
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "Outgoing bubble matches MaterialGlass clarity and rim tokens.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = currentGlassSurfaceContentColor(scheme, accentTint),
+                                )
+                                Row(
+                                    modifier = Modifier.align(Alignment.End),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(
+                                        text = "10:43",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = currentGlassSurfaceContentColor(scheme, accentTint).copy(alpha = 0.78f),
+                                    )
+                                    Icon(
+                                        Icons.Filled.DoneAll,
+                                        contentDescription = null,
+                                        tint = currentGlassSurfaceContentColor(scheme, accentTint).copy(alpha = 0.78f),
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .glass(
+                                    corners = GlassCorners(26.dp),
+                                    tint = neutralTint,
+                                    appearance = surfaceAppearance,
+                                )
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(Icons.Filled.Mood, contentDescription = null, tint = scheme.onSurfaceVariant)
+                            Text(
+                                text = "Message",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = scheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Icon(Icons.Filled.AttachFile, contentDescription = null, tint = scheme.onSurfaceVariant)
+                            Icon(Icons.Filled.Mic, contentDescription = null, tint = scheme.onSurfaceVariant)
+                            GlassIconButton(
+                                onClick = { snackbarVisible = true },
+                                size = GlassButtonSize.Small,
+                                containerColor = scheme.primary,
+                                contentColor = scheme.onPrimary,
+                                tintAlpha = tintAlpha,
+                                appearance = buttonAppearance,
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send")
+                            }
+                        }
+                    }
+
+                    // 6. Popup Menu, Glass Dialog card & Glass Bottom Sheet preview
+                    DemoSectionLabel("Menu, Dialog & Bottom Sheet")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .glass(
+                                    corners = GlassCorners(20.dp),
+                                    tint = neutralTint,
+                                    appearance = surfaceAppearance,
+                                )
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text("Popup Menu (20dp)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                            Text("Reply", style = MaterialTheme.typography.bodyMedium)
+                            Text("Forward", style = MaterialTheme.typography.bodyMedium)
+                            Text("Pin message", style = MaterialTheme.typography.bodyMedium)
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        GlassMenu(
+                            expanded = menuOpen,
+                            onExpandedChange = { menuOpen = it },
+                            items = listOf(
+                                GlassMenuItem("Reply", {}),
+                                GlassMenuItem("Theme color", onNextSeed),
+                                GlassMenuItem("Show snackbar", { snackbarVisible = true }),
+                            ),
+                            contentDescription = "Open menu",
+                            appearance = GlassMenuDefaults.Appearance,
+                            buttonTintAlpha = tintAlpha,
+                            panelTintAlpha = surfaceTintAlpha,
+                        ) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = null)
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .glass(
+                                corners = GlassCorners(28.dp),
+                                tint = neutralTint,
+                                appearance = surfaceAppearance,
+                            )
+                            .padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            text = "Glass Dialog (28dp)",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = "Apply MaterialGlass clarity, refraction, and rim styling across floating alerts.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = scheme.onSurfaceVariant,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            GlassButton(
+                                onClick = {},
+                                size = GlassButtonSize.Small,
+                                tintAlpha = tintAlpha,
+                                appearance = buttonAppearance,
+                            ) {
+                                Text("Cancel")
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            GlassButton(
+                                onClick = { snackbarVisible = true },
+                                size = GlassButtonSize.Small,
+                                colors = GlassButtonDefaults.accentColors(),
+                                tintAlpha = tintAlpha,
+                                appearance = buttonAppearance,
+                            ) {
+                                Text("OK")
+                            }
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .glass(
+                                corners = GlassCorners(28.dp, 28.dp, 0.dp, 0.dp),
+                                tint = neutralTint,
+                                appearance = surfaceAppearance,
+                            )
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .size(width = 36.dp, height = 4.dp)
+                                .clip(CircleShape)
+                                .background(scheme.onSurfaceVariant.copy(alpha = 0.4f)),
+                        )
+                        Text(
+                            text = "Glass Bottom Sheet (28/28/0/0dp)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = "Bottom panels use top-rounded glass corners and keep PlayerSheet excluded.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant,
+                        )
+                    }
+
+                    // 7. Bottom Tab Bar + FAB Speed-Dial
+                    DemoSectionLabel("Bottom Tab Bar & FAB Speed-Dial")
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(250.dp),
+                    ) {
+                        GlassHorizontalFloatingToolbar(
+                            showFab = false,
+                            onFabClick = {},
+                            appearance = toolbarAppearance,
+                            tintAlpha = tintAlpha,
+                            modifier = Modifier.align(Alignment.BottomStart),
+                        ) {
+                            val navItems = listOf(
+                                Triple(Icons.Filled.ChatBubble, "Chats", 4),
+                                Triple(Icons.Filled.Contacts, "Contacts", 0),
+                                Triple(Icons.Filled.Settings, "Settings", 0),
+                                Triple(Icons.Filled.Person, "Profile", 1),
+                            )
+                            navItems.forEachIndexed { index, (icon, label, badgeCount) ->
+                                GlassToolbarItem(
+                                    selected = activeNavTab == index,
+                                    onClick = { activeNavTab = index },
+                                ) {
+                                    if (badgeCount > 0) {
+                                        BadgedBox(badge = { GlassBadge(count = badgeCount) }) {
+                                            Icon(icon, contentDescription = label)
+                                        }
+                                    } else {
+                                        Icon(icon, contentDescription = label)
+                                    }
+                                }
+                            }
+                        }
+
+                        GlassFabMenu(
+                            expanded = fabExpanded,
+                            fabSize = GlassFabSize.Baseline,
+                            onExpandedChange = { fabExpanded = it },
+                            tintAlpha = tintAlpha,
+                            appearance = surfaceAppearance,
+                            modifier = Modifier.align(Alignment.BottomEnd),
+                        ) {
+                            GlassFabMenuItem(
+                                onClick = { fabExpanded = false },
+                                icon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                                text = { Text("New Message") },
+                            )
+                            GlassFabMenuItem(
+                                onClick = { fabExpanded = false },
+                                icon = { Icon(Icons.Filled.Group, contentDescription = null) },
+                                text = { Text("New Group") },
+                            )
+                            GlassFabMenuItem(
+                                onClick = { fabExpanded = false },
+                                icon = { Icon(Icons.Filled.Campaign, contentDescription = null) },
+                                text = { Text("New Channel") },
+                            )
+                            GlassFabMenuItem(
+                                onClick = { fabExpanded = false },
+                                icon = { Icon(Icons.Filled.Bookmark, contentDescription = null) },
+                                text = { Text("Saved") },
+                            )
+                        }
+                    }
+
+                    // 8. Inline Controls & Snackbar
+                    DemoSectionLabel("Inline Controls & Snackbar")
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(24.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            GlassSwitch(checked = switchOn, onCheckedChange = { switchOn = it })
+                            GlassCheckbox(checked = checkboxOn, onCheckedChange = { checkboxOn = it })
+                            GlassRadioButton(selected = radioOn, onClick = { radioOn = !radioOn })
+                        }
+                        GlassSlider(
+                            value = sliderValue,
+                            onValueChange = { sliderValue = it },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        GlassSegmentedControl(
+                            selectedIndex = segIndex,
+                            onSelect = { segIndex = it },
+                            count = GroupLabels.size,
+                        ) {
+                            Text(GroupLabels[it])
+                        }
+                        GlassButton(
+                            onClick = { snackbarVisible = !snackbarVisible },
+                            size = GlassButtonSize.Small,
+                            colors = GlassButtonDefaults.accentColors(),
+                            tintAlpha = tintAlpha,
+                            appearance = buttonAppearance,
+                        ) {
+                            Text(if (snackbarVisible) "Hide Snackbar" else "Trigger Snackbar")
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(72.dp))
+                }
+
+                GlassSnackbar(
+                    visible = snackbarVisible,
+                    message = "MaterialGlass preview updated",
+                    onDismiss = { snackbarVisible = false },
+                    actionLabel = "Done",
+                    onAction = { snackbarVisible = false },
+                    tintAlpha = surfaceTintAlpha,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DemoSectionLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 4.dp),
+    )
+}
+
+@Composable
+private fun ShowcaseDemoBackdropStrips(dark: Boolean) {
+    val primary = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
+    val tertiary = MaterialTheme.colorScheme.tertiary
+    val alpha = if (dark) 0.24f else 0.18f
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .drawBehind {
+                val stripH = size.height / 7f
+                val colors = listOf(
+                    primary.copy(alpha = alpha),
+                    Color(0xFF00B8D4).copy(alpha = alpha),
+                    tertiary.copy(alpha = alpha),
+                    Color(0xFFFF7043).copy(alpha = alpha),
+                    secondary.copy(alpha = alpha),
+                    Color(0xFFE91E63).copy(alpha = alpha),
+                    Color(0xFF7E57C2).copy(alpha = alpha),
+                )
+                colors.forEachIndexed { i, c ->
+                    drawRect(
+                        color = c,
+                        topLeft = Offset(0f, i * stripH),
+                        size = androidx.compose.ui.geometry.Size(size.width, stripH * 0.62f),
+                    )
+                }
+            },
+    )
 }
 
 @Composable

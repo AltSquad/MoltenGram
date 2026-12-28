@@ -18,6 +18,7 @@ import android.os.Build;
 import android.util.LruCache;
 
 import androidx.annotation.Nullable;
+import androidx.core.graphics.ColorUtils;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
@@ -74,7 +75,8 @@ public final class GlassBubbleRenderer {
             int containerW,
             int containerH
     ) {
-        boolean liquid = LiquidGlassConfig.isLiquidGlassEnabled() && LiquidGlassConfig.glassMessages;
+        boolean liquid = (LiquidGlassConfig.isLiquidGlassEnabled() || LiquidGlassConfig.isMaterialGlassComposeEnabled())
+                && LiquidGlassConfig.glassMessages;
         return resolveWallpaperSnapshot(resourcesProvider, bitmapSource, containerW, containerH, liquid);
     }
 
@@ -93,14 +95,17 @@ public final class GlassBubbleRenderer {
         int cW = containerW > 0 ? containerW : (AndroidUtilities.displaySize.x > 0 ? AndroidUtilities.displaySize.x : 1080);
         int cH = containerH > 0 ? containerH : (AndroidUtilities.displaySize.y > 0 ? AndroidUtilities.displaySize.y : 1920);
 
+        boolean composeParity = LiquidGlassConfig.isMaterialGlassComposeEnabled() && LiquidGlassConfig.glassMessages;
         float blurScale = SolegramGlass.blurScale();
-        int blurRadius = liquidGlassOn
-                ? Math.max(0, Math.min(8, Math.round(4f * blurScale)))
-                : Math.max(3, Math.min(26, Math.round(16f * blurScale)));
+        int blurRadius = composeParity
+                ? Math.max(0, Math.min(14, Math.round(LiquidGlassConfig.materialGlassBlurDp())))
+                : (liquidGlassOn
+                        ? Math.max(0, Math.min(8, Math.round(4f * blurScale)))
+                        : Math.max(3, Math.min(26, Math.round(16f * blurScale))));
 
         if (wallpaperDrawable != null) {
             boolean isDark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
-            String key = buildWallpaperSignature(wallpaperDrawable, cW, cH, blurRadius, liquidGlassOn, isDark);
+            String key = buildWallpaperSignature(wallpaperDrawable, cW, cH, blurRadius, liquidGlassOn, composeParity, isDark);
             Bitmap snap = SNAPSHOT_CACHE.get(key);
             if (snap == null || snap.isRecycled()) {
                 snap = captureAndBlurWallpaper(wallpaperDrawable, cW, cH, blurRadius);
@@ -130,10 +135,10 @@ public final class GlassBubbleRenderer {
         return null;
     }
 
-    private static String buildWallpaperSignature(Drawable drawable, int cW, int cH, int blurRadius, boolean liquidGlassOn, boolean isDark) {
+    private static String buildWallpaperSignature(Drawable drawable, int cW, int cH, int blurRadius, boolean liquidGlassOn, boolean composeParity, boolean isDark) {
         StringBuilder sb = new StringBuilder(96);
         sb.append(System.identityHashCode(drawable))
-                .append('|').append(liquidGlassOn ? 'L' : 'F')
+                .append('|').append(composeParity ? 'M' : (liquidGlassOn ? 'L' : 'F'))
                 .append('|').append(isDark ? 1 : 0)
                 .append('|').append(blurRadius)
                 .append('|').append(cW / 64).append('x').append(cH / 64);
@@ -275,23 +280,55 @@ public final class GlassBubbleRenderer {
             float bottomRight = radii[4];
             float bottomLeft = radii[6];
 
-            float effectiveThickness = liquidGlassOn
-                    ? Math.max(
-                            1.5f,
-                            Math.min(SolegramGlass.thickness(AndroidUtilities.dpf2(11f)), SolegramGlass.thicknessLimit(Math.min(bw, bh)))
-                    )
-                    : Math.max(1.5f, Math.min(AndroidUtilities.dpf2(11f) * thicknessNorm, Math.min(bw, bh) * 0.4f));
-            float effectiveIntensity = liquidGlassOn
-                    ? Math.max(0.01f, SolegramGlass.intensity(0.75f))
-                    : Math.max(0.01f, 0.32f * Math.max(0.25f, refractionNorm));
-            float index = liquidGlassOn ? SolegramGlass.index(1.5f) : 1.5f;
-            float dispersion = liquidGlassOn ? SolegramGlass.dispersion() : 0f;
-            float rim = liquidGlassOn ? SolegramGlass.rim() : 0f;
+            boolean composeParity = LiquidGlassConfig.isMaterialGlassComposeEnabled() && LiquidGlassConfig.glassMessages;
+            float effectiveThickness;
+            float effectiveIntensity;
+            float index;
+            float dispersion;
+            float rim;
+            int veilColor = foregroundVeilColor;
 
-            float fa = Color.alpha(foregroundVeilColor) / 255f;
-            float fr = (Color.red(foregroundVeilColor) / 255f) * fa;
-            float fg = (Color.green(foregroundVeilColor) / 255f) * fa;
-            float fb = (Color.blue(foregroundVeilColor) / 255f) * fa;
+            if (composeParity) {
+                float bevelScale = LiquidGlassConfig.materialGlassBevelScale();
+                effectiveThickness = Math.max(1.5f, Math.min(AndroidUtilities.dpf2(11f) * bevelScale, Math.min(bw, bh) * 0.42f));
+                float refractScale = Math.max(0f, Math.min(2.4f, Math.max(0, Math.min(300, LiquidGlassConfig.glassRefraction)) / 85f));
+                effectiveIntensity = Math.max(0.01f, Math.min(2.0f, 0.75f * refractScale));
+                index = Math.max(1.01f, Math.min(3.0f, LiquidGlassConfig.glassIndex / 100f));
+                float dispScale = Math.max(0f, Math.min(2.5f, Math.max(0, Math.min(100, LiquidGlassConfig.glassDispersion)) / 38f));
+                dispersion = Math.max(0f, Math.min(0.5f, 0.19f * dispScale));
+                rim = Math.max(0f, Math.min(0.52f, LiquidGlassConfig.materialGlassRimScale() * 0.35f));
+
+                int opacity = Math.max(0, Math.min(100, LiquidGlassConfig.glassOpacity));
+                float clarityFactor = opacity <= 38
+                        ? Math.max(0.1333f, opacity / 38f)
+                        : 1.0f + 0.25f * ((opacity - 38) / 62f);
+                float mgAlpha = Math.max(0.08f, Math.min(0.82f, 0.42f * clarityFactor));
+                int rgb = ColorUtils.setAlphaComponent(foregroundVeilColor, 255);
+                int tintColor = SolegramGlass.tintColor(null);
+                if (tintColor != 0 && LiquidGlassConfig.glassTintAmount > 0) {
+                    float tintBlend = Math.max(0.18f, Math.min(0.85f, LiquidGlassConfig.glassTintAmount / 60f));
+                    rgb = ColorUtils.blendARGB(rgb, tintColor | 0xFF000000, tintBlend);
+                }
+                veilColor = ColorUtils.setAlphaComponent(rgb, Math.round(mgAlpha * 255f));
+            } else {
+                effectiveThickness = liquidGlassOn
+                        ? Math.max(
+                                1.5f,
+                                Math.min(SolegramGlass.thickness(AndroidUtilities.dpf2(11f)), SolegramGlass.thicknessLimit(Math.min(bw, bh)))
+                        )
+                        : Math.max(1.5f, Math.min(AndroidUtilities.dpf2(11f) * thicknessNorm, Math.min(bw, bh) * 0.4f));
+                effectiveIntensity = liquidGlassOn
+                        ? Math.max(0.01f, SolegramGlass.intensity(0.75f))
+                        : Math.max(0.01f, 0.32f * Math.max(0.25f, refractionNorm));
+                index = liquidGlassOn ? SolegramGlass.index(1.5f) : 1.5f;
+                dispersion = liquidGlassOn ? SolegramGlass.dispersion() : 0f;
+                rim = liquidGlassOn ? SolegramGlass.rim() : 0f;
+            }
+
+            float fa = Color.alpha(veilColor) / 255f;
+            float fr = (Color.red(veilColor) / 255f) * fa;
+            float fg = (Color.green(veilColor) / 255f) * fa;
+            float fb = (Color.blue(veilColor) / 255f) * fa;
 
             state.shader.setFloatUniform("center", cx, cy);
             state.shader.setFloatUniform("size", bw * 0.5f, bh * 0.5f);

@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,6 +70,7 @@ import dev.supergooey.materialglass.components.GlassHorizontalFloatingToolbar
 import dev.supergooey.materialglass.components.GlassToolbarItem
 import dev.supergooey.materialglass.glass.GlassAppearance
 import dev.supergooey.materialglass.glass.GlassScope
+import dev.supergooey.materialglass.glass.InlineGlass
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.FileLog
 import org.telegram.messenger.ImageReceiver
@@ -97,9 +99,25 @@ object MaterialGlassTabsHost {
         val badgeCount: Int,
     )
 
+    private class RenderState {
+        var composedOnce = false
+        var readyFired = false
+        var disposed = false
+        var lastSyncedW = -1
+        var lastSyncedH = -1
+    }
+
+    private fun isBackdropReady(root: View?): Boolean =
+        root != null && root.isAttachedToWindow && root.width > 0 && root.height > 0
+
     class Controller internal constructor(
         val view: View,
         private val composeView: ComposeView,
+        private val parentRef: ViewGroup,
+        private val parentLayoutListener: View.OnLayoutChangeListener,
+        private val backdropRoot: View,
+        private val backdropReadyState: MutableState<Boolean>,
+        private val renderState: RenderState,
         private val tabs: MutableState<List<TabEntry>>,
         private val selectedPosition: MutableIntState,
         private val extraBottomInsetPx: MutableIntState,
@@ -112,6 +130,20 @@ object MaterialGlassTabsHost {
         private var lastSoftTickMs = 0L
 
         fun getHeightPx(): Int = computeHeightPx(extraBottomInsetPx.intValue)
+
+        fun isRendered(): Boolean =
+            !renderState.disposed &&
+                renderState.composedOnce &&
+                composeView.isAttachedToWindow &&
+                composeView.width > 0 &&
+                composeView.height > 0
+
+        fun dispose() {
+            if (renderState.disposed) return
+            renderState.disposed = true
+            parentRef.removeOnLayoutChangeListener(parentLayoutListener)
+            composeView.disposeComposition()
+        }
 
         fun updateTabs(list: List<TabEntry>) {
             if (tabs.value != list) {
@@ -172,12 +204,20 @@ object MaterialGlassTabsHost {
         }
 
         fun invalidateBackdrop() {
+            val ready = isBackdropReady(backdropRoot)
+            if (backdropReadyState.value != ready) {
+                backdropReadyState.value = ready
+            }
             backdropTick.intValue = if (backdropTick.intValue == Int.MAX_VALUE) 0 else backdropTick.intValue + 1
             composeView.invalidate()
             view.invalidate()
         }
 
         fun invalidateBackdropSoft() {
+            val ready = isBackdropReady(backdropRoot)
+            if (backdropReadyState.value != ready) {
+                backdropReadyState.value = ready
+            }
             val now = SystemClock.uptimeMillis()
             if (now - lastSoftTickMs >= 16L) {
                 lastSoftTickMs = now
@@ -205,7 +245,7 @@ object MaterialGlassTabsHost {
         parent: ViewGroup,
         backdropRoot: View,
         onTabClick: TabClickListener,
-    ): Controller? = create(parent, backdropRoot, UserConfig.selectedAccount, onTabClick, null)
+    ): Controller? = create(parent, backdropRoot, UserConfig.selectedAccount, onTabClick, null, null)
 
     @JvmStatic
     fun create(
@@ -214,6 +254,16 @@ object MaterialGlassTabsHost {
         account: Int,
         onTabClick: TabClickListener,
         onTabLongClick: TabLongClickListener?,
+    ): Controller? = create(parent, backdropRoot, account, onTabClick, onTabLongClick, null)
+
+    @JvmStatic
+    fun create(
+        parent: ViewGroup,
+        backdropRoot: View,
+        account: Int,
+        onTabClick: TabClickListener,
+        onTabLongClick: TabLongClickListener?,
+        onReady: Runnable?,
     ): Controller? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             return null
@@ -230,6 +280,8 @@ object MaterialGlassTabsHost {
         val avatarBitmapState = mutableStateOf<ImageBitmap?>(null)
         val themeVersionState = mutableIntStateOf(0)
         val backdropTickState = mutableIntStateOf(0)
+        val backdropReadyState = mutableStateOf(isBackdropReady(backdropRoot))
+        val renderState = RenderState()
         val initialHeightPx = computeHeightPx(0)
 
         val wrapper = GlassGuardFrameLayout(parent.context).apply {
@@ -238,48 +290,144 @@ object MaterialGlassTabsHost {
             isClickable = false
             isFocusable = false
         }
+        lateinit var composeView: ComposeView
+
+        fun maybeNotifyReady() {
+            if (renderState.disposed || renderState.readyFired || onReady == null) return
+            if (!renderState.composedOnce ||
+                !composeView.isAttachedToWindow ||
+                composeView.width <= 0 ||
+                composeView.height <= 0
+            ) {
+                return
+            }
+            renderState.readyFired = true
+            wrapper.post {
+                if (!renderState.disposed) {
+                    onReady.run()
+                }
+            }
+        }
+
+        val parentLayoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (renderState.disposed || wrapper.parent !== parent) return@OnLayoutChangeListener
+            val expectedW = (parent.width - parent.paddingLeft - parent.paddingRight).coerceAtLeast(0)
+            val desiredH = computeHeightPx(extraInsetState.intValue)
+            var lpChanged = false
+            wrapper.layoutParams?.let { lp ->
+                if (lp.width != ViewGroup.LayoutParams.MATCH_PARENT || lp.height != desiredH) {
+                    lp.width = ViewGroup.LayoutParams.MATCH_PARENT
+                    lp.height = desiredH
+                    wrapper.layoutParams = lp
+                    lpChanged = true
+                }
+            }
+            composeView.layoutParams?.let { lp ->
+                if (lp.width != ViewGroup.LayoutParams.MATCH_PARENT || lp.height != desiredH) {
+                    lp.width = ViewGroup.LayoutParams.MATCH_PARENT
+                    lp.height = desiredH
+                    composeView.layoutParams = lp
+                    lpChanged = true
+                }
+            }
+            val sizeMismatch = expectedW > 0 && (
+                wrapper.width != expectedW ||
+                    composeView.width != expectedW ||
+                    wrapper.height != desiredH ||
+                    composeView.height != desiredH
+                )
+            if (lpChanged || (sizeMismatch && (renderState.lastSyncedW != expectedW || renderState.lastSyncedH != desiredH))) {
+                renderState.lastSyncedW = expectedW
+                renderState.lastSyncedH = desiredH
+                wrapper.post {
+                    if (renderState.disposed || wrapper.parent !== parent) return@post
+                    if (!wrapper.isLayoutRequested) {
+                        wrapper.requestLayout()
+                    }
+                    if (!composeView.isLayoutRequested) {
+                        composeView.requestLayout()
+                    }
+                }
+            }
+        }
+
         var loggedAttach = false
         var loggedFirstLayout = false
         var loggedPositiveLayout = false
         var loggedComposition = false
         wrapper.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {
+                parent.removeOnLayoutChangeListener(parentLayoutListener)
+                parent.addOnLayoutChangeListener(parentLayoutListener)
+                val ready = isBackdropReady(backdropRoot)
+                if (backdropReadyState.value != ready) {
+                    backdropReadyState.value = ready
+                }
                 if (!loggedAttach) {
                     loggedAttach = true
                     FileLog.d(
                         "MaterialGlassTabsHost attached w=${v.width} h=${v.height} vis=${v.visibility} alpha=${v.alpha}"
                     )
                 }
+                maybeNotifyReady()
             }
 
-            override fun onViewDetachedFromWindow(v: View) {}
+            override fun onViewDetachedFromWindow(v: View) {
+                parent.removeOnLayoutChangeListener(parentLayoutListener)
+            }
         })
         wrapper.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
             if (!loggedFirstLayout) {
                 loggedFirstLayout = true
                 FileLog.d(
                     "MaterialGlassTabsHost firstLayout w=${v.width} h=${v.height} attached=${v.isAttachedToWindow} " +
-                        "backdrop=true vis=${v.visibility} alpha=${v.alpha}"
+                        "backdrop=${backdropReadyState.value} vis=${v.visibility} alpha=${v.alpha}"
                 )
             }
             if (!loggedPositiveLayout && v.width > 0 && v.height > 0) {
                 loggedPositiveLayout = true
                 FileLog.d(
                     "MaterialGlassTabsHost layout w=${v.width} h=${v.height} attached=${v.isAttachedToWindow} " +
-                        "backdrop=true vis=${v.visibility} alpha=${v.alpha}"
+                        "backdrop=${backdropReadyState.value} vis=${v.visibility} alpha=${v.alpha}"
                 )
             }
+            maybeNotifyReady()
         }
-        val composeView = ComposeView(parent.context).apply {
+        composeView = ComposeView(parent.context).apply {
             clipChildren = false
             clipToPadding = false
             isClickable = false
             isFocusable = false
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                maybeNotifyReady()
+            }
             setContent {
                 val version = rememberGlassConfigVersion() + themeVersionState.intValue
                 val currentAccount = accountState.intValue
                 val avatarVer = avatarVersionState.intValue
+                DisposableEffect(backdropRoot) {
+                    val syncBackdropReady = {
+                        val ready = isBackdropReady(backdropRoot)
+                        if (backdropReadyState.value != ready) {
+                            backdropReadyState.value = ready
+                        }
+                    }
+                    syncBackdropReady()
+                    val attachListener = object : View.OnAttachStateChangeListener {
+                        override fun onViewAttachedToWindow(v: View) = syncBackdropReady()
+                        override fun onViewDetachedFromWindow(v: View) = syncBackdropReady()
+                    }
+                    val layoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                        syncBackdropReady()
+                    }
+                    backdropRoot.addOnAttachStateChangeListener(attachListener)
+                    backdropRoot.addOnLayoutChangeListener(layoutListener)
+                    onDispose {
+                        backdropRoot.removeOnAttachStateChangeListener(attachListener)
+                        backdropRoot.removeOnLayoutChangeListener(layoutListener)
+                    }
+                }
                 DisposableEffect(this@apply, currentAccount, avatarVer) {
                     val user = try {
                         MessagesController.getInstance(currentAccount)
@@ -365,23 +513,13 @@ object MaterialGlassTabsHost {
                             "MaterialGlassTabsHost composed entries=${entries.size} hideTitles=$hideTitles extraBottomDp=$extraBottomDp"
                         )
                     }
-                    GlassScope(
-                        modifier = Modifier.fillMaxSize(),
-                        appearance = appearance,
-                        drawBackdropToScreen = false,
-                    ) {
-                        GlassCapturedBackdrop(
-                            hostView = this@apply,
-                            backdropRoot = backdropRoot,
-                            modifier = Modifier.drawBehind {
-                                @Suppress("UNUSED_EXPRESSION")
-                                backdropTickState.intValue
-                            },
-                            fallbackColorProvider = { Theme.getColor(Theme.key_windowBackgroundWhite) },
-                            captureScale = 0.5f,
-                            maxDimensionPx = 720,
-                            eraseColor = AndroidColor.TRANSPARENT,
-                        )
+                    SideEffect {
+                        if (!renderState.composedOnce) {
+                            renderState.composedOnce = true
+                        }
+                        maybeNotifyReady()
+                    }
+                    val toolbarContent: @Composable GlassScope.() -> Unit = {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -446,6 +584,31 @@ object MaterialGlassTabsHost {
                             }
                         }
                     }
+                    if (backdropReadyState.value) {
+                        GlassScope(
+                            modifier = Modifier.fillMaxSize(),
+                            appearance = appearance,
+                            drawBackdropToScreen = false,
+                        ) {
+                            GlassCapturedBackdrop(
+                                hostView = this@apply,
+                                backdropRoot = backdropRoot,
+                                modifier = Modifier.drawBehind {
+                                    @Suppress("UNUSED_EXPRESSION")
+                                    backdropTickState.intValue
+                                },
+                                fallbackColorProvider = { Theme.getColor(Theme.key_windowBackgroundWhite) },
+                                captureScale = 0.5f,
+                                maxDimensionPx = 720,
+                                eraseColor = AndroidColor.TRANSPARENT,
+                            )
+                            toolbarContent()
+                        }
+                    } else {
+                        InlineGlass {
+                            toolbarContent()
+                        }
+                    }
                 }
             }
         }
@@ -460,6 +623,11 @@ object MaterialGlassTabsHost {
         return Controller(
             wrapper,
             composeView,
+            parent,
+            parentLayoutListener,
+            backdropRoot,
+            backdropReadyState,
+            renderState,
             tabsState,
             selectedState,
             extraInsetState,

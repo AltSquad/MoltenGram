@@ -3210,6 +3210,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     @Override
     public void onFragmentDestroy() {
         AndroidUtilities.cancelRunOnUIThread(resortAfterTopicsLoaded);
+        if (materialGlassFab != null) {
+            materialGlassFab.dispose();
+            materialGlassFab = null;
+        }
         endListViews();
         super.onFragmentDestroy();
         removeSelectAllObserver();
@@ -3985,6 +3989,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                             ? null : allFilters.get(tabView.getId());
                     final boolean startupMenuSelected = startupMenuFilter != null && app.exteraless.chats.StartupFolder.getMode(currentAccount) == startupMenuFilter.id;
 
+                    final boolean glassChipMode = filterTabsView != null && filterTabsView.isMaterialGlassChipsActive();
                     final boolean md3ChipMode = app.exteraless.appearance.Md3ChipTabHelper.isEnabled();
                     final int chipPos = md3ChipMode ? Math.max(0, filterTabsView.getTabsContainer().getChildAdapterPosition(tabView)) : 0;
                     final int chipCount = md3ChipMode ? Math.max(1, filterTabsView.getTabsCount()) : 1;
@@ -3996,25 +4001,49 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                             .setScrimViewBackground(new Drawable() {
                                 private Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
                                 private RectF bound = new RectF();
-                                private final GradientDrawable chipDrawable = md3ChipMode ? new GradientDrawable() : null;
-                                private final GradientDrawable baseDrawable = md3ChipMode ? new GradientDrawable() : null;
-                                private final float[] chipRadiiScratch = md3ChipMode ? new float[8] : null;
+                                private final Paint ringPaint = glassChipMode ? new Paint(Paint.ANTI_ALIAS_FLAG) : null;
+                                private final android.graphics.Path ringPath = (glassChipMode && md3ChipMode && chipRadii != null) ? new android.graphics.Path() : null;
+                                private final GradientDrawable chipDrawable = (!glassChipMode && md3ChipMode) ? new GradientDrawable() : null;
+                                private final GradientDrawable baseDrawable = (!glassChipMode && md3ChipMode) ? new GradientDrawable() : null;
+                                private final float[] chipRadiiScratch = (!glassChipMode && md3ChipMode) ? new float[8] : null;
                                 private float scrimAlpha = 1f;
 
                                 {
-                                    paint.setColor(getThemedColor(Theme.key_actionBarDefaultSubmenuBackground));
-                                    if (md3ChipMode && baseDrawable != null && chipDrawable != null && chipRadii != null) {
-                                        baseDrawable.setCornerRadii(chipRadii);
-                                        baseDrawable.setColor(getThemedColor(Theme.key_actionBarDefaultSubmenuBackground));
-                                        if (selected) {
-                                            int activeThemeColor = getThemedColor(Theme.key_actionBarTabActiveText);
-                                            app.exteraless.appearance.Md3ChipTabHelper.configureSelectorDrawable(chipDrawable, activeThemeColor, chipRadii);
+                                    if (glassChipMode && ringPaint != null) {
+                                        ringPaint.setStyle(Paint.Style.STROKE);
+                                        ringPaint.setStrokeWidth(dp(1));
+                                        ringPaint.setColor(0x26FFFFFF);
+                                    } else {
+                                        paint.setColor(getThemedColor(Theme.key_actionBarDefaultSubmenuBackground));
+                                        if (md3ChipMode && baseDrawable != null && chipDrawable != null && chipRadii != null) {
+                                            baseDrawable.setCornerRadii(chipRadii);
+                                            baseDrawable.setColor(getThemedColor(Theme.key_actionBarDefaultSubmenuBackground));
+                                            if (selected) {
+                                                int activeThemeColor = getThemedColor(Theme.key_actionBarTabActiveText);
+                                                app.exteraless.appearance.Md3ChipTabHelper.configureSelectorDrawable(chipDrawable, activeThemeColor, chipRadii);
+                                            }
                                         }
                                     }
                                 }
 
                                 @Override
                                 public void draw(@NonNull Canvas canvas) {
+                                    if (glassChipMode && ringPaint != null) {
+                                        bound.set(getBounds());
+                                        final float halfStroke = ringPaint.getStrokeWidth() * 0.5f;
+                                        bound.inset(halfStroke, halfStroke);
+                                        if (bound.width() > 0f && bound.height() > 0f) {
+                                            if (ringPath != null && chipRadii != null) {
+                                                ringPath.rewind();
+                                                ringPath.addRoundRect(bound, chipRadii, android.graphics.Path.Direction.CW);
+                                                canvas.drawPath(ringPath, ringPaint);
+                                            } else {
+                                                final float radius = Math.min(bound.width(), bound.height()) * 0.5f;
+                                                canvas.drawRoundRect(bound, radius, radius, ringPaint);
+                                            }
+                                        }
+                                        return;
+                                    }
                                     if (md3ChipMode && chipDrawable != null && baseDrawable != null && chipRadii != null && chipRadiiScratch != null) {
                                         android.graphics.Rect b = getBounds();
                                         int innerH = Math.max(1, b.height());
@@ -4048,6 +4077,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                                 public void setAlpha(int alpha) {
                                     scrimAlpha = alpha / 255f;
                                     paint.setAlpha(alpha);
+                                    if (ringPaint != null) {
+                                        ringPaint.setAlpha(Math.round(0x26 * scrimAlpha));
+                                    }
                                     if (baseDrawable != null) {
                                         baseDrawable.setAlpha(alpha);
                                     }
@@ -4376,6 +4408,22 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         ContentView contentView = new ContentView(context);
         contentView.setClipChildren(false);
         contentView.setClipToPadding(false);
+        contentView.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(@NonNull View v) {
+                v.post(() -> {
+                    if (v.isAttachedToWindow()) {
+                        syncMaterialGlassBackdropRoots();
+                        syncMaterialGlassFab();
+                        updateFloatingButtonVisibility(false);
+                    }
+                });
+            }
+
+            @Override
+            public void onViewDetachedFromWindow(@NonNull View v) {
+            }
+        });
         fragmentView = contentView;
 
         final PointF tmpPoint = new PointF();
@@ -9569,17 +9617,23 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             speedDialView.close(false);
         }
         syncMaterialGlassFab();
-        if (materialGlassFab != null && isMaterialGlassFabActive()) {
+        final boolean composeEnabled = Build.VERSION.SDK_INT >= 34
+                && initialDialogsType == DIALOGS_TYPE_DEFAULT
+                && !isArchive()
+                && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()
+                && app.exteraless.glass.LiquidGlassConfig.glassFab;
+        final boolean composeActive = isMaterialGlassFabActive();
+        if (materialGlassFab != null && composeEnabled) {
             materialGlassFab.getView().setVisibility(isVisible ? View.VISIBLE : View.GONE);
             if (!isVisible) {
                 materialGlassFab.setExpanded(false);
             }
         }
         if (floatingButton3 != null) {
-            floatingButton3.setButtonVisible(isVisible && !isMaterialGlassFabActive(), animated);
+            floatingButton3.setButtonVisible(isVisible && !composeActive, animated);
         }
         if (floatingButtonStories != null) {
-            final boolean hideForComposeMenu = isMaterialGlassFabActive() && materialGlassFab.isExpanded();
+            final boolean hideForComposeMenu = composeActive && materialGlassFab.isExpanded();
             floatingButtonStories.setButtonVisible(
                     isVisible && !hideForComposeMenu && !NaConfig.INSTANCE.getDisableStories().Bool() && !app.exteraless.appearance.MainTabsUiHelper.isExpressiveToolbar(),
                     animated);
@@ -9681,6 +9735,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     private boolean isMaterialGlassFabActive() {
         return materialGlassFab != null
+                && materialGlassFab.isRendered()
                 && Build.VERSION.SDK_INT >= 34
                 && initialDialogsType == DIALOGS_TYPE_DEFAULT
                 && !isArchive()
@@ -9744,6 +9799,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             return;
         }
         if (materialGlassFab == null) {
+            if (!rootView.isAttachedToWindow() || rootView.getWindowToken() == null) {
+                if (floatingButton3 != null) {
+                    floatingButton3.setButtonVisible(shouldBeVisible, false);
+                    floatingButton3.setVisibility(shouldBeVisible ? View.VISIBLE : View.INVISIBLE);
+                }
+                return;
+            }
             final View backdropList = getMaterialGlassBackdropRoot();
             materialGlassFab = app.exteraless.glass.MaterialGlassFabHost.create(
                     rootView,
@@ -9767,6 +9829,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                             floatingButtonStories.setButtonVisible(
                                     !expanded && visNow && !NaConfig.INSTANCE.getDisableStories().Bool() && !app.exteraless.appearance.MainTabsUiHelper.isExpressiveToolbar(),
                                     true);
+                        }
+                    },
+                    () -> {
+                        if (fragmentView != null && fragmentView.isAttachedToWindow()) {
+                            syncMaterialGlassFab();
+                            updateFloatingButtonVisibility(false);
                         }
                     }
             );
@@ -9822,17 +9890,23 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
             updateFloatingButtonOffset();
             materialGlassFab.invalidateBackdropSoft();
+            final boolean glassReady = materialGlassFab.isRendered();
             if (floatingButton3 != null) {
-                floatingButton3.setVisibility(View.INVISIBLE);
+                if (glassReady) {
+                    floatingButton3.setVisibility(View.INVISIBLE);
+                } else {
+                    floatingButton3.setButtonVisible(shouldBeVisible, false);
+                    floatingButton3.setVisibility(shouldBeVisible ? View.VISIBLE : View.INVISIBLE);
+                }
             }
             if (floatingButtonStories != null) {
                 floatingButtonStories.setButtonVisible(
-                        shouldBeVisible && !materialGlassFab.isExpanded()
+                        shouldBeVisible && !(glassReady && materialGlassFab.isExpanded())
                                 && !NaConfig.INSTANCE.getDisableStories().Bool()
                                 && !app.exteraless.appearance.MainTabsUiHelper.isExpressiveToolbar(),
                         false);
             }
-            if (speedDialView != null && speedDialView.isOpen()) {
+            if (glassReady && speedDialView != null && speedDialView.isOpen()) {
                 speedDialView.close(false);
             }
         }
