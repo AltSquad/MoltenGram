@@ -109,7 +109,9 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     private BlurredBackgroundDrawable glassDrawableBack;
     private BlurredBackgroundDrawable glassDrawableMenu;
     private app.exteraless.glass.MaterialGlassHeaderButtonHost.Controller materialGlassHeaderHost;
-    private final app.exteraless.glass.LiquidGlassConfig.Listener materialGlassConfigListener = () -> {
+    private final app.exteraless.glass.LiquidGlassConfig.Listener materialGlassConfigListener = this::onMaterialGlassConfigChanged;
+
+    private void onMaterialGlassConfigChanged() {
         if (!attached) {
             return;
         }
@@ -124,7 +126,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 }
             });
         }
-    };
+    }
     private INavigationLayout.BackButtonState backButtonState = INavigationLayout.BackButtonState.BACK;
     public UnreadImageView backButtonImageView;
     private BackupImageView avatarSearchImageView;
