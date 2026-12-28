@@ -192,7 +192,7 @@ public final class LiquidGlassConfig {
         glassShadow = false;
         glassVibrancy = false;
         glassPreviewLook = false;
-        liquidControls = p.getBoolean(PREFIX + "liquidControls", false);
+        liquidControls = p.getBoolean(PREFIX + "liquidControls", glassOn);
         glassHeaderButtons = p.getBoolean(PREFIX + "glassHeaderButtons", false);
         frostedHeaders = p.getBoolean(PREFIX + "frostedHeaders", false);
         glassMenus = p.getBoolean(PREFIX + "glassMenus", false);
@@ -223,7 +223,6 @@ public final class LiquidGlassConfig {
             .putBoolean(PREFIX + "glassShadow", false)
             .putBoolean(PREFIX + "glassVibrancy", false)
             .putBoolean(PREFIX + "glassPreviewLook", false)
-            .putBoolean(PREFIX + "liquidControls", false)
             .putBoolean(PREFIX + "glassHeaderButtons", false)
             .putBoolean(PREFIX + "frostedHeaders", false)
             .putBoolean(PREFIX + "glassMenus", false)
@@ -343,6 +342,9 @@ public final class LiquidGlassConfig {
         } else if ("glassOn".equals(key)) {
             if (value) {
                 enableTexturedGlass();
+                if (!prefs().contains(PREFIX + "liquidControls")) {
+                    prefs().edit().putBoolean(PREFIX + "liquidControls", true).apply();
+                }
             } else {
                 disableTexturedGlass();
                 // Keep both storage locations in sync; otherwise MG_glassMessages stays true
@@ -495,6 +497,7 @@ public final class LiquidGlassConfig {
     public static void resetGlass() {
         final SharedPreferences.Editor editor = prefs().edit();
         writeGlassDefaults(editor);
+        editor.remove(PREFIX + "liquidControls");
         editor.commit();
         reload();
         syncGlassMessagesSetting(false);

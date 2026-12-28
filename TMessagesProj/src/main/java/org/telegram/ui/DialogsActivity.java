@@ -9718,9 +9718,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private static boolean isMaterialGlassFabShapeSupported() {
-        final int fabShape = app.exteraless.appearance.AppearanceConfig.fabShape();
-        final int fabActiveShape = app.exteraless.appearance.AppearanceConfig.fabActiveShape();
-        return fabShape >= 0 && fabShape < 2 && fabActiveShape >= 0 && fabActiveShape < 2;
+        return true;
     }
 
     private boolean isMaterialGlassFabActive() {
@@ -9742,12 +9740,15 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         final View safeBackdrop = getMaterialGlassBackdropRoot();
         if (fragmentSearchField != null) {
             fragmentSearchField.setGlassBackdropRoot(safeBackdrop);
+            app.exteraless.glass.MaterialGlassSearchHost.setGlassSource(fragmentSearchField, iBlur3SourceGlass);
         }
         if (filterTabsView != null) {
             filterTabsView.setGlassBackdropRoot(safeBackdrop);
+            filterTabsView.setGlassSource(iBlur3SourceGlass);
         }
         if (materialGlassFab != null) {
             materialGlassFab.updateBackdropRoot(safeBackdrop);
+            materialGlassFab.setGlassSource(iBlur3SourceGlass);
         }
     }
 
@@ -9760,6 +9761,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
         if (filterTabsView != null) {
             filterTabsView.invalidateGlassBackdrop();
+        }
+        if (parentTabsGlassInvalidationCallback != null) {
+            parentTabsGlassInvalidationCallback.run();
         }
     }
 
@@ -9775,9 +9779,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         final boolean shouldBeVisible = !(onlySelect && initialDialogsType != 10 || folderId != 0 || communityId != 0 || inPreviewMode || (searching && !onlySelect) || floatingButtonHidden);
         final int fabShape = app.exteraless.appearance.AppearanceConfig.fabShape();
         final int fabActiveShape = app.exteraless.appearance.AppearanceConfig.fabActiveShape();
-        // :materialglass GlassShader (sdRoundedRect) only renders circles (0) and rounded squares (1).
-        // Fall back to native FragmentFloatingButton for all other Md3AvatarShapes (>= 2).
-        final boolean shapeSupported = fabShape >= 0 && fabShape < 2 && fabActiveShape >= 0 && fabActiveShape < 2;
+        final boolean shapeSupported = isMaterialGlassFabShapeSupported();
         final boolean enabled = Build.VERSION.SDK_INT >= 34
                 && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()
                 && app.exteraless.glass.LiquidGlassConfig.glassFab
@@ -15446,6 +15448,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private final @Nullable DownscaleScrollableNoiseSuppressor scrollableViewNoiseSuppressor;
     private final @Nullable GlassSourceRenderNode iBlur3SourceGlassFrosted;
     private final @Nullable GlassSourceRenderNode iBlur3SourceGlass;
+    private @Nullable Runnable parentTabsGlassInvalidationCallback;
     private final @NonNull GlassSourceColor iBlur3SourceColor;
     private final @NonNull BlurredBackgroundDrawableViewFactory iBlur3FactoryFrostedLiquidGlass;
     private final @NonNull BlurredBackgroundDrawableViewFactory iBlur3FactoryBlur;
@@ -15676,6 +15679,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             scrollableViewNoiseSuppressor.setupRenderNodes(iBlur3Positions, iBlur3Positions.size());
         }
         scrollableViewNoiseSuppressor.invalidateResultRenderNodes(iBlur3Capture, fragmentView.getMeasuredWidth(), fragmentView.getMeasuredHeight());
+        if (parentTabsGlassInvalidationCallback != null) {
+            parentTabsGlassInvalidationCallback.run();
+        }
     }
 
     private int calculateListViewPaddingBottom() {
@@ -15703,6 +15709,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     @Override
     public GlassSourceRenderNode getFrostedGlassSource() {
         return iBlur3SourceGlassFrosted;
+    }
+
+    @Override
+    public void setParentTabsGlassInvalidationCallback(Runnable callback) {
+        parentTabsGlassInvalidationCallback = callback;
     }
 
     @Override

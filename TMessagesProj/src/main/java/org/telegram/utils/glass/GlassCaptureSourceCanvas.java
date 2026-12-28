@@ -26,8 +26,11 @@ import org.telegram.ui.Components.blur3.capture.IBlur3Capture;
 import org.telegram.utils.glass.positions.GlassPositionsArray;
 import org.telegram.utils.glass.fade.GlassFadeBlurredDrawable;
 import org.telegram.utils.glass.source.GlassSource;
+import org.telegram.utils.glass.source.GlassSourceRenderNode;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 @RequiresApi(api = Build.VERSION_CODES.S)
 public class GlassCaptureSourceCanvas {
@@ -70,6 +73,48 @@ public class GlassCaptureSourceCanvas {
 
     private boolean frostedFilteredRequested;
     private @Nullable ColorFilter frostedFilteredColorFilter;
+    private final CopyOnWriteArrayList<WeakReference<GlassSourceRenderNode>> attachedSources = new CopyOnWriteArrayList<>();
+
+    public void attachSource(@Nullable GlassSourceRenderNode source) {
+        if (source == null) {
+            return;
+        }
+        for (WeakReference<GlassSourceRenderNode> ref : attachedSources) {
+            final GlassSourceRenderNode existing = ref.get();
+            if (existing == null) {
+                attachedSources.remove(ref);
+            } else if (existing == source) {
+                return;
+            }
+        }
+        attachedSources.add(new WeakReference<>(source));
+    }
+
+    public void detachSource(@Nullable GlassSourceRenderNode source) {
+        if (source == null) {
+            return;
+        }
+        for (WeakReference<GlassSourceRenderNode> ref : attachedSources) {
+            final GlassSourceRenderNode existing = ref.get();
+            if (existing == null || existing == source) {
+                attachedSources.remove(ref);
+            }
+        }
+    }
+
+    private void notifySourcesInvalidated() {
+        if (attachedSources.isEmpty()) {
+            return;
+        }
+        for (WeakReference<GlassSourceRenderNode> ref : attachedSources) {
+            final GlassSourceRenderNode source = ref.get();
+            if (source == null) {
+                attachedSources.remove(ref);
+            } else {
+                source.notifyInvalidated();
+            }
+        }
+    }
 
 
     public void setRootView(View rootView) {
@@ -207,12 +252,21 @@ public class GlassCaptureSourceCanvas {
                     position.normalizedPositionGlassWithOffset, Theme.DEBUG_RED_STROKE);
         }
         debugRenderNode.endRecording();
+        notifySourcesInvalidated();
     }
 
+    public boolean hasSharpDisplayList(float left, float top, float right, float bottom) {
+        for (int a = 0; a < positionsCount; a++) {
+            final Position position = positions.get(a);
+            if (position.originalPosition.intersects(left, top, right, bottom)
+                    && position.getRenderNode(SourceIndex.SHARP).hasDisplayList()) {
+                return true;
+            }
+        }
+        return false;
+    }
 
-
-
-    private void drawInline(
+    public boolean drawInline(
             @NonNull Canvas canvas,
             @NonNull SourceIndex index,
             float left,
@@ -220,13 +274,20 @@ public class GlassCaptureSourceCanvas {
             float right,
             float bottom
     ) {
+        if (!canvas.isHardwareAccelerated()) {
+            return false;
+        }
+        boolean drew = false;
         for (int a = 0; a < positionsCount; a++) {
             final Position position = positions.get(a);
             if (position.originalPosition.intersects(left, top, right, bottom)) {
+                final RenderNode renderNode = position.getRenderNode(index);
+                if (!renderNode.hasDisplayList()) {
+                    continue;
+                }
                 final RectF normalizedPositionWithOffset =
                         position.getNormalizedPositionWithOffset(index);
                 final int downsample = position.getDownsample(index);
-                final RenderNode renderNode = position.getRenderNode(index);
 
                 canvas.save();
                 canvas.clipRect(position.originalPosition);
@@ -236,8 +297,10 @@ public class GlassCaptureSourceCanvas {
                 canvas.scale(downsample, downsample);
                 canvas.drawRenderNode(renderNode);
                 canvas.restore();
+                drew = true;
             }
         }
+        return drew;
     }
 
     private void drawDownsampled(

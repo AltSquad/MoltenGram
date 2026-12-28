@@ -20,9 +20,12 @@ import org.telegram.messenger.utils.RenderNodeEffects;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.blur3.capture.IBlur3Capture;
 import org.telegram.utils.glass.positions.GlassPositionsArray;
+import org.telegram.utils.glass.source.GlassSourceRenderNode;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 @RequiresApi(api = Build.VERSION_CODES.S)
 public class DownscaleScrollableNoiseSuppressor {
@@ -42,8 +45,54 @@ public class DownscaleScrollableNoiseSuppressor {
         }
     }
 
+    private final CopyOnWriteArrayList<WeakReference<GlassSourceRenderNode>> attachedSources = new CopyOnWriteArrayList<>();
+
+    public void attachSource(@Nullable GlassSourceRenderNode source) {
+        if (source == null) {
+            return;
+        }
+        for (WeakReference<GlassSourceRenderNode> ref : attachedSources) {
+            final GlassSourceRenderNode existing = ref.get();
+            if (existing == null) {
+                attachedSources.remove(ref);
+            } else if (existing == source) {
+                return;
+            }
+        }
+        attachedSources.add(new WeakReference<>(source));
+    }
+
+    public void detachSource(@Nullable GlassSourceRenderNode source) {
+        if (source == null) {
+            return;
+        }
+        for (WeakReference<GlassSourceRenderNode> ref : attachedSources) {
+            final GlassSourceRenderNode existing = ref.get();
+            if (existing == null || existing == source) {
+                attachedSources.remove(ref);
+            }
+        }
+    }
+
+    private void notifySourcesInvalidated() {
+        if (attachedSources.isEmpty()) {
+            return;
+        }
+        for (WeakReference<GlassSourceRenderNode> ref : attachedSources) {
+            final GlassSourceRenderNode source = ref.get();
+            if (source == null) {
+                attachedSources.remove(ref);
+            } else {
+                source.notifyInvalidated();
+            }
+        }
+    }
+
     public boolean isLiquidGlassActive() {
-        return Build.VERSION.SDK_INT >= 33 && app.exteraless.glass.LiquidGlassConfig.isLiquidGlassEnabled();
+        return Build.VERSION.SDK_INT >= 33 && (
+            app.exteraless.glass.LiquidGlassConfig.isLiquidGlassEnabled()
+            || app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()
+        );
     }
 
     private int getCaptureScale() {
@@ -107,6 +156,42 @@ public class DownscaleScrollableNoiseSuppressor {
             canvas.drawRenderNode(rn);
             canvas.restore();
         }
+    }
+
+    public boolean hasSharpDisplayList() {
+        for (int b = 0; b < rectRenderNodesCount; b++) {
+            if (rectRenderNodes.get(b).renderNode.hasDisplayList()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean drawSharpInline(Canvas canvas) {
+        if (!canvas.isHardwareAccelerated()) {
+            return false;
+        }
+        boolean drew = false;
+        for (int b = 0; b < rectRenderNodesCount; b++) {
+            final SourcePart sourcePart = rectRenderNodes.get(b);
+            final RenderNode rn = sourcePart.renderNode;
+            if (!rn.hasDisplayList()) {
+                hasLostDisplayLists = true;
+                continue;
+            }
+            if (canvas.quickReject(sourcePart.position.left, sourcePart.position.top, sourcePart.position.right, sourcePart.position.bottom)) {
+                continue;
+            }
+            canvas.save();
+            canvas.translate(sourcePart.position.left, sourcePart.position.top);
+            if (sourcePart.captureScale > 1) {
+                canvas.scale(sourcePart.captureScale, sourcePart.captureScale);
+            }
+            canvas.drawRenderNode(rn);
+            canvas.restore();
+            drew = true;
+        }
+        return drew;
     }
 
     /** How many pixels of the screen are in a pixel of what {@link #drawInline} draws; on the grid of the screen, positions are on a 16 px one. */
@@ -437,7 +522,9 @@ public class DownscaleScrollableNoiseSuppressor {
         }
 
         if (updatedCount > 0) {
-            return invalidateResultRenderNodes(width, height);
+            final boolean changed = invalidateResultRenderNodes(width, height);
+            notifySourcesInvalidated();
+            return changed;
         }
         return false;
     }
@@ -447,6 +534,7 @@ public class DownscaleScrollableNoiseSuppressor {
         DownscaledRenderNode renderNodesForBlur;
         @Nullable DownscaledRenderNode renderNodesForGlass;
         final Rect position = new Rect();
+        int captureScale = 1;
         long lastHash;
         private boolean configuredLiquid;
         private float configuredBlurScale = -1f;
@@ -580,6 +668,7 @@ public class DownscaleScrollableNoiseSuppressor {
         recordingIndex = index;
 
         final int k = getCaptureScale();
+        sourcePart.captureScale = k;
         final int width = Math.max(1, rectF.width() / k);
         final int height = Math.max(1, rectF.height() / k);
 

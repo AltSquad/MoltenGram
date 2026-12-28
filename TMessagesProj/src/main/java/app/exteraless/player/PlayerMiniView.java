@@ -38,6 +38,7 @@ import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.utils.glass.source.GlassSourceRenderNode;
 
 import app.exteraless.appearance.AppearanceConfig;
 import app.exteraless.glass.LiquidGlassConfig;
@@ -64,6 +65,7 @@ public class PlayerMiniView extends FrameLayout implements NotificationCenter.No
     private final ImageView nextButton;
     private final ImageView closeButton;
     private View glassBackdropRoot;
+    private GlassSourceRenderNode glassSource;
     private MaterialGlassMediaControlsHost.MiniPillBackdropController composeMiniPillBackdrop;
     private MaterialGlassMediaControlsHost.MiniButtonsController composeMiniButtons;
     private final PlayerIcon prevIcon = PlayerIcon.fill(PlayerIcon.PREV, 22);
@@ -152,9 +154,26 @@ public class PlayerMiniView extends FrameLayout implements NotificationCenter.No
         invalidateGlass();
     }
 
+    public void setGlassSource(GlassSourceRenderNode source) {
+        if (glassSource == source) {
+            return;
+        }
+        glassSource = source;
+        if (composeMiniPillBackdrop != null) {
+            composeMiniPillBackdrop.setGlassSource(source);
+        }
+        if (composeMiniButtons != null) {
+            composeMiniButtons.setGlassSource(source);
+        }
+        invalidateGlass();
+    }
+
     public void setGlassFactory(org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory factory) {
         if (preview || factory == null) {
             return;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && factory.getSource() instanceof GlassSourceRenderNode) {
+            setGlassSource((GlassSourceRenderNode) factory.getSource());
         }
         cardGlassDrawable = factory.create(card, org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl.topPanel(resourcesProvider));
         cardGlassDrawable.setRadius(cardPillRadiusPx());
@@ -456,6 +475,7 @@ public class PlayerMiniView extends FrameLayout implements NotificationCenter.No
                 addView(pv, 0, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, targetHeightDp(), Gravity.BOTTOM, 12, 0, 12, 12));
                 composeMiniPillBackdrop.setCornerRadiusDp(cardPillRadiusDp());
                 composeMiniPillBackdrop.setMorphProgress(speedDialMorphProgress);
+                composeMiniPillBackdrop.setGlassSource(glassSource);
             }
         }
         if (composeMiniButtons == null) {
@@ -484,6 +504,7 @@ public class PlayerMiniView extends FrameLayout implements NotificationCenter.No
                 composeView.setElevation(0f);
                 composeView.setOutlineProvider(null);
                 card.addView(composeView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, targetHeightDp(), Gravity.CENTER_VERTICAL));
+                composeMiniButtons.setGlassSource(glassSource);
             }
         }
     }
@@ -500,6 +521,7 @@ public class PlayerMiniView extends FrameLayout implements NotificationCenter.No
             composeMiniPillBackdrop.setCornerRadiusDp(cardPillRadiusDp());
             composeMiniPillBackdrop.setMorphProgress(speedDialMorphProgress);
             composeMiniPillBackdrop.setBackdropRoot(glassBackdropRoot);
+            composeMiniPillBackdrop.setGlassSource(glassSource);
             composeMiniPillBackdrop.setPalette(miniPalette);
         }
         if (composeMiniButtons != null) {
@@ -515,6 +537,7 @@ public class PlayerMiniView extends FrameLayout implements NotificationCenter.No
             }
             int accentArgb = PlayerStyle.miniThemeColors() ? 0 : (colors != null ? colors.primary : 0);
             composeMiniButtons.setBackdropRoot(glassBackdropRoot);
+            composeMiniButtons.setGlassSource(glassSource);
             composeMiniButtons.setPalette(miniPalette);
             composeMiniButtons.updateConfig(
                     PlayerStyle.miniPrevious(),

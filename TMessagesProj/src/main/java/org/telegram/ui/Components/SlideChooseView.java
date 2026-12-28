@@ -12,10 +12,12 @@ import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.text.TextPaint;
+import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.FrameLayout;
 
 import androidx.core.graphics.ColorUtils;
 import androidx.core.math.MathUtils;
@@ -23,9 +25,12 @@ import androidx.core.math.MathUtils;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.ui.ActionBar.Theme;
 
+import app.exteraless.glass.LiquidControls;
+import app.exteraless.glass.LiquidGlassConfig;
+import app.exteraless.glass.MaterialGlassSliderHost;
 import xyz.nextalone.nagram.NaConfig;
 
-public class SlideChooseView extends View {
+public class SlideChooseView extends FrameLayout {
 
     private final SeekBarAccessibilityDelegate accessibilityDelegate;
 
@@ -66,6 +71,12 @@ public class SlideChooseView extends View {
 
     private Path materialPath;
     private RectF materialRect;
+    private final FrameLayout sliderHost;
+    private boolean lastMaterialGlassComposeEnabled;
+    private LiquidControls.Lens liquidLens;
+    private final AnimatedFloat liquidActiveHolder = new AnimatedFloat(this, 0, 320, CubicBezierInterpolator.EASE_OUT_BACK);
+    private final RectF liquidTrackRect = new RectF();
+    private final RectF liquidFillRect = new RectF();
 
     public SlideChooseView(Context context) {
         this(context, null);
@@ -74,6 +85,9 @@ public class SlideChooseView extends View {
     public SlideChooseView(Context context, Theme.ResourcesProvider resourcesProvider) {
         super(context);
         this.resourcesProvider = resourcesProvider;
+        setWillNotDraw(false);
+        setClipChildren(false);
+        setClipToPadding(false);
 
         paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -81,6 +95,12 @@ public class SlideChooseView extends View {
         linePaint.setStrokeWidth(AndroidUtilities.dp(2));
         linePaint.setStrokeCap(Paint.Cap.ROUND);
         textPaint.setTextSize(AndroidUtilities.dp(13));
+
+        sliderHost = new FrameLayout(context);
+        sliderHost.setClipChildren(false);
+        sliderHost.setClipToPadding(false);
+        sliderHost.setVisibility(GONE);
+        addView(sliderHost, new LayoutParams(LayoutParams.MATCH_PARENT, AndroidUtilities.dp(48), Gravity.TOP));
 
         accessibilityDelegate = new IntSeekBarAccessibilityDelegate() {
             @Override
@@ -126,6 +146,7 @@ public class SlideChooseView extends View {
                 drawable.setBounds(0, 0, drawable.getIntrinsicWidth(), drawable.getIntrinsicHeight());
             }
         }
+        syncMaterialGlassSlider();
         requestLayout();
     }
 
@@ -138,16 +159,94 @@ public class SlideChooseView extends View {
             if (selectedIndex < index) {
                 selectedIndex = index;
             }
+            syncMaterialGlassSlider();
             invalidate();
         }
     }
 
     public void setDashedFrom(int from) {
         dashedFrom = from;
+        syncMaterialGlassSlider();
+    }
+
+    @Override
+    public void setEnabled(boolean enabled) {
+        super.setEnabled(enabled);
+        syncMaterialGlassSlider();
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        syncMaterialGlassSlider();
+    }
+
+    @Override
+    public boolean onInterceptTouchEvent(MotionEvent ev) {
+        if (sliderHost != null && MaterialGlassSliderHost.isActive(sliderHost)) {
+            return false;
+        }
+        return super.onInterceptTouchEvent(ev);
+    }
+
+    private boolean canUseMaterialGlassSlider() {
+        return optionsStr != null
+                && optionsStr.length > 1
+                && dashedFrom < 0
+                && minIndex <= 0;
+    }
+
+    private void syncMaterialGlassSlider() {
+        if (sliderHost == null) {
+            return;
+        }
+        lastMaterialGlassComposeEnabled = LiquidGlassConfig.isMaterialGlassComposeEnabled();
+        final boolean allowed = canUseMaterialGlassSlider();
+        if (!allowed || !lastMaterialGlassComposeEnabled) {
+            sliderHost.setVisibility(GONE);
+            MaterialGlassSliderHost.sync(sliderHost, 0f, 0, isEnabled(), false, null);
+            return;
+        }
+        sliderHost.setVisibility(VISIBLE);
+        final int maxIndex = optionsStr.length - 1;
+        final float fraction = maxIndex > 0 ? MathUtils.clamp((float) selectedIndex / (float) maxIndex, 0f, 1f) : 0f;
+        final int steps = Math.max(0, optionsStr.length - 2);
+        MaterialGlassSliderHost.sync(
+                sliderHost,
+                fraction,
+                steps,
+                isEnabled(),
+                allowed,
+                (f, finished) -> {
+                    if (optionsStr == null || optionsStr.length <= 1) {
+                        return;
+                    }
+                    final int newIndex = MathUtils.clamp(Math.round(f * (optionsStr.length - 1)), 0, optionsStr.length - 1);
+                    if (newIndex != selectedIndex) {
+                        selectedIndex = newIndex;
+                        if (!customHaptics) {
+                            AndroidUtilities.vibrateCursor(this);
+                        }
+                        if (callback != null) {
+                            callback.onOptionSelected(newIndex);
+                        }
+                        invalidate();
+                    }
+                    if (finished && callback != null) {
+                        callback.onTouchEnd();
+                    }
+                }
+        );
     }
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
+        if (sliderHost != null && MaterialGlassSliderHost.isActive(sliderHost)) {
+            return event.getAction() == MotionEvent.ACTION_DOWN && event.getY() < AndroidUtilities.dp(36);
+        }
+        if (optionsStr == null || optionsStr.length == 0) {
+            return false;
+        }
         float x = event.getX();
         float y = event.getY();
         float indexTouch = MathUtils.clamp((x - sideSide + circleSize / 2f) / (lineSize + gapSize * 2 + circleSize), 0, optionsStr.length - 1);
@@ -219,16 +318,38 @@ public class SlideChooseView extends View {
         if (callback != null) {
             callback.onOptionSelected(index);
         }
+        if (sliderHost != null && optionsStr != null && optionsStr.length > 1) {
+            MaterialGlassSliderHost.syncValue(
+                    sliderHost,
+                    MathUtils.clamp((float) selectedIndex / (float) (optionsStr.length - 1), 0f, 1f)
+            );
+        }
         invalidate();
     }
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(92), MeasureSpec.EXACTLY));
         circleSize = AndroidUtilities.dp(6);
         gapSize = AndroidUtilities.dp(2);
         sideSide = AndroidUtilities.dp(22);
-        lineSize = (getMeasuredWidth() - circleSize * optionsStr.length - gapSize * 2 * (optionsStr.length - 1) - sideSide * 2) / Math.max(1, optionsStr.length - 1);
+        final int targetHeight = AndroidUtilities.dp(92);
+        final int cy = targetHeight / 2 + AndroidUtilities.dp(14);
+        final int marginH = Math.max(0, sideSide - AndroidUtilities.dp(12));
+        final int topMargin = cy - AndroidUtilities.dp(24);
+        if (sliderHost != null) {
+            LayoutParams lp = (LayoutParams) sliderHost.getLayoutParams();
+            if (lp.leftMargin != marginH || lp.rightMargin != marginH || lp.topMargin != topMargin || lp.height != AndroidUtilities.dp(48)) {
+                lp.leftMargin = marginH;
+                lp.rightMargin = marginH;
+                lp.topMargin = topMargin;
+                lp.height = AndroidUtilities.dp(48);
+                lp.width = LayoutParams.MATCH_PARENT;
+                lp.gravity = Gravity.TOP;
+            }
+        }
+        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(targetHeight, MeasureSpec.EXACTLY));
+        int count = optionsStr != null ? optionsStr.length : 1;
+        lineSize = (getMeasuredWidth() - circleSize * count - gapSize * 2 * (count - 1) - sideSide * 2) / Math.max(1, count - 1);
         // См. SeekBarView.onMeasure: у краёв экрана системный жест «назад»
         // забирает касание себе, и ползунок вместо перетаскивания закрывает экран.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -237,6 +358,12 @@ public class SlideChooseView extends View {
             gestureExclusionRects.add(new Rect(getMeasuredWidth() - AndroidUtilities.dp(80), 0, getMeasuredWidth(), getMeasuredHeight()));
             setSystemGestureExclusionRects(gestureExclusionRects);
         }
+    }
+
+    @Override
+    protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        super.onLayout(changed, left, top, right, bottom);
+        syncMaterialGlassSlider();
     }
 
     private final java.util.ArrayList<android.graphics.Rect> gestureExclusionRects = new java.util.ArrayList<>();
@@ -256,7 +383,20 @@ public class SlideChooseView extends View {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        final boolean material = canUseMaterialSlider();
+        if (optionsStr == null || optionsSizes == null) {
+            return;
+        }
+        final boolean composeNow = LiquidGlassConfig.isMaterialGlassComposeEnabled();
+        if (composeNow != lastMaterialGlassComposeEnabled && canUseMaterialGlassSlider()) {
+            lastMaterialGlassComposeEnabled = composeNow;
+            post(this::syncMaterialGlassSlider);
+        }
+        final boolean suppressTrack = sliderHost != null && MaterialGlassSliderHost.shouldSuppressCanvas(sliderHost);
+        final boolean liquid = !suppressTrack
+                && !composeNow
+                && LiquidControls.enabled()
+                && canUseMaterialGlassSlider();
+        final boolean material = !suppressTrack && !liquid && canUseMaterialSlider();
         float selectedIndexAnimated = selectedIndexAnimatedHolder.set(selectedIndex);
         float movingAnimated = movingAnimatedHolder.set(moving ? 1 : 0);
         int cy = getMeasuredHeight() / 2 + AndroidUtilities.dp(14);
@@ -268,7 +408,7 @@ public class SlideChooseView extends View {
             int color = ColorUtils.blendARGB(getThemedColor(Theme.key_switchTrack), Theme.multAlpha(getThemedColor(Theme.key_switchTrackChecked), minIndex != Integer.MIN_VALUE && a <= minIndex ? .50f : 1.0f), ut);
             paint.setColor(color);
             linePaint.setColor(color);
-            if (!material) {
+            if (!suppressTrack && !material && !liquid) {
                 canvas.drawCircle(cx, cy, AndroidUtilities.lerp(circleSize / 2, AndroidUtilities.dp(6), t), paint);
                 if (a != 0) {
                     int x = cx - circleSize / 2 - gapSize - lineSize;
@@ -325,7 +465,14 @@ public class SlideChooseView extends View {
             }
         }
 
+        if (suppressTrack) {
+            return;
+        }
         float cx = sideSide + (lineSize + gapSize * 2 + circleSize) * selectedIndexAnimated + circleSize / 2;
+        if (liquid) {
+            drawLiquidSlider(canvas, cx, cy);
+            return;
+        }
         if (material) {
             drawMaterialSlider(canvas, cx, cy);
             return;
@@ -334,6 +481,81 @@ public class SlideChooseView extends View {
         canvas.drawCircle(cx, cy, AndroidUtilities.dp(12 * movingAnimated), paint);
         paint.setColor(getThemedColor(Theme.key_switchTrackChecked));
         canvas.drawCircle(cx, cy, AndroidUtilities.dp(6), paint);
+    }
+
+    private void drawLiquidSlider(Canvas canvas, float thumbCx, int cy) {
+        final float left = sideSide + circleSize / 2f;
+        final float right = getMeasuredWidth() - sideSide - circleSize / 2f;
+        if (right <= left) {
+            return;
+        }
+        final float barHalfH = AndroidUtilities.dpf2(3f);
+        final float top = cy - barHalfH;
+        final float bottom = cy + barHalfH;
+        final float trackR = barHalfH;
+        final float active = liquidActiveHolder.set((moving || startMoving) ? 1f : 0f);
+        final float a = Math.max(0f, Math.min(1f, active));
+        final float scale = LiquidControls.SLIDER_REST_SCALE
+                + (LiquidControls.SLIDER_ACTIVE_SCALE - LiquidControls.SLIDER_REST_SCALE) * a;
+        final float fullHeight = AndroidUtilities.dp(28);
+        final float thumbH = fullHeight * scale;
+        final float thumbW = thumbH * 1.45f;
+        final float clampedCx = Math.max(thumbW / 2f + 1f, Math.min(getMeasuredWidth() - thumbW / 2f - 1f, thumbCx));
+        final int inactiveColor = getThemedColor(Theme.key_switchTrack);
+        final int activeColor = getThemedColor(Theme.key_switchTrackChecked);
+        final int tickColor = getThemedColor(Theme.key_windowBackgroundWhite);
+
+        canvas.save();
+        LiquidControls.clipOutThumb(canvas, clampedCx, cy, thumbW, thumbH);
+        drawLiquidTrack(canvas, left, top, right, bottom, trackR, thumbCx, cy, inactiveColor, activeColor, tickColor);
+        canvas.restore();
+
+        if (liquidLens == null) {
+            liquidLens = new LiquidControls.Lens();
+        }
+        LiquidControls.drawSliderThumb(
+                canvas,
+                clampedCx,
+                cy,
+                thumbW,
+                thumbH,
+                active,
+                c -> drawLiquidTrack(c, left, top, right, bottom, trackR, thumbCx, cy, inactiveColor, activeColor, tickColor),
+                liquidLens,
+                getMeasuredWidth(),
+                getMeasuredHeight()
+        );
+    }
+
+    private void drawLiquidTrack(
+            Canvas canvas,
+            float left,
+            float top,
+            float right,
+            float bottom,
+            float trackR,
+            float fillRight,
+            int cy,
+            int inactiveColor,
+            int activeColor,
+            int tickColor
+    ) {
+        liquidTrackRect.set(left, top, right, bottom);
+        paint.setColor(inactiveColor);
+        canvas.drawRoundRect(liquidTrackRect, trackR, trackR, paint);
+        final float clampedFill = Math.max(left, Math.min(right, fillRight));
+        if (clampedFill > left) {
+            liquidFillRect.set(left, top, clampedFill, bottom);
+            paint.setColor(activeColor);
+            canvas.drawRoundRect(liquidFillRect, trackR, trackR, paint);
+        }
+        final float tickR = AndroidUtilities.dpf2(1.5f);
+        paint.setColor(ColorUtils.setAlphaComponent(tickColor, 180));
+        final int count = optionsStr.length;
+        for (int i = 0; i < count; i++) {
+            float tickCx = left + (right - left) * i / (float) (count - 1);
+            canvas.drawCircle(tickCx, cy, tickR, paint);
+        }
     }
 
     /**

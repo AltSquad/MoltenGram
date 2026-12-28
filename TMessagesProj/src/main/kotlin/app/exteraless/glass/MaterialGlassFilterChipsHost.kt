@@ -1,7 +1,12 @@
 package app.exteraless.glass
 
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
+import android.graphics.drawable.Drawable
 import android.os.Build
+import android.os.Looper
 import android.os.SystemClock
+import android.text.Spanned
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -15,6 +20,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -29,22 +35,32 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
@@ -55,9 +71,13 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.exteraless.appearance.AppearanceConfig
 import app.exteraless.appearance.Md3ChipTabHelper
 import dev.supergooey.materialglass.components.GlassChipDefaults
@@ -66,9 +86,15 @@ import dev.supergooey.materialglass.glass.GlassCorners
 import dev.supergooey.materialglass.glass.GlassScope
 import dev.supergooey.materialglass.glass.InlineGlass
 import org.telegram.messenger.AndroidUtilities
+import org.telegram.messenger.Emoji
 import org.telegram.messenger.FileLog
+import org.telegram.messenger.UserConfig
+import org.telegram.tgnet.TLRPC
 import org.telegram.ui.ActionBar.Theme
+import org.telegram.ui.Components.AnimatedEmojiDrawable
+import org.telegram.ui.Components.AnimatedEmojiSpan
 import org.telegram.ui.Components.LayoutHelper
+import org.telegram.utils.glass.source.GlassSourceRenderNode
 import kotlin.math.roundToInt
 
 /**
@@ -82,15 +108,65 @@ object MaterialGlassFilterChipsHost {
 
     data class ChipEntry @JvmOverloads constructor(
         val id: Int,
-        val title: String,
+        val title: CharSequence,
         val counter: Int,
         @DrawableRes val iconRes: Int = 0,
+        val localIconId: Long = 0L,
+        val noanimate: Boolean = false,
+        val account: Int = UserConfig.selectedAccount,
+    ) {
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (other !is ChipEntry) return false
+            if (id != other.id || counter != other.counter || iconRes != other.iconRes) return false
+            if (localIconId != other.localIconId || noanimate != other.noanimate || account != other.account) return false
+            if (title.toString() != other.title.toString()) return false
+            return animatedEmojiSignature(title) == animatedEmojiSignature(other.title)
+        }
+
+        override fun hashCode(): Int {
+            var result = id
+            result = 31 * result + title.toString().hashCode()
+            result = 31 * result + animatedEmojiSignature(title).hashCode()
+            result = 31 * result + counter
+            result = 31 * result + iconRes
+            result = 31 * result + localIconId.hashCode()
+            result = 31 * result + noanimate.hashCode()
+            result = 31 * result + account
+            return result
+        }
+
+        private companion object {
+            fun animatedEmojiSignature(text: CharSequence): String {
+                val spanned = text as? Spanned ?: return ""
+                val spans = spanned.getSpans(0, spanned.length, AnimatedEmojiSpan::class.java)
+                if (spans.isNullOrEmpty()) return ""
+                val sb = StringBuilder()
+                for (span in spans) {
+                    sb.append(spanned.getSpanStart(span))
+                        .append('-')
+                        .append(spanned.getSpanEnd(span))
+                        .append(':')
+                        .append(span.getDocumentId())
+                        .append(';')
+                }
+                return sb.toString()
+            }
+        }
+    }
+
+    private data class TitleEmojiSpanRange(
+        val start: Int,
+        val end: Int,
+        val animatedSpan: AnimatedEmojiSpan? = null,
+        val emojiSpan: Emoji.EmojiSpan? = null,
     )
 
     private class StateHolder {
         val entries: MutableState<List<ChipEntry>> = mutableStateOf(emptyList())
         val selectedId: MutableIntState = mutableIntStateOf(-1)
         val backdropRoot: MutableState<View?> = mutableStateOf(null)
+        val glassSource: MutableState<GlassSourceRenderNode?> = mutableStateOf(null)
         val backdropScrolled: MutableState<Boolean> = mutableStateOf(false)
         val backdropTick: MutableIntState = mutableIntStateOf(0)
         val chipConfigTick: MutableIntState = mutableIntStateOf(0)
@@ -365,6 +441,15 @@ object MaterialGlassFilterChipsHost {
     }
 
     @JvmStatic
+    fun setGlassSource(host: FrameLayout, source: GlassSourceRenderNode?) {
+        val wrapper = findHost(host) ?: return
+        val state = stateOf(wrapper) ?: return
+        if (state.glassSource.value !== source) {
+            state.glassSource.value = source
+        }
+    }
+
+    @JvmStatic
     fun invalidateBackdrop(host: FrameLayout) {
         val wrapper = findHost(host) ?: return
         if (wrapper.visibility != View.VISIBLE || !wrapper.isAttachedToWindow || !wrapper.isShown) return
@@ -606,6 +691,7 @@ object MaterialGlassFilterChipsHost {
                     )
                     val activeId = state.selectedId.intValue
                     val activeBackdropRoot = state.backdropRoot.value
+                    val activeGlassSource = state.glassSource.value
                     val backdropScrolled = state.backdropScrolled.value
                     val listState = rememberLazyListState()
                     val haptics = LocalHapticFeedback.current
@@ -631,7 +717,8 @@ object MaterialGlassFilterChipsHost {
                             ) {
                                 itemsIndexed(items, key = { _, e -> e.id }) { index, entry ->
                                     val isSelected = entry.id == activeId
-                                    val iconOnly = entry.title.isBlank() && entry.iconRes != 0
+                                    val hasIcon = entry.localIconId != 0L || entry.iconRes != 0
+                                    val iconOnly = entry.title.isBlank() && hasIcon
                                     val badgeText = if (entry.counter > 0) entry.counter.toString() else null
                                     val chipBounds = remember { IntArray(4) }
                                     Box(
@@ -693,13 +780,30 @@ object MaterialGlassFilterChipsHost {
                                             onSelectedChange = { _ ->
                                                 state.selectListener?.onSelect(index, entry.id)
                                             },
-                                            leadingIcon = if (entry.iconRes != 0 && !iconOnly) {
+                                            leadingIcon = if (hasIcon && !iconOnly) {
                                                 {
-                                                    Icon(
-                                                        painter = painterResource(entry.iconRes),
-                                                        contentDescription = null,
-                                                        modifier = Modifier.size(16.dp),
-                                                    )
+                                                    if (entry.localIconId != 0L) {
+                                                        AnimatedEmojiIcon(
+                                                            documentId = entry.localIconId,
+                                                            account = entry.account,
+                                                            cacheType = if (entry.noanimate) {
+                                                                AnimatedEmojiDrawable.CACHE_TYPE_NOANIMATE_FOLDER
+                                                            } else {
+                                                                AnimatedEmojiDrawable.CACHE_TYPE_TAB_STRIP
+                                                            },
+                                                            noanimate = entry.noanimate,
+                                                            iconSize = 16.dp,
+                                                            tintColor = LocalContentColor.current,
+                                                            fallbackIconRes = entry.iconRes,
+                                                            hostView = this@apply,
+                                                        )
+                                                    } else {
+                                                        Icon(
+                                                            painter = painterResource(entry.iconRes),
+                                                            contentDescription = null,
+                                                            modifier = Modifier.size(16.dp),
+                                                        )
+                                                    }
                                                 }
                                             } else {
                                                 null
@@ -718,16 +822,34 @@ object MaterialGlassFilterChipsHost {
                                             trailingBadge = badgeText,
                                         ) {
                                             if (iconOnly) {
-                                                Icon(
-                                                    painter = painterResource(entry.iconRes),
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(18.dp),
-                                                )
+                                                if (entry.localIconId != 0L) {
+                                                    AnimatedEmojiIcon(
+                                                        documentId = entry.localIconId,
+                                                        account = entry.account,
+                                                        cacheType = if (entry.noanimate) {
+                                                            AnimatedEmojiDrawable.CACHE_TYPE_NOANIMATE_FOLDER
+                                                        } else {
+                                                            AnimatedEmojiDrawable.CACHE_TYPE_TAB_STRIP
+                                                        },
+                                                        noanimate = entry.noanimate,
+                                                        iconSize = 18.dp,
+                                                        tintColor = LocalContentColor.current,
+                                                        fallbackIconRes = entry.iconRes,
+                                                        hostView = this@apply,
+                                                    )
+                                                } else {
+                                                    Icon(
+                                                        painter = painterResource(entry.iconRes),
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(18.dp),
+                                                    )
+                                                }
                                             } else {
-                                                Text(
-                                                    text = entry.title,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
+                                                ChipTitleText(
+                                                    title = entry.title,
+                                                    account = entry.account,
+                                                    noanimate = entry.noanimate,
+                                                    hostView = this@apply,
                                                 )
                                             }
                                         }
@@ -763,6 +885,7 @@ object MaterialGlassFilterChipsHost {
                                     @Suppress("UNUSED_EXPRESSION")
                                     state.backdropTick.intValue
                                 },
+                                glassSource = activeGlassSource,
                             )
                             chipRow()
                         }
@@ -800,5 +923,249 @@ object MaterialGlassFilterChipsHost {
         })
         parent.addView(wrapper, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER))
         return wrapper
+    }
+
+    @Composable
+    private fun AnimatedEmojiIcon(
+        documentId: Long,
+        document: TLRPC.Document? = null,
+        absolutePath: String? = null,
+        account: Int,
+        cacheType: Int,
+        noanimate: Boolean,
+        iconSize: Dp? = null,
+        tintColor: Color,
+        @DrawableRes fallbackIconRes: Int = 0,
+        hostView: View,
+        modifier: Modifier = Modifier,
+    ) {
+        val sizedModifier = if (iconSize != null) modifier.size(iconSize) else modifier
+        if (documentId == 0L && document == null) {
+            if (fallbackIconRes != 0) {
+                Icon(
+                    painter = painterResource(fallbackIconRes),
+                    contentDescription = null,
+                    tint = tintColor,
+                    modifier = sizedModifier,
+                )
+            }
+            return
+        }
+        val drawable = remember(account, cacheType, documentId, document?.id, absolutePath) {
+            when {
+                document != null -> AnimatedEmojiDrawable.make(account, cacheType, document)
+                absolutePath != null -> AnimatedEmojiDrawable.make(account, cacheType, documentId, absolutePath)
+                else -> AnimatedEmojiDrawable.make(account, cacheType, documentId)
+            }
+        }
+        val colorFilter = remember(tintColor) {
+            PorterDuffColorFilter(tintColor.toArgb(), PorterDuff.Mode.SRC_IN)
+        }
+        val frameTick = remember(drawable) { mutableLongStateOf(0L) }
+        var isLoaded by remember(drawable) {
+            mutableStateOf(drawable.imageReceiver?.hasImageLoaded() == true)
+        }
+        DisposableEffect(drawable, hostView) {
+            val holder = AnimatedEmojiSpan.InvalidateHolder {
+                if (Looper.myLooper() == Looper.getMainLooper()) {
+                    if (!isLoaded && drawable.imageReceiver?.hasImageLoaded() == true) {
+                        isLoaded = true
+                    }
+                    frameTick.longValue = frameTick.longValue + 1L
+                } else {
+                    hostView.post {
+                        if (!isLoaded && drawable.imageReceiver?.hasImageLoaded() == true) {
+                            isLoaded = true
+                        }
+                        frameTick.longValue = frameTick.longValue + 1L
+                    }
+                }
+            }
+            drawable.addView(holder)
+            onDispose {
+                drawable.removeView(holder)
+            }
+        }
+        LaunchedEffect(drawable, noanimate) {
+            while (true) {
+                val loadedNow = drawable.imageReceiver?.hasImageLoaded() == true
+                if (loadedNow && !isLoaded) {
+                    isLoaded = true
+                }
+                if (noanimate && loadedNow) break
+                withFrameNanos {
+                    frameTick.longValue = frameTick.longValue + 1L
+                }
+            }
+        }
+        Box(modifier = sizedModifier, contentAlignment = Alignment.Center) {
+            if (!isLoaded && fallbackIconRes != 0) {
+                Icon(
+                    painter = painterResource(fallbackIconRes),
+                    contentDescription = null,
+                    tint = tintColor,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                @Suppress("UNUSED_EXPRESSION")
+                frameTick.longValue
+                val w = this.size.width.roundToInt()
+                val h = this.size.height.roundToInt()
+                if (w <= 0 || h <= 0) return@Canvas
+                val receiver = drawable.imageReceiver ?: return@Canvas
+                if (fallbackIconRes != 0 && !receiver.hasImageLoaded()) return@Canvas
+                val nc = drawContext.canvas.nativeCanvas
+                drawable.setAlpha(255)
+                drawable.setColorFilter(colorFilter)
+                drawable.setBounds(0, 0, w, h)
+                drawable.draw(nc)
+            }
+        }
+    }
+
+    @Composable
+    private fun EmojiDrawableIcon(
+        drawable: Drawable,
+        modifier: Modifier = Modifier,
+    ) {
+        Canvas(modifier = modifier) {
+            val w = this.size.width.roundToInt()
+            val h = this.size.height.roundToInt()
+            if (w <= 0 || h <= 0) return@Canvas
+            val nc = drawContext.canvas.nativeCanvas
+            drawable.setBounds(0, 0, w, h)
+            drawable.draw(nc)
+        }
+    }
+
+    @Composable
+    private fun ChipTitleText(
+        title: CharSequence,
+        account: Int,
+        noanimate: Boolean,
+        hostView: View,
+    ) {
+        val spanned = title as? Spanned
+        val spanRanges = remember(title) {
+            if (spanned == null || spanned.isEmpty()) {
+                emptyList()
+            } else {
+                val raw = ArrayList<TitleEmojiSpanRange>()
+                val animatedSpans = spanned.getSpans(0, spanned.length, AnimatedEmojiSpan::class.java)
+                if (!animatedSpans.isNullOrEmpty()) {
+                    for (span in animatedSpans) {
+                        if (span.getDocumentId() == 0L && span.document == null) continue
+                        val start = spanned.getSpanStart(span)
+                        val end = spanned.getSpanEnd(span)
+                        if (start in 0 until end && end <= spanned.length) {
+                            raw.add(TitleEmojiSpanRange(start, end, animatedSpan = span))
+                        }
+                    }
+                }
+                val emojiSpans = spanned.getSpans(0, spanned.length, Emoji.EmojiSpan::class.java)
+                if (!emojiSpans.isNullOrEmpty()) {
+                    for (span in emojiSpans) {
+                        if (span.drawable == null) continue
+                        val start = spanned.getSpanStart(span)
+                        val end = spanned.getSpanEnd(span)
+                        if (start in 0 until end && end <= spanned.length) {
+                            raw.add(TitleEmojiSpanRange(start, end, emojiSpan = span))
+                        }
+                    }
+                }
+                if (raw.isEmpty()) {
+                    emptyList()
+                } else {
+                    raw.sortWith(
+                        compareBy<TitleEmojiSpanRange> { it.start }
+                            .thenBy { if (it.animatedSpan != null) 0 else 1 }
+                            .thenByDescending { it.end },
+                    )
+                    val filtered = ArrayList<TitleEmojiSpanRange>(raw.size)
+                    var lastEnd = 0
+                    for (r in raw) {
+                        if (r.start >= lastEnd) {
+                            filtered.add(r)
+                            lastEnd = r.end
+                        }
+                    }
+                    filtered
+                }
+            }
+        }
+        if (spanned == null || spanRanges.isEmpty()) {
+            Text(
+                text = title.toString(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            return
+        }
+        val plain = title.toString()
+        val annotated = remember(plain, spanRanges) {
+            buildAnnotatedString {
+                var cursor = 0
+                spanRanges.forEachIndexed { idx, range ->
+                    if (cursor < range.start) {
+                        append(plain.substring(cursor, range.start))
+                    }
+                    appendInlineContent("emoji_$idx", plain.substring(range.start, range.end))
+                    cursor = range.end
+                }
+                if (cursor < plain.length) {
+                    append(plain.substring(cursor))
+                }
+            }
+        }
+        val inlineContent = remember(spanRanges, account, noanimate, hostView) {
+            val map = HashMap<String, InlineTextContent>(spanRanges.size)
+            spanRanges.forEachIndexed { idx, range ->
+                val animated = range.animatedSpan
+                val emoji = range.emojiSpan
+                map["emoji_$idx"] = InlineTextContent(
+                    placeholder = Placeholder(
+                        width = 16.sp,
+                        height = 16.sp,
+                        placeholderVerticalAlign = PlaceholderVerticalAlign.Center,
+                    ),
+                ) {
+                    if (animated != null) {
+                        AnimatedEmojiIcon(
+                            documentId = animated.getDocumentId(),
+                            document = animated.document,
+                            absolutePath = animated.documentAbsolutePath,
+                            account = account,
+                            cacheType = if (noanimate) {
+                                AnimatedEmojiDrawable.CACHE_TYPE_NOANIMATE_FOLDER
+                            } else {
+                                AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES
+                            },
+                            noanimate = noanimate,
+                            iconSize = null,
+                            tintColor = LocalContentColor.current,
+                            fallbackIconRes = 0,
+                            hostView = hostView,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        val drawable = emoji?.drawable
+                        if (drawable != null) {
+                            EmojiDrawableIcon(
+                                drawable = drawable,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                    }
+                }
+            }
+            map
+        }
+        Text(
+            text = annotated,
+            inlineContent = inlineContent,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

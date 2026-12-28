@@ -15,9 +15,13 @@ import androidx.annotation.RequiresApi;
 import org.telegram.ui.Components.blur3.DownscaleScrollableNoiseSuppressor;
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
 import org.telegram.ui.Components.blur3.RenderNodeWithHash;
+import org.telegram.ui.Components.blur3.capture.IBlur3Hash;
 import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
 import org.telegram.utils.glass.GlassCaptureSourceCanvas;
 import org.telegram.utils.glass.fade.GlassFadeBlurredDrawable;
+
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicLong;
 
 import me.vkryl.core.reference.ReferenceList;
 
@@ -32,6 +36,11 @@ public final class GlassSourceRenderNode implements GlassSource, BlurredBackgrou
     public GlassSource underSource;
 
     private GlassSource glassCaptureSourceCanvas;
+    private GlassCaptureSourceCanvas rawGlassCaptureSourceCanvas;
+
+    private final AtomicLong invalidationVersion = new AtomicLong(0L);
+    private final CopyOnWriteArrayList<Runnable> invalidationListeners = new CopyOnWriteArrayList<>();
+    private boolean renderNodeWithHashUpdated;
 
     private boolean noClip;
 
@@ -41,14 +50,67 @@ public final class GlassSourceRenderNode implements GlassSource, BlurredBackgrou
         renderNode = new RenderNode(null);
     }
 
+    public long getInvalidationVersion() {
+        return invalidationVersion.get();
+    }
+
+    public void addInvalidationListener(@Nullable Runnable listener) {
+        if (listener != null) {
+            invalidationListeners.addIfAbsent(listener);
+        }
+    }
+
+    public void removeInvalidationListener(@Nullable Runnable listener) {
+        if (listener != null) {
+            invalidationListeners.remove(listener);
+        }
+    }
+
+    public void notifyInvalidated() {
+        invalidationVersion.incrementAndGet();
+        if (invalidationListeners.isEmpty()) {
+            return;
+        }
+        for (Runnable listener : invalidationListeners) {
+            if (listener != null) {
+                listener.run();
+            }
+        }
+    }
+
     public void setupRenderer(RenderNodeWithHash.Renderer renderer) {
         if (renderNodeWithHash == null) {
-            renderNodeWithHash = new RenderNodeWithHash(renderNode, renderer);
+            final RenderNodeWithHash.Renderer wrapped = new RenderNodeWithHash.Renderer() {
+                @Override
+                public void renderNodeUpdateDisplayList(Canvas canvas) {
+                    renderNodeWithHashUpdated = true;
+                    renderer.renderNodeUpdateDisplayList(canvas);
+                }
+
+                @Override
+                public void renderNodeCalculateHash(IBlur3Hash hash) {
+                    renderer.renderNodeCalculateHash(hash);
+                }
+            };
+            renderNodeWithHash = new RenderNodeWithHash(renderNode, wrapped);
         }
     }
 
     public void updateDisplayListIfNeeded() {
-        renderNodeWithHash.updateDisplayListIfNeeded();
+        if (renderNodeWithHash == null || inRecording) {
+            return;
+        }
+        renderNodeWithHashUpdated = false;
+        inRecording = true;
+        try {
+            renderNodeWithHash.updateDisplayListIfNeeded();
+        } finally {
+            inRecording = false;
+        }
+        if (renderNodeWithHashUpdated) {
+            renderNodeWithHashUpdated = false;
+            notifyInvalidated();
+        }
     }
 
     public void invalidateRenderer() {
@@ -60,13 +122,28 @@ public final class GlassSourceRenderNode implements GlassSource, BlurredBackgrou
     }
 
     public void setScrollableNoiseSuppressor(DownscaleScrollableNoiseSuppressor scrollableNoiseSuppressor, int index) {
+        if (this.scrollableNoiseSuppressor != null && this.scrollableNoiseSuppressor != scrollableNoiseSuppressor) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                this.scrollableNoiseSuppressor.detachSource(this);
+            }
+        }
         this.scrollableNoiseSuppressor = scrollableNoiseSuppressor;
         this.scrollableNoiseSuppressorIndex = index;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && scrollableNoiseSuppressor != null) {
+            scrollableNoiseSuppressor.attachSource(this);
+        }
     }
 
     @RequiresApi(api = Build.VERSION_CODES.S)
     public void setGlassCaptureSourceCanvas(GlassCaptureSourceCanvas glassCaptureSourceCanvas, GlassCaptureSourceCanvas.SourceIndex sourceIndex) {
-        this.glassCaptureSourceCanvas = glassCaptureSourceCanvas.getSource(sourceIndex);
+        if (this.rawGlassCaptureSourceCanvas != null && this.rawGlassCaptureSourceCanvas != glassCaptureSourceCanvas) {
+            this.rawGlassCaptureSourceCanvas.detachSource(this);
+        }
+        this.rawGlassCaptureSourceCanvas = glassCaptureSourceCanvas;
+        this.glassCaptureSourceCanvas = glassCaptureSourceCanvas != null ? glassCaptureSourceCanvas.getSource(sourceIndex) : null;
+        if (glassCaptureSourceCanvas != null) {
+            glassCaptureSourceCanvas.attachSource(this);
+        }
     }
 
     public void setUnderSource(GlassSource underSource) {
@@ -116,6 +193,7 @@ public final class GlassSourceRenderNode implements GlassSource, BlurredBackgrou
         renderNode.endRecording();
         inRecording = false;
         recordingCanvas = null;
+        notifyInvalidated();
     }
 
     public boolean isRecordingCanvas(Canvas canvas) {
@@ -124,6 +202,71 @@ public final class GlassSourceRenderNode implements GlassSource, BlurredBackgrou
 
     public boolean inRecording() {
         return inRecording;
+    }
+
+    public boolean isInRecording() {
+        return inRecording;
+    }
+
+    private void drawUnderSourceSharp(@NonNull Canvas canvas, float left, float top, float right, float bottom) {
+        if (underSource == null) {
+            return;
+        }
+        if (underSource instanceof GlassSourceRenderNode) {
+            ((GlassSourceRenderNode) underSource).drawSharp(canvas, left, top, right, bottom);
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && underSource instanceof GlassCaptureSourceCanvas.Source) {
+            // Never draw a potentially pre-blurred capture source under a sharp pass.
+            return;
+        } else {
+            underSource.draw(canvas, left, top, right, bottom);
+        }
+    }
+
+    /**
+     * Draws this source's unblurred (sharp) GPU display list onto {@code canvas}.
+     * Returns {@code true} iff a sharp GPU display list was actually drawn.
+     */
+    public boolean drawSharp(@NonNull Canvas canvas, float left, float top, float right, float bottom) {
+        if (!canvas.isHardwareAccelerated() || inRecording) {
+            return false;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && rawGlassCaptureSourceCanvas != null) {
+            if (!rawGlassCaptureSourceCanvas.hasSharpDisplayList(left, top, right, bottom)) {
+                return false;
+            }
+            drawUnderSourceSharp(canvas, left, top, right, bottom);
+            canvas.save();
+            if (!noClip) {
+                canvas.clipRect(left, top, right, bottom);
+            }
+            final boolean drew = rawGlassCaptureSourceCanvas.drawInline(canvas, GlassCaptureSourceCanvas.SourceIndex.SHARP, left, top, right, bottom);
+            canvas.restore();
+            return drew;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && scrollableNoiseSuppressor != null) {
+            if (!scrollableNoiseSuppressor.hasSharpDisplayList()) {
+                return false;
+            }
+            drawUnderSourceSharp(canvas, left, top, right, bottom);
+            canvas.save();
+            if (!noClip) {
+                canvas.clipRect(left, top, right, bottom);
+            }
+            final boolean drew = scrollableNoiseSuppressor.drawSharpInline(canvas);
+            canvas.restore();
+            return drew;
+        }
+        if (!renderNode.hasDisplayList() || renderNode.getWidth() <= 0 || renderNode.getHeight() <= 0) {
+            return false;
+        }
+        drawUnderSourceSharp(canvas, left, top, right, bottom);
+        canvas.save();
+        if (!noClip) {
+            canvas.clipRect(left, top, right, bottom);
+        }
+        canvas.drawRenderNode(renderNode);
+        canvas.restore();
+        return true;
     }
 
     @Override
@@ -228,6 +371,7 @@ public final class GlassSourceRenderNode implements GlassSource, BlurredBackgrou
         for (BlurredBackgroundDrawable d : drawables) {
             d.invalidateDisplayList();
         }
+        notifyInvalidated();
     }
 
     /** A glass drawable over this source: it draws the node itself, so it can show the liquid glass effect. */

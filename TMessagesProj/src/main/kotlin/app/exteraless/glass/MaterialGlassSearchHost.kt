@@ -26,6 +26,7 @@ import dev.supergooey.materialglass.glass.GlassScope
 import dev.supergooey.materialglass.glass.InlineGlass
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Components.LayoutHelper
+import org.telegram.utils.glass.source.GlassSourceRenderNode
 
 /**
  * Attaches a real Compose `:materialglass` stadium glass pill inside [GlassScope]
@@ -40,6 +41,7 @@ object MaterialGlassSearchHost {
     private class StateHolder(initialBackdropRoot: View?) {
         val backdropTick: MutableIntState = mutableIntStateOf(0)
         val backdropRoot: MutableState<View?> = mutableStateOf(initialBackdropRoot)
+        val glassSource: MutableState<GlassSourceRenderNode?> = mutableStateOf(null)
         var lastTickMs: Long = 0L
         var wanted: Boolean = false
         var composed: Boolean = false
@@ -127,6 +129,21 @@ object MaterialGlassSearchHost {
         host.visibility = View.VISIBLE
         invalidateBackdrop(field)
         return isRendered(host)
+    }
+
+    @JvmStatic
+    fun setGlassSource(host: View, source: GlassSourceRenderNode?) {
+        val target = (host as? FrameLayout)?.let { findHost(it) } ?: host
+        val state = stateOf(target) ?: return
+        if (state.glassSource.value !== source) {
+            state.glassSource.value = source
+            val compose = (target as? ViewGroup)?.getChildAt(0)
+            if (compose != null) {
+                GlassBackdropCapture.invalidate(compose)
+                compose.invalidate()
+            }
+            target.invalidate()
+        }
     }
 
     @JvmStatic
@@ -220,6 +237,7 @@ object MaterialGlassSearchHost {
                                     @Suppress("UNUSED_EXPRESSION")
                                     state.backdropTick.intValue
                                 },
+                                glassSource = state.glassSource.value,
                             )
                             Box(
                                 modifier = Modifier

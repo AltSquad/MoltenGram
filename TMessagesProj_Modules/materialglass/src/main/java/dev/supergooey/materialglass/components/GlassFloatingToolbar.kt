@@ -11,7 +11,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ripple
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -577,7 +576,7 @@ fun GlassToolbarItem(
                         }
                         .combinedClickable(
                             interactionSource = null,
-                            indication = ripple(),
+                            indication = null,
                             role = Role.Tab,
                             onClick = onClick,
                             onLongClick = {
@@ -591,7 +590,7 @@ fun GlassToolbarItem(
                         onClick = onClick,
                         role = Role.Tab,
                         interactionSource = null,
-                        indication = ripple(),
+                        indication = null,
                     )
                 },
             ),

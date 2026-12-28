@@ -3,6 +3,7 @@ package dev.supergooey.materialglass.glass
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -25,11 +26,12 @@ internal data class GlassElement(
     val appearance: GlassAppearance?,
     val mergeRadius: Dp,
     val shape: (GlassShapeScope.() -> Unit)?,
+    val customPath: ((Size) -> Path)? = null,
 ) : ModifierNodeElement<GlassElementNode>() {
-    override fun create() = GlassElementNode(scope, corners, tint, group, scale, appearance, mergeRadius, shape)
+    override fun create() = GlassElementNode(scope, corners, tint, group, scale, appearance, mergeRadius, shape, customPath)
 
     override fun update(node: GlassElementNode) =
-        node.update(scope, corners, tint, group, scale, appearance, mergeRadius, shape)
+        node.update(scope, corners, tint, group, scale, appearance, mergeRadius, shape, customPath)
 }
 
 /**
@@ -48,6 +50,7 @@ internal class GlassElementNode(
     appearance: GlassAppearance?,
     mergeRadius: Dp,
     shape: (GlassShapeScope.() -> Unit)?,
+    customPath: ((Size) -> Path)? = null,
 ) : Modifier.Node(),
     DrawModifierNode,
     GlobalPositionAwareModifierNode,
@@ -72,6 +75,8 @@ internal class GlassElementNode(
     var mergeRadius: Dp = mergeRadius
         private set
     private var shape: (GlassShapeScope.() -> Unit)? = shape
+    var customPath: ((Size) -> Path)? = customPath
+        private set
 
     private val resolved = GlassShape()
 
@@ -110,6 +115,7 @@ internal class GlassElementNode(
         appearance: GlassAppearance?,
         mergeRadius: Dp,
         shape: (GlassShapeScope.() -> Unit)?,
+        customPath: ((Size) -> Path)? = null,
     ) {
         if (scope !== this.scope) {
             this.scope.unregister(this)
@@ -123,6 +129,7 @@ internal class GlassElementNode(
         this.appearance = appearance
         this.mergeRadius = mergeRadius
         this.shape = shape
+        this.customPath = customPath
         // Appearance-only changes (e.g. an animated scale) don't move the
         // node, so onGloballyPositioned won't redraw the overlay for them.
         scope.invalidate()

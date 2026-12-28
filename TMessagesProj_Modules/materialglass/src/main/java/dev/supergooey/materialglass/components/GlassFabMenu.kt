@@ -42,7 +42,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedback
@@ -74,6 +76,7 @@ import dev.supergooey.materialglass.glass.sizedFor
 import dev.supergooey.materialglass.glass.GlassCorners
 import dev.supergooey.materialglass.glass.GlassGroup
 import dev.supergooey.materialglass.glass.GlassScope
+import dev.supergooey.materialglass.glass.MAX_GLASS_SHAPES
 import dev.supergooey.materialglass.motion.GlassMotion
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -253,6 +256,7 @@ class GlassFabMenuScope internal constructor(
     internal val itemCornerRadius: Dp = GlassFabMenuDefaults.ItemCorner,
     internal val itemBorderColor: Color = Color.Transparent,
     internal val itemBorderWidth: Dp = 0.dp,
+    internal val maxMergedItems: Int = MAX_GLASS_SHAPES - 1,
 )
 
 /** The menu's animation drivers, shared by the menu's layout and its items. */
@@ -417,6 +421,7 @@ fun GlassScope.GlassFabMenu(
     itemBorderColor: Color = Color.Transparent,
     itemBorderWidth: Dp = 0.dp,
     expansionSpecOverride: AnimationSpec<Float>? = null,
+    fabCustomPath: ((progress: Float, size: Size) -> Path)? = null,
     content: @Composable GlassFabMenuScope.() -> Unit,
 ) {
     val group = remember { GlassGroup(mergeRadius = 0.dp) }
@@ -451,9 +456,10 @@ fun GlassScope.GlassFabMenu(
         }
     }
 
+    val maxMergedItems = if (fabCustomPath != null) MAX_GLASS_SHAPES else MAX_GLASS_SHAPES - 1
     val scope = remember(
         this, group, state, expanded, colors, appearance, tintAlpha, travelMergeRadius,
-        itemCornerRadius, itemBorderColor, itemBorderWidth,
+        itemCornerRadius, itemBorderColor, itemBorderWidth, maxMergedItems,
     ) {
         GlassFabMenuScope(
             glassScope = this,
@@ -468,6 +474,7 @@ fun GlassScope.GlassFabMenu(
             itemCornerRadius = itemCornerRadius,
             itemBorderColor = itemBorderColor,
             itemBorderWidth = itemBorderWidth,
+            maxMergedItems = maxMergedItems,
         )
     }
 
@@ -496,6 +503,7 @@ fun GlassScope.GlassFabMenu(
                 tintAlpha = tintAlpha,
                 group = group,
                 appearance = appearance,
+                fabCustomPath = fabCustomPath,
                 icon = fabIcon,
             )
         },
@@ -671,20 +679,25 @@ fun GlassFabMenuScope.GlassFabMenuItem(
                 .glass(
                     corners = GlassCorners(itemCorner),
                     tint = colors.itemContainerColor.copy(alpha = tintAlpha),
-                    group = group,
+                    group = if (index in 0 until maxMergedItems) group else null,
                     scale = 1f - shrink,
                     appearance = appearance,
                     mergeRadius = travelMergeRadius * travel,
                 )
+                // After .glass, so it fades the content drawn on the glass.
+                .graphicsLayer { alpha = contentAlpha }
                 .then(
-                    if (itemBorderWidth > 0.dp && itemBorderColor.alpha > 0f) {
-                        Modifier.border(itemBorderWidth, itemBorderColor, RoundedCornerShape(itemCorner.coerceAtLeast(0.dp)))
+                    if (itemBorderWidth > 0.dp && itemBorderColor.alpha > 0f && shrink < 0.01f && travel < 0.05f) {
+                        val borderAlpha = (contentAlpha * (1f - travel * 5f).coerceIn(0f, 1f)).coerceIn(0f, 1f)
+                        Modifier.border(
+                            itemBorderWidth,
+                            itemBorderColor.copy(alpha = itemBorderColor.alpha * borderAlpha),
+                            RoundedCornerShape(itemCorner.coerceAtLeast(0.dp)),
+                        )
                     } else {
                         Modifier
                     },
                 )
-                // After .glass, so it fades the content drawn on the glass.
-                .graphicsLayer { alpha = contentAlpha }
                 .then(semantics)
                 // No ripple: the shape morph, resize and blobbing are the
                 // indication, driven through the slot's interaction source.
@@ -817,6 +830,7 @@ private fun GlassScope.GlassToggleFab(
     tintAlpha: Float,
     group: GlassGroup,
     appearance: GlassAppearance,
+    fabCustomPath: ((progress: Float, size: Size) -> Path)? = null,
     icon: @Composable (progress: () -> Float) -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -866,11 +880,23 @@ private fun GlassScope.GlassToggleFab(
                     placeable.placeRelative(x = left, y = top)
                 }
             }
-            .glass(
-                corners = GlassCorners(corner),
-                tint = tint,
-                group = group,
-                appearance = appearance,
+            .then(
+                if (fabCustomPath != null) {
+                    Modifier.glass(
+                        corners = GlassCorners(0.dp),
+                        tint = tint,
+                        group = null,
+                        appearance = appearance,
+                        customPath = { size -> fabCustomPath(progress.value.coerceIn(0f, 1f), size) },
+                    )
+                } else {
+                    Modifier.glass(
+                        corners = GlassCorners(corner),
+                        tint = tint,
+                        group = group,
+                        appearance = appearance,
+                    )
+                },
             )
             .semantics {
                 contentDescription = "Toggle menu"

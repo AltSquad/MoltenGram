@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
 import android.os.Build
+import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
@@ -31,6 +32,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -40,8 +42,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -68,6 +72,7 @@ import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.NotificationCenter
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.LaunchActivity
+import org.telegram.utils.glass.source.GlassSourceRenderNode
 import tw.nekomimi.nekogram.helpers.MonetHelper
 import java.util.WeakHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -544,6 +549,47 @@ private class CapturedBitmapHolder {
     }
 }
 
+private fun computeBackdropTransform(
+    hostView: View,
+    root: View,
+    offsetX: Float,
+    offsetY: Float,
+    locHost: IntArray,
+    locRoot: IntArray,
+    out: FloatArray,
+) {
+    hostView.getLocationInWindow(locHost)
+    root.getLocationInWindow(locRoot)
+    var rootScaleX = 1f
+    var rootScaleY = 1f
+    var cur: View? = root
+    while (cur != null) {
+        rootScaleX *= cur.scaleX
+        rootScaleY *= cur.scaleY
+        cur = cur.parent as? View
+    }
+    if (abs(rootScaleX) < 0.01f) rootScaleX = 1f
+    if (abs(rootScaleY) < 0.01f) rootScaleY = 1f
+
+    var hostScaleX = 1f
+    var hostScaleY = 1f
+    cur = hostView
+    while (cur != null) {
+        hostScaleX *= cur.scaleX
+        hostScaleY *= cur.scaleY
+        cur = cur.parent as? View
+    }
+    if (abs(hostScaleX) < 0.01f) hostScaleX = 1f
+    if (abs(hostScaleY) < 0.01f) hostScaleY = 1f
+
+    val relScaleX = hostScaleX / rootScaleX
+    val relScaleY = hostScaleY / rootScaleY
+    out[0] = relScaleX
+    out[1] = relScaleY
+    out[2] = (locRoot[0] - locHost[0]).toFloat() / rootScaleX - offsetX * relScaleX
+    out[3] = (locRoot[1] - locHost[1]).toFloat() / rootScaleY - offsetY * relScaleY
+}
+
 /**
  * Captures the cropped region behind [hostView] (optionally offset by [offsetX]/[offsetY] in
  * [hostView]'s coordinates) from [backdropRoot] into a downscaled software [Bitmap] (`ARGB_8888`,
@@ -630,34 +676,20 @@ fun captureBackdropRegionBitmap(
     var saveCount = 0
     var saved = false
     return try {
-        hostView.getLocationInWindow(hostLoc)
-        root.getLocationInWindow(rootLoc)
-        var rootScaleX = 1f
-        var rootScaleY = 1f
-        var cur: View? = root
-        while (cur != null) {
-            rootScaleX *= cur.scaleX
-            rootScaleY *= cur.scaleY
-            cur = cur.parent as? View
-        }
-        if (abs(rootScaleX) < 0.01f) rootScaleX = 1f
-        if (abs(rootScaleY) < 0.01f) rootScaleY = 1f
-
-        var hostScaleX = 1f
-        var hostScaleY = 1f
-        cur = hostView
-        while (cur != null) {
-            hostScaleX *= cur.scaleX
-            hostScaleY *= cur.scaleY
-            cur = cur.parent as? View
-        }
-        if (abs(hostScaleX) < 0.01f) hostScaleX = 1f
-        if (abs(hostScaleY) < 0.01f) hostScaleY = 1f
-
-        val relScaleX = hostScaleX / rootScaleX
-        val relScaleY = hostScaleY / rootScaleY
-        val dx = (rootLoc[0] - hostLoc[0]).toFloat() / rootScaleX - offsetX * relScaleX
-        val dy = (rootLoc[1] - hostLoc[1]).toFloat() / rootScaleY - offsetY * relScaleY
+        val transform = FloatArray(4)
+        computeBackdropTransform(
+            hostView = hostView,
+            root = root,
+            offsetX = offsetX,
+            offsetY = offsetY,
+            locHost = hostLoc,
+            locRoot = rootLoc,
+            out = transform,
+        )
+        val relScaleX = transform[0]
+        val relScaleY = transform[1]
+        val dx = transform[2]
+        val dy = transform[3]
         val effSx = sx / relScaleX
         val effSy = sy / relScaleY
         val target = Canvas(bitmap)
@@ -718,15 +750,50 @@ fun GlassScope.GlassCapturedBackdrop(
     captureScale: Float = 0.65f,
     maxDimensionPx: Int = 720,
     eraseColor: Int = AndroidColor.TRANSPARENT,
+    glassSource: GlassSourceRenderNode? = null,
 ) {
     val locView = remember { IntArray(2) }
     val locRoot = remember { IntArray(2) }
+    val transformScratch = remember { FloatArray(4) }
     val holder = remember(hostView, backdropRoot) { CapturedBitmapHolder() }
+    val sourceVersion = remember(glassSource) {
+        mutableLongStateOf(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && glassSource != null) {
+                glassSource.invalidationVersion
+            } else {
+                0L
+            },
+        )
+    }
     val configVersion = rememberGlassConfigVersion()
     val configVersionState = rememberUpdatedState(configVersion)
     DisposableEffect(holder) {
         onDispose {
             holder.release()
+        }
+    }
+    DisposableEffect(glassSource, hostView) {
+        val source = glassSource
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || source == null) {
+            onDispose {}
+        } else {
+            sourceVersion.longValue = source.invalidationVersion
+            val listener = Runnable {
+                val next = source.invalidationVersion
+                if (Looper.myLooper() == Looper.getMainLooper()) {
+                    sourceVersion.longValue = next
+                } else {
+                    hostView.post {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            sourceVersion.longValue = source.invalidationVersion
+                        }
+                    }
+                }
+            }
+            source.addInvalidationListener(listener)
+            onDispose {
+                source.removeInvalidationListener(listener)
+            }
         }
     }
     Spacer(
@@ -742,6 +809,8 @@ fun GlassScope.GlassCapturedBackdrop(
                 // redraw so the cached region is recaptured for the new offset.
                 if (moved && holder.hasCachedImage()) {
                     holder.scheduleRedraw(hostView, 0L)
+                } else if (moved && glassSource != null) {
+                    holder.redrawState.intValue = holder.redrawState.intValue + 1
                 }
             }
             .drawBehind {
@@ -750,6 +819,8 @@ fun GlassScope.GlassCapturedBackdrop(
                 val version = configVersionState.value
                 @Suppress("UNUSED_EXPRESSION")
                 holder.redrawState.intValue
+                @Suppress("UNUSED_EXPRESSION")
+                sourceVersion.longValue
                 val bg = fallbackColorProvider?.invoke()
                     ?: fallbackColor
                     ?: Theme.getColor(Theme.key_windowBackgroundWhite)
@@ -758,6 +829,61 @@ fun GlassScope.GlassCapturedBackdrop(
                 val heightPx = size.height.roundToInt()
                 if (widthPx <= 0 || heightPx <= 0) return@drawBehind
                 val root = backdropRoot ?: return@drawBehind
+
+                // Fast GPU RenderNode path (API 34+): zero software Bitmap copies, zero 32ms throttle.
+                val source = glassSource
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                    && source != null
+                    && !GlassCaptureGuard.isCapturing
+                    && !source.inRecording()
+                    && root !== hostView
+                    && root.isAttachedToWindow
+                    && hostView.isAttachedToWindow
+                    && root.width > 0
+                    && root.height > 0
+                ) {
+                    var drewGpu = false
+                    drawIntoCanvas { canvas ->
+                        val nc = canvas.nativeCanvas
+                        if (!nc.isHardwareAccelerated) {
+                            return@drawIntoCanvas
+                        }
+                        GlassCaptureGuard.enter()
+                        val saveCount = nc.save()
+                        try {
+                            computeBackdropTransform(
+                                hostView = hostView,
+                                root = root,
+                                offsetX = holder.offsetX,
+                                offsetY = holder.offsetY,
+                                locHost = locView,
+                                locRoot = locRoot,
+                                out = transformScratch,
+                            )
+                            val relScaleX = transformScratch[0]
+                            val relScaleY = transformScratch[1]
+                            val dx = transformScratch[2]
+                            val dy = transformScratch[3]
+                            nc.clipRect(0f, 0f, size.width, size.height)
+                            if (abs(relScaleX - 1f) > 0.001f || abs(relScaleY - 1f) > 0.001f) {
+                                nc.scale(1f / relScaleX, 1f / relScaleY)
+                            }
+                            nc.translate(dx, dy)
+                            drewGpu = source.drawSharp(nc, 0f, 0f, root.width.toFloat(), root.height.toFloat())
+                        } catch (_: Throwable) {
+                            drewGpu = false
+                        } finally {
+                            try {
+                                nc.restoreToCount(saveCount)
+                            } catch (_: Throwable) {
+                            }
+                            GlassCaptureGuard.exit()
+                        }
+                    }
+                    if (drewGpu) {
+                        return@drawBehind
+                    }
+                }
 
                 val now = SystemClock.uptimeMillis()
                 val offX = holder.offsetX

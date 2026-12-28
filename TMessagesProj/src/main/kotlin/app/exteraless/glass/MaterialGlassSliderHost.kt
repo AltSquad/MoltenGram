@@ -1,6 +1,5 @@
 package app.exteraless.glass
 
-import android.content.Context
 import android.os.Build
 import android.view.Gravity
 import android.view.View
@@ -77,6 +76,16 @@ object MaterialGlassSliderHost {
         }
         val child = findHost(host) ?: return false
         return isRendered(child)
+    }
+
+    @JvmStatic
+    fun shouldSuppressCanvas(host: FrameLayout): Boolean {
+        if (!LiquidGlassConfig.isMaterialGlassComposeEnabled() || Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            return false
+        }
+        val wrapper = findHost(host) ?: return false
+        val state = stateOf(wrapper) ?: return false
+        return state.wanted && !state.hostDetached && wrapper.visibility == View.VISIBLE && ensureComposeOwners(host)
     }
 
     @JvmStatic
@@ -167,7 +176,7 @@ object MaterialGlassSliderHost {
         if (wrapper !is ViewGroup || wrapper.childCount > 0) return
         if (!wrapper.isAttachedToWindow || !ensureComposeOwners(wrapper)) return
         wrapper.addView(
-            createSliderComposeView(parent.context, state),
+            createSliderComposeView(parent, state),
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -214,8 +223,8 @@ object MaterialGlassSliderHost {
     }
 
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-    private fun createSliderComposeView(context: Context, state: StateHolder): ComposeView {
-        return ComposeView(context).apply {
+    private fun createSliderComposeView(parent: FrameLayout, state: StateHolder): ComposeView {
+        return ComposeView(parent.context).apply {
             isClickable = true
             isFocusable = false
             clipChildren = false
@@ -224,9 +233,11 @@ object MaterialGlassSliderHost {
             setContent {
                 DisposableEffect(Unit) {
                     state.composed = true
+                    parent.invalidate()
                     onDispose {
                         state.composed = false
                         state.isDragging = false
+                        parent.invalidate()
                     }
                 }
                 val version = rememberGlassConfigVersion()
@@ -301,15 +312,21 @@ object MaterialGlassSliderHost {
                 attachComposeIfNeeded(parent, wrapper, state)
                 wrapper.visibility = View.VISIBLE
                 cancelPending()
-                val r = Runnable {
-                    pendingSize = null
-                    if (!state.wanted || !wrapper.isAttachedToWindow || wrapper.visibility != View.VISIBLE) {
-                        return@Runnable
-                    }
+                if (parent.width > 0 && parent.height > 0) {
                     ensureSizedToParent(parent, wrapper)
+                    parent.invalidate()
+                } else {
+                    val r = Runnable {
+                        pendingSize = null
+                        if (!state.wanted || !wrapper.isAttachedToWindow || wrapper.visibility != View.VISIBLE) {
+                            return@Runnable
+                        }
+                        ensureSizedToParent(parent, wrapper)
+                        parent.invalidate()
+                    }
+                    pendingSize = r
+                    wrapper.post(r)
                 }
-                pendingSize = r
-                wrapper.post(r)
             }
 
             override fun onViewDetachedFromWindow(v: View) {

@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -67,6 +68,21 @@ sealed interface GlassScope {
         appearance: GlassAppearance? = null,
         mergeRadius: Dp = 0.dp,
     ): Modifier
+
+    /**
+     * [glass] rendered clipped to an arbitrary [customPath] (in local node
+     * coordinates for the given [Size]), with directional specular rim
+     * lighting. Custom-path glass draws in its own single-member batch.
+     */
+    fun Modifier.glass(
+        corners: GlassCorners,
+        tint: Color = Color.Transparent,
+        group: GlassGroup? = null,
+        scale: Float = 1f,
+        appearance: GlassAppearance? = null,
+        mergeRadius: Dp = 0.dp,
+        customPath: ((Size) -> Path)?,
+    ): Modifier = glass(corners, tint, group, scale, appearance, mergeRadius)
 
     /** [glass] with the same [cornerRadius] on every corner. */
     fun Modifier.glass(
@@ -223,12 +239,23 @@ internal class GlassScopeImpl : GlassScope {
         appearance: GlassAppearance?,
         mergeRadius: Dp,
     ): Modifier =
-        this then GlassElement(this@GlassScopeImpl, corners, tint, group, scale, appearance, mergeRadius, null)
+        this then GlassElement(this@GlassScopeImpl, corners, tint, group, scale, appearance, mergeRadius, null, null)
+
+    override fun Modifier.glass(
+        corners: GlassCorners,
+        tint: Color,
+        group: GlassGroup?,
+        scale: Float,
+        appearance: GlassAppearance?,
+        mergeRadius: Dp,
+        customPath: ((Size) -> Path)?,
+    ): Modifier =
+        this then GlassElement(this@GlassScopeImpl, corners, tint, group, scale, appearance, mergeRadius, null, customPath)
 
     override fun Modifier.glass(
         group: GlassGroup?,
         appearance: GlassAppearance?,
         shape: GlassShapeScope.() -> Unit,
     ): Modifier =
-        this then GlassElement(this@GlassScopeImpl, GlassCorners(0.dp), Color.Transparent, group, 1f, appearance, 0.dp, shape)
+        this then GlassElement(this@GlassScopeImpl, GlassCorners(0.dp), Color.Transparent, group, 1f, appearance, 0.dp, shape, null)
 }

@@ -38,7 +38,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ComposeView
@@ -47,6 +50,7 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import app.exteraless.appearance.AppearanceConfig
+import app.exteraless.appearance.Md3AvatarShapes
 import dev.supergooey.materialglass.components.GlassFabMenu
 import dev.supergooey.materialglass.components.GlassFabMenuColors
 import dev.supergooey.materialglass.components.GlassFabMenuDefaults
@@ -57,6 +61,7 @@ import dev.supergooey.materialglass.glass.InlineGlass
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.FileLog
 import org.telegram.ui.ActionBar.Theme
+import org.telegram.utils.glass.source.GlassSourceRenderNode
 import kotlin.math.roundToInt
 
 private const val SOFT_INVALIDATION_INTERVAL_MS = 16L
@@ -115,6 +120,7 @@ object MaterialGlassFabHost {
         private val animSpeedPercentInt: MutableIntState,
         private val useMenu: MutableState<Boolean>,
         private val backdropRoot: MutableState<View?>,
+        private val glassSourceState: MutableState<GlassSourceRenderNode?>,
         private val backdropTick: MutableIntState,
         onExpandedChanged: ExpandedListener?,
     ) {
@@ -161,6 +167,13 @@ object MaterialGlassFabHost {
                 FileLog.e(t)
             }
             (view.parent as? ViewGroup)?.removeView(view)
+        }
+
+        fun setGlassSource(source: GlassSourceRenderNode?) {
+            if (renderState.disposed) return
+            if (glassSourceState.value !== source) {
+                glassSourceState.value = source
+            }
         }
 
         fun updateBackdropRoot(root: View?) {
@@ -269,9 +282,9 @@ object MaterialGlassFabHost {
             if (sizeDp.intValue != safeSize) sizeDp.intValue = safeSize
             val safeActive = fabActiveSizeDp.coerceIn(36, 96)
             if (activeSizeDp.intValue != safeActive) activeSizeDp.intValue = safeActive
-            val safeShape = if (fabShape == 0) 0 else 1
+            val safeShape = fabShape.coerceIn(0, Md3AvatarShapes.SHAPES_COUNT - 1)
             if (fabShapeInt.intValue != safeShape) fabShapeInt.intValue = safeShape
-            val safeActiveShape = if (fabActiveShape == 0) 0 else 1
+            val safeActiveShape = fabActiveShape.coerceIn(0, Md3AvatarShapes.SHAPES_COUNT - 1)
             if (fabActiveShapeInt.intValue != safeActiveShape) fabActiveShapeInt.intValue = safeActiveShape
             if (fabColorInt.intValue != fabColor) fabColorInt.intValue = fabColor
             if (fabActiveColorInt.intValue != fabActiveColor) fabActiveColorInt.intValue = fabActiveColor
@@ -409,8 +422,8 @@ object MaterialGlassFabHost {
         val isLeftState = mutableStateOf(AppearanceConfig.fabAlignment() == AppearanceConfig.FAB_ALIGN_LEFT)
         val sizeDpState = mutableIntStateOf(AppearanceConfig.fabSize())
         val activeSizeDpState = mutableIntStateOf(AppearanceConfig.fabActiveSize())
-        val fabShapeState = mutableIntStateOf(if (AppearanceConfig.fabShape() == 0) 0 else 1)
-        val fabActiveShapeState = mutableIntStateOf(if (AppearanceConfig.fabActiveShape() == 0) 0 else 1)
+        val fabShapeState = mutableIntStateOf(AppearanceConfig.fabShape().coerceIn(0, Md3AvatarShapes.SHAPES_COUNT - 1))
+        val fabActiveShapeState = mutableIntStateOf(AppearanceConfig.fabActiveShape().coerceIn(0, Md3AvatarShapes.SHAPES_COUNT - 1))
         val fabColorState = mutableIntStateOf(AppearanceConfig.fabColor())
         val fabActiveColorState = mutableIntStateOf(AppearanceConfig.fabActiveColor())
         val fabIconColorState = mutableIntStateOf(AppearanceConfig.fabIconColor())
@@ -420,6 +433,7 @@ object MaterialGlassFabHost {
         val animSpeedPercentState = mutableIntStateOf(AppearanceConfig.getFabAnimSpeedPercent())
         val useMenuState = mutableStateOf(useMenu)
         val backdropRootState = mutableStateOf(backdropRoot)
+        val glassSourceState = mutableStateOf<GlassSourceRenderNode?>(null)
         val backdropReadyState = mutableStateOf(isBackdropReady(backdropRoot))
         val backdropTick = mutableIntStateOf(0)
         val renderState = RenderState()
@@ -643,6 +657,23 @@ object MaterialGlassFabHost {
                     val closeContainerSize = activeDpInt.dp
                     val fabCornerRadius = cornerRadiusFor(restingDpInt, fabShapeState.intValue).dp
                     val closeCornerRadius = cornerRadiusFor(activeDpInt, fabActiveShapeState.intValue).dp
+                    val fabShapeVal = fabShapeState.intValue
+                    val fabActiveShapeVal = fabActiveShapeState.intValue
+                    val fabCustomPath: ((Float, Size) -> Path)? = remember(fabShapeVal, fabActiveShapeVal) {
+                        if (fabShapeVal >= 2 || fabActiveShapeVal >= 2) {
+                            { p, size ->
+                                val cp = p.coerceIn(0f, 1f)
+                                val androidPath = when {
+                                    cp <= 0.001f -> Md3AvatarShapes.getShapePath(fabShapeVal, size.width, size.height)
+                                    cp >= 0.999f -> Md3AvatarShapes.getShapePath(fabActiveShapeVal, size.width, size.height)
+                                    else -> Md3AvatarShapes.getMorphPath(fabShapeVal, fabActiveShapeVal, cp, size.width, size.height)
+                                }
+                                androidPath.asComposePath()
+                            }
+                        } else {
+                            null
+                        }
+                    }
                     val fabIconSize = (restingDpInt * 0.43f).coerceIn(18f, 40f).dp
                     val closeIconSize = (activeDpInt * 0.36f).coerceIn(18f, 36f).dp
                     val menuEnabled = useMenuState.value
@@ -700,7 +731,7 @@ object MaterialGlassFabHost {
                     val itemBg = when (itemStyle) {
                         AppearanceConfig.FAB_ITEM_STYLE_CARD -> applyGlassTint(scheme.surfaceContainerHigh)
                         AppearanceConfig.FAB_ITEM_STYLE_FILLED_TONAL -> applyGlassTint(scheme.secondaryContainer, 0.9f)
-                        AppearanceConfig.FAB_ITEM_STYLE_OUTLINE -> currentGlassNeutralSurfaceTint(dark, scheme).copy(alpha = 0.72f)
+                        AppearanceConfig.FAB_ITEM_STYLE_OUTLINE -> currentGlassNeutralSurfaceTint(dark, scheme).copy(alpha = 0.50f)
                         else -> currentGlassSurfaceTint(dark, scheme)
                     }
                     val itemFg = when (itemStyle) {
@@ -719,12 +750,8 @@ object MaterialGlassFabHost {
                         AppearanceConfig.FAB_ITEM_STYLE_OUTLINE -> currentGlassNeutralContentColor(dark, scheme, itemBg)
                         else -> currentGlassSurfaceContentColor(scheme, itemBg)
                     }
-                    val itemBorderColor = if (itemStyle == AppearanceConfig.FAB_ITEM_STYLE_OUTLINE) {
-                        scheme.outlineVariant
-                    } else {
-                        Color.Transparent
-                    }
-                    val itemBorderWidth = if (itemStyle == AppearanceConfig.FAB_ITEM_STYLE_OUTLINE) 1.dp else 0.dp
+                    val itemBorderColor = Color.Transparent
+                    val itemBorderWidth = 0.dp
 
                     val menuColors = remember(fabBg, fabFg, closeBg, closeFg, itemBg, itemFg) {
                         GlassFabMenuColors(
@@ -836,6 +863,7 @@ object MaterialGlassFabHost {
                                     itemBorderColor = itemBorderColor,
                                     itemBorderWidth = itemBorderWidth,
                                     expansionSpecOverride = expansionSpec,
+                                    fabCustomPath = fabCustomPath,
                                 ) {
                                     items.forEach { entry ->
                                         GlassFabMenuItem(
@@ -891,6 +919,7 @@ object MaterialGlassFabHost {
                                     captureScale = 0.5f,
                                     maxDimensionPx = 720,
                                     eraseColor = AndroidColor.TRANSPARENT,
+                                    glassSource = glassSourceState.value,
                                 )
                                 fabContent()
                             }
@@ -940,6 +969,7 @@ object MaterialGlassFabHost {
             animSpeedPercentState,
             useMenuState,
             backdropRootState,
+            glassSourceState,
             backdropTick,
             onExpandedChanged,
         )

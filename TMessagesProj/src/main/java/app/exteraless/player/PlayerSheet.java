@@ -912,6 +912,29 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         return playerGlassMaterial == GLASS_MAT_NATIVE && !useComposeTransport && Build.VERSION.SDK_INT >= 33;
     }
 
+    private boolean isComposeGlassSourceActive() {
+        return playerGlassMaterial == GLASS_MAT_COMPOSE && useComposeTransport && Build.VERSION.SDK_INT >= 34;
+    }
+
+    private void syncComposeGlassSources() {
+        final GlassSourceRenderNode source = isComposeGlassSourceActive() ? nativeGlassSource : null;
+        if (composeArtworkControls != null) {
+            composeArtworkControls.setGlassSource(source);
+        }
+        if (composeCollapseButton != null) {
+            composeCollapseButton.setGlassSource(source);
+        }
+        if (composeMoreButton != null) {
+            composeMoreButton.setGlassSource(source);
+        }
+        if (composeLikeButton != null) {
+            composeLikeButton.setGlassSource(source);
+        }
+        if (composeActionGroup != null) {
+            composeActionGroup.setGlassSource(source);
+        }
+    }
+
     private float artworkGlassAlpha(boolean accent) {
         float t = Math.max(0f, Math.min(1f, LiquidGlassConfig.glassClarity / 100f));
         boolean backdropDark = isBackdropDark();
@@ -959,7 +982,9 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
     }
 
     private void ensureNativeGlass() {
-        if (Build.VERSION.SDK_INT < 33 || !isNativeGlassActive()) {
+        final boolean nativeActive = isNativeGlassActive();
+        final boolean composeSourceActive = isComposeGlassSourceActive();
+        if (Build.VERSION.SDK_INT < 33 || (!nativeActive && !composeSourceActive)) {
             return;
         }
         if (nativeGlassFallbackColor == null) {
@@ -968,6 +993,9 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         }
         if (nativeGlassSource == null) {
             nativeGlassSource = new GlassSourceRenderNode(nativeGlassFallbackColor);
+        }
+        if (!nativeActive) {
+            return;
         }
         if (nativeGlassPositionWatcher == null) {
             nativeGlassPositionWatcher = new ViewPositionWatcher(layout);
@@ -1162,6 +1190,9 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
     private void invalidateNativeGlassSource(boolean refreshColors) {
         nativeGlassSourceDirty = true;
         if (!isNativeGlassActive()) {
+            if (isComposeGlassSourceActive() && layout != null) {
+                layout.invalidate();
+            }
             return;
         }
         if (Build.VERSION.SDK_INT >= 33 && nativeGlassSource != null) {
@@ -1201,7 +1232,9 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
     }
 
     private void recordNativeGlassSourceIfNeeded() {
-        if (Build.VERSION.SDK_INT < 33 || !isNativeGlassActive() || playerBackdropView == null) {
+        final boolean nativeActive = isNativeGlassActive();
+        final boolean composeSourceActive = isComposeGlassSourceActive();
+        if (Build.VERSION.SDK_INT < 33 || (!nativeActive && !composeSourceActive) || playerBackdropView == null) {
             return;
         }
         ensureNativeGlass();
@@ -1213,7 +1246,8 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         if (w <= 0 || h <= 0) {
             return;
         }
-        float blurPx = AndroidUtilities.dpf2(LiquidGlassConfig.materialGlassBlurDp());
+        // Keep the shared RenderNode strictly unblurred when Compose applies its own blur.
+        float blurPx = composeSourceActive ? 0f : AndroidUtilities.dpf2(LiquidGlassConfig.materialGlassBlurDp());
         boolean blurChanged = Math.abs(blurPx - lastNativeGlassBlurPx) > 0.05f;
         if (blurChanged) {
             lastNativeGlassBlurPx = blurPx;
@@ -1233,7 +1267,9 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             nativeGlassSource.endRecording();
         }
         nativeGlassSourceDirty = false;
-        nativeGlassSource.invalidateDisplayListForDrawables();
+        if (nativeActive) {
+            nativeGlassSource.invalidateDisplayListForDrawables();
+        }
     }
 
     private void cancelGlassSheetAnimator() {
@@ -1373,10 +1409,18 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             clearMorph();
         }
         if (isNativeGlassActive()) {
+            syncComposeGlassSources();
             ensureNativeGlass();
             invalidateNativeGlassSource(true);
+        } else if (isComposeGlassSourceActive()) {
+            clearNativeGlassAttachments();
+            ensureNativeGlass();
+            nativeGlassSourceDirty = true;
+            recordNativeGlassSourceIfNeeded();
+            syncComposeGlassSources();
         } else {
             clearNativeGlassAttachments();
+            syncComposeGlassSources();
         }
         if (composeArtworkControls != null) {
             composeArtworkControls.getView().setVisibility(useComposeTransport ? View.VISIBLE : View.GONE);
@@ -4791,7 +4835,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
                 canvas.save();
                 canvas.clipPath(previewPath);
             }
-            if (isNativeGlassActive()) {
+            if (isNativeGlassActive() || isComposeGlassSourceActive()) {
                 recordNativeGlassSourceIfNeeded();
             }
             super.dispatchDraw(canvas);

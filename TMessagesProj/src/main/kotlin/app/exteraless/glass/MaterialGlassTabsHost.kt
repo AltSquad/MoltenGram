@@ -83,6 +83,7 @@ import org.telegram.messenger.MessagesController
 import org.telegram.messenger.UserConfig
 import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Components.AvatarDrawable
+import org.telegram.utils.glass.source.GlassSourceRenderNode
 import tw.nekomimi.nekogram.helpers.MainTabsHelper
 import kotlin.math.roundToInt
 
@@ -137,9 +138,18 @@ object MaterialGlassTabsHost {
         private val expressiveModeState: MutableState<Boolean>,
         private val speedDialDimState: MutableFloatState,
         private val speedDialScrimClickState: MutableState<Runnable?>,
+        private val glassSourceState: MutableState<GlassSourceRenderNode?>,
         private val cleanup: () -> Unit,
     ) {
         private var lastSoftTickMs = 0L
+
+        fun setGlassSource(source: GlassSourceRenderNode?) {
+            if (renderState.disposed) return
+            if (glassSourceState.value !== source) {
+                glassSourceState.value = source
+                invalidateBackdrop()
+            }
+        }
 
         fun getHeightPx(): Int = computeHeightPx(extraBottomInsetPx.intValue)
 
@@ -368,6 +378,7 @@ object MaterialGlassTabsHost {
         val expressiveModeState = mutableStateOf(MainTabsUiHelper.isExpressiveToolbar())
         val speedDialDimState = mutableFloatStateOf(0f)
         val speedDialScrimClickState = mutableStateOf<Runnable?>(null)
+        val glassSourceState = mutableStateOf<GlassSourceRenderNode?>(null)
         val renderState = RenderState()
         val initialHeightPx = computeHeightPx(0)
 
@@ -787,6 +798,7 @@ object MaterialGlassTabsHost {
                                 captureScale = 0.5f,
                                 maxDimensionPx = 720,
                                 eraseColor = AndroidColor.TRANSPARENT,
+                                glassSource = glassSourceState.value,
                             )
                             toolbarContent()
                         }
@@ -835,6 +847,7 @@ object MaterialGlassTabsHost {
             expressiveModeState,
             speedDialDimState,
             speedDialScrimClickState,
+            glassSourceState,
             cleanup,
         )
     }

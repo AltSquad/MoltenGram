@@ -1392,13 +1392,23 @@ def test_main_tabs_clear_views_and_no_double_dp():
 
 
 def test_dialogs_fab_clear_views_and_shape_fallback():
-    """DialogsActivity disposes materialGlassFab in clearViews() and gates on fabShape/fabActiveShape."""
+    """DialogsActivity disposes materialGlassFab in clearViews() and supports all 44 Md3AvatarShapes."""
     dialogs = _read_repo("TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java")
     assert "AppearanceConfig.fabShape()" in dialogs
     assert "AppearanceConfig.fabActiveShape()" in dialogs
     assert "materialGlassFab.getView().getParent() != rootView" in dialogs
-    assert re.search(r"fabShape\s*>=\s*0\s*&&\s*fabShape\s*<\s*2\s*&&\s*fabActiveShape\s*>=\s*0\s*&&\s*fabActiveShape\s*<\s*2", dialogs)
+    assert not re.search(
+        r"fabShape\s*>=\s*0\s*&&\s*fabShape\s*<\s*2\s*&&\s*fabActiveShape\s*>=\s*0\s*&&\s*fabActiveShape\s*<\s*2",
+        dialogs,
+    )
+    assert re.search(r"isMaterialGlassFabShapeSupported\s*\(\s*\)\s*\{\s*return\s+true\s*;", dialogs)
     assert re.search(r"updateFullConfig\([^;]*fabShape\s*,\s*fabActiveShape", dialogs, re.S)
+
+    fab_host = _strip_comments(_read("MaterialGlassFabHost.kt"))
+    assert "Md3AvatarShapes.SHAPES_COUNT" in fab_host
+    assert "Md3AvatarShapes.getShapePath(" in fab_host
+    assert "Md3AvatarShapes.getMorphPath(" in fab_host
+    assert "fabCustomPath = fabCustomPath" in fab_host
 
     clear_idx = dialogs.find("public void clearViews()")
     assert clear_idx != -1, "DialogsActivity.clearViews() not found"
@@ -1494,3 +1504,128 @@ def test_no_material_icons_extended_in_gradle():
             if "material-icons-extended" in text:
                 hits.append(str(path.relative_to(REPO_ROOT)))
     assert not hits, f"unexpected material-icons-extended references in: {hits}"
+
+
+def test_gpu_backdrop_draw_sharp_and_listeners():
+    """GlassSourceRenderNode exposes drawSharp + listeners and MaterialGlassTheme uses GPU fast path."""
+    source_node = _read_repo("TMessagesProj/src/main/java/org/telegram/utils/glass/source/GlassSourceRenderNode.java")
+    for sig in (
+        "public long getInvalidationVersion()",
+        "public void addInvalidationListener(",
+        "public void removeInvalidationListener(",
+        "public void notifyInvalidated()",
+        "public boolean isInRecording()",
+        "public boolean drawSharp(",
+    ):
+        assert sig in source_node, f"GlassSourceRenderNode missing: {sig}"
+
+    theme = _strip_comments(_read(THEME_FILE))
+    assert "glassSource: GlassSourceRenderNode? = null" in theme
+    assert "private fun computeBackdropTransform(" in theme
+    assert "source.addInvalidationListener(listener)" in theme
+    assert "source.removeInvalidationListener(listener)" in theme
+    assert "source.drawSharp(" in theme
+    assert "Build.VERSION_CODES.UPSIDE_DOWN_CAKE" in theme
+    assert "!source.inRecording()" in theme
+
+    player_sheet = _read_repo("TMessagesProj/src/main/java/app/exteraless/player/PlayerSheet.java")
+    assert "isComposeGlassSourceActive()" in player_sheet
+    assert "composeSourceActive ? 0f" in player_sheet
+    player_mini = _read_repo("TMessagesProj/src/main/java/app/exteraless/player/PlayerMiniView.java")
+    assert "factory.getSource() instanceof GlassSourceRenderNode" in player_mini
+    assert "public void setGlassSource(GlassSourceRenderNode source)" in player_mini
+
+
+def test_dialogs_parent_tabs_glass_invalidation_callback():
+    """DialogsActivity overrides setParentTabsGlassInvalidationCallback and invokes it on invalidations."""
+    dialogs = _read_repo("TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java")
+    assert re.search(
+        r"@Override\s+public\s+void\s+setParentTabsGlassInvalidationCallback\s*\(\s*Runnable\s+callback\s*\)",
+        dialogs,
+    )
+    assert dialogs.count("parentTabsGlassInvalidationCallback.run();") >= 2
+    assert "MaterialGlassSearchHost.setGlassSource(fragmentSearchField, iBlur3SourceGlass)" in dialogs
+    assert "filterTabsView.setGlassSource(iBlur3SourceGlass)" in dialogs
+    assert "materialGlassFab.setGlassSource(iBlur3SourceGlass)" in dialogs
+
+
+def test_fab_menu_border_after_graphics_layer_and_outline_borderless():
+    """GlassFabMenu places item border after graphicsLayer; OUTLINE style is optically borderless."""
+    fab_menu = _strip_comments(
+        _read_repo("TMessagesProj_Modules/materialglass/src/main/java/dev/supergooey/materialglass/components/GlassFabMenu.kt")
+    )
+    gl_idx = fab_menu.find(".graphicsLayer { alpha = contentAlpha }")
+    border_idx = fab_menu.find("Modifier.border(", gl_idx)
+    assert gl_idx != -1, "GlassFabMenu missing .graphicsLayer { alpha = contentAlpha }"
+    assert border_idx > gl_idx, "GlassFabMenu Modifier.border must appear after graphicsLayer"
+    assert "fabCustomPath:" in fab_menu
+    assert "MAX_GLASS_SHAPES" in fab_menu
+
+    fab_host = _strip_comments(_read("MaterialGlassFabHost.kt"))
+    assert re.search(r"\bval\s+itemBorderColor\s*=\s*Color\.Transparent\b", fab_host)
+    assert re.search(r"\bval\s+itemBorderWidth\s*=\s*0\.dp\b", fab_host)
+
+
+def test_filter_tabs_preserves_spanned_local_icons_and_syncs():
+    """FilterTabsView preserves Spanned titles, forwards localIconId/glassSource, and syncs on icon refresh."""
+    filter_tabs = _read_repo("TMessagesProj/src/main/java/org/telegram/ui/Components/FilterTabsView.java")
+    assert "public void setGlassSource(GlassSourceRenderNode source)" in filter_tabs
+    assert "label != null ? label : \"\"" in filter_tabs
+    assert "tab.localIconId" in filter_tabs
+    assert "tab.noanimate" in filter_tabs
+    refresh_idx = filter_tabs.find("private void refreshLocalFolderIcons()")
+    assert refresh_idx != -1, "FilterTabsView.refreshLocalFolderIcons() not found"
+    open_brace = filter_tabs.find("{", refresh_idx)
+    close_brace = _match_brace(filter_tabs, open_brace)
+    assert "syncMaterialGlassChips();" in filter_tabs[open_brace + 1 : close_brace]
+
+    chips_host = _strip_comments(_read("MaterialGlassFilterChipsHost.kt"))
+    assert "val title: CharSequence" in chips_host
+    assert "val localIconId: Long = 0L" in chips_host
+    assert "fun setGlassSource(host: FrameLayout, source: GlassSourceRenderNode?)" in chips_host
+    assert "private fun AnimatedEmojiIcon(" in chips_host
+    assert "private fun ChipTitleText(" in chips_host
+
+
+def test_main_tabs_popup_anchor_sync_layout_and_scrim_disabled():
+    """MainTabsActivity synchronously lays out materialGlassPopupAnchor and disables scrim on all 6 selectors."""
+    tabs = _read_repo("TMessagesProj/src/main/java/org/telegram/ui/MainTabsActivity.java")
+    assert "materialGlassPopupAnchor.measure(" in tabs
+    assert "materialGlassPopupAnchor.layout(" in tabs
+    assert tabs.count("setDrawScrim(false)") >= 6
+    assert "pageSource.drawSharp(" in tabs
+    assert "miniPlayer.setGlassSource(iBlur3SourceTabGlass)" in tabs
+    assert "materialGlassTabs.setGlassSource(iBlur3SourceTabGlass)" in tabs
+
+
+def test_liquid_controls_setting_and_seekbar_unblocked():
+    """LiquidGlassSettingsActivity restores ID_LIQUID_CONTROLS and SeekBarView no longer gates liquid on MD3."""
+    settings = _read_repo("TMessagesProj/src/main/java/app/exteraless/settings/LiquidGlassSettingsActivity.java")
+    assert "UItem.asCheck(ID_LIQUID_CONTROLS" in settings
+    assert "case ID_LIQUID_CONTROLS:" in settings
+    assert "UiStylePresetHelper.dispatchLiveStyleRefresh(this)" in settings
+
+    config = _read_repo("TMessagesProj/src/main/java/app/exteraless/glass/LiquidGlassConfig.java")
+    assert 'p.getBoolean(PREFIX + "liquidControls", glassOn)' in config
+
+    seekbar = _read_repo("TMessagesProj/src/main/java/org/telegram/ui/Components/SeekBarView.java")
+    assert "needCustomDraw() != SLIDER_STYLE_MD3" not in seekbar
+    assert "MaterialGlassSliderHost.shouldSuppressCanvas(this)" in seekbar
+
+
+def test_slide_choose_view_extends_frame_layout_and_wires_slider_host():
+    """SlideChooseView extends FrameLayout and wires Compose MaterialGlassSliderHost + LiquidControls."""
+    slide = _read_repo("TMessagesProj/src/main/java/org/telegram/ui/Components/SlideChooseView.java")
+    assert "public class SlideChooseView extends FrameLayout" in slide
+    assert "MaterialGlassSliderHost.sync(" in slide
+    assert "MaterialGlassSliderHost.syncValue(" in slide
+    assert "MaterialGlassSliderHost.shouldSuppressCanvas(sliderHost)" in slide
+    assert "MaterialGlassSliderHost.isActive(sliderHost)" in slide
+    assert "LiquidControls.drawSliderThumb(" in slide
+    assert "LiquidControls.clipOutThumb(" in slide
+
+    slider_host = _strip_comments(_read("MaterialGlassSliderHost.kt"))
+    assert re.search(
+        r"@JvmStatic\s+fun\s+shouldSuppressCanvas\s*\(\s*host\s*:\s*FrameLayout\s*\)\s*:\s*Boolean",
+        slider_host,
+    )

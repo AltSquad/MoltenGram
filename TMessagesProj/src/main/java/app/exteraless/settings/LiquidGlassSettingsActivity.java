@@ -533,6 +533,10 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
                         items.add(UItem.asCheck(ID_GLASS_SHEETS, getString(R.string.SG_SurfaceSheets))
                                 .setChecked(LiquidGlassConfig.glassSheets));
                     }
+                    if (LiquidGlassConfig.glassOn) {
+                        items.add(UItem.asCheck(ID_LIQUID_CONTROLS, getString(R.string.SG_LiquidControls))
+                                .setChecked(LiquidGlassConfig.liquidControls));
+                    }
                     break;
             }
             items.add(UItem.asShadow());
@@ -627,6 +631,11 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
                 LiquidGlassConfig.putBoolean("glassSheets", !LiquidGlassConfig.glassSheets);
                 refreshList();
                 break;
+            case ID_LIQUID_CONTROLS:
+                LiquidGlassConfig.putBoolean("liquidControls", !LiquidGlassConfig.liquidControls);
+                UiStylePresetHelper.dispatchLiveStyleRefresh(this);
+                refreshList();
+                break;
             case ID_GLASS_RESTART: {
                 Activity activity = getParentActivity();
                 if (activity != null) {
@@ -693,8 +702,7 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
                 targetTab = TAB_SURFACES;
                 break;
             case ID_LIQUID_CONTROLS:
-                targetTab = TAB_OPACITY;
-                targetId = ID_GLASS_ON;
+                targetTab = TAB_SURFACES;
                 break;
             case ID_SLIDER_CLARITY:
             case ID_SLIDER_BLUR:

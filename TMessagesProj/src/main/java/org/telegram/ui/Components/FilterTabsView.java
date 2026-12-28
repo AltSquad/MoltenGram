@@ -76,6 +76,7 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
 import org.telegram.ui.Stories.recorder.HintView2;
+import org.telegram.utils.glass.source.GlassSourceRenderNode;
 
 import java.util.ArrayList;
 
@@ -1746,6 +1747,7 @@ public class FilterTabsView extends FrameLayout implements NotificationCenter.No
             adapter.notifyItemChanged(i, NotificationCenter.localFolderIconsChanged);
         }
         if (localIconWidthsChanged) requestLayout();
+        syncMaterialGlassChips();
     }
 
     public void finishAddingTabs(boolean animated) {
@@ -1761,6 +1763,14 @@ public class FilterTabsView extends FrameLayout implements NotificationCenter.No
 
     private TabView composeMenuAnchor;
     private View glassBackdropRoot;
+    private GlassSourceRenderNode glassSource;
+
+    public void setGlassSource(GlassSourceRenderNode source) {
+        if (glassSource != source) {
+            glassSource = source;
+            app.exteraless.glass.MaterialGlassFilterChipsHost.setGlassSource(this, source);
+        }
+    }
 
     public void setGlassBackdropRoot(View root) {
         if (glassBackdropRoot != root) {
@@ -1803,9 +1813,12 @@ public class FilterTabsView extends FrameLayout implements NotificationCenter.No
             int cnt = delegate != null ? delegate.getTabCounter(tab.id) : tab.counter;
             entries.add(new app.exteraless.glass.MaterialGlassFilterChipsHost.ChipEntry(
                     tab.id,
-                    label != null ? label.toString() : "",
+                    label != null ? label : "",
                     Math.max(0, cnt),
-                    iconRes
+                    iconRes,
+                    tab.localIconId,
+                    tab.noanimate,
+                    currentAccount
             ));
         }
         boolean active = app.exteraless.glass.MaterialGlassFilterChipsHost.sync(
@@ -1879,6 +1892,9 @@ public class FilterTabsView extends FrameLayout implements NotificationCenter.No
                 },
                 glassBackdropRoot
         );
+        if (glassSource != null) {
+            app.exteraless.glass.MaterialGlassFilterChipsHost.setGlassSource(this, glassSource);
+        }
         listView.setVisibility(active ? View.INVISIBLE : View.VISIBLE);
     }
 

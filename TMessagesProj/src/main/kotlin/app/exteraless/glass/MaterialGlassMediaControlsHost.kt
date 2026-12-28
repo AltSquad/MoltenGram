@@ -106,6 +106,7 @@ import dev.supergooey.materialglass.glass.InlineGlass
 import dev.supergooey.materialglass.motion.GlassMotion
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.ui.ActionBar.Theme
+import org.telegram.utils.glass.source.GlassSourceRenderNode
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -294,6 +295,7 @@ object MaterialGlassMediaControlsHost {
         private val playing: MutableState<Boolean>,
         private val backdropTick: MutableIntState,
         private val backdropRootState: MutableState<View?>,
+        private val glassSourceState: MutableState<GlassSourceRenderNode?>,
         private val scaleState: MutableFloatState,
         private val showModesState: MutableState<Boolean>,
         private val shuffleActiveState: MutableState<Boolean>,
@@ -344,6 +346,13 @@ object MaterialGlassMediaControlsHost {
             }
         }
 
+        fun setGlassSource(source: GlassSourceRenderNode?) {
+            if (glassSourceState.value !== source) {
+                glassSourceState.value = source
+                invalidateBackdrop()
+            }
+        }
+
         fun invalidateBackdrop() {
             if (!view.isAttachedToWindow) return
             GlassBackdropCapture.invalidate(composeView)
@@ -361,6 +370,7 @@ object MaterialGlassMediaControlsHost {
         private val paletteState: MutableState<PlayerGlassPalette?>,
         private val backdropTick: MutableIntState,
         private val backdropRootState: MutableState<View?>,
+        private val glassSourceState: MutableState<GlassSourceRenderNode?>,
     ) {
         fun setActive(active: Boolean) {
             if (activeState.value != active) {
@@ -387,6 +397,13 @@ object MaterialGlassMediaControlsHost {
             }
         }
 
+        fun setGlassSource(source: GlassSourceRenderNode?) {
+            if (glassSourceState.value !== source) {
+                glassSourceState.value = source
+                invalidateBackdrop()
+            }
+        }
+
         fun invalidateBackdrop() {
             if (!view.isAttachedToWindow) return
             GlassBackdropCapture.invalidate(composeView)
@@ -409,6 +426,7 @@ object MaterialGlassMediaControlsHost {
         private val paletteState: MutableState<PlayerGlassPalette?>,
         private val backdropTick: MutableIntState,
         private val backdropRootState: MutableState<View?>,
+        private val glassSourceState: MutableState<GlassSourceRenderNode?>,
     ) {
         fun updateActions(actions: List<String>, island: Boolean) {
             if (actionsState.value != actions) actionsState.value = actions
@@ -444,6 +462,13 @@ object MaterialGlassMediaControlsHost {
             }
         }
 
+        fun setGlassSource(source: GlassSourceRenderNode?) {
+            if (glassSourceState.value !== source) {
+                glassSourceState.value = source
+                invalidateBackdrop()
+            }
+        }
+
         fun invalidateBackdrop() {
             if (!view.isAttachedToWindow) return
             GlassBackdropCapture.invalidate(composeView)
@@ -457,6 +482,7 @@ object MaterialGlassMediaControlsHost {
         val view: View,
         private val composeView: ComposeView,
         private val backdropRootState: MutableState<View?>,
+        private val glassSourceState: MutableState<GlassSourceRenderNode?>,
         private val backdropTick: MutableIntState,
         private val cornerRadiusDpState: MutableFloatState,
         private val morphProgressState: MutableFloatState,
@@ -465,6 +491,13 @@ object MaterialGlassMediaControlsHost {
         fun setBackdropRoot(root: View?) {
             if (backdropRootState.value !== root) {
                 backdropRootState.value = root
+                invalidateBackdrop()
+            }
+        }
+
+        fun setGlassSource(source: GlassSourceRenderNode?) {
+            if (glassSourceState.value !== source) {
+                glassSourceState.value = source
                 invalidateBackdrop()
             }
         }
@@ -506,6 +539,7 @@ object MaterialGlassMediaControlsHost {
         private val progressState: MutableFloatState,
         private val backdropTick: MutableIntState,
         private val backdropRootState: MutableState<View?>,
+        private val glassSourceState: MutableState<GlassSourceRenderNode?>,
         private val showPrevState: MutableState<Boolean>,
         private val showNextState: MutableState<Boolean>,
         private val showCloseState: MutableState<Boolean>,
@@ -555,6 +589,13 @@ object MaterialGlassMediaControlsHost {
         fun setBackdropRoot(root: View?) {
             if (backdropRootState.value !== root) {
                 backdropRootState.value = root
+                invalidateBackdrop()
+            }
+        }
+
+        fun setGlassSource(source: GlassSourceRenderNode?) {
+            if (glassSourceState.value !== source) {
+                glassSourceState.value = source
                 invalidateBackdrop()
             }
         }
@@ -669,6 +710,7 @@ object MaterialGlassMediaControlsHost {
         val playingState = mutableStateOf(false)
         val backdropTick = mutableIntStateOf(0)
         val backdropRootState = mutableStateOf<View?>(backdropRoot)
+        val glassSourceState = mutableStateOf<GlassSourceRenderNode?>(null)
         val scaleState = mutableFloatStateOf(1f)
         val showModesState = mutableStateOf(onShuffleToggle != null && onRepeatToggle != null)
         val shuffleActiveState = mutableStateOf(false)
@@ -768,6 +810,7 @@ object MaterialGlassMediaControlsHost {
                             backdropRoot = backdropRootState.value,
                             modifier = backdropModifier,
                             fallbackColorProvider = backdropFallback,
+                            glassSource = glassSourceState.value,
                         )
                         Column(
                             modifier = Modifier.fillMaxSize(),
@@ -893,6 +936,7 @@ object MaterialGlassMediaControlsHost {
             playing = playingState,
             backdropTick = backdropTick,
             backdropRootState = backdropRootState,
+            glassSourceState = glassSourceState,
             scaleState = scaleState,
             showModesState = showModesState,
             shuffleActiveState = shuffleActiveState,
@@ -921,6 +965,7 @@ object MaterialGlassMediaControlsHost {
         val paletteState = mutableStateOf(initialPalette)
         val backdropTick = mutableIntStateOf(0)
         val backdropRootState = mutableStateOf<View?>(backdropRoot)
+        val glassSourceState = mutableStateOf<GlassSourceRenderNode?>(null)
 
         val wrapper = LongPressGlassGuardFrameLayout(
             context = parent.context,
@@ -1002,6 +1047,7 @@ object MaterialGlassMediaControlsHost {
                             backdropRoot = backdropRootState.value,
                             modifier = backdropModifier,
                             fallbackColorProvider = backdropFallback,
+                            glassSource = glassSourceState.value,
                         )
                         Box(
                             modifier = Modifier.fillMaxSize(),
@@ -1042,6 +1088,7 @@ object MaterialGlassMediaControlsHost {
             paletteState = paletteState,
             backdropTick = backdropTick,
             backdropRootState = backdropRootState,
+            glassSourceState = glassSourceState,
         )
     }
 
@@ -1067,6 +1114,7 @@ object MaterialGlassMediaControlsHost {
         val paletteState = mutableStateOf(initialPalette)
         val backdropTick = mutableIntStateOf(0)
         val backdropRootState = mutableStateOf<View?>(backdropRoot)
+        val glassSourceState = mutableStateOf<GlassSourceRenderNode?>(null)
 
         val wrapper = GlassGuardFrameLayout(parent.context).apply {
             clipChildren = false
@@ -1130,6 +1178,7 @@ object MaterialGlassMediaControlsHost {
                             backdropRoot = backdropRootState.value,
                             modifier = backdropModifier,
                             fallbackColorProvider = backdropFallback,
+                            glassSource = glassSourceState.value,
                         )
                         Box(
                             modifier = Modifier.fillMaxSize(),
@@ -1205,6 +1254,7 @@ object MaterialGlassMediaControlsHost {
             paletteState = paletteState,
             backdropTick = backdropTick,
             backdropRootState = backdropRootState,
+            glassSourceState = glassSourceState,
         )
     }
 
@@ -1458,6 +1508,7 @@ object MaterialGlassMediaControlsHost {
             return null
         }
         val backdropRootState = mutableStateOf<View?>(backdropRoot)
+        val glassSourceState = mutableStateOf<GlassSourceRenderNode?>(null)
         val backdropTick = mutableIntStateOf(0)
         val cornerRadiusDpState = mutableFloatStateOf(29f)
         val morphProgressState = mutableFloatStateOf(0f)
@@ -1522,6 +1573,7 @@ object MaterialGlassMediaControlsHost {
                             backdropRoot = backdropRootState.value,
                             modifier = backdropModifier,
                             fallbackColorProvider = backdropFallback,
+                            glassSource = glassSourceState.value,
                         )
                         Box(
                             modifier = Modifier.fillMaxSize(),
@@ -1575,6 +1627,7 @@ object MaterialGlassMediaControlsHost {
             view = wrapper,
             composeView = composeView,
             backdropRootState = backdropRootState,
+            glassSourceState = glassSourceState,
             backdropTick = backdropTick,
             cornerRadiusDpState = cornerRadiusDpState,
             morphProgressState = morphProgressState,
@@ -1600,6 +1653,7 @@ object MaterialGlassMediaControlsHost {
         val progressState = mutableFloatStateOf(0f)
         val backdropTick = mutableIntStateOf(0)
         val backdropRootState = mutableStateOf<View?>(backdropRoot)
+        val glassSourceState = mutableStateOf<GlassSourceRenderNode?>(null)
         val showPrevState = mutableStateOf(false)
         val showNextState = mutableStateOf(true)
         val showCloseState = mutableStateOf(true)
@@ -1711,6 +1765,7 @@ object MaterialGlassMediaControlsHost {
             progressState = progressState,
             backdropTick = backdropTick,
             backdropRootState = backdropRootState,
+            glassSourceState = glassSourceState,
             showPrevState = showPrevState,
             showNextState = showNextState,
             showCloseState = showCloseState,

@@ -304,7 +304,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                         if (pageSource != null) {
                             canvas.save();
                             canvas.translate(fragmentPosition.left, fragmentPosition.top);
-                            pageSource.draw(canvas, 0, 0, width, height);
+                            if (frosted
+                                    || !app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()
+                                    || !pageSource.drawSharp(canvas, 0, 0, width, height)) {
+                                pageSource.draw(canvas, 0, 0, width, height);
+                            }
                             canvas.restore();
                         }
                     }
@@ -547,6 +551,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         miniPlayer = new app.exteraless.player.PlayerMiniView(context, this, resourceProvider);
         miniPlayer.setGlassFactory(iBlur3FactoryGlass);
         miniPlayer.setGlassBackdropRoot(viewPager);
+        miniPlayer.setGlassSource(iBlur3SourceTabGlass);
         miniPlayer.setOffsetListener(this::onMiniPlayerOffsetChanged);
         contentView.addView(miniPlayer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, app.exteraless.player.PlayerMiniView.HEIGHT_DP + 16, Gravity.BOTTOM));
         contentView.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
@@ -697,6 +702,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 }
             );
             if (materialGlassTabs != null) {
+                materialGlassTabs.setGlassSource(iBlur3SourceTabGlass);
                 tabsViewWrapper.addView(
                     materialGlassTabs.getView(),
                     new FrameLayout.LayoutParams(LayoutHelper.MATCH_PARENT, materialGlassTabs.getHeightPx(), Gravity.BOTTOM)
@@ -705,6 +711,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             }
         }
         if (materialGlassTabs != null) {
+            materialGlassTabs.setGlassSource(iBlur3SourceTabGlass);
             if (tabsViewWrapper.indexOfChild(materialGlassTabs.getView()) != tabsViewWrapper.getChildCount() - 1) {
                 tabsViewWrapper.bringChildToFront(materialGlassTabs.getView());
             }
@@ -797,24 +804,44 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             ? tabs[tabIndex]
             : tabsViewWrapper;
         if (widthPx > 0 && heightPx > 0) {
+            final int[] wrapperLoc = new int[2];
+            tabsViewWrapper.getLocationInWindow(wrapperLoc);
+            final int relLeft = leftPx - wrapperLoc[0];
+            final int relTop = topPx - wrapperLoc[1];
+            final int marginLeft = relLeft - tabsViewWrapper.getPaddingLeft();
+            final int marginTop = relTop - tabsViewWrapper.getPaddingTop();
             if (materialGlassPopupAnchor == null) {
                 materialGlassPopupAnchor = new View(tabsViewWrapper.getContext());
                 materialGlassPopupAnchor.setAlpha(0f);
                 materialGlassPopupAnchor.setClickable(false);
                 materialGlassPopupAnchor.setFocusable(false);
-                tabsViewWrapper.addView(materialGlassPopupAnchor, new FrameLayout.LayoutParams(widthPx, heightPx, Gravity.TOP | Gravity.LEFT));
+                final FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(widthPx, heightPx, Gravity.TOP | Gravity.LEFT);
+                lp.leftMargin = marginLeft;
+                lp.topMargin = marginTop;
+                tabsViewWrapper.addView(materialGlassPopupAnchor, lp);
             } else {
                 final ViewGroup.LayoutParams lp = materialGlassPopupAnchor.getLayoutParams();
-                if (lp != null && (lp.width != widthPx || lp.height != heightPx)) {
+                if (lp instanceof FrameLayout.LayoutParams flp) {
+                    if (flp.width != widthPx || flp.height != heightPx || flp.leftMargin != marginLeft || flp.topMargin != marginTop) {
+                        flp.width = widthPx;
+                        flp.height = heightPx;
+                        flp.leftMargin = marginLeft;
+                        flp.topMargin = marginTop;
+                        materialGlassPopupAnchor.setLayoutParams(flp);
+                    }
+                } else if (lp != null && (lp.width != widthPx || lp.height != heightPx)) {
                     lp.width = widthPx;
                     lp.height = heightPx;
                     materialGlassPopupAnchor.setLayoutParams(lp);
                 }
             }
-            final int[] wrapperLoc = new int[2];
-            tabsViewWrapper.getLocationInWindow(wrapperLoc);
-            materialGlassPopupAnchor.setTranslationX(leftPx - wrapperLoc[0] - tabsViewWrapper.getPaddingLeft());
-            materialGlassPopupAnchor.setTranslationY(topPx - wrapperLoc[1] - tabsViewWrapper.getPaddingTop());
+            materialGlassPopupAnchor.setTranslationX(0f);
+            materialGlassPopupAnchor.setTranslationY(0f);
+            materialGlassPopupAnchor.measure(
+                View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.EXACTLY)
+            );
+            materialGlassPopupAnchor.layout(relLeft, relTop, relLeft + widthPx, relTop + heightPx);
             anchor = materialGlassPopupAnchor;
         }
         processLongClick(anchor, tabIndex);
@@ -912,8 +939,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         o.setBlur(true);
         o.translate(0, -dp(4));
         o.setGravity(Gravity.LEFT);
-        final android.graphics.drawable.Drawable bg = MainTabsUiHelper.createMainTabsScrimBackground(resourceProvider, anchor);
-        o.setScrimViewBackground(bg);
+        if (materialGlassPopupAnchor != null && anchor == materialGlassPopupAnchor) {
+            o.setDrawScrim(false);
+        } else {
+            final android.graphics.drawable.Drawable bg = MainTabsUiHelper.createMainTabsScrimBackground(resourceProvider, anchor);
+            o.setScrimViewBackground(bg);
+        }
         o.show();
         return true;
     }
@@ -930,8 +961,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         o.setBlur(true);
         o.translate(0, -dp(4));
         o.setGravity(Gravity.LEFT);
-        final android.graphics.drawable.Drawable bg = MainTabsUiHelper.createMainTabsScrimBackground(resourceProvider, anchor);
-        o.setScrimViewBackground(bg);
+        if (materialGlassPopupAnchor != null && anchor == materialGlassPopupAnchor) {
+            o.setDrawScrim(false);
+        } else {
+            final android.graphics.drawable.Drawable bg = MainTabsUiHelper.createMainTabsScrimBackground(resourceProvider, anchor);
+            o.setScrimViewBackground(bg);
+        }
         o.show();
         return true;
     }
@@ -978,8 +1013,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
         o.setBlur(true);
         o.translate(0, -dp(4));
-        final android.graphics.drawable.Drawable bg = MainTabsUiHelper.createMainTabsScrimBackground(resourceProvider, anchor);
-        o.setScrimViewBackground(bg);
+        if (materialGlassPopupAnchor != null && anchor == materialGlassPopupAnchor) {
+            o.setDrawScrim(false);
+        } else {
+            final android.graphics.drawable.Drawable bg = MainTabsUiHelper.createMainTabsScrimBackground(resourceProvider, anchor);
+            o.setScrimViewBackground(bg);
+        }
         o.show();
         return true;
     }
@@ -1039,8 +1078,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 //        o.setBlur(true);
         o.translate(-dp(8), -dp(4));
         o.setMaxHeight(Math.min(dp(560), Math.max(dp(320), AndroidUtilities.displaySize.y - dp(120))));
-        final android.graphics.drawable.Drawable bg = MainTabsUiHelper.createMainTabsScrimBackground(resourceProvider, anchor);
-        o.setScrimViewBackground(bg);
+        if (materialGlassPopupAnchor != null && anchor == materialGlassPopupAnchor) {
+            o.setDrawScrim(false);
+        } else {
+            final android.graphics.drawable.Drawable bg = MainTabsUiHelper.createMainTabsScrimBackground(resourceProvider, anchor);
+            o.setScrimViewBackground(bg);
+        }
         o.setGravity(Gravity.LEFT);
         o.show();
 
@@ -1180,8 +1223,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         o.setBlur(true);
         o.translate(0, -dp(4));
-        final android.graphics.drawable.Drawable bg = MainTabsUiHelper.createMainTabsScrimBackground(resourceProvider, button);
-        o.setScrimViewBackground(bg);
+        if (materialGlassPopupAnchor != null && button == materialGlassPopupAnchor) {
+            o.setDrawScrim(false);
+        } else {
+            final android.graphics.drawable.Drawable bg = MainTabsUiHelper.createMainTabsScrimBackground(resourceProvider, button);
+            o.setScrimViewBackground(bg);
+        }
         o.show();
 
         HintsController.Hint.AccountSwitchHint.doNotShowAgain();
@@ -2208,6 +2255,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (!settings.isBlurEnabled) {
             return null;
         }
+        if (app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled() && Build.VERSION.SDK_INT >= 33) {
+            return iBlur3SourceTabGlass;
+        }
         return app.exteraless.glass.LiquidGlassConfig.isLiquidGlassEnabled()
                 && settings.isLiquidGlassEnabled && Build.VERSION.SDK_INT >= 33
                 ? iBlur3SourceTabGlass : iBlur3SourceTabFrosted;
@@ -2264,7 +2314,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         final int bottom = (int) tabsCapturePosition.bottom;
         int top = (int) tabsCapturePosition.top;
         if (miniPlayer != null && miniPlayer.getVisibleOffset() > 0
-                && app.exteraless.glass.LiquidGlassConfig.isLiquidGlassEnabled()
+                && (app.exteraless.glass.LiquidGlassConfig.isLiquidGlassEnabled()
+                    || app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled())
                 && app.exteraless.glass.LiquidGlassConfig.glassMiniPlayer) {
             top = Math.max(0, top - (int) Math.ceil(miniPlayer.getVisibleOffset() + dp(16)));
         }
@@ -2336,6 +2387,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             }
         }
         if (miniPlayer != null) {
+            miniPlayer.setGlassSource(iBlur3SourceTabGlass);
             miniPlayer.applyStyle(false);
             miniPlayer.invalidateGlass();
         }
@@ -2455,8 +2507,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         options.setGravity(Gravity.CENTER_HORIZONTAL);
         options.setBlur(true);
         options.translate(0, -dp(4));
-        final android.graphics.drawable.Drawable bg = MainTabsUiHelper.createMainTabsScrimBackground(resourceProvider, anchor);
-        options.setScrimViewBackground(bg);
+        if (materialGlassPopupAnchor != null && anchor == materialGlassPopupAnchor) {
+            options.setDrawScrim(false);
+        } else {
+            final android.graphics.drawable.Drawable bg = MainTabsUiHelper.createMainTabsScrimBackground(resourceProvider, anchor);
+            options.setScrimViewBackground(bg);
+        }
     }
 
     @Override

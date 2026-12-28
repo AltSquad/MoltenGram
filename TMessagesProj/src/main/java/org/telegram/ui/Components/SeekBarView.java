@@ -386,8 +386,7 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
         return !app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()
                 && app.exteraless.glass.LiquidControls.enabled()
                 && !twoSided
-                && !isPlayerMediaMode
-                && needCustomDraw() != SLIDER_STYLE_MD3;
+                && !isPlayerMediaMode;
     }
 
     private int solegramGrabHalf() {
@@ -726,7 +725,7 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
             lastMaterialGlassComposeEnabled = composeNow;
             post(this::syncMaterialGlassSlider);
         }
-        if (app.exteraless.glass.MaterialGlassSliderHost.isActive(this)) {
+        if (app.exteraless.glass.MaterialGlassSliderHost.shouldSuppressCanvas(this)) {
             drawTimestampLabel(canvas);
             return;
         }
@@ -737,8 +736,7 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
         final boolean solegramLiquid = !composeNow
                 && app.exteraless.glass.LiquidControls.enabled()
                 && !twoSided
-                && !isPlayerMediaMode
-                && needCustomDraw() != SLIDER_STYLE_MD3;
+                && !isPlayerMediaMode;
         if (isPlayerMediaMode && app.exteraless.appearance.AppearanceConfig.classicPlayerSeekbarEnabled()) {
             drawPlayerMediaSeekbar(canvas, thumbX);
             drawTimestampLabel(canvas);
@@ -1301,8 +1299,7 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
         final boolean solegramLiquid = !app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()
                 && app.exteraless.glass.LiquidControls.enabled()
                 && !twoSided
-                && !isPlayerMediaMode
-                && needCustomDraw() != SLIDER_STYLE_MD3;
+                && !isPlayerMediaMode;
         float radius = solegramLiquid ? Math.max(rect.height() * 0.5f, AndroidUtilities.dp(2)) : AndroidUtilities.dp(isModern ? 10 : 2);
         //float radius = AndroidUtilities.dp(2);
         if (timestamps == null || timestamps.isEmpty()) {
