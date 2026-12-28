@@ -151,10 +151,12 @@ internal fun measureDetachedSafely(
     view: View,
     widthMeasureSpec: Int,
     heightMeasureSpec: Int,
+    suggestedMinW: Int,
+    suggestedMinH: Int,
 ): Pair<Int, Int> {
     val lp = view.layoutParams
-    val w = measureDetachedAxis(widthMeasureSpec, lp?.width ?: 0, view.suggestedMinimumWidth)
-    val h = measureDetachedAxis(heightMeasureSpec, lp?.height ?: 0, view.suggestedMinimumHeight)
+    val w = measureDetachedAxis(widthMeasureSpec, lp?.width ?: 0, suggestedMinW)
+    val h = measureDetachedAxis(heightMeasureSpec, lp?.height ?: 0, suggestedMinH)
     return w to h
 }
 
@@ -219,7 +221,13 @@ internal class TouchLockFrameLayout(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         if (!isAttachedToWindow || windowToken == null || rootView?.isAttachedToWindow != true) {
-            val (w, h) = measureDetachedSafely(this, widthMeasureSpec, heightMeasureSpec)
+            val (w, h) = measureDetachedSafely(
+                this,
+                widthMeasureSpec,
+                heightMeasureSpec,
+                suggestedMinimumWidth,
+                suggestedMinimumHeight,
+            )
             setMeasuredDimension(w, h)
             return
         }
@@ -251,7 +259,13 @@ internal class TouchLockFrameLayout(
 internal open class GlassGuardFrameLayout(context: Context) : FrameLayout(context) {
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         if (!isAttachedToWindow || windowToken == null || rootView?.isAttachedToWindow != true) {
-            val (w, h) = measureDetachedSafely(this, widthMeasureSpec, heightMeasureSpec)
+            val (w, h) = measureDetachedSafely(
+                this,
+                widthMeasureSpec,
+                heightMeasureSpec,
+                suggestedMinimumWidth,
+                suggestedMinimumHeight,
+            )
             setMeasuredDimension(w, h)
             return
         }
