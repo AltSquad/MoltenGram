@@ -79,6 +79,7 @@ object MaterialGlassSurfaceHost {
         initialBackdropRoot: View?,
         initialCorners: CornersSpec,
         private val tintDefault: Float,
+        private val autoSyncToParent: Boolean,
         private val listener: AttachListener?,
     ) {
         private val backdropRootState: MutableState<View?> = mutableStateOf(initialBackdropRoot)
@@ -91,12 +92,14 @@ object MaterialGlassSurfaceHost {
         private val visibleState: MutableState<Boolean> = mutableStateOf(true)
         private val alphaState: MutableFloatState = mutableFloatStateOf(1f)
 
-        private var guardContainer: GlassGuardFrameLayout? = null
+        private var guardContainer: NonInterceptingGlassGuard? = null
         private var composeView: ComposeView? = null
         private var attached = false
         private var disposed = false
         private var listenerRegistered = false
+        private var parentLayoutListenerRegistered = false
         private var reorderPosted = false
+        private var manualBoundsOverride = false
 
         private var pendingMargins = IntArray(4)
         private var pendingScaleX = 1f
@@ -107,9 +110,15 @@ object MaterialGlassSurfaceHost {
         private var pendingTranslationY = 0f
         private var pendingAlpha = 1f
         private var pendingVisibility = View.VISIBLE
-        private var pendingLayoutW = ViewGroup.LayoutParams.MATCH_PARENT
-        private var pendingLayoutH = ViewGroup.LayoutParams.MATCH_PARENT
+        private var pendingLayoutW = 0
+        private var pendingLayoutH = 0
         private var pendingCustomSize = false
+
+        private val parentLayoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (!disposed && autoSyncToParent && !manualBoundsOverride) {
+                syncAutoParentBounds()
+            }
+        }
 
         private val attachRunnable = Runnable {
             if (!disposed && !attached) {
@@ -136,6 +145,11 @@ object MaterialGlassSurfaceHost {
             get() = guardContainer
 
         fun isAttached(): Boolean = !disposed && attached && guardContainer?.isAttachedToWindow == true
+
+        fun hasPositiveSize(): Boolean {
+            val container = guardContainer ?: return false
+            return !disposed && attached && container.isAttachedToWindow && container.width > 0 && container.height > 0
+        }
 
         internal fun start() {
             if (disposed) return
@@ -166,7 +180,7 @@ object MaterialGlassSurfaceHost {
             if (!ensureComposeOwners(parent)) return false
 
             return try {
-                val container = NonInterceptingGlassGuard(parent.context).apply {
+                val container = NonInterceptingGlassGuard(parent.context, autoSyncToParent).apply {
                     isClickable = false
                     isFocusable = false
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -181,6 +195,7 @@ object MaterialGlassSurfaceHost {
                     translationY = pendingTranslationY
                     if (!pendingPivotX.isNaN()) pivotX = pendingPivotX
                     if (!pendingPivotY.isNaN()) pivotY = pendingPivotY
+                    usesExactBounds = !autoSyncToParent && pendingCustomSize
                 }
                 val cv = ComposeView(parent.context).apply {
                     isClickable = false
@@ -209,13 +224,28 @@ object MaterialGlassSurfaceHost {
                         ViewGroup.LayoutParams.MATCH_PARENT,
                     ),
                 )
-                val lp = FrameLayout.LayoutParams(pendingLayoutW, pendingLayoutH).apply {
-                    setMargins(pendingMargins[0], pendingMargins[1], pendingMargins[2], pendingMargins[3])
+                val lp = if (autoSyncToParent) {
+                    FrameLayout.LayoutParams(0, 0)
+                } else {
+                    FrameLayout.LayoutParams(pendingLayoutW, pendingLayoutH).apply {
+                        setMargins(pendingMargins[0], pendingMargins[1], pendingMargins[2], pendingMargins[3])
+                    }
                 }
                 parent.addView(container, 0, lp)
                 guardContainer = container
                 composeView = cv
                 attached = true
+                if (autoSyncToParent && !parentLayoutListenerRegistered) {
+                    parentLayoutListenerRegistered = true
+                    parent.addOnLayoutChangeListener(parentLayoutListener)
+                }
+                if (autoSyncToParent) {
+                    if (manualBoundsOverride && pendingCustomSize) {
+                        applyExactFrame(pendingMargins[0], pendingMargins[1], pendingLayoutW, pendingLayoutH)
+                    } else if (parent.width > 0 && parent.height > 0) {
+                        syncAutoParentBounds()
+                    }
+                }
                 notifyAttached(true)
                 true
             } catch (t: Throwable) {
@@ -265,12 +295,76 @@ object MaterialGlassSurfaceHost {
             }
         }
 
+        private fun applyExactFrame(left: Int, top: Int, width: Int, height: Int) {
+            val container = guardContainer ?: return
+            val safeW = width.coerceAtLeast(0)
+            val safeH = height.coerceAtLeast(0)
+            val hadPositive = container.width > 0 && container.height > 0
+            val changed = container.left != left ||
+                container.top != top ||
+                container.width != safeW ||
+                container.height != safeH
+            container.usesExactBounds = safeW > 0 && safeH > 0
+            if (safeW == 0 || safeH == 0) {
+                if (changed) {
+                    container.layout(left, top, left, top)
+                }
+                return
+            }
+            if (!changed && !container.isLayoutRequested) {
+                return
+            }
+            container.syncingAutoBounds = true
+            try {
+                container.measure(
+                    View.MeasureSpec.makeMeasureSpec(safeW, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(safeH, View.MeasureSpec.EXACTLY),
+                )
+                container.layout(left, top, left + safeW, top + safeH)
+            } finally {
+                container.syncingAutoBounds = false
+            }
+            if (changed || !hadPositive) {
+                invalidateBackdrop()
+                if (!hadPositive) {
+                    parent.invalidate()
+                }
+            }
+        }
+
+        private fun syncAutoParentBounds() {
+            if (disposed || !autoSyncToParent || manualBoundsOverride) return
+            val pw = parent.width
+            val ph = parent.height
+            if (pw <= 0 || ph <= 0) return
+            val l = pendingMargins[0]
+            val t = pendingMargins[1]
+            val r = pendingMargins[2]
+            val b = pendingMargins[3]
+            val w = (pw - l - r).coerceAtLeast(0)
+            val h = (ph - t - b).coerceAtLeast(0)
+            pendingCustomSize = true
+            pendingLayoutW = w
+            pendingLayoutH = h
+            applyExactFrame(l, t, w, h)
+        }
+
+        fun syncToParentBounds() {
+            if (disposed || !autoSyncToParent) return
+            if (manualBoundsOverride && pendingCustomSize) {
+                applyExactFrame(pendingMargins[0], pendingMargins[1], pendingLayoutW, pendingLayoutH)
+            } else {
+                syncAutoParentBounds()
+            }
+        }
+
         fun setInsets(left: Int, top: Int, right: Int, bottom: Int) {
             val l = left.coerceAtLeast(0)
             val t = top.coerceAtLeast(0)
             val r = right.coerceAtLeast(0)
             val b = bottom.coerceAtLeast(0)
-            if (pendingMargins[0] == l && pendingMargins[1] == t && pendingMargins[2] == r && pendingMargins[3] == b) {
+            val changed = pendingMargins[0] != l || pendingMargins[1] != t || pendingMargins[2] != r || pendingMargins[3] != b
+            if (!changed && !autoSyncToParent) {
                 return
             }
             pendingMargins[0] = l
@@ -281,6 +375,13 @@ object MaterialGlassSurfaceHost {
             insetTopState.intValue = t
             insetRightState.intValue = r
             insetBottomState.intValue = b
+            if (autoSyncToParent) {
+                manualBoundsOverride = false
+                if (parent.width > 0 && parent.height > 0) {
+                    syncAutoParentBounds()
+                }
+                return
+            }
             val container = guardContainer ?: return
             val lp = container.layoutParams as? ViewGroup.MarginLayoutParams ?: return
             if (lp.leftMargin != l || lp.topMargin != t || lp.rightMargin != r || lp.bottomMargin != b) {
@@ -299,7 +400,13 @@ object MaterialGlassSurfaceHost {
             pendingMargins[1] = top
             pendingMargins[2] = 0
             pendingMargins[3] = 0
+            if (autoSyncToParent) {
+                manualBoundsOverride = true
+                applyExactFrame(left, top, safeW, safeH)
+                return
+            }
             val container = guardContainer ?: return
+            container.usesExactBounds = safeW > 0 && safeH > 0
             val lp = container.layoutParams as? FrameLayout.LayoutParams ?: return
             if (lp.width != safeW || lp.height != safeH || lp.leftMargin != left || lp.topMargin != top) {
                 lp.width = safeW
@@ -356,6 +463,9 @@ object MaterialGlassSurfaceHost {
                 try {
                     parent.removeView(container)
                     parent.addView(container, 0)
+                    if (autoSyncToParent && parent.width > 0 && parent.height > 0) {
+                        syncToParentBounds()
+                    }
                 } catch (_: Throwable) {
                 }
             }
@@ -419,6 +529,10 @@ object MaterialGlassSurfaceHost {
             parent.removeCallbacks(attachRunnable)
             parent.removeCallbacks(reorderRunnable)
             reorderPosted = false
+            if (parentLayoutListenerRegistered) {
+                parentLayoutListenerRegistered = false
+                parent.removeOnLayoutChangeListener(parentLayoutListener)
+            }
             if (listenerRegistered) {
                 listenerRegistered = false
                 parent.removeOnAttachStateChangeListener(attachListener)
@@ -428,10 +542,45 @@ object MaterialGlassSurfaceHost {
         }
     }
 
-    private class NonInterceptingGlassGuard(context: android.content.Context) : GlassGuardFrameLayout(context) {
+    private class NonInterceptingGlassGuard(
+        context: android.content.Context,
+        private val autoSyncToParent: Boolean,
+    ) : GlassGuardFrameLayout(context) {
+        @Volatile
+        var usesExactBounds: Boolean = false
+
+        @Volatile
+        var syncingAutoBounds: Boolean = false
+
         override fun dispatchTouchEvent(ev: MotionEvent): Boolean = false
         override fun onInterceptTouchEvent(ev: MotionEvent): Boolean = false
         override fun onTouchEvent(event: MotionEvent): Boolean = false
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val wMode = MeasureSpec.getMode(widthMeasureSpec)
+            val hMode = MeasureSpec.getMode(heightMeasureSpec)
+            if ((!usesExactBounds || autoSyncToParent) && !syncingAutoBounds &&
+                (wMode != MeasureSpec.EXACTLY || hMode != MeasureSpec.EXACTLY)
+            ) {
+                setMeasuredDimension(0, 0)
+                return
+            }
+            if (autoSyncToParent && !syncingAutoBounds &&
+                wMode == MeasureSpec.EXACTLY && hMode == MeasureSpec.EXACTLY &&
+                MeasureSpec.getSize(widthMeasureSpec) == 0 && MeasureSpec.getSize(heightMeasureSpec) == 0
+            ) {
+                setMeasuredDimension(0, 0)
+                return
+            }
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+
+        override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+            if (autoSyncToParent && !syncingAutoBounds) {
+                return
+            }
+            super.onLayout(changed, left, top, right, bottom)
+        }
     }
 
     @JvmStatic
@@ -466,6 +615,7 @@ object MaterialGlassSurfaceHost {
         backdropRoot = backdropRoot,
         corners = CornersSpec(20f, 20f, 20f, 20f),
         tintDefault = 0.80f,
+        autoSyncToParent = true,
         listener = listener,
     )
 
@@ -481,6 +631,7 @@ object MaterialGlassSurfaceHost {
         backdropRoot = backdropRoot,
         corners = CornersSpec(cornerDp, cornerDp, cornerDp, cornerDp),
         tintDefault = 0.84f,
+        autoSyncToParent = true,
         listener = listener,
     )
 
@@ -495,6 +646,7 @@ object MaterialGlassSurfaceHost {
         backdropRoot = backdropRoot,
         corners = CornersSpec(28f, 28f, 0f, 0f),
         tintDefault = 0.82f,
+        autoSyncToParent = false,
         listener = listener,
     )
 
@@ -503,11 +655,12 @@ object MaterialGlassSurfaceHost {
         backdropRoot: View?,
         corners: CornersSpec,
         tintDefault: Float,
+        autoSyncToParent: Boolean,
         listener: AttachListener?,
     ): SurfaceController? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return null
         if (!LiquidGlassConfig.isMaterialGlassComposeEnabled()) return null
-        val controller = SurfaceController(parent, backdropRoot, corners, tintDefault, listener)
+        val controller = SurfaceController(parent, backdropRoot, corners, tintDefault, autoSyncToParent, listener)
         controller.start()
         return controller
     }

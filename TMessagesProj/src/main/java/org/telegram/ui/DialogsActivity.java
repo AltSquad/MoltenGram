@@ -4001,19 +4001,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                             .setScrimViewBackground(new Drawable() {
                                 private Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
                                 private RectF bound = new RectF();
-                                private final Paint ringPaint = glassChipMode ? new Paint(Paint.ANTI_ALIAS_FLAG) : null;
-                                private final android.graphics.Path ringPath = (glassChipMode && md3ChipMode && chipRadii != null) ? new android.graphics.Path() : null;
                                 private final GradientDrawable chipDrawable = (!glassChipMode && md3ChipMode) ? new GradientDrawable() : null;
                                 private final GradientDrawable baseDrawable = (!glassChipMode && md3ChipMode) ? new GradientDrawable() : null;
                                 private final float[] chipRadiiScratch = (!glassChipMode && md3ChipMode) ? new float[8] : null;
                                 private float scrimAlpha = 1f;
 
                                 {
-                                    if (glassChipMode && ringPaint != null) {
-                                        ringPaint.setStyle(Paint.Style.STROKE);
-                                        ringPaint.setStrokeWidth(dp(1));
-                                        ringPaint.setColor(0x26FFFFFF);
-                                    } else {
+                                    if (!glassChipMode) {
                                         paint.setColor(getThemedColor(Theme.key_actionBarDefaultSubmenuBackground));
                                         if (md3ChipMode && baseDrawable != null && chipDrawable != null && chipRadii != null) {
                                             baseDrawable.setCornerRadii(chipRadii);
@@ -4028,20 +4022,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
                                 @Override
                                 public void draw(@NonNull Canvas canvas) {
-                                    if (glassChipMode && ringPaint != null) {
-                                        bound.set(getBounds());
-                                        final float halfStroke = ringPaint.getStrokeWidth() * 0.5f;
-                                        bound.inset(halfStroke, halfStroke);
-                                        if (bound.width() > 0f && bound.height() > 0f) {
-                                            if (ringPath != null && chipRadii != null) {
-                                                ringPath.rewind();
-                                                ringPath.addRoundRect(bound, chipRadii, android.graphics.Path.Direction.CW);
-                                                canvas.drawPath(ringPath, ringPaint);
-                                            } else {
-                                                final float radius = Math.min(bound.width(), bound.height()) * 0.5f;
-                                                canvas.drawRoundRect(bound, radius, radius, ringPaint);
-                                            }
-                                        }
+                                    if (glassChipMode) {
                                         return;
                                     }
                                     if (md3ChipMode && chipDrawable != null && baseDrawable != null && chipRadii != null && chipRadiiScratch != null) {
@@ -4077,9 +4058,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                                 public void setAlpha(int alpha) {
                                     scrimAlpha = alpha / 255f;
                                     paint.setAlpha(alpha);
-                                    if (ringPaint != null) {
-                                        ringPaint.setAlpha(Math.round(0x26 * scrimAlpha));
-                                    }
                                     if (baseDrawable != null) {
                                         baseDrawable.setAlpha(alpha);
                                     }
@@ -9707,7 +9685,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             additionFloatingButtonOffset = dp(app.exteraless.appearance.MainTabsUiHelper.getTabsFabOffsetDp());
             additionNavigationBarHeight = (!MainTabsLayout.isBottomNavigationFloating() && !MainTabsLayout.isBottomNavigationExpressive()) ? dp(app.exteraless.appearance.MainTabsUiHelper.getTabsViewHeightDp()) : 0;
         }
-        final boolean speedDialOpen = speedDialView != null && speedDialView.isOpen();
+        final boolean speedDialOpen = (speedDialView != null && speedDialView.isOpen())
+                || (materialGlassFab != null && materialGlassFab.isExpanded());
         final boolean expressiveAnchored = hasMainTabs && MainTabsLayout.isBottomNavigationVisible()
                 && app.exteraless.appearance.MainTabsUiHelper.isExpressiveToolbar();
         final float effectiveMiniPlayerInset = (speedDialOpen || expressiveAnchored) ? 0f : miniPlayerInset;
@@ -9830,6 +9809,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                                     !expanded && visNow && !NaConfig.INSTANCE.getDisableStories().Bool() && !app.exteraless.appearance.MainTabsUiHelper.isExpressiveToolbar(),
                                     true);
                         }
+                        onSpeedDialOpenChanged(expanded, true);
                     },
                     () -> {
                         if (fragmentView != null && fragmentView.isAttachedToWindow()) {
@@ -15504,9 +15484,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 if (speedDialView != null && speedDialView.isOpen()) {
                     speedDialView.close(true);
                 }
+                if (materialGlassFab != null && materialGlassFab.isExpanded()) {
+                    materialGlassFab.setExpanded(false);
+                }
             });
+        } else {
+            app.exteraless.player.PlayerMiniView.notifySpeedDialMorph(open, animated);
         }
-        app.exteraless.player.PlayerMiniView.notifySpeedDialMorph(open, animated);
         updateFloatingButtonOffset();
         invalidateBlurCaptures(GlassEngine.FLAG_INVALIDATED_POSITIONS);
     }
@@ -15636,7 +15620,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             final float dynamicMaxBottom = hasBottomBlur
                     ? ((int) Math.floor(iBlur3PositionMainTabs.top / 16f)) * 16f
                     : Float.MAX_VALUE;
-            final boolean speedDialOpen = speedDialView != null && speedDialView.isOpen();
+            final boolean speedDialOpen = (speedDialView != null && speedDialView.isOpen())
+                || (materialGlassFab != null && materialGlassFab.isExpanded());
             final org.telegram.utils.glass.positions.GlassPositionsArray glassPositionsArray = glassEngine.getAllVisibleDrawablesWithDisplayListPositionsMerged();
             for (int i = 0, n = glassPositionsArray.size(); i < n; i++) {
                 final RectF rect = glassPositionsArray.get(i);

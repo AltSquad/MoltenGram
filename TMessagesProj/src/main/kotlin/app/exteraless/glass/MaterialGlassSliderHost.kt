@@ -14,6 +14,7 @@ import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
@@ -282,9 +283,33 @@ object MaterialGlassSliderHost {
             setContent {
                 val version = rememberGlassConfigVersion()
                 MoltenMaterialGlassTheme(version = version) {
+                    val dark = remember(version) { Theme.isCurrentThemeDark() }
+                    val scheme = MaterialTheme.colorScheme
                     val appearance = remember(version) {
                         currentGlassAppearance(GlassSliderDefaults.ThumbHeight, isSwitch = true)
                     }
+                    val tintAlpha = remember(version) {
+                        currentGlassTintAlpha(GlassSliderDefaults.ThumbAlpha)
+                    }
+                    val activeColor = remember(version, scheme) {
+                        applyGlassTint(scheme.primary)
+                    }
+                    val inactiveColor = remember(version, dark, scheme) {
+                        currentGlassSurfaceTint(dark, scheme)
+                    }
+                    val activeTick = remember(version, scheme, activeColor) {
+                        currentGlassSurfaceContentColor(scheme, activeColor)
+                    }
+                    val inactiveTick = remember(version, scheme, inactiveColor) {
+                        currentGlassSurfaceContentColor(scheme, inactiveColor)
+                    }
+                    val sliderColors = GlassSliderDefaults.colors(
+                        activeTrackColor = activeColor,
+                        inactiveTrackColor = inactiveColor,
+                        activeTickColor = activeTick,
+                        inactiveTickColor = inactiveTick,
+                        thumbColor = activeColor.copy(alpha = tintAlpha),
+                    )
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         InlineGlass {
                             GlassSlider(
@@ -298,6 +323,7 @@ object MaterialGlassSliderHost {
                                 },
                                 enabled = state.enabled.value,
                                 steps = state.steps.intValue,
+                                colors = sliderColors,
                                 thumbAppearance = appearance,
                                 modifier = Modifier.fillMaxWidth(),
                             )

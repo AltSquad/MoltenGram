@@ -8,6 +8,7 @@ import android.widget.FrameLayout
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,6 +22,7 @@ import dev.supergooey.materialglass.components.GlassSwitchDefaults
 import dev.supergooey.materialglass.glass.InlineGlass
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.LocaleController
+import org.telegram.ui.ActionBar.Theme
 import org.telegram.ui.Components.LayoutHelper
 import org.telegram.ui.Components.RecyclerListView
 import org.telegram.ui.Components.Switch
@@ -130,12 +132,34 @@ object MaterialGlassSwitchHost {
             setContent {
                 val version = rememberGlassConfigVersion()
                 MoltenMaterialGlassTheme(version = version) {
+                    val dark = remember(version) { Theme.isCurrentThemeDark() }
+                    val scheme = MaterialTheme.colorScheme
                     val appearance = remember(version) {
                         currentGlassAppearance(GlassSwitchDefaults.TrackHeight, isSwitch = true)
                     }
                     val tintAlpha = remember(version) {
                         currentGlassTintAlpha(GlassSwitchDefaults.TintAlpha)
                     }
+                    val trackOff = remember(version, dark, scheme) {
+                        currentGlassSurfaceTint(dark, scheme)
+                    }
+                    val trackOn = remember(version, scheme) {
+                        applyGlassTint(scheme.primary)
+                    }
+                    val thumbOffContent = remember(version, scheme, trackOn) {
+                        currentGlassSurfaceContentColor(scheme, trackOn)
+                    }
+                    val thumbOnContent = remember(version, scheme, trackOff) {
+                        currentGlassSurfaceContentColor(scheme, trackOff)
+                    }
+                    val switchColors = GlassSwitchDefaults.colors(
+                        trackColor = trackOff,
+                        checkedTrackColor = trackOn,
+                        thumbColor = trackOn,
+                        checkedThumbColor = trackOff,
+                        thumbContentColor = thumbOffContent,
+                        checkedThumbContentColor = thumbOnContent,
+                    )
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         InlineGlass {
                             GlassSwitch(
@@ -144,6 +168,7 @@ object MaterialGlassSwitchHost {
                                     triggerCellToggle(cell)
                                 },
                                 enabled = state.enabled.value,
+                                colors = switchColors,
                                 appearance = appearance,
                                 tintAlpha = tintAlpha,
                             )

@@ -82,6 +82,10 @@ public final class MainTabsUiHelper {
     /** M3 — 64dp (при Liquid Glass — с плавающими отступами), иначе высота из MainTabsHelper. */
     public static int getTabsViewHeightDp() {
         if (Build.VERSION.SDK_INT >= 34 && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()) {
+            if (isExpressiveToolbar()) {
+                // MaterialGlass 64dp pill aligned at EXPRESSIVE_TOOLBAR_BOTTOM_MARGIN_DP (12dp) above navBar.
+                return EXPRESSIVE_TOOLBAR_BOTTOM_MARGIN_DP + 64 + 8;
+            }
             // GlassHorizontalFloatingToolbar ContainerHeight = 80dp + 6dp bottom margin inside MainTabsActivity.
             return 80 + 6;
         }
@@ -167,9 +171,10 @@ public final class MainTabsUiHelper {
     /** Сдвиг кнопки «написать» над панелью: в Compose Toolbar 80dp, в M3 64 (или 64 + margin в плавающей капсуле). */
     public static int getTabsFabOffsetDp() {
         if (isExpressiveToolbar()) {
-            // Капсула стоит в 12dp над navBar и имеет высоту 62dp (центр на 43dp).
-            // FAB имеет default marginBottom 14dp и размер fabSize (центр на 14 + fabSize/2).
-            final int targetCenterDp = EXPRESSIVE_TOOLBAR_BOTTOM_MARGIN_DP + EXPRESSIVE_TOOLBAR_HEIGHT_DP / 2;
+            final boolean compose = Build.VERSION.SDK_INT >= 34 && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled();
+            final int pillHeightDp = compose ? 64 : EXPRESSIVE_TOOLBAR_HEIGHT_DP;
+            // Align FAB vertical center with toolbar pill center (12dp bottom margin + half pill height).
+            final int targetCenterDp = EXPRESSIVE_TOOLBAR_BOTTOM_MARGIN_DP + pillHeightDp / 2;
             return Math.max(-14, Math.round(targetCenterDp - 14f - AppearanceConfig.fabSize() / 2f));
         }
         if (Build.VERSION.SDK_INT >= 34 && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()) {
@@ -265,8 +270,13 @@ public final class MainTabsUiHelper {
         final int bottom;
         final int top;
         if (Build.VERSION.SDK_INT >= 34 && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()) {
-            bottom = view.getMeasuredHeight() - bottomInset - AndroidUtilities.dp(6);
-            top = bottom - AndroidUtilities.dp(80);
+            if (isExpressiveToolbar()) {
+                bottom = view.getMeasuredHeight() - bottomInset - AndroidUtilities.dp(EXPRESSIVE_TOOLBAR_BOTTOM_MARGIN_DP);
+                top = bottom - AndroidUtilities.dp(64);
+            } else {
+                bottom = view.getMeasuredHeight() - bottomInset - AndroidUtilities.dp(6);
+                top = bottom - AndroidUtilities.dp(80);
+            }
         } else if (isExpressiveToolbar()) {
             bottom = view.getMeasuredHeight() - bottomInset - AndroidUtilities.dp(EXPRESSIVE_TOOLBAR_BOTTOM_MARGIN_DP);
             top = bottom - AndroidUtilities.dp(EXPRESSIVE_TOOLBAR_HEIGHT_DP);

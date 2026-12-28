@@ -195,6 +195,10 @@ public class ActionBarPopupWindow extends PopupWindow {
                             app.exteraless.glass.MaterialGlassSurfaceHost.resolveActivityBackdropRoot(),
                             attached -> {
                                 materialGlassSurfaceAttached = attached;
+                                if (attached && materialGlassSurface != null) {
+                                    syncMaterialGlassInsets();
+                                    materialGlassSurface.syncToParentBounds();
+                                }
                                 invalidate();
                             }
                     );
@@ -202,7 +206,11 @@ public class ActionBarPopupWindow extends PopupWindow {
                     materialGlassSurface.setBackdropRoot(app.exteraless.glass.MaterialGlassSurfaceHost.resolveActivityBackdropRoot());
                     materialGlassSurface.invalidateBackdrop();
                 }
+                if (materialGlassSurface != null) {
+                    syncMaterialGlassInsets();
+                }
                 if (materialGlassSurface != null && materialGlassSurfaceAttached && materialGlassSurface.isAttached()) {
+                    materialGlassSurface.syncToParentBounds();
                     syncMaterialGlassTransform();
                     invalidate();
                     return;
@@ -263,12 +271,33 @@ public class ActionBarPopupWindow extends PopupWindow {
             return null;
         }
 
+        private void syncMaterialGlassInsets() {
+            if (materialGlassSurface == null) {
+                return;
+            }
+            if (backgroundDrawable != null) {
+                backgroundDrawable.getPadding(bgPaddings);
+            } else {
+                bgPaddings.setEmpty();
+            }
+            materialGlassSurface.setInsets(
+                    bgPaddings.left,
+                    bgPaddings.top,
+                    bgPaddings.right,
+                    bgPaddings.bottom + Math.max(0, subtractBackgroundHeight)
+            );
+        }
+
         private void syncMaterialGlassTransform() {
             if (materialGlassSurface == null) {
                 return;
             }
-            final float pivotX = (swipeBackLayout != null && swipeBackLayout.stickToRight) ? getMeasuredWidth() : 0f;
-            final float pivotY = shownFromBottom ? getMeasuredHeight() : 0f;
+            final float pivotX = (swipeBackLayout != null && swipeBackLayout.stickToRight)
+                    ? Math.max(0f, getMeasuredWidth() - bgPaddings.left - bgPaddings.right)
+                    : 0f;
+            final float pivotY = shownFromBottom
+                    ? Math.max(0f, getMeasuredHeight() - bgPaddings.top - bgPaddings.bottom - Math.max(0, subtractBackgroundHeight))
+                    : 0f;
             materialGlassSurface.setVisualTransform(
                     backAlpha / 255f,
                     Math.max(0f, backScaleX),
@@ -576,6 +605,9 @@ public class ActionBarPopupWindow extends PopupWindow {
             } else {
                 bgPaddings.setEmpty();
             }
+            if (materialGlassSurface != null) {
+                syncMaterialGlassInsets();
+            }
         }
 
         private void startChildAnimation(View child) {
@@ -734,7 +766,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                         AndroidUtilities.lerp(rect, AndroidUtilities.rectTmp2, reactionsEnterProgress, AndroidUtilities.rectTmp2);
                     }
                     backgroundDrawable.setBounds(AndroidUtilities.rectTmp2);
-                    if (materialGlassSurface != null && materialGlassSurfaceAttached && materialGlassSurface.isAttached()) {
+                    if (materialGlassSurface != null && materialGlassSurfaceAttached && materialGlassSurface.isAttached() && materialGlassSurface.hasPositiveSize()) {
                         syncMaterialGlassTransform();
                     } else {
                         backgroundDrawable.draw(canvas);
@@ -975,6 +1007,15 @@ public class ActionBarPopupWindow extends PopupWindow {
             super.onMeasure(widthMeasureSpec, heightMeasureSpec);
             if (swipeBackLayout != null) {
                 swipeBackLayout.invalidateTransforms(!startAnimationPending);
+            }
+        }
+
+        @Override
+        protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+            super.onLayout(changed, left, top, right, bottom);
+            if (materialGlassSurface != null) {
+                syncMaterialGlassInsets();
+                materialGlassSurface.syncToParentBounds();
             }
         }
 

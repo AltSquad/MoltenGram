@@ -638,6 +638,9 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
             }
 
             getLocationOnScreen(containerViewLocation);
+            if (materialGlassSurface != null && materialGlassSurface.isAttached()) {
+                syncMaterialGlassDialogBounds();
+            }
         }
 
         @Override
@@ -708,14 +711,38 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
 
                 if (materialGlassSurface != null && materialGlassSurfaceAttached && materialGlassSurface.isAttached()) {
                     final float cornerDp = progressViewStyle == ALERT_TYPE_SPINNER ? 18f : 28f;
-                    materialGlassSurface.setBounds(
-                            Math.round(AndroidUtilities.rectTmp.left),
-                            Math.round(AndroidUtilities.rectTmp.top),
-                            Math.max(0, Math.round(AndroidUtilities.rectTmp.width())),
-                            Math.max(0, Math.round(AndroidUtilities.rectTmp.height()))
-                    );
                     materialGlassSurface.setCornerRadii(cornerDp, cornerDp, cornerDp, cornerDp);
+                    if (progressViewStyle == ALERT_TYPE_SPINNER && progressViewContainer != null) {
+                        materialGlassSurface.setBounds(
+                                Math.round(AndroidUtilities.rectTmp.left),
+                                Math.round(AndroidUtilities.rectTmp.top),
+                                Math.max(0, Math.round(AndroidUtilities.rectTmp.width())),
+                                Math.max(0, Math.round(AndroidUtilities.rectTmp.height()))
+                        );
+                    } else {
+                        materialGlassSurface.setInsets(getPaddingLeft(), getPaddingTop(), getPaddingRight(), getPaddingBottom());
+                        materialGlassSurface.syncToParentBounds();
+                    }
                     materialGlassSurface.ensureAtBack();
+                    if (!materialGlassSurface.hasPositiveSize()) {
+                        if (solegramGlass) {
+                            solegramDrawGlass(canvas, r);
+                        } else if (blurDrawable != null) {
+                            blurDrawable.setRadius(r);
+                            blurDrawable.setSourceOffset(containerViewLocation[0], containerViewLocation[1]);
+                            AndroidUtilities.rectTmp.roundOut(blurDrawableBounds);
+                            blurDrawableBounds.right = (int) AndroidUtilities.rectTmp.right;
+                            blurDrawableBounds.bottom = (int) AndroidUtilities.rectTmp.bottom;
+                            blurDrawable.setBounds(blurDrawableBounds);
+                            blurDrawable.draw(canvas);
+                        } else {
+                            if (backgroundPaint == null) {
+                                backgroundPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                            }
+                            backgroundPaint.setColor(backgroundColor);
+                            canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, backgroundPaint);
+                        }
+                    }
                 } else if (solegramGlass) {
                     solegramDrawGlass(canvas, r);
                 } else if (blurDrawable != null) {
@@ -931,6 +958,9 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                     cornerDp,
                     attached -> {
                         materialGlassSurfaceAttached = attached;
+                        if (attached && materialGlassSurface != null && containerView != null) {
+                            syncMaterialGlassDialogBounds();
+                        }
                         if (containerView != null) {
                             containerView.invalidate();
                         }
@@ -965,6 +995,10 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 setContentView(rootView, lp);
             } else if (customWidth > 0) {
                 FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.gravity = Gravity.CENTER;
+                setContentView(rootView, lp);
+            } else if (materialGlassDialog) {
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 lp.gravity = Gravity.CENTER;
                 setContentView(rootView, lp);
             } else {
@@ -1876,6 +1910,33 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         if (!startExitAnimation()) {
             dismissWindow();
         }
+    }
+
+    private void syncMaterialGlassDialogBounds() {
+        if (materialGlassSurface == null || containerView == null) {
+            return;
+        }
+        final float cornerDp = progressViewStyle == ALERT_TYPE_SPINNER ? 18f : 28f;
+        materialGlassSurface.setCornerRadii(cornerDp, cornerDp, cornerDp, cornerDp);
+        if (progressViewStyle == ALERT_TYPE_SPINNER && progressViewContainer != null) {
+            float w = progressViewContainer.getWidth() * progressViewContainer.getScaleX();
+            float h = progressViewContainer.getHeight() * progressViewContainer.getScaleY();
+            materialGlassSurface.setBounds(
+                    Math.round((containerView.getWidth() - w) / 2f),
+                    Math.round((containerView.getHeight() - h) / 2f),
+                    Math.max(0, Math.round(w)),
+                    Math.max(0, Math.round(h))
+            );
+        } else {
+            materialGlassSurface.setInsets(
+                    containerView.getPaddingLeft(),
+                    containerView.getPaddingTop(),
+                    containerView.getPaddingRight(),
+                    containerView.getPaddingBottom()
+            );
+            materialGlassSurface.syncToParentBounds();
+        }
+        materialGlassSurface.ensureAtBack();
     }
 
     private void dismissWindow() {

@@ -109,6 +109,22 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     private BlurredBackgroundDrawable glassDrawableBack;
     private BlurredBackgroundDrawable glassDrawableMenu;
     private app.exteraless.glass.MaterialGlassHeaderButtonHost.Controller materialGlassHeaderHost;
+    private final app.exteraless.glass.LiquidGlassConfig.Listener materialGlassConfigListener = () -> {
+        if (!attached) {
+            return;
+        }
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            syncMaterialGlassHeaderButtons(true);
+            invalidate();
+        } else {
+            post(() -> {
+                if (attached) {
+                    syncMaterialGlassHeaderButtons(true);
+                    invalidate();
+                }
+            });
+        }
+    };
     private INavigationLayout.BackButtonState backButtonState = INavigationLayout.BackButtonState.BACK;
     public UnreadImageView backButtonImageView;
     private BackupImageView avatarSearchImageView;
@@ -2517,6 +2533,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         if (lastRightDrawable instanceof AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable) {
             ((AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable) lastRightDrawable).setParentView(titleTextView[0]);
         }
+        app.exteraless.glass.LiquidGlassConfig.addListener(materialGlassConfigListener);
         syncMaterialGlassHeaderButtons(true);
     }
 
@@ -2536,6 +2553,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
 
     @Override
     protected void onDetachedFromWindow() {
+        app.exteraless.glass.LiquidGlassConfig.removeListener(materialGlassConfigListener);
         if (materialGlassHeaderHost != null) {
             materialGlassHeaderHost.detach();
             materialGlassHeaderHost = null;

@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
@@ -402,42 +403,72 @@ object MaterialGlassFilterChipsHost {
                     }
                     val pressScaleEnabled = animMode != Md3ChipTabHelper.ANIM_NONE
                     val appearance = remember(version, chipHeightDp) {
-                        currentGlassAppearance(chipHeightDp, isSwitch = true)
+                        currentGlassAppearance(chipHeightDp, isSwitch = false)
                     }
-                    val baseTintAlpha = remember(version) {
+                    val effectiveTintAlpha = remember(version) {
                         currentGlassTintAlpha(GlassChipDefaults.TintAlpha)
                     }
-                    val effectiveTintAlpha = if (chipStyle == 1) baseTintAlpha.coerceAtLeast(0.45f) else baseTintAlpha
-                    val hasCustomGlassTint = remember(version) {
+                    val hasCustomTint = remember(version) {
                         SolegramGlass.tintColor(null) != 0 && LiquidGlassConfig.glassTintAmount > 0
                     }
-                    val neutralContainer = remember(version, dark, scheme, hasCustomGlassTint) {
-                        when {
-                            hasCustomGlassTint -> currentGlassSurfaceTint(dark, scheme)
-                            dark -> scheme.surfaceContainerHigh
-                            else -> lerp(Color.White, scheme.surfaceContainerHighest, 0.35f)
+                    val chipBackdrop = if (dark) Color(0xFF141416) else Color.White
+                    val neutralContainer = remember(version, dark, scheme) {
+                        currentGlassNeutralSurfaceTint(dark, scheme)
+                    }
+                    val neutralContent = remember(version, dark, scheme, neutralContainer, effectiveTintAlpha, hasCustomTint, chipStyle, md3Colors, customInactiveColor) {
+                        val isTransparentUnselected = chipStyle == 1 || (chipStyle == 2 && (md3Colors || customInactiveColor == 0))
+                        if (hasCustomTint && !isTransparentUnselected) {
+                            val blended = lerp(chipBackdrop, neutralContainer, effectiveTintAlpha.coerceIn(0f, 1f))
+                            currentGlassNeutralContentColor(dark, scheme, blended)
+                        } else if (isTransparentUnselected) {
+                            scheme.onSurfaceVariant
+                        } else {
+                            currentGlassNeutralContentColor(dark, scheme, neutralContainer)
                         }
                     }
-                    val neutralContent = remember(version, scheme, neutralContainer, hasCustomGlassTint) {
-                        if (hasCustomGlassTint) currentGlassSurfaceContentColor(scheme, neutralContainer) else scheme.onSurfaceVariant
+                    val selectedBase = when {
+                        !md3Colors && customActiveColor != 0 -> Color(customActiveColor)
+                        chipStyle == 1 || chipStyle == 2 -> applyGlassTint(scheme.primary)
+                        md3Colors -> applyGlassTint(scheme.secondaryContainer)
+                        else -> applyGlassTint(scheme.primary)
                     }
                     val selectedContainer = when (chipStyle) {
-                        1 -> if (!md3Colors && customActiveColor != 0) Color(customActiveColor).copy(alpha = 0.22f) else scheme.primary.copy(alpha = 0.18f)
-                        2 -> if (!md3Colors && customActiveColor != 0) Color(customActiveColor) else scheme.primary.copy(alpha = 0.22f)
-                        else -> when {
-                            !md3Colors && customActiveColor != 0 -> Color(customActiveColor)
-                            md3Colors -> scheme.secondaryContainer
-                            else -> scheme.primary
-                        }
+                        1 -> selectedBase.copy(alpha = if (!md3Colors && customActiveColor != 0) 0.28f else 0.24f)
+                        2 -> if (!md3Colors && customActiveColor != 0) selectedBase else selectedBase.copy(alpha = 0.28f)
+                        else -> selectedBase
                     }
                     val selectedContent = when (chipStyle) {
                         1, 2 -> when {
                             !md3Colors && customTextActive != 0 -> Color(customTextActive)
+                            hasCustomTint -> {
+                                val blended = lerp(
+                                    chipBackdrop,
+                                    selectedBase,
+                                    (selectedContainer.alpha * effectiveTintAlpha).coerceIn(0f, 1f),
+                                )
+                                currentGlassSurfaceContentColor(scheme, blended)
+                            }
                             !md3Colors && customActiveColor != 0 -> Color(customActiveColor)
                             else -> scheme.primary
                         }
                         else -> when {
                             !md3Colors && customTextActive != 0 -> Color(customTextActive)
+                            hasCustomTint -> {
+                                val blended = lerp(
+                                    chipBackdrop,
+                                    selectedBase,
+                                    effectiveTintAlpha.coerceIn(0f, 1f),
+                                )
+                                currentGlassSurfaceContentColor(scheme, blended)
+                            }
+                            effectiveTintAlpha < 0.55f -> {
+                                val blended = lerp(
+                                    chipBackdrop,
+                                    selectedBase,
+                                    effectiveTintAlpha.coerceIn(0f, 1f),
+                                )
+                                if (blended.luminance() > 0.40f) Color(0xFF141416) else Color.White
+                            }
                             !md3Colors && customActiveColor != 0 -> Color(AppearanceConfig.contrastOnAccent(customActiveColor))
                             md3Colors -> scheme.onSecondaryContainer
                             else -> scheme.onPrimary
@@ -454,7 +485,7 @@ object MaterialGlassFilterChipsHost {
                         neutralContent
                     }
                     val activeBorderColor = if (chipStyle == 1) {
-                        if (!md3Colors && customActiveColor != 0) Color(customActiveColor) else scheme.primary
+                        if (!md3Colors && customActiveColor != 0) Color(customActiveColor) else selectedBase
                     } else {
                         Color.Transparent
                     }

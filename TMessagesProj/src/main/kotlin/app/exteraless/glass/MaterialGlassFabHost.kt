@@ -46,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
@@ -458,6 +459,7 @@ object MaterialGlassFabHost {
                     val fabIconSize = (restingDpInt * 0.43f).coerceIn(18f, 40f).dp
                     val closeIconSize = (activeDpInt * 0.36f).coerceIn(18f, 36f).dp
                     val menuEnabled = useMenuState.value
+                    val dark = Theme.isCurrentThemeDark()
                     val scheme = MaterialTheme.colorScheme
                     val itemStyle = itemStyleState.intValue
                     val animStyle = animStyleState.intValue
@@ -478,17 +480,27 @@ object MaterialGlassFabHost {
                     val fabActiveColorRaw = fabActiveColorState.intValue
                     val fabIconColorRaw = fabIconColorState.intValue
                     val fabActiveIconColorRaw = fabActiveIconColorState.intValue
+                    val hasGlassTint = SolegramGlass.tintColor(null) != 0 && LiquidGlassConfig.glassTintAmount > 0
 
-                    val fabBg = if (fabColorRaw != 0) Color(fabColorRaw or 0xFF000000.toInt()) else scheme.primaryContainer
+                    val fabBg = if (fabColorRaw != 0) {
+                        Color(fabColorRaw or 0xFF000000.toInt())
+                    } else {
+                        currentGlassSurfaceTint(dark, scheme)
+                    }
                     val fabFg = when {
                         fabIconColorRaw != 0 -> Color(fabIconColorRaw or 0xFF000000.toInt())
                         fabColorRaw != 0 -> Color(AppearanceConfig.contrastOnAccent(fabColorRaw or 0xFF000000.toInt()))
-                        else -> scheme.onPrimaryContainer
+                        else -> currentGlassSurfaceContentColor(scheme, fabBg)
                     }
-                    val closeBg = if (fabActiveColorRaw != 0) Color(fabActiveColorRaw or 0xFF000000.toInt()) else scheme.primary
+                    val closeBg = if (fabActiveColorRaw != 0) {
+                        Color(fabActiveColorRaw or 0xFF000000.toInt())
+                    } else {
+                        applyGlassTint(scheme.primary, 0.85f)
+                    }
                     val closeFg = when {
                         fabActiveIconColorRaw != 0 -> Color(fabActiveIconColorRaw or 0xFF000000.toInt())
                         fabActiveColorRaw != 0 -> Color(AppearanceConfig.contrastOnAccent(fabActiveColorRaw or 0xFF000000.toInt()))
+                        hasGlassTint -> if (closeBg.luminance() > 0.45f) Color(0xFF141416) else Color.White
                         else -> scheme.onPrimary
                     }
 
@@ -499,16 +511,21 @@ object MaterialGlassFabHost {
                         else -> GlassFabMenuDefaults.ItemCorner
                     }
                     val itemBg = when (itemStyle) {
-                        AppearanceConfig.FAB_ITEM_STYLE_CARD -> scheme.surfaceContainerHigh
-                        AppearanceConfig.FAB_ITEM_STYLE_FILLED_TONAL -> scheme.secondaryContainer
-                        AppearanceConfig.FAB_ITEM_STYLE_OUTLINE -> scheme.surface.copy(alpha = 0.45f)
-                        else -> scheme.primaryContainer
+                        AppearanceConfig.FAB_ITEM_STYLE_CARD -> currentGlassNeutralSurfaceTint(dark, scheme)
+                        AppearanceConfig.FAB_ITEM_STYLE_FILLED_TONAL -> applyGlassTint(scheme.secondaryContainer, 0.9f)
+                        AppearanceConfig.FAB_ITEM_STYLE_OUTLINE -> currentGlassNeutralSurfaceTint(dark, scheme).copy(alpha = 0.45f)
+                        else -> currentGlassSurfaceTint(dark, scheme)
                     }
                     val itemFg = when (itemStyle) {
-                        AppearanceConfig.FAB_ITEM_STYLE_CARD -> scheme.onSurface
-                        AppearanceConfig.FAB_ITEM_STYLE_FILLED_TONAL -> scheme.onSecondaryContainer
-                        AppearanceConfig.FAB_ITEM_STYLE_OUTLINE -> scheme.onSurface
-                        else -> scheme.onPrimaryContainer
+                        AppearanceConfig.FAB_ITEM_STYLE_CARD -> currentGlassNeutralContentColor(dark, scheme, itemBg)
+                        AppearanceConfig.FAB_ITEM_STYLE_FILLED_TONAL ->
+                            if (hasGlassTint) {
+                                if (itemBg.luminance() > 0.40f) Color(0xFF141416) else Color.White
+                            } else {
+                                scheme.onSecondaryContainer
+                            }
+                        AppearanceConfig.FAB_ITEM_STYLE_OUTLINE -> currentGlassNeutralContentColor(dark, scheme, itemBg)
+                        else -> currentGlassSurfaceContentColor(scheme, itemBg)
                     }
                     val itemBorderColor = if (itemStyle == AppearanceConfig.FAB_ITEM_STYLE_OUTLINE) {
                         scheme.outlineVariant
@@ -604,8 +621,8 @@ object MaterialGlassFabHost {
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .padding(
-                                        start = if (leftAligned) 20.dp else 0.dp,
-                                        end = if (leftAligned) 0.dp else 20.dp,
+                                        start = 20.dp,
+                                        end = 20.dp,
                                         bottom = 14.dp + bottomOffsetDp,
                                     ),
                                 contentAlignment = if (leftAligned) Alignment.BottomStart else Alignment.BottomEnd,

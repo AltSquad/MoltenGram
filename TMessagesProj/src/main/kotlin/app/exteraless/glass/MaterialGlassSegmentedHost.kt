@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
@@ -214,7 +215,7 @@ object MaterialGlassSegmentedHost {
             setContent {
                 val version = rememberGlassConfigVersion()
                 MoltenMaterialGlassTheme(version = version) {
-                    val dark = Theme.isCurrentThemeDark()
+                    val dark = remember(version) { Theme.isCurrentThemeDark() }
                     val scheme = MaterialTheme.colorScheme
                     val appearance = remember(version) {
                         currentGlassAppearance(GlassSegmentedControlDefaults.Height, isSwitch = true)
@@ -222,24 +223,37 @@ object MaterialGlassSegmentedHost {
                     val tintAlpha = remember(version) {
                         currentGlassTintAlpha(GlassSegmentedControlDefaults.TintAlpha)
                     }
-                    val hasCustomGlassTint = remember(version) {
-                        SolegramGlass.tintColor(null) != 0 && LiquidGlassConfig.glassTintAmount > 0
+                    val containerColor = remember(version, dark, scheme) {
+                        currentGlassNeutralSurfaceTint(dark, scheme)
                     }
-                    val containerColor = remember(version, dark, scheme, hasCustomGlassTint) {
-                        when {
-                            hasCustomGlassTint -> currentGlassSurfaceTint(dark, scheme)
-                            dark -> scheme.surfaceContainerHigh
-                            else -> lerp(Color.White, scheme.surfaceContainerHighest, 0.35f)
+                    val contentColor = remember(version, dark, scheme, containerColor, tintAlpha) {
+                        val backdrop = if (dark) Color(0xFF141416) else Color.White
+                        val blended = lerp(backdrop, containerColor, tintAlpha.coerceIn(0f, 1f))
+                        currentGlassNeutralContentColor(dark, scheme, blended)
+                    }
+                    val selectedBase = remember(version, scheme) {
+                        applyGlassTint(scheme.primary)
+                    }
+                    val selectedAlphaScale = (tintAlpha + 0.42f).coerceIn(0.55f, 1.0f)
+                    val selectedContainer = remember(version, selectedBase, selectedAlphaScale) {
+                        selectedBase.copy(alpha = selectedAlphaScale)
+                    }
+                    val selectedContent = remember(version, scheme, containerColor, selectedBase, selectedAlphaScale) {
+                        val effectiveAlpha = (selectedAlphaScale * GlassSegmentedControlDefaults.PillAlpha).coerceIn(0f, 1f)
+                        val blended = lerp(containerColor, selectedBase, effectiveAlpha)
+                        if (SolegramGlass.tintColor(null) != 0 && LiquidGlassConfig.glassTintAmount > 0) {
+                            currentGlassSurfaceContentColor(scheme, blended)
+                        } else if (effectiveAlpha < 0.72f) {
+                            if (blended.luminance() > 0.40f) Color(0xFF141416) else Color.White
+                        } else {
+                            scheme.onPrimary
                         }
-                    }
-                    val contentColor = remember(version, scheme, containerColor, hasCustomGlassTint) {
-                        if (hasCustomGlassTint) currentGlassSurfaceContentColor(scheme, containerColor) else scheme.onSurface
                     }
                     val controlColors = GlassSegmentedControlDefaults.colors(
                         containerColor = containerColor,
                         contentColor = contentColor,
-                        selectedContainerColor = scheme.primary,
-                        selectedContentColor = scheme.onPrimary,
+                        selectedContainerColor = selectedContainer,
+                        selectedContentColor = selectedContent,
                     )
                     val labels = state.labels.value
                     val icons = state.iconResIds.value

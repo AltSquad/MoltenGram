@@ -697,6 +697,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                     materialGlassTabs.getView(),
                     new FrameLayout.LayoutParams(LayoutHelper.MATCH_PARENT, materialGlassTabs.getHeightPx(), Gravity.BOTTOM)
                 );
+                checkUi_expressiveToolbarShift();
             }
         }
         if (materialGlassTabs != null) {
@@ -713,6 +714,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             if (viewPager != null) {
                 materialGlassTabs.updateSelected(viewPager.getCurrentPosition());
             }
+            checkUi_expressiveToolbarShift();
             final boolean glassReady = materialGlassTabs.isRendered();
             if (glassReady) {
                 tabsViewWrapper.setClickable(false);
@@ -760,11 +762,25 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (materialGlassTabs == null || tabsViewWrapper == null) {
             return;
         }
-        materialGlassTabs.updateBottomInset(Math.max(0, navigationBarHeight + dp(6) - tabsViewWrapper.getPaddingBottom()));
+        final boolean expressive = MainTabsUiHelper.isExpressiveToolbar();
+        final int targetBottomFromScreen = expressive
+            ? navigationBarHeight + dp(MainTabsUiHelper.EXPRESSIVE_TOOLBAR_BOTTOM_MARGIN_DP - 8)
+            : navigationBarHeight + dp(6);
+        final int delta = targetBottomFromScreen - tabsViewWrapper.getPaddingBottom();
+        materialGlassTabs.updateBottomInset(Math.max(0, delta));
         final ViewGroup.LayoutParams lp = materialGlassTabs.getView().getLayoutParams();
         final int desiredH = materialGlassTabs.getHeightPx();
+        final int desiredBottomMargin = Math.min(0, delta);
+        boolean changed = false;
         if (lp != null && lp.height != desiredH) {
             lp.height = desiredH;
+            changed = true;
+        }
+        if (lp instanceof FrameLayout.LayoutParams flp && flp.bottomMargin != desiredBottomMargin) {
+            flp.bottomMargin = desiredBottomMargin;
+            changed = true;
+        }
+        if (changed && lp != null) {
             materialGlassTabs.getView().setLayoutParams(lp);
         }
     }
@@ -1799,16 +1815,21 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     }
 
     private void checkUi_expressiveToolbarShift() {
-        if (tabsView == null || tabsViewWrapper == null) {
+        if ((tabsView == null && materialGlassTabs == null) || tabsViewWrapper == null) {
             return;
         }
         if (!MainTabsUiHelper.isExpressiveToolbar() || viewPager == null || tabletLayout) {
-            tabsView.setTranslationX(0f);
+            if (tabsView != null) {
+                tabsView.setTranslationX(0f);
+            }
+            if (materialGlassTabs != null) {
+                materialGlassTabs.updateExpressiveFabInsets(0f, 0f, 0f, false);
+            }
             return;
         }
         final int wrapperW = tabsViewWrapper.getWidth();
-        final float capsuleW = tabsView.getExpressiveCapsuleWidth();
-        if (wrapperW <= 0 || capsuleW <= 0f) {
+        final float capsuleW = tabsView != null ? tabsView.getExpressiveCapsuleWidth() : 0f;
+        if (materialGlassTabs == null && (wrapperW <= 0 || capsuleW <= 0f)) {
             return;
         }
 
@@ -1841,8 +1862,17 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         final boolean fabLeft = app.exteraless.appearance.AppearanceConfig.fabAlignment() == app.exteraless.appearance.AppearanceConfig.FAB_ALIGN_LEFT;
         final int fabSize = app.exteraless.appearance.AppearanceConfig.fabSize();
         final int fabReserveInWrapper = Math.max(0, dp(20 + fabSize + 8) - dp(12));
-        tabsView.setTranslationX(0f);
-        tabsView.setExpressiveFabInsets(fabLeft ? fabReserveInWrapper : 0f, fabLeft ? 0f : fabReserveInWrapper, fabFactor);
+        final float leftReserve = fabLeft ? fabReserveInWrapper : 0f;
+        final float rightReserve = fabLeft ? 0f : fabReserveInWrapper;
+        if (tabsView != null) {
+            tabsView.setTranslationX(0f);
+            if (wrapperW > 0 && capsuleW > 0f) {
+                tabsView.setExpressiveFabInsets(leftReserve, rightReserve, fabFactor);
+            }
+        }
+        if (materialGlassTabs != null) {
+            materialGlassTabs.updateExpressiveFabInsets(leftReserve, rightReserve, fabFactor, true);
+        }
     }
 
     private void checkUi_miniPlayer() {
@@ -1851,10 +1881,36 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
         final boolean hidden = NaConfig.INSTANCE.getHideBottomNavigationBar().Bool();
         final int updateLayoutHeight = updateLayoutWrapper.isUpdateLayoutVisible() ? dp(UpdateLayoutWrapper.HEIGHT) : 0;
-        final int tabsHeight = hidden ? 0 : dp(MainTabsUiHelper.getTabsViewHeightDp());
-        final int gap = hidden || (MainTabsUiHelper.isMaterial3NavigationBar() && !MainTabsUiHelper.isMaterial3FloatingGlass()) ? dp(12) : dp(4);
+        final int clearancePx;
+        if (hidden) {
+            clearancePx = dp(12);
+        } else {
+            final boolean compose = Build.VERSION.SDK_INT >= 34 && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled();
+            final boolean expressive = MainTabsUiHelper.isExpressiveToolbar();
+            int barTopDp;
+            int gapDp = 10;
+            if (compose) {
+                barTopDp = expressive ? (MainTabsUiHelper.EXPRESSIVE_TOOLBAR_BOTTOM_MARGIN_DP + 64) : (6 + 8 + 64);
+            } else if (expressive) {
+                barTopDp = MainTabsUiHelper.EXPRESSIVE_TOOLBAR_BOTTOM_MARGIN_DP + MainTabsUiHelper.EXPRESSIVE_TOOLBAR_HEIGHT_DP;
+            } else if (MainTabsUiHelper.isMaterial3FloatingGlass()) {
+                barTopDp = MainTabsHelper.getMainTabsMargin() + 64;
+            } else if (MainTabsUiHelper.isMaterial3NavigationBar()) {
+                barTopDp = 64;
+                gapDp = 12;
+            } else {
+                barTopDp = MainTabsHelper.getMainTabsMargin() + MainTabsHelper.getMainTabsHeight();
+            }
+            if (expressive) {
+                final int pillH = compose ? 64 : MainTabsUiHelper.EXPRESSIVE_TOOLBAR_HEIGHT_DP;
+                final int fabTopDp = MainTabsUiHelper.EXPRESSIVE_TOOLBAR_BOTTOM_MARGIN_DP + pillH / 2 + (app.exteraless.appearance.AppearanceConfig.fabSize() + 1) / 2;
+                barTopDp = Math.max(barTopDp, fabTopDp);
+            }
+            clearancePx = dp(barTopDp + gapDp);
+        }
         final float factor = hidden ? 1f : animatorTabsVisible.getFloatValue();
-        miniPlayer.setHostPosition(-(navigationBarHeight + updateLayoutHeight + tabsHeight + gap - dp(12)), factor);
+        // Subtract dp(12) to compensate for PlayerMiniView's internal 12dp bottom card margin.
+        miniPlayer.setHostPosition(-(navigationBarHeight + updateLayoutHeight + clearancePx - dp(12)), factor);
         updateMiniPlayerTopAnchor();
         onMiniPlayerOffsetChanged();
     }
@@ -2036,6 +2092,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         speedDialDimProgress = Math.max(0f, Math.min(1f, progress));
         if (tabsView != null) {
             tabsView.setSpeedDialDim(speedDialDimProgress, onSpeedDialScrimClick);
+        }
+        if (materialGlassTabs != null) {
+            materialGlassTabs.updateSpeedDialDim(speedDialDimProgress, onSpeedDialScrimClick);
         }
         if (miniPlayer != null) {
             miniPlayer.setSpeedDialMorphProgress(speedDialDimProgress);

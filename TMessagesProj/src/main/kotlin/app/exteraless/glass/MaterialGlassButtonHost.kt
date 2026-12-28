@@ -19,6 +19,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.lifecycle.findViewTreeLifecycleOwner
@@ -164,30 +167,35 @@ object MaterialGlassButtonHost {
                     val appearance = remember(version, buttonSize) {
                         currentGlassAppearance(buttonSize.height, isSwitch = true)
                     }
-                    val isAccent = state.filled.value && !state.neutral.value
-                    val tintAlpha = remember(version, isAccent) {
-                        if (isAccent) {
-                            currentGlassTintAlpha(GlassButtonDefaults.TintAlpha).coerceAtLeast(0.55f)
-                        } else {
-                            currentGlassTintAlpha(GlassButtonDefaults.TintAlpha)
-                        }
+                    val isNeutral = state.neutral.value
+                    val isAccent = state.filled.value && !isNeutral
+                    val tintAlpha = remember(version) {
+                        currentGlassTintAlpha(GlassButtonDefaults.TintAlpha)
                     }
                     val dark = remember(version) { Theme.isCurrentThemeDark() }
                     val scheme = MaterialTheme.colorScheme
-                    val surfaceTint = remember(version, dark, scheme) {
-                        currentGlassSurfaceTint(dark, scheme)
+                    val containerColor = remember(version, dark, scheme, isAccent, isNeutral) {
+                        when {
+                            isAccent -> applyGlassTint(scheme.primary)
+                            isNeutral -> currentGlassNeutralSurfaceTint(dark, scheme)
+                            else -> currentGlassSurfaceTint(dark, scheme)
+                        }
                     }
-                    val surfaceContent = remember(version, scheme, surfaceTint) {
-                        currentGlassSurfaceContentColor(scheme, surfaceTint)
+                    val contentColor = remember(version, dark, scheme, containerColor, tintAlpha, isAccent, isNeutral) {
+                        val backdrop = if (dark) Color(0xFF141416) else Color.White
+                        val effectiveBg = lerp(backdrop, containerColor, tintAlpha.coerceIn(0f, 1f))
+                        when {
+                            isAccent || tintAlpha < 0.50f -> {
+                                if (effectiveBg.luminance() > 0.40f) Color(0xFF141416) else Color.White
+                            }
+                            isNeutral -> currentGlassNeutralContentColor(dark, scheme, containerColor)
+                            else -> currentGlassSurfaceContentColor(scheme, containerColor)
+                        }
                     }
-                    val colors = if (isAccent) {
-                        GlassButtonDefaults.accentColors()
-                    } else {
-                        GlassButtonDefaults.colors(
-                            containerColor = surfaceTint,
-                            contentColor = surfaceContent,
-                        )
-                    }
+                    val colors = GlassButtonDefaults.colors(
+                        containerColor = containerColor,
+                        contentColor = contentColor,
+                    )
                     val contentPadding = if (state.compact.value) {
                         PaddingValues(horizontal = 12.dp)
                     } else {

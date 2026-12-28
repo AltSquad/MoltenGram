@@ -196,6 +196,24 @@ public class PlayerMiniView extends FrameLayout implements NotificationCenter.No
 
         card = new LinearLayout(context) {
             @Override
+            public boolean dispatchTouchEvent(android.view.MotionEvent ev) {
+                if (speedDialMorphProgress > 0.01f && ev.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                    int w = getWidth();
+                    int h = getHeight();
+                    if (w > 0 && h > 0) {
+                        boolean fabLeft = AppearanceConfig.fabAlignment() == AppearanceConfig.FAB_ALIGN_LEFT;
+                        int curW = Math.max(h, Math.round(w - (w - h) * speedDialMorphProgress));
+                        float left = fabLeft ? (w - curW) : 0f;
+                        float right = fabLeft ? w : curW;
+                        if (ev.getX() < left || ev.getX() > right) {
+                            return false;
+                        }
+                    }
+                }
+                return super.dispatchTouchEvent(ev);
+            }
+
+            @Override
             protected void dispatchDraw(@NonNull Canvas canvas) {
                 super.dispatchDraw(canvas);
                 drawCardProgress(canvas);
@@ -218,10 +236,13 @@ public class PlayerMiniView extends FrameLayout implements NotificationCenter.No
                 }
                 float baseRadius = cardPillRadiusPx();
                 if (speedDialMorphProgress > 0.001f) {
+                    boolean fabLeft = AppearanceConfig.fabAlignment() == AppearanceConfig.FAB_ALIGN_LEFT;
                     int compactSize = h;
                     int curW = Math.max(compactSize, Math.round(w - (w - compactSize) * speedDialMorphProgress));
+                    int left = fabLeft ? (w - curW) : 0;
+                    int right = fabLeft ? w : curW;
                     float radius = baseRadius + (h / 2f - baseRadius) * speedDialMorphProgress;
-                    outline.setRoundRect(0, 0, curW, h, radius);
+                    outline.setRoundRect(left, 0, right, h, radius);
                 } else {
                     outline.setRoundRect(0, 0, w, h, baseRadius);
                 }
@@ -458,7 +479,16 @@ public class PlayerMiniView extends FrameLayout implements NotificationCenter.No
             composeMiniPillBackdrop.setBackdropRoot(glassBackdropRoot);
         }
         if (composeMiniButtons != null) {
-            composeMiniButtons.getView().setVisibility(useCompose ? VISIBLE : GONE);
+            View cbv = composeMiniButtons.getView();
+            if (useCompose) {
+                cbv.setVisibility(VISIBLE);
+                cbv.setAlpha(1f);
+                cbv.setScaleX(1f);
+                cbv.setScaleY(1f);
+                cbv.setEnabled(true);
+            } else if (speedDialMorphProgress <= 0.001f) {
+                cbv.setVisibility(GONE);
+            }
             int accentArgb = PlayerStyle.miniThemeColors() ? 0 : (colors != null ? colors.primary : 0);
             composeMiniButtons.setBackdropRoot(glassBackdropRoot);
             composeMiniButtons.updateConfig(
@@ -695,10 +725,13 @@ public class PlayerMiniView extends FrameLayout implements NotificationCenter.No
         if (card == null) {
             return;
         }
+        final boolean fabLeft = AppearanceConfig.fabAlignment() == AppearanceConfig.FAB_ALIGN_LEFT;
+        final int cardW = card.getWidth();
         final int compactSize = card.getHeight() > 0 ? card.getHeight() : dp(targetHeightDp());
         final float baseRadius = cardPillRadiusPx();
         final float contentAlpha = Math.max(0f, 1f - progress * 2.2f);
         final float contentScale = 1f - progress * 0.25f;
+        final boolean composeGlass = isComposeGlassActive() && composeMiniButtons != null;
 
         if (cover != null) {
             cover.setAlpha(contentAlpha);
@@ -707,7 +740,7 @@ public class PlayerMiniView extends FrameLayout implements NotificationCenter.No
         }
         if (texts != null) {
             texts.setAlpha(contentAlpha);
-            texts.setTranslationX(-dp(12) * progress);
+            texts.setTranslationX((fabLeft ? dp(12) : -dp(12)) * progress);
         }
         if (prevButton != null) {
             prevButton.setAlpha(contentAlpha);
@@ -727,13 +760,42 @@ public class PlayerMiniView extends FrameLayout implements NotificationCenter.No
             closeButton.setScaleY(contentScale);
             closeButton.setEnabled(progress < 0.2f);
         }
+        if (composeMiniButtons != null) {
+            View cbv = composeMiniButtons.getView();
+            cbv.setAlpha(contentAlpha);
+            cbv.setScaleX(contentScale);
+            cbv.setScaleY(contentScale);
+            cbv.setEnabled(progress < 0.2f);
+            if (isComposeGlassActive()) {
+                cbv.setVisibility(contentAlpha > 0.01f ? VISIBLE : GONE);
+            } else {
+                cbv.setVisibility(GONE);
+            }
+        }
 
         if (playButton != null) {
-            playButton.setAlpha(1f);
-            float playCenterX = playButton.getLeft() + playButton.getWidth() / 2f;
-            if (playCenterX > 0f) {
-                float targetCenterX = compactSize / 2f;
-                playButton.setTranslationX((targetCenterX - playCenterX) * progress);
+            if (composeGlass) {
+                float playAlpha = Math.max(0f, Math.min(1f, (progress - 0.15f) / 0.35f));
+                playButton.setVisibility(progress > 0.15f ? VISIBLE : GONE);
+                playButton.setAlpha(playAlpha);
+            } else {
+                playButton.setVisibility(VISIBLE);
+                playButton.setAlpha(1f);
+            }
+            if (progress <= 0.001f) {
+                playButton.setTranslationX(0f);
+            } else {
+                float playCenterX = playButton.getWidth() > 0 ? playButton.getLeft() + playButton.getWidth() / 2f : 0f;
+                if (playCenterX > 0f && cardW > 0) {
+                    float targetCenterX = fabLeft ? (cardW - compactSize / 2f) : (compactSize / 2f);
+                    playButton.setTranslationX((targetCenterX - playCenterX) * progress);
+                } else {
+                    card.post(() -> {
+                        if (speedDialMorphProgress > 0.001f && playButton != null && playButton.getWidth() > 0) {
+                            applySpeedDialMorph(speedDialMorphProgress);
+                        }
+                    });
+                }
             }
         }
 
@@ -747,10 +809,13 @@ public class PlayerMiniView extends FrameLayout implements NotificationCenter.No
                 : getString(R.string.OEPlayerOpen));
 
         if (composeMiniPillBackdrop != null) {
+            View pv = composeMiniPillBackdrop.getView();
+            pv.setVisibility(isComposeGlassActive() ? VISIBLE : GONE);
+            pv.setTranslationX(fabLeft && cardW > compactSize ? (cardW - compactSize) * progress : 0f);
+            composeMiniPillBackdrop.setCornerRadiusDp(cardPillRadiusDp());
             composeMiniPillBackdrop.setMorphProgress(progress);
             composeMiniPillBackdrop.invalidateBackdrop();
         }
-        syncComposeMiniGlass();
         card.invalidateOutline();
         card.invalidate();
     }

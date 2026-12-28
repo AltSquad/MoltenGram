@@ -10,8 +10,8 @@ import android.content.Intent;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
-import android.graphics.Path;
-import android.graphics.RectF;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
 import android.os.Build;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -22,9 +22,11 @@ import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
 import androidx.core.graphics.ColorUtils;
 
@@ -199,8 +201,8 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
         claritySlider = new IconSliderCell(
                 context,
                 null,
-                AppleGlyphView.GLYPH_CLEAR,
-                AppleGlyphView.GLYPH_TINTED,
+                R.drawable.ic_glass_clear_24,
+                R.drawable.ic_glass_tinted_24,
                 0,
                 100,
                 LiquidGlassConfig.glassClarity,
@@ -228,8 +230,8 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
         blurSlider = new IconSliderCell(
                 context,
                 getString(R.string.SG_GlassOptBlur),
-                AppleGlyphView.GLYPH_BLUR_OFF,
-                AppleGlyphView.GLYPH_BLUR_ON,
+                R.drawable.ic_glass_blur_off_24,
+                R.drawable.ic_glass_blur_on_24,
                 0,
                 300,
                 LiquidGlassConfig.glassBlur,
@@ -245,8 +247,8 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
         thicknessSlider = new IconSliderCell(
                 context,
                 getString(R.string.SG_GlassOptThickness),
-                AppleGlyphView.GLYPH_THICKNESS_THIN,
-                AppleGlyphView.GLYPH_THICKNESS_THICK,
+                R.drawable.ic_glass_thickness_thin_24,
+                R.drawable.ic_glass_thickness_thick_24,
                 25,
                 300,
                 LiquidGlassConfig.glassThickness,
@@ -262,8 +264,8 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
         refractionSlider = new IconSliderCell(
                 context,
                 getString(R.string.SG_GlassOptRefraction),
-                AppleGlyphView.GLYPH_REFRACT_FLAT,
-                AppleGlyphView.GLYPH_REFRACT_BEND,
+                R.drawable.ic_glass_refraction_low_24,
+                R.drawable.ic_glass_refraction_high_24,
                 0,
                 300,
                 LiquidGlassConfig.glassRefraction,
@@ -279,8 +281,8 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
         dispersionSlider = new IconSliderCell(
                 context,
                 getString(R.string.SG_GlassOptDispersion),
-                AppleGlyphView.GLYPH_PRISM_OFF,
-                AppleGlyphView.GLYPH_PRISM_ON,
+                R.drawable.ic_glass_dispersion_off_24,
+                R.drawable.ic_glass_dispersion_on_24,
                 0,
                 100,
                 LiquidGlassConfig.glassDispersion,
@@ -297,8 +299,8 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
         rimSlider = new IconSliderCell(
                 context,
                 getString(R.string.SG_GlassOptRim),
-                AppleGlyphView.GLYPH_RIM_OFF,
-                AppleGlyphView.GLYPH_RIM_ON,
+                R.drawable.ic_glass_rim_off_24,
+                R.drawable.ic_glass_rim_on_24,
                 0,
                 composeRim ? 150 : 100,
                 composeRim ? LiquidGlassConfig.materialGlassRim : LiquidGlassConfig.glassRim,
@@ -329,8 +331,8 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
         tintAmountSlider = new IconSliderCell(
                 context,
                 getString(R.string.SG_GlassOptTintStrength),
-                AppleGlyphView.GLYPH_TINT_OFF,
-                AppleGlyphView.GLYPH_TINT_ON,
+                R.drawable.ic_glass_tint_low_24,
+                R.drawable.ic_glass_tint_high_24,
                 0,
                 60,
                 LiquidGlassConfig.glassTintAmount,
@@ -792,8 +794,8 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
 
         private final TextView labelView;
         private final TextView valueView;
-        private final AppleGlyphView leftIcon;
-        private final AppleGlyphView rightIcon;
+        private final ImageView leftIcon;
+        private final ImageView rightIcon;
         private final SeekBarView seekBarView;
         private int min;
         private int max;
@@ -805,8 +807,8 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
         IconSliderCell(
                 Context context,
                 CharSequence label,
-                int leftGlyph,
-                int rightGlyph,
+                @DrawableRes int leftIconRes,
+                @DrawableRes int rightIconRes,
                 int min,
                 int max,
                 int initialValue,
@@ -861,8 +863,11 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
             row.setClipToPadding(false);
             row.setPadding(dp(14), compactCaption ? 0 : dp(6), dp(14), compactCaption ? dp(4) : dp(6));
 
-            leftIcon = new AppleGlyphView(context, leftGlyph);
-            row.addView(leftIcon, LayoutHelper.createLinear(24, 24, Gravity.CENTER_VERTICAL, 2, 0, 8, 0));
+            leftIcon = new ImageView(context);
+            leftIcon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            leftIcon.setImageResource(leftIconRes);
+            leftIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            row.addView(leftIcon, LayoutHelper.createLinear(22, 22, Gravity.CENTER_VERTICAL, 2, 0, 8, 0));
 
             seekBarView = new SeekBarView(context) {
                 @Override
@@ -912,8 +917,11 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
             });
             row.addView(seekBarView, LayoutHelper.createLinear(0, 48, 1f, Gravity.CENTER_VERTICAL));
 
-            rightIcon = new AppleGlyphView(context, rightGlyph);
-            row.addView(rightIcon, LayoutHelper.createLinear(24, 24, Gravity.CENTER_VERTICAL, 8, 0, 2, 0));
+            rightIcon = new ImageView(context);
+            rightIcon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            rightIcon.setImageResource(rightIconRes);
+            rightIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            row.addView(rightIcon, LayoutHelper.createLinear(22, 22, Gravity.CENTER_VERTICAL, 8, 0, 2, 0));
 
             column.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
             addView(column, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER_VERTICAL));
@@ -972,8 +980,10 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
             }
             final int inactiveTrack = ColorUtils.setAlphaComponent(iconColor != 0 ? iconColor : (dark ? Color.WHITE : Color.BLACK), dark ? 58 : 38);
 
-            leftIcon.setColor(iconColor != 0 ? iconColor : (dark ? 0xB3FFFFFF : 0x99000000));
-            rightIcon.setColor(iconColor != 0 ? iconColor : (dark ? 0xE6FFFFFF : 0xCC000000));
+            final int tintColor = iconColor != 0 ? (iconColor | 0xFF000000) : (dark ? 0xFFB0B0B5 : 0xFF6E6E73);
+            final PorterDuffColorFilter iconFilter = new PorterDuffColorFilter(tintColor, PorterDuff.Mode.SRC_IN);
+            leftIcon.setColorFilter(iconFilter);
+            rightIcon.setColorFilter(iconFilter);
             seekBarView.setColors(inactiveTrack, accent);
 
             if (labelView != null) {
@@ -1144,201 +1154,6 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
                     canvas.drawCircle(cx, cy, dpf2(18f), strokePaint);
                 }
             }
-        }
-    }
-
-    /**
-     * Crisp geometric vector glyphs drawn on Canvas matching Apple iOS 26.1 slider flanking icons
-     * (zero external drawable dependency, pixel-crisp at every DPI and theme).
-     */
-    private static final class AppleGlyphView extends View {
-
-        static final int GLYPH_CLEAR = 0;
-        static final int GLYPH_TINTED = 1;
-        static final int GLYPH_BLUR_OFF = 2;
-        static final int GLYPH_BLUR_ON = 3;
-        static final int GLYPH_THICKNESS_THIN = 4;
-        static final int GLYPH_THICKNESS_THICK = 5;
-        static final int GLYPH_REFRACT_FLAT = 6;
-        static final int GLYPH_REFRACT_BEND = 7;
-        static final int GLYPH_PRISM_OFF = 8;
-        static final int GLYPH_PRISM_ON = 9;
-        static final int GLYPH_TINT_OFF = 10;
-        static final int GLYPH_TINT_ON = 11;
-        static final int GLYPH_RIM_OFF = 12;
-        static final int GLYPH_RIM_ON = 13;
-
-        private final int glyph;
-        private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF rect = new RectF();
-        private final Path path = new Path();
-        private int color = 0xFF8E8E93;
-
-        AppleGlyphView(Context context, int glyph) {
-            super(context);
-            this.glyph = glyph;
-            stroke.setStyle(Paint.Style.STROKE);
-            stroke.setStrokeCap(Paint.Cap.ROUND);
-            stroke.setStrokeJoin(Paint.Join.ROUND);
-            fill.setStyle(Paint.Style.FILL);
-        }
-
-        void setColor(int color) {
-            this.color = color;
-            invalidate();
-        }
-
-        @Override
-        protected void onDraw(@NonNull Canvas canvas) {
-            final float w = getWidth();
-            final float h = getHeight();
-            if (w <= 0f || h <= 0f) {
-                return;
-            }
-            final float s = Math.min(w, h) / 24f;
-            canvas.save();
-            canvas.translate((w - 24f * s) * 0.5f, (h - 24f * s) * 0.5f);
-            canvas.scale(s, s);
-
-            stroke.setColor(color);
-            fill.setColor(color);
-
-            switch (glyph) {
-                case GLYPH_CLEAR:
-                    // Apple iOS 26.1 Clear icon: two overlapping hollow rounded squares.
-                    stroke.setStrokeWidth(1.55f);
-                    rect.set(3.5f, 3.5f, 14.5f, 14.5f);
-                    canvas.drawRoundRect(rect, 3.2f, 3.2f, stroke);
-                    rect.set(9.5f, 9.5f, 20.5f, 20.5f);
-                    canvas.drawRoundRect(rect, 3.2f, 3.2f, stroke);
-                    break;
-
-                case GLYPH_TINTED:
-                    // Apple iOS 26.1 Tinted icon: overlapping squares with frosted filled back/front.
-                    fill.setColor(ColorUtils.setAlphaComponent(color, Math.round(Color.alpha(color) * 0.85f)));
-                    rect.set(3.5f, 3.5f, 14.5f, 14.5f);
-                    canvas.drawRoundRect(rect, 3.2f, 3.2f, fill);
-                    stroke.setStrokeWidth(1.65f);
-                    fill.setColor(ColorUtils.setAlphaComponent(color, Math.round(Color.alpha(color) * 0.35f)));
-                    rect.set(9.5f, 9.5f, 20.5f, 20.5f);
-                    canvas.drawRoundRect(rect, 3.2f, 3.2f, fill);
-                    canvas.drawRoundRect(rect, 3.2f, 3.2f, stroke);
-                    break;
-
-                case GLYPH_BLUR_OFF:
-                    stroke.setStrokeWidth(1.6f);
-                    canvas.drawCircle(12f, 12f, 6.2f, stroke);
-                    break;
-
-                case GLYPH_BLUR_ON:
-                    fill.setColor(ColorUtils.setAlphaComponent(color, Math.round(Color.alpha(color) * 0.22f)));
-                    canvas.drawCircle(12f, 12f, 9.2f, fill);
-                    fill.setColor(ColorUtils.setAlphaComponent(color, Math.round(Color.alpha(color) * 0.40f)));
-                    canvas.drawCircle(12f, 12f, 6.4f, fill);
-                    fill.setColor(ColorUtils.setAlphaComponent(color, Math.round(Color.alpha(color) * 0.78f)));
-                    canvas.drawCircle(12f, 12f, 3.8f, fill);
-                    break;
-
-                case GLYPH_THICKNESS_THIN:
-                    stroke.setStrokeWidth(1.25f);
-                    rect.set(4f, 6.5f, 20f, 17.5f);
-                    canvas.drawRoundRect(rect, 5.5f, 5.5f, stroke);
-                    break;
-
-                case GLYPH_THICKNESS_THICK:
-                    stroke.setStrokeWidth(3.2f);
-                    rect.set(4.5f, 7f, 19.5f, 17f);
-                    canvas.drawRoundRect(rect, 5f, 5f, stroke);
-                    break;
-
-                case GLYPH_REFRACT_FLAT:
-                    stroke.setStrokeWidth(1.6f);
-                    canvas.drawLine(12f, 4f, 12f, 20f, stroke);
-                    canvas.drawLine(4.5f, 9f, 19.5f, 9f, stroke);
-                    canvas.drawLine(4.5f, 15f, 19.5f, 15f, stroke);
-                    break;
-
-                case GLYPH_REFRACT_BEND:
-                    stroke.setStrokeWidth(1.6f);
-                    rect.set(7.5f, 4f, 16.5f, 20f);
-                    canvas.drawRoundRect(rect, 4.5f, 4.5f, stroke);
-                    path.reset();
-                    path.moveTo(3f, 8.5f);
-                    path.lineTo(7.5f, 8.5f);
-                    path.lineTo(16.5f, 11.2f);
-                    path.lineTo(21f, 11.2f);
-                    canvas.drawPath(path, stroke);
-                    path.reset();
-                    path.moveTo(3f, 15.5f);
-                    path.lineTo(7.5f, 15.5f);
-                    path.lineTo(16.5f, 12.8f);
-                    path.lineTo(21f, 12.8f);
-                    canvas.drawPath(path, stroke);
-                    break;
-
-                case GLYPH_PRISM_OFF:
-                    stroke.setStrokeWidth(1.6f);
-                    path.reset();
-                    path.moveTo(12f, 4.5f);
-                    path.lineTo(20f, 18.5f);
-                    path.lineTo(4f, 18.5f);
-                    path.close();
-                    canvas.drawPath(path, stroke);
-                    break;
-
-                case GLYPH_PRISM_ON:
-                    stroke.setStrokeWidth(1.5f);
-                    path.reset();
-                    path.moveTo(10.5f, 4.5f);
-                    path.lineTo(17f, 18.5f);
-                    path.lineTo(4f, 18.5f);
-                    path.close();
-                    canvas.drawPath(path, stroke);
-                    canvas.drawLine(2f, 12f, 6.2f, 12f, stroke);
-                    canvas.drawLine(14.5f, 11.2f, 21.5f, 8f, stroke);
-                    canvas.drawLine(15.2f, 12.8f, 21.5f, 12.5f, stroke);
-                    canvas.drawLine(15.9f, 14.4f, 21.5f, 17f, stroke);
-                    break;
-
-                case GLYPH_TINT_OFF:
-                    stroke.setStrokeWidth(1.6f);
-                    rect.set(6f, 8.5f, 18f, 20.5f);
-                    path.reset();
-                    path.moveTo(12f, 3.8f);
-                    path.cubicTo(12f, 3.8f, 6f, 10.6f, 6f, 14.5f);
-                    path.arcTo(rect, 180f, -180f, false);
-                    path.cubicTo(18f, 10.6f, 12f, 3.8f, 12f, 3.8f);
-                    path.close();
-                    canvas.drawPath(path, stroke);
-                    break;
-
-                case GLYPH_TINT_ON:
-                    rect.set(6f, 8.5f, 18f, 20.5f);
-                    path.reset();
-                    path.moveTo(12f, 3.8f);
-                    path.cubicTo(12f, 3.8f, 6f, 10.6f, 6f, 14.5f);
-                    path.arcTo(rect, 180f, -180f, false);
-                    path.cubicTo(18f, 10.6f, 12f, 3.8f, 12f, 3.8f);
-                    path.close();
-                    canvas.drawPath(path, fill);
-                    break;
-
-                case GLYPH_RIM_OFF:
-                    stroke.setStrokeWidth(1.2f);
-                    stroke.setPathEffect(new android.graphics.DashPathEffect(new float[]{2.4f, 2.6f}, 0f));
-                    rect.set(4.5f, 6f, 19.5f, 18f);
-                    canvas.drawRoundRect(rect, 5f, 5f, stroke);
-                    stroke.setPathEffect(null);
-                    break;
-
-                case GLYPH_RIM_ON:
-                    stroke.setStrokeWidth(2.4f);
-                    rect.set(4.5f, 6f, 19.5f, 18f);
-                    canvas.drawRoundRect(rect, 5f, 5f, stroke);
-                    break;
-            }
-            canvas.restore();
         }
     }
 }

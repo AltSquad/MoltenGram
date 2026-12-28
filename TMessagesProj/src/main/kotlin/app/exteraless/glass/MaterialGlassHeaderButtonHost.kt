@@ -54,6 +54,16 @@ object MaterialGlassHeaderButtonHost {
         override fun dispatchTouchEvent(ev: MotionEvent): Boolean = false
         override fun onInterceptTouchEvent(ev: MotionEvent): Boolean = false
         override fun onTouchEvent(event: MotionEvent): Boolean = false
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val wMode = MeasureSpec.getMode(widthMeasureSpec)
+            val hMode = MeasureSpec.getMode(heightMeasureSpec)
+            if (wMode != MeasureSpec.EXACTLY || hMode != MeasureSpec.EXACTLY) {
+                setMeasuredDimension(0, 0)
+                return
+            }
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
     }
 
     class Controller internal constructor(
@@ -85,6 +95,7 @@ object MaterialGlassHeaderButtonHost {
                 try {
                     actionBar.removeView(container)
                     actionBar.addView(container, 0)
+                    layoutGuardToActionBar(container)
                 } catch (_: Throwable) {
                 }
             }
@@ -157,10 +168,23 @@ object MaterialGlassHeaderButtonHost {
                 if (allowImmediate) {
                     actionBar.removeView(container)
                     actionBar.addView(container, 0)
+                    layoutGuardToActionBar(container)
                 } else if (!reorderPosted) {
                     reorderPosted = true
                     actionBar.post(reorderRunnable)
                 }
+            }
+        }
+
+        private fun layoutGuardToActionBar(container: View) {
+            val w = actionBar.width
+            val h = actionBar.height
+            if (w > 0 && h > 0) {
+                container.measure(
+                    View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY),
+                )
+                container.layout(0, 0, w, h)
             }
         }
 
@@ -211,6 +235,7 @@ object MaterialGlassHeaderButtonHost {
                 guardContainer = container
                 composeView = cv
                 attached = true
+                layoutGuardToActionBar(container)
                 updatePills(lastBackButton, lastMenu)
                 true
             } catch (t: Throwable) {
@@ -235,8 +260,10 @@ object MaterialGlassHeaderButtonHost {
             ) {
                 val side = min(defaultPill, min(backButton.width, backButton.height) - AndroidUtilities.dp(2f))
                     .coerceAtLeast(AndroidUtilities.dp(28f))
-                val cx = backButton.left + backButton.translationX + backButton.width * 0.5f
-                val cy = backButton.top + backButton.translationY + backButton.height * 0.5f
+                val padOffsetX = (backButton.paddingLeft - backButton.paddingRight) * 0.5f
+                val padOffsetY = (backButton.paddingTop - backButton.paddingBottom) * 0.5f
+                val cx = backButton.left + backButton.translationX + backButton.width * 0.5f + padOffsetX
+                val cy = backButton.top + backButton.translationY + backButton.height * 0.5f + padOffsetY
                 next.add(
                     PillSpec(
                         leftPx = (cx - side * 0.5f).roundToInt(),
@@ -271,8 +298,11 @@ object MaterialGlassHeaderButtonHost {
                     } else {
                         min(h, child.width.coerceAtLeast(AndroidUtilities.dp(28f)))
                     }
-                    val cx = menuLeft + child.left + child.translationX + child.width * 0.5f
-                    val cy = menuTop + child.top + child.translationY + child.height * 0.5f
+                    val isCircular = child.width <= maxCircleSide
+                    val padOffsetX = if (isCircular) (child.paddingLeft - child.paddingRight) * 0.5f else 0f
+                    val padOffsetY = if (isCircular) (child.paddingTop - child.paddingBottom) * 0.5f else 0f
+                    val cx = menuLeft + child.left + child.translationX + child.width * 0.5f + padOffsetX
+                    val cy = menuTop + child.top + child.translationY + child.height * 0.5f + padOffsetY
                     next.add(
                         PillSpec(
                             leftPx = (cx - w * 0.5f).roundToInt(),

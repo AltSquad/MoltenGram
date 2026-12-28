@@ -193,7 +193,7 @@ public final class LiquidGlassConfig {
         materialGlassRim = p.getInt(PREFIX + "materialGlassRim", 100);
         glassOpacity = p.getInt(PREFIX + "glassOpacity", 38);
         glassBlur = p.getInt(PREFIX + "glassBlur", 44);
-        glassHighlight = p.getInt(PREFIX + "glassHighlight", 0);
+        glassHighlight = 0;
         glassTint = p.getInt(PREFIX + "glassTint", 0);
         glassTintAmount = p.getInt(PREFIX + "glassTintAmount", 25);
         glassShadow = false;
@@ -261,6 +261,9 @@ public final class LiquidGlassConfig {
     }
 
     public static void putInt(String key, int value) {
+        if ("glassHighlight".equals(key)) {
+            value = 0;
+        }
         prefs().edit().putInt(PREFIX + key, value).apply();
         reload();
         notifyChanged();
@@ -286,6 +289,7 @@ public final class LiquidGlassConfig {
                 .putInt(PREFIX + "glassRefraction", refraction)
                 .putInt(PREFIX + "glassThickness", thickness)
                 .putInt(PREFIX + "glassDispersion", dispersion)
+                .putInt(PREFIX + "glassHighlight", 0)
                 .putBoolean(PREFIX + "glassShadow", false)
                 .putBoolean(PREFIX + "glassPreviewLook", false)
                 .apply();
@@ -295,7 +299,18 @@ public final class LiquidGlassConfig {
     }
 
     public static float materialGlassTintAlpha() {
-        return Math.max(0.18f, Math.min(0.92f, 0.22f + (glassOpacity / 100f) * 0.72f));
+        final float opacity = Math.max(0, Math.min(100, glassOpacity));
+        final float alpha;
+        if (opacity <= 16f) {
+            alpha = 0.10f + (opacity / 16f) * 0.08f;
+        } else if (opacity <= 38f) {
+            alpha = 0.18f + ((opacity - 16f) / 22f) * 0.20f;
+        } else if (opacity <= 82f) {
+            alpha = 0.38f + ((opacity - 38f) / 44f) * 0.38f;
+        } else {
+            alpha = 0.76f + ((opacity - 82f) / 18f) * 0.12f;
+        }
+        return Math.max(0.10f, Math.min(0.88f, alpha));
     }
 
     public static float materialGlassBlurDp() {
@@ -303,11 +318,11 @@ public final class LiquidGlassConfig {
     }
 
     public static float materialGlassStrength() {
-        return Math.max(0f, Math.min(240f, glassRefraction * 1.15f));
+        return Math.max(0f, Math.min(240f, glassRefraction * (100f / 85f)));
     }
 
     public static float materialGlassAberration() {
-        return Math.max(0f, Math.min(80f, glassDispersion * 0.85f));
+        return Math.max(0f, Math.min(80f, glassDispersion * (32f / 38f)));
     }
 
     public static float materialGlassBevelScale() {

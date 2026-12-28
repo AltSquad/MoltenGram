@@ -122,11 +122,17 @@ object MaterialGlassSnackbarHost {
                     val contentColor = remember(version, scheme, containerColor) {
                         currentGlassSurfaceContentColor(scheme, containerColor)
                     }
+                    val actionContainer = remember(version, scheme) {
+                        applyGlassTint(scheme.primary)
+                    }
+                    val actionContent = remember(version, scheme, actionContainer) {
+                        currentGlassSurfaceContentColor(scheme, actionContainer)
+                    }
                     val snackbarColors = GlassSnackbarDefaults.colors(
                         containerColor = containerColor,
                         contentColor = contentColor,
-                        actionContainerColor = scheme.primary,
-                        actionContentColor = scheme.onPrimary,
+                        actionContainerColor = actionContainer,
+                        actionContentColor = actionContent,
                     )
                     GlassScope(
                         modifier = Modifier

@@ -527,8 +527,8 @@ internal fun rememberGlassConfigVersion(): Int {
 internal fun currentGlassAppearance(height: Dp, isSwitch: Boolean = false): GlassAppearance {
     val base = (if (isSwitch) GlassSplitButtonDefaults.Appearance else GlassAppearance()).sizedFor(height)
     val bevelScale = LiquidGlassConfig.materialGlassBevelScale().coerceIn(0.4f, 2.0f)
-    val refractionScale = (LiquidGlassConfig.glassRefraction.coerceIn(0, 300) / 85f).coerceIn(0f, 2.4f)
-    val dispersionScale = (LiquidGlassConfig.glassDispersion.coerceIn(0, 100) / 38f).coerceIn(0f, 2.5f)
+    val refractionScale = (LiquidGlassConfig.glassRefraction.coerceIn(0, 300) / 85f).coerceIn(0f, 3.0f)
+    val dispersionScale = (LiquidGlassConfig.glassDispersion.coerceIn(0, 100) / 38f).coerceIn(0f, 2.65f)
     val blurDp = LiquidGlassConfig.materialGlassBlurDp().coerceIn(0f, 14f).dp
     val rimScale = LiquidGlassConfig.materialGlassRimScale().coerceIn(0f, 1.5f)
     val rimCap = rimScale.coerceAtMost(1.25f)
@@ -550,24 +550,34 @@ internal fun currentGlassAppearance(height: Dp, isSwitch: Boolean = false): Glas
 }
 
 internal fun currentGlassTintAlpha(showcaseDefault: Float = 0.75f): Float {
-    val opacity = LiquidGlassConfig.glassOpacity.coerceIn(0, 100)
-    val factor = if (opacity <= 38) {
-        (opacity / 38f).coerceAtLeast(0.1333f)
-    } else {
-        1.0f + 0.25f * ((opacity - 38) / 62f)
+    val opacity = LiquidGlassConfig.glassOpacity.coerceIn(0, 100).toFloat()
+    val baseAlpha = when {
+        opacity <= 16f -> 0.10f + (opacity / 16f) * 0.08f
+        opacity <= 38f -> 0.18f + ((opacity - 16f) / 22f) * 0.20f
+        opacity <= 82f -> 0.38f + ((opacity - 38f) / 44f) * 0.38f
+        else -> 0.76f + ((opacity - 82f) / 18f) * 0.12f
     }
-    return (showcaseDefault * factor).coerceIn(0.10f, 0.92f)
+    val scale = showcaseDefault.coerceAtLeast(0f) / 0.75f
+    return (baseAlpha * scale).coerceIn(0.10f, 0.88f)
 }
 
-internal fun currentGlassSurfaceTint(dark: Boolean, scheme: ColorScheme): Color {
-    val base = scheme.primaryContainer
+internal fun applyGlassTint(base: Color, amountScale: Float = 1f): Color {
     val tintColor = SolegramGlass.tintColor(null)
-    if (tintColor != 0 && LiquidGlassConfig.glassTintAmount > 0) {
-        val amount = (LiquidGlassConfig.glassTintAmount / 60f).coerceIn(0.18f, 0.85f)
-        return lerp(base, Color(tintColor or 0xFF000000.toInt()), amount)
+    val rawAmount = LiquidGlassConfig.glassTintAmount
+    if (tintColor == 0 || rawAmount <= 0 || amountScale <= 0f) {
+        return base
     }
-    return base
+    val norm = (rawAmount / 60f).coerceIn(0f, 1f)
+    val amount = ((0.14f + 0.71f * norm) * amountScale).coerceIn(0f, 0.90f)
+    return lerp(
+        base.copy(alpha = 1f),
+        Color(tintColor or 0xFF000000.toInt()),
+        amount,
+    ).copy(alpha = base.alpha)
 }
+
+internal fun currentGlassSurfaceTint(dark: Boolean, scheme: ColorScheme): Color =
+    applyGlassTint(scheme.primaryContainer)
 
 internal fun currentGlassSurfaceContentColor(scheme: ColorScheme, containerColor: Color): Color {
     val tintColor = SolegramGlass.tintColor(null)
@@ -579,12 +589,7 @@ internal fun currentGlassSurfaceContentColor(scheme: ColorScheme, containerColor
 
 internal fun currentGlassNeutralSurfaceTint(dark: Boolean, scheme: ColorScheme): Color {
     val base = if (dark) scheme.surfaceContainerHigh else lerp(Color.White, scheme.surfaceContainerHighest, 0.35f)
-    val tintColor = SolegramGlass.tintColor(null)
-    if (tintColor != 0 && LiquidGlassConfig.glassTintAmount > 0) {
-        val amount = (LiquidGlassConfig.glassTintAmount / 60f).coerceIn(0.18f, 0.85f)
-        return lerp(base, Color(tintColor or 0xFF000000.toInt()), amount)
-    }
-    return base
+    return applyGlassTint(base)
 }
 
 internal fun currentGlassNeutralContentColor(dark: Boolean, scheme: ColorScheme, containerColor: Color): Color {

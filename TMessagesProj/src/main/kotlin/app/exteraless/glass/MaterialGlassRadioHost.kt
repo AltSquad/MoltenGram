@@ -8,6 +8,7 @@ import android.widget.FrameLayout
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -22,6 +23,7 @@ import dev.supergooey.materialglass.components.GlassRadioDefaults
 import dev.supergooey.materialglass.glass.InlineGlass
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.LocaleController
+import org.telegram.ui.ActionBar.Theme
 import java.util.WeakHashMap
 
 /**
@@ -121,18 +123,35 @@ object MaterialGlassRadioHost {
             setContent {
                 val version = rememberGlassConfigVersion()
                 MoltenMaterialGlassTheme(version = version) {
+                    val dark = remember(version) { Theme.isCurrentThemeDark() }
+                    val scheme = MaterialTheme.colorScheme
                     val appearance = remember(version) {
                         currentGlassAppearance(24.dp, isSwitch = true)
                     }
                     val tintAlpha = remember(version) {
                         currentGlassTintAlpha(GlassRadioDefaults.TintAlpha)
                     }
+                    val ringColor = remember(version, dark, scheme) {
+                        currentGlassSurfaceTint(dark, scheme)
+                    }
+                    val beadColor = remember(version, scheme) {
+                        applyGlassTint(scheme.primary)
+                    }
+                    val outlineColor = remember(version, scheme, ringColor) {
+                        currentGlassSurfaceContentColor(scheme, ringColor)
+                    }
+                    val radioColors = GlassRadioDefaults.colors(
+                        ringColor = ringColor,
+                        beadColor = beadColor,
+                        outlineColor = outlineColor,
+                    )
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         InlineGlass {
                             GlassRadioButton(
                                 selected = state.selected.value,
                                 onClick = null,
                                 enabled = state.enabled.value,
+                                colors = radioColors,
                                 appearance = appearance,
                                 tintAlpha = tintAlpha,
                             )

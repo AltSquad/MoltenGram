@@ -10,7 +10,10 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +23,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.ChatBubble
@@ -36,9 +41,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,8 +53,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -126,6 +135,12 @@ object MaterialGlassTabsHost {
         private val avatarVersion: MutableIntState,
         private val themeVersion: MutableIntState,
         private val backdropTick: MutableIntState,
+        private val expressiveLeftInsetPx: MutableFloatState,
+        private val expressiveRightInsetPx: MutableFloatState,
+        private val expressiveFabFactor: MutableFloatState,
+        private val expressiveModeState: MutableState<Boolean>,
+        private val speedDialDimState: MutableFloatState,
+        private val speedDialScrimClickState: MutableState<Runnable?>,
     ) {
         private var lastSoftTickMs = 0L
 
@@ -199,8 +214,45 @@ object MaterialGlassTabsHost {
             if (hideTitles.value != hideNow) {
                 hideTitles.value = hideNow
             }
+            val expressiveNow = MainTabsUiHelper.isExpressiveToolbar()
+            if (expressiveModeState.value != expressiveNow) {
+                expressiveModeState.value = expressiveNow
+            }
             themeVersion.intValue++
             invalidateBackdrop()
+        }
+
+        fun updateExpressiveFabInsets(
+            leftInsetPx: Float,
+            rightInsetPx: Float,
+            fabFactor: Float,
+            expressiveMode: Boolean,
+        ) {
+            val clampedLeft = leftInsetPx.coerceAtLeast(0f)
+            val clampedRight = rightInsetPx.coerceAtLeast(0f)
+            val clampedFactor = fabFactor.coerceIn(0f, 1f)
+            if (kotlin.math.abs(expressiveLeftInsetPx.floatValue - clampedLeft) > 0.25f) {
+                expressiveLeftInsetPx.floatValue = clampedLeft
+            }
+            if (kotlin.math.abs(expressiveRightInsetPx.floatValue - clampedRight) > 0.25f) {
+                expressiveRightInsetPx.floatValue = clampedRight
+            }
+            if (kotlin.math.abs(expressiveFabFactor.floatValue - clampedFactor) > 0.002f) {
+                expressiveFabFactor.floatValue = clampedFactor
+            }
+            if (expressiveModeState.value != expressiveMode) {
+                expressiveModeState.value = expressiveMode
+            }
+        }
+
+        fun updateSpeedDialDim(dimProgress: Float, onScrimClick: Runnable?) {
+            val clamped = dimProgress.coerceIn(0f, 1f)
+            if (kotlin.math.abs(speedDialDimState.floatValue - clamped) > 0.002f) {
+                speedDialDimState.floatValue = clamped
+            }
+            if (speedDialScrimClickState.value !== onScrimClick) {
+                speedDialScrimClickState.value = onScrimClick
+            }
         }
 
         fun invalidateBackdrop() {
@@ -281,6 +333,12 @@ object MaterialGlassTabsHost {
         val themeVersionState = mutableIntStateOf(0)
         val backdropTickState = mutableIntStateOf(0)
         val backdropReadyState = mutableStateOf(isBackdropReady(backdropRoot))
+        val expressiveLeftInsetState = mutableFloatStateOf(0f)
+        val expressiveRightInsetState = mutableFloatStateOf(0f)
+        val expressiveFabFactorState = mutableFloatStateOf(0f)
+        val expressiveModeState = mutableStateOf(MainTabsUiHelper.isExpressiveToolbar())
+        val speedDialDimState = mutableFloatStateOf(0f)
+        val speedDialScrimClickState = mutableStateOf<Runnable?>(null)
         val renderState = RenderState()
         val initialHeightPx = computeHeightPx(0)
 
@@ -484,14 +542,30 @@ object MaterialGlassTabsHost {
                     }
                     val dark = Theme.isCurrentThemeDark()
                     val scheme = MaterialTheme.colorScheme
-                    val extraBottomDp = with(LocalDensity.current) {
+                    val density = LocalDensity.current
+                    val extraBottomDp = with(density) {
                         extraInsetState.intValue.toDp()
                     }
+                    val expressiveMode = expressiveModeState.value
+                    val fabFactor = if (expressiveMode) expressiveFabFactorState.floatValue.coerceIn(0f, 1f) else 0f
+                    val startReserveDp = with(density) {
+                        (expressiveLeftInsetState.floatValue * fabFactor).toDp()
+                    }
+                    val endReserveDp = with(density) {
+                        (expressiveRightInsetState.floatValue * fabFactor).toDp()
+                    }
+                    val reservedHorizontalDp = (startReserveDp.value + endReserveDp.value)
                     val hideTitles = hideTitlesState.value
                     val screenWidthDp = LocalConfiguration.current.screenWidthDp
                     val entries = tabsState.value
-                    val (itemWidth, selectedItemWidth) = remember(hideTitles, screenWidthDp, entries.size) {
-                        computeItemWidths(hideTitles, screenWidthDp, entries.size)
+                    val (itemWidth, selectedItemWidth) = remember(
+                        hideTitles,
+                        screenWidthDp,
+                        entries.size,
+                        reservedHorizontalDp.roundToInt(),
+                        expressiveMode,
+                    ) {
+                        computeItemWidths(hideTitles, screenWidthDp, entries.size, reservedHorizontalDp, expressiveMode)
                     }
                     val pillColor = remember(version, dark, scheme) {
                         currentGlassNeutralSurfaceTint(dark, scheme)
@@ -499,18 +573,31 @@ object MaterialGlassTabsHost {
                     val unselectedContentColor = remember(version, dark, scheme, pillColor) {
                         currentGlassNeutralContentColor(dark, scheme, pillColor)
                     }
-                    val selectedPillColor = scheme.primary
-                    val selectedIconColor = scheme.onPrimary
+                    val selectedPillBase = remember(version, scheme) {
+                        applyGlassTint(scheme.primary, 0.85f)
+                    }
+                    val selectedPillAlpha = (tintAlpha * 0.55f + 0.48f).coerceIn(0.55f, 0.95f)
+                    val selectedPillColor = selectedPillBase.copy(alpha = selectedPillAlpha)
+                    val selectedIconColor = remember(version, scheme, selectedPillBase) {
+                        if (SolegramGlass.tintColor(null) != 0 && LiquidGlassConfig.glassTintAmount > 0) {
+                            if (selectedPillBase.luminance() > 0.45f) Color(0xFF141416) else Color.White
+                        } else {
+                            scheme.onPrimary
+                        }
+                    }
                     val toolbarColors = GlassFloatingToolbarDefaults.colors(
                         toolbarContainerColor = pillColor,
                         toolbarContentColor = unselectedContentColor,
-                        fabContainerColor = scheme.primary,
-                        fabContentColor = scheme.onPrimary,
+                        fabContainerColor = applyGlassTint(scheme.primary, 0.85f),
+                        fabContentColor = selectedIconColor,
                     )
+                    val dimProgress = speedDialDimState.floatValue.coerceIn(0f, 1f)
+                    val scrimClick = speedDialScrimClickState.value
+                    val scrimInteraction = remember { MutableInteractionSource() }
                     if (!loggedComposition) {
                         loggedComposition = true
                         FileLog.d(
-                            "MaterialGlassTabsHost composed entries=${entries.size} hideTitles=$hideTitles extraBottomDp=$extraBottomDp"
+                            "MaterialGlassTabsHost composed entries=${entries.size} hideTitles=$hideTitles extraBottomDp=$extraBottomDp expressive=$expressiveMode"
                         )
                     }
                     SideEffect {
@@ -523,62 +610,83 @@ object MaterialGlassTabsHost {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(bottom = extraBottomDp),
+                                .padding(
+                                    start = if (expressiveMode) startReserveDp else 0.dp,
+                                    end = if (expressiveMode) endReserveDp else 0.dp,
+                                    bottom = extraBottomDp,
+                                ),
                             contentAlignment = Alignment.BottomCenter,
                         ) {
                             if (entries.isNotEmpty()) {
-                                GlassHorizontalFloatingToolbar(
-                                    showFab = false,
-                                    onFabClick = {},
-                                    colors = toolbarColors,
-                                    appearance = appearance,
-                                    tintAlpha = tintAlpha,
-                                ) {
-                                    val activePos = selectedState.intValue
-                                    val avatarBmp = avatarBitmapState.value
-                                    entries.forEach { entry ->
-                                        val isSelected = entry.position == activePos
-                                        val itemCoords = remember(entry.index) { arrayOfNulls<LayoutCoordinates>(1) }
-                                        GlassToolbarItem(
-                                            selected = isSelected,
-                                            onClick = { onTabClick.onClick(entry.index, entry.position) },
-                                            onLongClick = if (onTabLongClick != null) {
-                                                {
-                                                    val c = itemCoords[0]
-                                                    if (c != null && c.isAttached) {
-                                                        val pos = c.positionInWindow()
-                                                        onTabLongClick.onLongClick(
-                                                            entry.index,
-                                                            entry.position,
-                                                            pos.x.roundToInt(),
-                                                            pos.y.roundToInt(),
-                                                            c.size.width,
-                                                            c.size.height,
-                                                        )
-                                                    } else {
-                                                        onTabLongClick.onLongClick(entry.index, entry.position, 0, 0, 0, 0)
-                                                    }
-                                                }
-                                            } else {
-                                                null
-                                            },
-                                            modifier = Modifier.onGloballyPositioned { coords ->
-                                                itemCoords[0] = coords
-                                            },
-                                            selectedContainerColor = selectedPillColor,
-                                            selectedContentColor = selectedIconColor,
-                                            contentColor = unselectedContentColor,
-                                            itemWidth = itemWidth,
-                                            selectedItemWidth = selectedItemWidth,
-                                        ) {
-                                            ToolbarIcon(
-                                                entry = entry,
+                                Box(modifier = Modifier.wrapContentSize()) {
+                                    GlassHorizontalFloatingToolbar(
+                                        showFab = false,
+                                        onFabClick = {},
+                                        colors = toolbarColors,
+                                        appearance = appearance,
+                                        tintAlpha = tintAlpha,
+                                    ) {
+                                        val activePos = selectedState.intValue
+                                        val avatarBmp = avatarBitmapState.value
+                                        entries.forEach { entry ->
+                                            val isSelected = entry.position == activePos
+                                            val itemCoords = remember(entry.index) { arrayOfNulls<LayoutCoordinates>(1) }
+                                            GlassToolbarItem(
                                                 selected = isSelected,
-                                                showLabel = !hideTitles,
-                                                avatarBitmap = if (entry.index == 5) avatarBmp else null,
-                                                badgeAppearance = badgeAppearance,
-                                            )
+                                                onClick = { onTabClick.onClick(entry.index, entry.position) },
+                                                onLongClick = if (onTabLongClick != null) {
+                                                    {
+                                                        val c = itemCoords[0]
+                                                        if (c != null && c.isAttached) {
+                                                            val pos = c.positionInWindow()
+                                                            onTabLongClick.onLongClick(
+                                                                entry.index,
+                                                                entry.position,
+                                                                pos.x.roundToInt(),
+                                                                pos.y.roundToInt(),
+                                                                c.size.width,
+                                                                c.size.height,
+                                                            )
+                                                        } else {
+                                                            onTabLongClick.onLongClick(entry.index, entry.position, 0, 0, 0, 0)
+                                                        }
+                                                    }
+                                                } else {
+                                                    null
+                                                },
+                                                modifier = Modifier.onGloballyPositioned { coords ->
+                                                    itemCoords[0] = coords
+                                                },
+                                                selectedContainerColor = selectedPillColor,
+                                                selectedContentColor = selectedIconColor,
+                                                contentColor = unselectedContentColor,
+                                                itemWidth = itemWidth,
+                                                selectedItemWidth = selectedItemWidth,
+                                            ) {
+                                                ToolbarIcon(
+                                                    entry = entry,
+                                                    selected = isSelected,
+                                                    showLabel = !hideTitles,
+                                                    avatarBitmap = if (entry.index == 5) avatarBmp else null,
+                                                    badgeAppearance = badgeAppearance,
+                                                )
+                                            }
                                         }
+                                    }
+                                    if (dimProgress > 0.01f) {
+                                        val pillVerticalPad = (GlassFloatingToolbarDefaults.ContainerHeight - GlassFloatingToolbarDefaults.PillHeight) / 2
+                                        Box(
+                                            modifier = Modifier
+                                                .matchParentSize()
+                                                .padding(vertical = pillVerticalPad)
+                                                .clip(RoundedCornerShape(GlassFloatingToolbarDefaults.PillHeight / 2))
+                                                .background(Color.Black.copy(alpha = (140f / 255f) * dimProgress))
+                                                .clickable(
+                                                    interactionSource = scrimInteraction,
+                                                    indication = null,
+                                                    onClick = { scrimClick?.run() },
+                                                ),
+                                        )
                                     }
                                 }
                             }
@@ -636,6 +744,12 @@ object MaterialGlassTabsHost {
             avatarVersionState,
             themeVersionState,
             backdropTickState,
+            expressiveLeftInsetState,
+            expressiveRightInsetState,
+            expressiveFabFactorState,
+            expressiveModeState,
+            speedDialDimState,
+            speedDialScrimClickState,
         )
     }
 
@@ -643,13 +757,30 @@ object MaterialGlassTabsHost {
         hideTitles: Boolean,
         screenWidthDp: Int,
         count: Int,
+        reservedHorizontalDp: Float,
+        expressiveMode: Boolean,
     ): Pair<Dp, Dp> {
-        if (hideTitles || count <= 0) {
+        if (count <= 0) {
             return GlassFloatingToolbarDefaults.ItemWidth to GlassFloatingToolbarDefaults.SelectedItemWidth
         }
-        val maxRowDp = (screenWidthDp - 28).coerceAtLeast(240)
-        val extraSel = 12
-        val baseW = ((maxRowDp - 8 - extraSel) / count).coerceIn(54, 74)
+        val baseMarginDp = 28f
+        val reservedDp = if (expressiveMode) reservedHorizontalDp.coerceAtLeast(0f) else 0f
+        val maxRowDp = (screenWidthDp - baseMarginDp - reservedDp).coerceAtLeast(160f).roundToInt()
+        if (hideTitles) {
+            val defaultBase = GlassFloatingToolbarDefaults.ItemWidth.value.roundToInt()
+            val defaultSel = GlassFloatingToolbarDefaults.SelectedItemWidth.value.roundToInt()
+            val defaultTotal = 8 + (count - 1) * defaultBase + defaultSel
+            if (defaultTotal <= maxRowDp) {
+                return defaultBase.dp to defaultSel.dp
+            }
+            val extraSel = (defaultSel - defaultBase).coerceAtMost(((maxRowDp - 8) / 6).coerceAtLeast(4))
+            val baseW = ((maxRowDp - 8 - extraSel) / count).coerceIn(30, defaultBase)
+            val selW = (baseW + extraSel).coerceAtMost(defaultSel)
+            return baseW.dp to selW.dp
+        }
+        val extraSel = if (maxRowDp < 248) 6 else 12
+        val maxBase = (maxRowDp - 8 - extraSel) / count
+        val baseW = maxBase.coerceIn(32, 74)
         val selW = (baseW + extraSel).coerceAtMost(88)
         return baseW.dp to selW.dp
     }
