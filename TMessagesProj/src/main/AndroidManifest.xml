@@ -1265,6 +1265,10 @@
             </intent-filter>
         </service>
 
+        <service
+            android:name="app.exteraless.tor.TorHostService"
+            android:exported="false" />
+
         <receiver android:name=".StopLiveLocationReceiver" android:enabled="true" android:exported="false"/>
 
         <receiver android:name=".PopupReplyReceiver" android:enabled="true" android:exported="false"/>

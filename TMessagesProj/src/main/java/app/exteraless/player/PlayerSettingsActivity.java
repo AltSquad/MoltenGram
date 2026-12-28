@@ -1846,7 +1846,9 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
     }
 
     private void refreshPlayerUi() {
+        PlayerSheet.onStyleSettingsChanged();
         PlayerSheet.onLyricsSettingsChanged();
+        PlayerMiniView.styleChanged();
         org.telegram.messenger.MessageObject mo = org.telegram.messenger.MediaController.getInstance().getPlayingMessageObject();
         org.telegram.messenger.NotificationCenter nc = org.telegram.messenger.NotificationCenter.getInstance(currentAccount);
         nc.postNotificationName(org.telegram.messenger.NotificationCenter.audioInfoLoaded, mo);
@@ -2048,6 +2050,8 @@ public class PlayerSettingsActivity extends BaseNekoSettingsActivity {
                 }
             }
             AppearanceConfig.playerActionButtons.setConfigString(sb.toString());
+            PlayerSheet.onStyleSettingsChanged();
+            PlayerMiniView.styleChanged();
             if (listAdapter != null) listAdapter.notifyItemChanged(actionButtonsRow);
         });
         builder.setNegativeButton(getString(R.string.Cancel), null);

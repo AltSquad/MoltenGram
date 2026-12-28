@@ -2540,7 +2540,8 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     }
 
     private void syncMaterialGlassHeaderButtons(boolean allowMutateHierarchy) {
-        if (app.exteraless.glass.MaterialGlassHeaderButtonHost.isEnabledNow()) {
+        final boolean hasHardwareGlassPills = glassDrawableBack != null || glassDrawableMenu != null;
+        if (!hasHardwareGlassPills && app.exteraless.glass.MaterialGlassHeaderButtonHost.isEnabledNow()) {
             if (materialGlassHeaderHost == null) {
                 materialGlassHeaderHost = app.exteraless.glass.MaterialGlassHeaderButtonHost.create(this);
             }

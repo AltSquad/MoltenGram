@@ -7947,6 +7947,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (speedDialView != null && speedDialView.isOpen()) {
             speedDialView.close(false);
         }
+        if (materialGlassFab != null) {
+            materialGlassFab.dispose();
+            materialGlassFab = null;
+        }
         super.clearViews();
     }
 
@@ -9599,7 +9603,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 && initialDialogsType == DIALOGS_TYPE_DEFAULT
                 && !isArchive()
                 && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()
-                && app.exteraless.glass.LiquidGlassConfig.glassFab;
+                && app.exteraless.glass.LiquidGlassConfig.glassFab
+                && isMaterialGlassFabShapeSupported();
         final boolean composeActive = isMaterialGlassFabActive();
         if (materialGlassFab != null && composeEnabled) {
             materialGlassFab.getView().setVisibility(isVisible ? View.VISIBLE : View.GONE);
@@ -9712,6 +9717,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         glassEngine.invalidate();
     }
 
+    private static boolean isMaterialGlassFabShapeSupported() {
+        final int fabShape = app.exteraless.appearance.AppearanceConfig.fabShape();
+        final int fabActiveShape = app.exteraless.appearance.AppearanceConfig.fabActiveShape();
+        return fabShape >= 0 && fabShape < 2 && fabActiveShape >= 0 && fabActiveShape < 2;
+    }
+
     private boolean isMaterialGlassFabActive() {
         return materialGlassFab != null
                 && materialGlassFab.isRendered()
@@ -9719,7 +9730,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 && initialDialogsType == DIALOGS_TYPE_DEFAULT
                 && !isArchive()
                 && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()
-                && app.exteraless.glass.LiquidGlassConfig.glassFab;
+                && app.exteraless.glass.LiquidGlassConfig.glassFab
+                && isMaterialGlassFabShapeSupported();
     }
 
     private @Nullable View getMaterialGlassBackdropRoot() {
@@ -9756,14 +9768,30 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (rootView == null || initialDialogsType != DIALOGS_TYPE_DEFAULT || isArchive()) {
             return;
         }
+        if (materialGlassFab != null && materialGlassFab.getView().getParent() != rootView) {
+            materialGlassFab.dispose();
+            materialGlassFab = null;
+        }
         final boolean shouldBeVisible = !(onlySelect && initialDialogsType != 10 || folderId != 0 || communityId != 0 || inPreviewMode || (searching && !onlySelect) || floatingButtonHidden);
+        final int fabShape = app.exteraless.appearance.AppearanceConfig.fabShape();
+        final int fabActiveShape = app.exteraless.appearance.AppearanceConfig.fabActiveShape();
+        // :materialglass GlassShader (sdRoundedRect) only renders circles (0) and rounded squares (1).
+        // Fall back to native FragmentFloatingButton for all other Md3AvatarShapes (>= 2).
+        final boolean shapeSupported = fabShape >= 0 && fabShape < 2 && fabActiveShape >= 0 && fabActiveShape < 2;
         final boolean enabled = Build.VERSION.SDK_INT >= 34
                 && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()
-                && app.exteraless.glass.LiquidGlassConfig.glassFab;
+                && app.exteraless.glass.LiquidGlassConfig.glassFab
+                && shapeSupported;
         if (!enabled) {
             if (materialGlassFab != null) {
-                materialGlassFab.setExpanded(false);
-                materialGlassFab.getView().setVisibility(View.GONE);
+                if (!shapeSupported) {
+                    materialGlassFab.setExpanded(false);
+                    materialGlassFab.dispose();
+                    materialGlassFab = null;
+                } else {
+                    materialGlassFab.setExpanded(false);
+                    materialGlassFab.getView().setVisibility(View.GONE);
+                }
             }
             if (floatingButton3 != null) {
                 floatingButton3.setButtonVisible(shouldBeVisible, false);
@@ -9828,7 +9856,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             final boolean isLeft = app.exteraless.appearance.AppearanceConfig.fabAlignment() == app.exteraless.appearance.AppearanceConfig.FAB_ALIGN_LEFT;
             final int sizeDp = app.exteraless.appearance.AppearanceConfig.fabSize();
             final int activeSizeDp = app.exteraless.appearance.AppearanceConfig.fabActiveSize();
-            final boolean square = app.exteraless.appearance.AppearanceConfig.squareFab();
             final int fabColor = app.exteraless.appearance.AppearanceConfig.fabColor();
             final int fabActiveColor = app.exteraless.appearance.AppearanceConfig.fabActiveColor();
             final int fabIconColor = app.exteraless.appearance.AppearanceConfig.fabIconColor();
@@ -9838,7 +9865,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             final int animSpeedPct = app.exteraless.appearance.AppearanceConfig.getFabAnimSpeedPercent();
             final boolean useMenu = app.exteraless.appearance.AppearanceConfig.md3FabSpeedDial();
             materialGlassFab.updateFullConfig(
-                    isLeft, sizeDp, activeSizeDp, square,
+                    isLeft, sizeDp, activeSizeDp, fabShape, fabActiveShape,
                     fabColor, fabActiveColor, fabIconColor, fabActiveIconColor,
                     itemStyle, animStyle, animSpeedPct, useMenu
             );

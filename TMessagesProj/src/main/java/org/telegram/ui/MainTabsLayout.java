@@ -494,7 +494,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
             if (MainTabsUiHelper.isMaterial3NavigationBar() && !MainTabsUiHelper.isMaterial3FloatingGlass()) {
                 canvas.drawRect(0, 0, getWidth(), getHeight(), speedDialDimPaint);
             } else {
-                final float r = dp(MainTabsUiHelper.getBackgroundRadius());
+                final float r = MainTabsUiHelper.getBackgroundRadius();
                 final int inset = MainTabsUiHelper.getBackgroundInset();
                 speedDialDimRect.set(inset, inset, getWidth() - inset, getHeight() - inset);
                 canvas.drawRoundRect(speedDialDimRect, r, r, speedDialDimPaint);

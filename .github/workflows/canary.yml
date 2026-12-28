@@ -32,7 +32,6 @@ jobs:
       CCACHE_HARDLINK: "true"
       CCACHE_NOHASHDIR: "true"
       CCACHE_MAXSIZE: "4G"
-      NATIVE_TARGET: "universal"
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -58,6 +57,13 @@ jobs:
           python-version: '3.11'
       - name: Point Chaquopy at that Python
         run: echo "CHAQUOPY_BUILD_PYTHON=$(which python3.11 || which python)" >> $GITHUB_ENV
+      - name: Cache pip packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-py311-${{ hashFiles('TMessagesProj/build.gradle') }}
+          restore-keys: |
+            pip-${{ runner.os }}-py311-
       - name: Set up Ccache
         uses: hendrikmuhs/ccache-action@v1.2.23
         with:
@@ -69,7 +75,7 @@ jobs:
           path: |
             TMessagesProj/.cxx
             TMessagesProj/build/intermediates/cxx
-          key: cxx-ndk29-${{ hashFiles('TMessagesProj/jni/CMakeLists.txt', 'TMessagesProj/jni/*.c', 'TMessagesProj/jni/*.cpp', 'TMessagesProj/jni/*.h', 'TMessagesProj/build.gradle') }}
+          key: cxx-ndk29-${{ hashFiles('TMessagesProj/jni/**') }}
           restore-keys: |
             cxx-ndk29-
       - name: Set up Gradle

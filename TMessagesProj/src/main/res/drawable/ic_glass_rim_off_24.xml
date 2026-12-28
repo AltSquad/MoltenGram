@@ -4,7 +4,45 @@
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
+    <!-- Dashed rounded-square frame (x=4..20, y=4..20, r=3.5) -->
     <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M3,5h2V3H3V5zM7,5h2V3H7V5zM11,5h2V3h-2V5zM15,5h2V3h-2V5zM19,5h2V3h-2V5zM3,9h2V7H3V9zM19,9h2V7h-2V9zM3,13h2v-2H3V13zM19,13h2v-2h-2V13zM3,17h2v-2H3V17zM19,17h2v-2h-2V17zM3,21h2v-2H3V21zM7,21h2v-2H7V21zM11,21h2v-2h-2V21zM15,21h2v-2h-2V21zM19,21h2v-2h-2V21z" />
+        android:pathData="M4,7.5A3.5,3.5 0 0,1 7.5,4"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.7"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M11.1,4L12.9,4"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.7"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M16.5,4A3.5,3.5 0 0,1 20,7.5"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.7"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M20,11.1L20,12.9"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.7"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M20,16.5A3.5,3.5 0 0,1 16.5,20"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.7"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M12.9,20L11.1,20"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.7"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M7.5,20A3.5,3.5 0 0,1 4,16.5"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.7"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M4,12.9L4,11.1"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.7"
+        android:strokeLineCap="round" />
 </vector>

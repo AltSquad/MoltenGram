@@ -200,6 +200,22 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
     private ActionBarMenuSubItem reverseOrderItem;
     private ImageView playButton;
     private app.exteraless.glass.MaterialGlassMediaControlsHost.TransportController composeMediaControls;
+    private final app.exteraless.glass.LiquidGlassConfig.Listener glassConfigListener = () -> {
+        if (composeMediaControls != null) {
+            boolean showCompose = Build.VERSION.SDK_INT >= 34
+                    && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()
+                    && (app.exteraless.glass.LiquidGlassConfig.glassMiniPlayer || app.exteraless.glass.LiquidGlassConfig.glassSheets);
+            composeMediaControls.getView().setVisibility(showCompose ? View.VISIBLE : View.GONE);
+            if (prevButton != null) prevButton.setVisibility(showCompose ? View.GONE : View.VISIBLE);
+            if (playButton != null) playButton.setVisibility(showCompose ? View.GONE : View.VISIBLE);
+            if (nextButton != null) nextButton.setVisibility(showCompose ? View.GONE : View.VISIBLE);
+            if (backwardButton != null) backwardButton.setVisibility(showCompose ? View.GONE : View.VISIBLE);
+            if (forwardButton != null) forwardButton.setVisibility(showCompose ? View.GONE : View.VISIBLE);
+            if (showCompose) {
+                composeMediaControls.invalidateBackdrop();
+            }
+        }
+    };
     private PlayPauseDrawable playPauseDrawable;
     private FrameLayout blurredView;
     private BackupImageView bigAlbumConver;
@@ -1225,7 +1241,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                 && (app.exteraless.glass.LiquidGlassConfig.glassMiniPlayer || app.exteraless.glass.LiquidGlassConfig.glassSheets)) {
             composeMediaControls = app.exteraless.glass.MaterialGlassMediaControlsHost.createSkipTransportController(
                     playerLayout,
-                    playerLayout,
+                    null,
                     play -> {
                         MessageObject mo = MediaController.getInstance().getPlayingMessageObject();
                         if (mo == null || MediaController.getInstance().isDownloadingCurrentMessage()) {
@@ -1241,6 +1257,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                     () -> MediaController.getInstance().playNextMessage()
             );
             if (composeMediaControls != null) {
+                composeMediaControls.updateScale(0.6f);
                 composeMediaControls.updatePlaying(!MediaController.getInstance().isMessagePaused());
                 if (prevButton != null) prevButton.setVisibility(View.GONE);
                 if (playButton != null) playButton.setVisibility(View.GONE);
@@ -1254,12 +1271,11 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                     ((ViewGroup) composeView).setClipChildren(false);
                     ((ViewGroup) composeView).setClipToPadding(false);
                 }
-                int bottomIdx = playerLayout.indexOfChild(bottomView);
                 playerLayout.addView(
                         composeView,
-                        bottomIdx >= 0 ? bottomIdx : playerLayout.getChildCount(),
-                        LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 136, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 76, 0, 0)
+                        LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 66, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 56, 111, 56, 0)
                 );
+                app.exteraless.glass.LiquidGlassConfig.addListener(glassConfigListener);
             }
         }
 
@@ -2258,6 +2274,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.musicIdsLoaded);
         NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.messagePlayingSpeedChanged);
         DownloadController.getInstance(currentAccount).removeLoadingFileObserver(this);
+        app.exteraless.glass.LiquidGlassConfig.removeListener(glassConfigListener);
         if (instance == this) {
             instance = null;
         }

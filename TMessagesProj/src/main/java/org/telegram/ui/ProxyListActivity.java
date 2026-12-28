@@ -1066,7 +1066,9 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
                     } else if (position == torRow) {
                         app.exteraless.tor.TorController torController = app.exteraless.tor.TorController.getInstance();
                         String statusStr;
-                        if (torController.isEnabled()) {
+                        if (!torController.isAddonInstalled()) {
+                            statusStr = LocaleController.getString(R.string.AddonNotInstalled);
+                        } else if (torController.isEnabled()) {
                             if (torController.getStatus() == app.exteraless.tor.TorController.STATUS_CONNECTED) {
                                 statusStr = LocaleController.getString(R.string.TorConnected);
                             } else {

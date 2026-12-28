@@ -162,8 +162,7 @@ public final class UiStylePresetHelper {
                 && LiquidGlassConfig.glassMiniPlayer
                 && LiquidGlassConfig.glassBlur > 0
                 && !AppearanceConfig.newNavigationBarStyle.Bool()
-                && !AppearanceConfig.newChatHeaderStyle.Bool()
-                && !AppearanceConfig.md3MiniPlayer.Bool();
+                && !AppearanceConfig.newChatHeaderStyle.Bool();
     }
 
     private static boolean isMd3ExpressiveState() {
@@ -268,6 +267,7 @@ public final class UiStylePresetHelper {
         AppearanceConfig.md3Player.setConfigBool(false);
         AppearanceConfig.md3MiniPlayer.setConfigBool(false);
         AppearanceConfig.playerWavy.setConfigBool(false);
+        AppearanceConfig.playerSeekbarStyle.setConfigInt(1);
         AppearanceConfig.playerMiniWavy.setConfigBool(false);
         AppearanceConfig.videoSeekbarMode.setConfigInt(VideoSeekBarConfig.MODE_DEFAULT);
         AppearanceConfig.md3QrScanner.setConfigBool(false);
@@ -306,6 +306,7 @@ public final class UiStylePresetHelper {
         AppearanceConfig.md3Player.setConfigBool(true);
         AppearanceConfig.md3MiniPlayer.setConfigBool(true);
         AppearanceConfig.playerWavy.setConfigBool(false);
+        AppearanceConfig.playerSeekbarStyle.setConfigInt(1);
         AppearanceConfig.playerMiniWavy.setConfigBool(false);
         AppearanceConfig.videoSeekbarMode.setConfigInt(VideoSeekBarConfig.MODE_MD3);
         AppearanceConfig.md3QrScanner.setConfigBool(true);
@@ -347,6 +348,7 @@ public final class UiStylePresetHelper {
         AppearanceConfig.md3Player.setConfigBool(true);
         AppearanceConfig.md3MiniPlayer.setConfigBool(true);
         AppearanceConfig.playerWavy.setConfigBool(true);
+        AppearanceConfig.playerSeekbarStyle.setConfigInt(0);
         AppearanceConfig.playerMiniWavy.setConfigBool(true);
         AppearanceConfig.playerMiniColors.setConfigInt(1);
         AppearanceConfig.videoSeekbarMode.setConfigInt(VideoSeekBarConfig.MODE_WAVY);
@@ -379,7 +381,7 @@ public final class UiStylePresetHelper {
         AppearanceConfig.glassOutlineStyle.setConfigInt(0); // GLARE
         AppearanceConfig.headerBlurStyle.setConfigInt(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? 1 : 0);
 
-        // Disable conflicting MD3 surfaces so Glass navbar, FAB, headers & mini-player render cleanly
+        // Disable conflicting MD3 surfaces so Glass navbar, FAB & headers render cleanly
         AppearanceConfig.sectionRadius.setConfigInt(20);
         AppearanceConfig.separateHeaders.setConfigBool(true);
         AppearanceConfig.squareFab.setConfigBool(false);
@@ -388,7 +390,6 @@ public final class UiStylePresetHelper {
         AppearanceConfig.newChatHeaderStyle.setConfigBool(false);
         AppearanceConfig.iosNavigationBarStyle.setConfigBool(false);
         AppearanceConfig.iosChatHeader.setConfigBool(false);
-        AppearanceConfig.md3MiniPlayer.setConfigBool(false);
         AppearanceConfig.chipFoldersEnabled.setConfigBool(false);
         AppearanceConfig.switchExpressiveColors.setConfigBool(false);
         AppearanceConfig.gooeyAvatarAnimation.setConfigBool(false);

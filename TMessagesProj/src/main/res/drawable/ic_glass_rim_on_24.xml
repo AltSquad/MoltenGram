@@ -4,7 +4,17 @@
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
+    <!-- Crisp bold solid rounded-square frame (exact same x=4..20, y=4..20, r=3.5) -->
     <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M13,7h-2v2h2V7zM13,11h-2v2h2v-2zM17,11h-2v2h2v-2zM3,3v18h18V3H3zM19,19H5V5h14V19zM13,15h-2v2h2v-2zM9,11H7v2h2v-2z" />
+        android:pathData="M7.5,4L16.5,4A3.5,3.5 0 0,1 20,7.5L20,16.5A3.5,3.5 0 0,1 16.5,20L7.5,20A3.5,3.5 0 0,1 4,16.5L4,7.5A3.5,3.5 0 0,1 7.5,4Z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2.0"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- Subtle inner specular highlight arc in top-left corner -->
+    <path
+        android:pathData="M7.0,10.2A3.2,3.2 0 0,1 10.2,7.0"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.35"
+        android:strokeLineCap="round" />
 </vector>

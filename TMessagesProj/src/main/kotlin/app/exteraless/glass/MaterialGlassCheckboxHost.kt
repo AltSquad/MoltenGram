@@ -236,17 +236,25 @@ object MaterialGlassCheckboxHost {
                     val tintAlpha = remember(version) {
                         currentGlassTintAlpha(GlassCheckboxDefaults.TintAlpha)
                     }
-                    val containerColor = remember(version, dark, scheme) {
-                        currentGlassSurfaceTint(dark, scheme)
+                    val containerColor = remember(version, scheme) {
+                        applyGlassTint(scheme.primaryContainer).copy(alpha = 1f)
                     }
                     val checkedColor = remember(version, scheme) {
-                        applyGlassTint(scheme.primary)
+                        applyGlassTint(scheme.primary).copy(alpha = 1f)
                     }
                     val outlineColor = remember(version, scheme, containerColor) {
-                        currentGlassSurfaceContentColor(scheme, containerColor)
+                        if (SolegramGlass.tintColor(null) != 0 && LiquidGlassConfig.glassTintAmount > 0) {
+                            currentGlassSurfaceContentColor(scheme, containerColor)
+                        } else {
+                            scheme.onPrimaryContainer
+                        }
                     }
                     val markColor = remember(version, scheme, checkedColor) {
-                        currentGlassSurfaceContentColor(scheme, checkedColor)
+                        if (SolegramGlass.tintColor(null) != 0 && LiquidGlassConfig.glassTintAmount > 0) {
+                            currentGlassSurfaceContentColor(scheme, checkedColor)
+                        } else {
+                            scheme.onPrimary
+                        }
                     }
                     val checkboxColors = GlassCheckboxDefaults.colors(
                         containerColor = containerColor,

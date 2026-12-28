@@ -267,6 +267,14 @@ public class Md3FabAppearanceActivity extends BaseNekoSettingsActivity {
         return descriptions;
     }
 
+    private boolean hasPendingFabRebuild;
+    private final Runnable pendingFabRebuildRunnable = () -> {
+        hasPendingFabRebuild = false;
+        if (!isFinished && getParentLayout() != null) {
+            getParentLayout().rebuildFragments(0);
+        }
+    };
+
     private void notifyFabChanged() {
         NotificationCenter.getGlobalInstance().postNotificationName(
                 NotificationCenter.updateInterfaces,
@@ -274,8 +282,20 @@ public class Md3FabAppearanceActivity extends BaseNekoSettingsActivity {
         );
         NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.dialogsNeedReload);
         if (getParentLayout() != null) {
+            hasPendingFabRebuild = true;
+            AndroidUtilities.cancelRunOnUIThread(pendingFabRebuildRunnable);
+            AndroidUtilities.runOnUIThread(pendingFabRebuildRunnable, 120);
+        }
+    }
+
+    @Override
+    public void onFragmentDestroy() {
+        AndroidUtilities.cancelRunOnUIThread(pendingFabRebuildRunnable);
+        if (hasPendingFabRebuild && getParentLayout() != null) {
+            hasPendingFabRebuild = false;
             getParentLayout().rebuildFragments(0);
         }
+        super.onFragmentDestroy();
     }
 
     private static List<String> getSavedActiveKeys() {

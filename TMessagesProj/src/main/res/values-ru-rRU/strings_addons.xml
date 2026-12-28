@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="AddonNotInstalled">Не установлено</string>
+    <string name="AddonInstalled">Установлено</string>
+    <string name="AddonInstalledWithSize">Установлено · %1$s</string>
+    <string name="AddonInstalling">Установка...</string>
+    <string name="AddonDownloadingProgress">Загрузка: %1$d%%</string>
+    <string name="AddonDownloadingProgressBytes">Загрузка: %1$s / %2$s (%3$d%%)</string>
+    <string name="AddonInstall">Установить</string>
+    <string name="AddonInstallFromZip">Установить из ZIP</string>
+    <string name="AddonUninstall">Удалить</string>
+    <string name="AddonCancel">Отмена</string>
+    <string name="AddonInstallSuccess">Модуль установлен</string>
+    <string name="AddonInstallFailed">Не удалось установить модуль: %1$s</string>
+    <string name="AddonUnsupportedAbi">Архитектура процессора не поддерживается этим модулем</string>
+    <string name="AddonRestartRecommended">Модуль удалён. Перезапустите приложение, чтобы полностью выгрузить нативные библиотеки.</string>
+    <string name="AddonRemoved">Модуль удалён</string>
+    <string name="AddonUninstallConfirmTitle">Удалить модуль?</string>
+    <string name="AddonUninstallConfirmText">Файлы модуля будут удалены из хранилища приложения. Его можно установить снова в любой момент.</string>
+
+    <string name="TorAddonCardTitle">Модуль Tor</string>
+    <string name="TorAddonCardSubtitleNotInstalled">Опциональный модуль (Tor, jtorctl, мосты obfs4/Snowflake/WebTunnel). Не включён в базовый APK.</string>
+    <string name="TorAddonCardSubtitleInstalled">Готов к работе (%1$s · %2$s)</string>
+    <string name="TorAddonInstallRequired">Установите модуль Tor выше, чтобы подключиться.</string>
+    <string name="TorAddonRestartToReconnect">Перезапустите приложение для повторного запуска Tor.</string>
+
+    <string name="VoskAddonCardTitle">Движок Vosk</string>
+    <string name="VoskAddonCardSubtitleNotInstalled">Опциональный движок офлайн-распознавания речи (libvosk + JNA). Установите его перед загрузкой языковых моделей.</string>
+    <string name="VoskAddonCardSubtitleInstalled">Готов к работе (%1$s · %2$s)</string>
+    <string name="VoskAddonUninstallTitle">Удалить движок Vosk?</string>
+    <string name="VoskAddonUninstallMessage">Выберите, сохранить или удалить загруженные языковые модели.</string>
+    <string name="VoskAddonKeepModels">Сохранить модели</string>
+    <string name="VoskAddonDeleteModels">Удалить всё</string>
+    <string name="TranscribeSetupVoskEngine">Модуль движка Vosk не установлен</string>
+</resources>

@@ -1,0 +1,8 @@
+-keep class app.exteraless.addons.vosk.** { *; }
+-keep class org.vosk.** { *; }
+-keep class com.sun.jna.** { *; }
+-keep class * implements com.sun.jna.Library { *; }
+-keep class * extends com.sun.jna.Structure { *; }
+-dontwarn app.exteraless.addons.api.**
+-dontwarn java.awt.**
+-dontwarn com.sun.jna.**

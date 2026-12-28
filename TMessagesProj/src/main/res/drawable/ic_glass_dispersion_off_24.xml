@@ -4,7 +4,23 @@
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
+    <!-- Outlined prism triangle -->
     <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M12,7.77L18.39,18H5.61L12,7.77zM12,4L2,20h20L12,4z" />
+        android:pathData="M11.75,5L17.25,19L6.25,19Z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- Single horizontal incoming ray -->
+    <path
+        android:pathData="M2.9,12L9,12"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.7"
+        android:strokeLineCap="round" />
+    <!-- Single straight white exiting ray -->
+    <path
+        android:pathData="M14.5,12L21.1,12"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.7"
+        android:strokeLineCap="round" />
 </vector>

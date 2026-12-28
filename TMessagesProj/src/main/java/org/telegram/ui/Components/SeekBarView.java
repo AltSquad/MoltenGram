@@ -348,6 +348,8 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
             app.exteraless.glass.MaterialGlassSliderHost.sync(this, 0f, 0, isEnabled(), false, null);
             return;
         }
+        setClipChildren(false);
+        setClipToPadding(false);
         final float frac = progressToSet != -100 ? progressToSet : (getMeasuredWidth() > selectorWidth ? getProgress() : 0f);
         final int rawSteps = delegate != null ? delegate.getStepsCount() : 0;
         final boolean showDelegateSteps = delegate != null && delegate.needVisuallyDivideSteps() && rawSteps > 2 && rawSteps <= 20;
@@ -638,7 +640,8 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
     }
 
     public boolean isDragging() {
-        return pressed;
+        return pressed || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                && app.exteraless.glass.MaterialGlassSliderHost.isDragging(this));
     }
 
     public void setSliderStyleOverride(int style) {

@@ -181,7 +181,11 @@ object MaterialGlassSegmentedHost {
         if (now - state.lastTickMs < 16L) return
         state.lastTickMs = now
         state.backdropTick.intValue = if (state.backdropTick.intValue == Int.MAX_VALUE) 0 else state.backdropTick.intValue + 1
-        (wrapper as? ViewGroup)?.getChildAt(0)?.invalidate()
+        val compose = (wrapper as? ViewGroup)?.getChildAt(0)
+        if (compose != null) {
+            GlassBackdropCapture.invalidate(compose)
+            compose.invalidate()
+        }
         wrapper.invalidate()
     }
 
@@ -212,13 +216,13 @@ object MaterialGlassSegmentedHost {
                     val tintAlpha = remember(version) {
                         currentGlassTintAlpha(GlassSegmentedControlDefaults.TintAlpha)
                     }
-                    val containerColor = remember(version, dark, scheme) {
-                        currentGlassNeutralSurfaceTint(dark, scheme)
+                    val containerColor = remember(version, scheme) {
+                        applyGlassTint(scheme.primaryContainer)
                     }
-                    val contentColor = remember(version, dark, scheme, containerColor, tintAlpha) {
+                    val contentColor = remember(version, scheme, containerColor, tintAlpha) {
                         val backdrop = if (dark) Color(0xFF141416) else Color.White
                         val blended = lerp(backdrop, containerColor, tintAlpha.coerceIn(0f, 1f))
-                        currentGlassNeutralContentColor(dark, scheme, blended)
+                        currentGlassSurfaceContentColor(scheme, blended)
                     }
                     val selectedBase = remember(version, scheme) {
                         applyGlassTint(scheme.primary)

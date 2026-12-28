@@ -18857,6 +18857,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         miniPlayer = new app.exteraless.player.PlayerMiniView(context, this, resourcesProvider);
         miniPlayer.setBottomOnly(true);
         miniPlayer.setGlassBackdropRoot(listView);
+        if (buttonsGlass != null && buttonsGlass.actionsFactory != null) {
+            miniPlayer.setGlassFactory(buttonsGlass.actionsFactory);
+        } else if (getBaseSimpleGlass() != null && getBaseSimpleGlass().factory != null) {
+            miniPlayer.setGlassFactory(getBaseSimpleGlass().factory);
+        }
         miniPlayer.setOffsetListener(this::onMiniPlayerOffsetChanged);
         final FrameLayout.LayoutParams lp = LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, app.exteraless.player.PlayerMiniView.HEIGHT_DP + 16, Gravity.BOTTOM);
         contentView.addView(miniPlayer, lp);

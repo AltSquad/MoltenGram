@@ -580,7 +580,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         });
         // В M3 панель во всю ширину,
         // высота досчитывается вместе с нижним системным отступом в applyTabsBottomInset
-        tabsViewWrapper.addView(tabsView, LayoutHelper.createFrame(MainTabsUiHelper.getTabsViewWidth(), MainTabsUiHelper.getTabsViewHeight(0), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
+        tabsViewWrapper.addView(tabsView, LayoutHelper.createFrame(MainTabsUiHelper.getTabsViewWidth(), MainTabsUiHelper.getTabsViewHeightDp(), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
         tabsViewWrapper.setClipToPadding(false);
         tabsViewWrapper.setClipChildren(false);
         tabsViewWrapper.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
@@ -639,6 +639,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private void syncMaterialGlassTabs() {
         if (tabsViewWrapper == null || contentView == null) {
             return;
+        }
+        if (materialGlassTabs != null && materialGlassTabs.getView().getParent() != tabsViewWrapper) {
+            materialGlassTabs.dispose();
+            materialGlassTabs = null;
         }
         final boolean hidden = NaConfig.INSTANCE.getHideBottomNavigationBar().Bool();
         final boolean enabled = !hidden && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled();
@@ -1379,6 +1383,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     @Override
     public void clearViews() {
+        if (materialGlassTabs != null) {
+            materialGlassTabs.dispose();
+            materialGlassTabs = null;
+        }
+        materialGlassPopupAnchor = null;
+        lastMaterialGlassTabsLog = null;
         if (speedDialDimAnimator != null) {
             speedDialDimAnimator.cancel();
             speedDialDimAnimator = null;

@@ -1,9 +1,12 @@
 package app.exteraless.tor;
 
 import android.animation.ValueAnimator;
+import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -28,6 +31,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -58,6 +62,7 @@ import org.telegram.ui.Components.Switch;
 
 import java.util.ArrayList;
 
+import app.exteraless.addons.RuntimeAddonManager;
 import app.exteraless.appearance.AppearanceConfig;
 import tw.nekomimi.nekogram.settings.BaseNekoSettingsActivity;
 import tw.nekomimi.nekogram.ui.cells.HeaderCell;
@@ -72,7 +77,11 @@ import tw.nekomimi.nekogram.ui.cells.HeaderCell;
 public class TorSettingsActivity extends BaseNekoSettingsActivity implements TorController.Listener, TorController.ExitNodeListener {
 
     private static final int TYPE_HERO_CARD = 100;
+    private static final int TYPE_ADDON_CARD = 101;
+    private static final int REQ_IMPORT_TOR_ZIP = 4202;
 
+    private int addonCardRow;
+    private int addonShadowRow;
     private int heroCardRow;
     private int heroShadowRow;
 
@@ -87,7 +96,37 @@ public class TorSettingsActivity extends BaseNekoSettingsActivity implements Tor
     private int infoPrivacyRow;
 
     private TorHeroCard currentHeroCard;
+    private TorAddonCard currentAddonCard;
     private int lastReportedStatus = -1;
+
+    private final RuntimeAddonManager.InstallListener addonListener = new RuntimeAddonManager.InstallListener() {
+        @Override
+        public void onProgress(long done, long total) {
+            if (currentAddonCard != null) {
+                currentAddonCard.update();
+            }
+        }
+
+        @Override
+        public void onFinished(boolean success, @Nullable Throwable error) {
+            if (currentAddonCard != null) {
+                currentAddonCard.update();
+            }
+            if (currentHeroCard != null) {
+                currentHeroCard.update();
+            }
+            if (success) {
+                BulletinFactory.of(TorSettingsActivity.this)
+                        .createSimpleBulletin(R.raw.done, LocaleController.getString(R.string.AddonInstallSuccess))
+                        .show();
+            } else if (error != null && !(error instanceof InterruptedException)) {
+                String msg = !TextUtils.isEmpty(error.getMessage()) ? error.getMessage() : error.getClass().getSimpleName();
+                BulletinFactory.of(TorSettingsActivity.this)
+                        .createErrorBulletin(LocaleController.formatString(R.string.AddonInstallFailed, msg))
+                        .show();
+            }
+        }
+    };
 
     private NotificationCenter.NotificationCenterDelegate bridgeBotDelegate;
     private Runnable bridgeBotTimeoutRunnable;
@@ -119,6 +158,7 @@ public class TorSettingsActivity extends BaseNekoSettingsActivity implements Tor
     public boolean onFragmentCreate() {
         TorController.getInstance().addListener(this);
         TorController.getInstance().addExitNodeListener(this);
+        RuntimeAddonManager.getInstance().addListener(RuntimeAddonManager.ADDON_TOR, addonListener);
         return super.onFragmentCreate();
     }
 
@@ -126,7 +166,9 @@ public class TorSettingsActivity extends BaseNekoSettingsActivity implements Tor
     public void onFragmentDestroy() {
         super.onFragmentDestroy();
         currentHeroCard = null;
+        currentAddonCard = null;
         cleanupBridgeBotRequest();
+        RuntimeAddonManager.getInstance().removeListener(RuntimeAddonManager.ADDON_TOR, addonListener);
         TorController.getInstance().removeListener(this);
         TorController.getInstance().removeExitNodeListener(this);
     }
@@ -139,6 +181,9 @@ public class TorSettingsActivity extends BaseNekoSettingsActivity implements Tor
     @Override
     protected void updateRows() {
         super.updateRows();
+
+        addonCardRow = addRow("addonCard");
+        addonShadowRow = addRow();
 
         heroCardRow = addRow("heroCard");
         heroShadowRow = addRow();
@@ -238,6 +283,60 @@ public class TorSettingsActivity extends BaseNekoSettingsActivity implements Tor
             showCustomBridgesDialog();
         } else if (position == diagnosticsRow) {
             showDiagnosticsDialog();
+        }
+    }
+
+    private void pickAddonZip() {
+        try {
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/zip", "application/x-zip-compressed", "application/octet-stream"});
+            startActivityForResult(intent, REQ_IMPORT_TOR_ZIP);
+        } catch (Throwable t) {
+            FileLog.e(t);
+        }
+    }
+
+    @Override
+    public void onActivityResultFragment(int requestCode, int resultCode, Intent data) {
+        super.onActivityResultFragment(requestCode, resultCode, data);
+        if (requestCode == REQ_IMPORT_TOR_ZIP && resultCode == Activity.RESULT_OK && data != null) {
+            Uri uri = data.getData();
+            if (uri != null) {
+                RuntimeAddonManager.getInstance().installFromUri(RuntimeAddonManager.ADDON_TOR, uri);
+                if (currentAddonCard != null) {
+                    currentAddonCard.update();
+                }
+            }
+        }
+    }
+
+    private void confirmUninstallAddon() {
+        if (getParentActivity() == null) {
+            return;
+        }
+        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), resourcesProvider);
+        builder.setTitle(LocaleController.getString(R.string.AddonUninstallConfirmTitle));
+        builder.setMessage(LocaleController.getString(R.string.AddonUninstallConfirmText));
+        builder.setPositiveButton(LocaleController.getString(R.string.AddonUninstall), (dialog, which) -> {
+            boolean restart = TorController.getInstance().uninstallAddon();
+            if (currentAddonCard != null) {
+                currentAddonCard.update();
+            }
+            if (currentHeroCard != null) {
+                currentHeroCard.update();
+            }
+            BulletinFactory.of(this)
+                    .createSimpleBulletin(R.raw.info, LocaleController.getString(restart ? R.string.AddonRestartRecommended : R.string.AddonRemoved))
+                    .show();
+        });
+        builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
+        AlertDialog dialog = builder.create();
+        showDialog(dialog);
+        View button = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        if (button instanceof TextView) {
+            ((TextView) button).setTextColor(Theme.getColor(Theme.key_text_RedBold, resourcesProvider));
         }
     }
 
@@ -1261,9 +1360,15 @@ public class TorSettingsActivity extends BaseNekoSettingsActivity implements Tor
 
         private void toggleTorState() {
             if (isToggling) return;
+            TorController controller = TorController.getInstance();
+            if (!controller.isAddonInstalled()) {
+                BulletinFactory.of(TorSettingsActivity.this)
+                        .createSimpleBulletin(R.raw.info, LocaleController.getString(R.string.TorAddonInstallRequired))
+                        .show();
+                return;
+            }
             isToggling = true;
             performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-            TorController controller = TorController.getInstance();
             boolean newState = !controller.isEnabled();
             controller.setEnabled(newState);
             update();
@@ -1272,6 +1377,18 @@ public class TorSettingsActivity extends BaseNekoSettingsActivity implements Tor
 
         public void update() {
             TorController controller = TorController.getInstance();
+            if (!controller.isAddonInstalled()) {
+                connectionButton.setState(TorController.STATUS_STOPPED);
+                connectionButton.setAlpha(0.45f);
+                stopTimer();
+                titleView.setText(LocaleController.getString(R.string.AddonNotInstalled));
+                subtitleView.setText(LocaleController.getString(R.string.TorAddonInstallRequired));
+                progressContainer.setVisibility(View.GONE);
+                ipBadgeCard.setVisibility(View.GONE);
+                newIdentityButton.setVisibility(View.GONE);
+                return;
+            }
+            connectionButton.setAlpha(1f);
             int status = controller.getStatus();
 
             if (status == TorController.STATUS_CONNECTED) {
@@ -1345,6 +1462,139 @@ public class TorSettingsActivity extends BaseNekoSettingsActivity implements Tor
         }
     }
 
+    private class TorAddonCard extends FrameLayout {
+        private final TextView titleView;
+        private final TextView subtitleView;
+        private final TorProgressBar progressBar;
+        private final LinearLayout buttonsRow;
+        private final TextView primaryBtn;
+        private final TextView secondaryBtn;
+
+        public TorAddonCard(Context context, Theme.ResourcesProvider resourcesProvider) {
+            super(context);
+            setTag(RecyclerListView.TAG_NOT_SECTION);
+
+            int radius = AndroidUtilities.dp(Math.max(14, AppearanceConfig.sectionRadius()));
+            setBackground(Theme.createRoundRectDrawable(radius, getThemedColor(Theme.key_windowBackgroundWhite)));
+            setElevation(AndroidUtilities.dpf2(1.5f));
+            setOutlineProvider(new android.view.ViewOutlineProvider() {
+                @Override
+                public void getOutline(View view, android.graphics.Outline outline) {
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
+                }
+            });
+            setClipToOutline(true);
+
+            LinearLayout col = new LinearLayout(context);
+            col.setOrientation(LinearLayout.VERTICAL);
+            col.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(14), AndroidUtilities.dp(16), AndroidUtilities.dp(14));
+            addView(col, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+            titleView = new TextView(context);
+            titleView.setText(LocaleController.getString(R.string.TorAddonCardTitle));
+            titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+            titleView.setTypeface(AndroidUtilities.bold());
+            titleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
+            col.addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+            subtitleView = new TextView(context);
+            subtitleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            subtitleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
+            col.addView(subtitleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 4, 0, 0));
+
+            progressBar = new TorProgressBar(context, resourcesProvider);
+            col.addView(progressBar, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 4, 0, 10, 0, 0));
+
+            buttonsRow = new LinearLayout(context);
+            buttonsRow.setOrientation(LinearLayout.HORIZONTAL);
+            buttonsRow.setGravity(Gravity.CENTER_VERTICAL);
+            col.addView(buttonsRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 12, 0, 0));
+
+            primaryBtn = new TextView(context);
+            primaryBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            primaryBtn.setTypeface(AndroidUtilities.bold());
+            primaryBtn.setGravity(Gravity.CENTER);
+            primaryBtn.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(8), AndroidUtilities.dp(14), AndroidUtilities.dp(8));
+            buttonsRow.addView(primaryBtn, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 0, 8, 0));
+
+            secondaryBtn = new TextView(context);
+            secondaryBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            secondaryBtn.setTypeface(AndroidUtilities.bold());
+            secondaryBtn.setGravity(Gravity.CENTER);
+            secondaryBtn.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(8), AndroidUtilities.dp(14), AndroidUtilities.dp(8));
+            buttonsRow.addView(secondaryBtn, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+
+            update();
+        }
+
+        public void update() {
+            RuntimeAddonManager mgr = RuntimeAddonManager.getInstance();
+            int accent = getThemedColor(Theme.key_featuredStickers_addButton);
+            int danger = getThemedColor(Theme.key_text_RedBold);
+            boolean installing = mgr.isInstalling(RuntimeAddonManager.ADDON_TOR);
+            boolean installed = mgr.isInstalled(RuntimeAddonManager.ADDON_TOR);
+
+            if (installing) {
+                long done = mgr.getDownloadedBytes(RuntimeAddonManager.ADDON_TOR);
+                long total = mgr.getTotalBytes(RuntimeAddonManager.ADDON_TOR);
+                int pct = total > 0 ? (int) (done * 100 / total) : 0;
+                subtitleView.setText(total > 0
+                        ? LocaleController.formatString(R.string.AddonDownloadingProgressBytes,
+                        AndroidUtilities.formatFileSize(done), AndroidUtilities.formatFileSize(total), pct)
+                        : LocaleController.getString(R.string.AddonInstalling));
+                progressBar.setVisibility(View.VISIBLE);
+                progressBar.setProgress(total > 0 ? (float) done / total : 0f);
+
+                primaryBtn.setText(LocaleController.getString(R.string.AddonCancel));
+                primaryBtn.setTextColor(accent);
+                primaryBtn.setBackground(Theme.createSimpleSelectorRoundRectDrawable(
+                        AndroidUtilities.dp(10), Theme.multAlpha(accent, 0.12f), Theme.multAlpha(accent, 0.24f)));
+                primaryBtn.setOnClickListener(v -> mgr.cancelInstall(RuntimeAddonManager.ADDON_TOR));
+                primaryBtn.setVisibility(View.VISIBLE);
+                secondaryBtn.setVisibility(View.GONE);
+            } else if (installed) {
+                RuntimeAddonManager.AddonInfo info = mgr.getInstalledInfo(RuntimeAddonManager.ADDON_TOR);
+                String size = AndroidUtilities.formatFileSize(info != null ? info.diskSizeBytes : mgr.getInstalledSize(RuntimeAddonManager.ADDON_TOR));
+                String version = info != null && !TextUtils.isEmpty(info.version) ? info.version : "installed";
+                subtitleView.setText(LocaleController.formatString(R.string.TorAddonCardSubtitleInstalled, version, size));
+                progressBar.setVisibility(View.GONE);
+
+                primaryBtn.setText(LocaleController.getString(R.string.AddonUninstall));
+                primaryBtn.setTextColor(danger);
+                primaryBtn.setBackground(Theme.createSimpleSelectorRoundRectDrawable(
+                        AndroidUtilities.dp(10), Theme.multAlpha(danger, 0.12f), Theme.multAlpha(danger, 0.24f)));
+                primaryBtn.setOnClickListener(v -> confirmUninstallAddon());
+                primaryBtn.setVisibility(View.VISIBLE);
+                secondaryBtn.setVisibility(View.GONE);
+            } else {
+                String abi = RuntimeAddonManager.getSupportedAbi();
+                subtitleView.setText(abi != null
+                        ? LocaleController.getString(R.string.TorAddonCardSubtitleNotInstalled)
+                        : LocaleController.getString(R.string.AddonUnsupportedAbi));
+                progressBar.setVisibility(View.GONE);
+
+                primaryBtn.setText(LocaleController.getString(R.string.AddonInstall));
+                primaryBtn.setTextColor(getThemedColor(Theme.key_featuredStickers_buttonText));
+                primaryBtn.setBackground(Theme.createSimpleSelectorRoundRectDrawable(
+                        AndroidUtilities.dp(10), accent, Theme.multAlpha(accent, 0.8f)));
+                primaryBtn.setEnabled(abi != null);
+                primaryBtn.setAlpha(abi != null ? 1f : 0.5f);
+                primaryBtn.setOnClickListener(v -> {
+                    mgr.installOnline(RuntimeAddonManager.ADDON_TOR);
+                    update();
+                });
+                primaryBtn.setVisibility(View.VISIBLE);
+
+                secondaryBtn.setText(LocaleController.getString(R.string.AddonInstallFromZip));
+                secondaryBtn.setTextColor(accent);
+                secondaryBtn.setBackground(Theme.createSimpleSelectorRoundRectDrawable(
+                        AndroidUtilities.dp(10), Theme.multAlpha(accent, 0.12f), Theme.multAlpha(accent, 0.24f)));
+                secondaryBtn.setOnClickListener(v -> pickAddonZip());
+                secondaryBtn.setVisibility(View.VISIBLE);
+            }
+        }
+    }
+
     private class ListAdapter extends BaseListAdapter {
 
         public ListAdapter(Context context) {
@@ -1359,9 +1609,11 @@ public class TorSettingsActivity extends BaseNekoSettingsActivity implements Tor
 
         @Override
         public int getItemViewType(int position) {
-            if (position == heroCardRow) {
+            if (position == addonCardRow) {
+                return TYPE_ADDON_CARD;
+            } else if (position == heroCardRow) {
                 return TYPE_HERO_CARD;
-            } else if (position == heroShadowRow || position == routingShadowRow) {
+            } else if (position == addonShadowRow || position == heroShadowRow || position == routingShadowRow) {
                 return TYPE_SHADOW;
             } else if (position == headerRoutingRow) {
                 return TYPE_HEADER;
@@ -1378,6 +1630,14 @@ public class TorSettingsActivity extends BaseNekoSettingsActivity implements Tor
         @NonNull
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            if (viewType == TYPE_ADDON_CARD) {
+                TorAddonCard addonCard = new TorAddonCard(mContext, resourcesProvider);
+                currentAddonCard = addonCard;
+                RecyclerView.LayoutParams lp = new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.setMargins(AndroidUtilities.dp(12), AndroidUtilities.dp(8), AndroidUtilities.dp(12), AndroidUtilities.dp(8));
+                addonCard.setLayoutParams(lp);
+                return new RecyclerListView.Holder(addonCard);
+            }
             if (viewType == TYPE_HERO_CARD) {
                 TorHeroCard heroCard = new TorHeroCard(mContext, resourcesProvider);
                 currentHeroCard = heroCard;
@@ -1393,7 +1653,12 @@ public class TorSettingsActivity extends BaseNekoSettingsActivity implements Tor
         public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position, boolean partial) {
             TorController controller = TorController.getInstance();
 
-            if (position == heroCardRow) {
+            if (position == addonCardRow) {
+                if (holder.itemView instanceof TorAddonCard) {
+                    currentAddonCard = (TorAddonCard) holder.itemView;
+                    currentAddonCard.update();
+                }
+            } else if (position == heroCardRow) {
                 if (holder.itemView instanceof TorHeroCard) {
                     currentHeroCard = (TorHeroCard) holder.itemView;
                     currentHeroCard.update();

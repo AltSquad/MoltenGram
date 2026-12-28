@@ -417,7 +417,9 @@ object MaterialGlassHeaderButtonHost {
             val tintAlpha = remember(version) {
                 currentGlassTintAlpha(0.75f)
             }
-            val surfaceTint = currentGlassNeutralSurfaceTint(dark, scheme).copy(alpha = tintAlpha)
+            val surfaceTint = applyGlassTint(
+                if (dark) scheme.surfaceContainerHigh else scheme.primaryContainer,
+            ).copy(alpha = tintAlpha)
 
             InlineGlass {
                 Box(modifier = Modifier.fillMaxSize()) {

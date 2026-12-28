@@ -33,6 +33,9 @@ include ':TMessagesProj'
 include ':TMessagesProj_Modules:webrtc'
 include ':TMessagesProj_Modules:jlatexmath'
 include ':TMessagesProj_Modules:materialglass'
+include ':TMessagesProj_Modules:addon_api'
+include ':TMessagesProj_Modules:addon_tor'
+include ':TMessagesProj_Modules:addon_vosk'
 project(':TMessagesProj_Modules:jlatexmath').projectDir = file('TMessagesProj_Modules/jlatexmath/jlatexmath')
 
 // androidx.media3:media3-* dependencies resolve to the modules of the local checkout; their

@@ -21,13 +21,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.Campaign
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -109,7 +104,8 @@ object MaterialGlassFabHost {
         private val isLeft: MutableState<Boolean>,
         private val sizeDp: MutableIntState,
         private val activeSizeDp: MutableIntState,
-        private val squareFab: MutableState<Boolean>,
+        private val fabShapeInt: MutableIntState,
+        private val fabActiveShapeInt: MutableIntState,
         private val fabColorInt: MutableIntState,
         private val fabActiveColorInt: MutableIntState,
         private val fabIconColorInt: MutableIntState,
@@ -207,7 +203,8 @@ object MaterialGlassFabHost {
                 left = left,
                 fabSizeDp = fabSizeDp,
                 fabActiveSizeDp = AppearanceConfig.fabActiveSize(),
-                square = AppearanceConfig.squareFab(),
+                fabShape = AppearanceConfig.fabShape(),
+                fabActiveShape = AppearanceConfig.fabActiveShape(),
                 fabColor = AppearanceConfig.fabColor(),
                 fabActiveColor = AppearanceConfig.fabActiveColor(),
                 fabIconColor = AppearanceConfig.fabIconColor(),
@@ -233,13 +230,49 @@ object MaterialGlassFabHost {
             animSpeedPercent: Int,
             menuEnabled: Boolean,
         ) {
+            val shape = if (square) 1 else 0
+            updateFullConfig(
+                left = left,
+                fabSizeDp = fabSizeDp,
+                fabActiveSizeDp = fabActiveSizeDp,
+                fabShape = shape,
+                fabActiveShape = shape,
+                fabColor = fabColor,
+                fabActiveColor = fabActiveColor,
+                fabIconColor = fabIconColor,
+                fabActiveIconColor = fabActiveIconColor,
+                itemStyle = itemStyle,
+                animStyle = animStyle,
+                animSpeedPercent = animSpeedPercent,
+                menuEnabled = menuEnabled,
+            )
+        }
+
+        fun updateFullConfig(
+            left: Boolean,
+            fabSizeDp: Int,
+            fabActiveSizeDp: Int,
+            fabShape: Int,
+            fabActiveShape: Int,
+            fabColor: Int,
+            fabActiveColor: Int,
+            fabIconColor: Int,
+            fabActiveIconColor: Int,
+            itemStyle: Int,
+            animStyle: Int,
+            animSpeedPercent: Int,
+            menuEnabled: Boolean,
+        ) {
             if (renderState.disposed) return
             if (isLeft.value != left) isLeft.value = left
             val safeSize = fabSizeDp.coerceIn(36, 96)
             if (sizeDp.intValue != safeSize) sizeDp.intValue = safeSize
             val safeActive = fabActiveSizeDp.coerceIn(36, 96)
             if (activeSizeDp.intValue != safeActive) activeSizeDp.intValue = safeActive
-            if (squareFab.value != square) squareFab.value = square
+            val safeShape = if (fabShape == 0) 0 else 1
+            if (fabShapeInt.intValue != safeShape) fabShapeInt.intValue = safeShape
+            val safeActiveShape = if (fabActiveShape == 0) 0 else 1
+            if (fabActiveShapeInt.intValue != safeActiveShape) fabActiveShapeInt.intValue = safeActiveShape
             if (fabColorInt.intValue != fabColor) fabColorInt.intValue = fabColor
             if (fabActiveColorInt.intValue != fabActiveColor) fabActiveColorInt.intValue = fabActiveColor
             if (fabIconColorInt.intValue != fabIconColor) fabIconColorInt.intValue = fabIconColor
@@ -269,6 +302,7 @@ object MaterialGlassFabHost {
         }
 
         private fun bumpBackdropTick() {
+            GlassBackdropCapture.invalidate(composeView)
             backdropTick.intValue = if (backdropTick.intValue == Int.MAX_VALUE) 0 else backdropTick.intValue + 1
             composeView.invalidate()
             view.invalidate()
@@ -375,7 +409,8 @@ object MaterialGlassFabHost {
         val isLeftState = mutableStateOf(AppearanceConfig.fabAlignment() == AppearanceConfig.FAB_ALIGN_LEFT)
         val sizeDpState = mutableIntStateOf(AppearanceConfig.fabSize())
         val activeSizeDpState = mutableIntStateOf(AppearanceConfig.fabActiveSize())
-        val squareFabState = mutableStateOf(AppearanceConfig.squareFab())
+        val fabShapeState = mutableIntStateOf(if (AppearanceConfig.fabShape() == 0) 0 else 1)
+        val fabActiveShapeState = mutableIntStateOf(if (AppearanceConfig.fabActiveShape() == 0) 0 else 1)
         val fabColorState = mutableIntStateOf(AppearanceConfig.fabColor())
         val fabActiveColorState = mutableIntStateOf(AppearanceConfig.fabActiveColor())
         val fabIconColorState = mutableIntStateOf(AppearanceConfig.fabIconColor())
@@ -604,11 +639,10 @@ object MaterialGlassFabHost {
                     val leftAligned = isLeftState.value
                     val restingDpInt = sizeDpState.intValue.coerceIn(36, 96)
                     val activeDpInt = activeSizeDpState.intValue.coerceIn(36, 96)
-                    val isSquare = squareFabState.value
                     val fabContainerSize = restingDpInt.dp
                     val closeContainerSize = activeDpInt.dp
-                    val fabCornerRadius = cornerRadiusFor(restingDpInt, isSquare).dp
-                    val closeCornerRadius = cornerRadiusFor(activeDpInt, isSquare).dp
+                    val fabCornerRadius = cornerRadiusFor(restingDpInt, fabShapeState.intValue).dp
+                    val closeCornerRadius = cornerRadiusFor(activeDpInt, fabActiveShapeState.intValue).dp
                     val fabIconSize = (restingDpInt * 0.43f).coerceIn(18f, 40f).dp
                     val closeIconSize = (activeDpInt * 0.36f).coerceIn(18f, 36f).dp
                     val menuEnabled = useMenuState.value
@@ -664,13 +698,18 @@ object MaterialGlassFabHost {
                         else -> GlassFabMenuDefaults.ItemCorner
                     }
                     val itemBg = when (itemStyle) {
-                        AppearanceConfig.FAB_ITEM_STYLE_CARD -> currentGlassNeutralSurfaceTint(dark, scheme)
+                        AppearanceConfig.FAB_ITEM_STYLE_CARD -> applyGlassTint(scheme.surfaceContainerHigh)
                         AppearanceConfig.FAB_ITEM_STYLE_FILLED_TONAL -> applyGlassTint(scheme.secondaryContainer, 0.9f)
-                        AppearanceConfig.FAB_ITEM_STYLE_OUTLINE -> currentGlassNeutralSurfaceTint(dark, scheme).copy(alpha = 0.45f)
+                        AppearanceConfig.FAB_ITEM_STYLE_OUTLINE -> currentGlassNeutralSurfaceTint(dark, scheme).copy(alpha = 0.72f)
                         else -> currentGlassSurfaceTint(dark, scheme)
                     }
                     val itemFg = when (itemStyle) {
-                        AppearanceConfig.FAB_ITEM_STYLE_CARD -> currentGlassNeutralContentColor(dark, scheme, itemBg)
+                        AppearanceConfig.FAB_ITEM_STYLE_CARD ->
+                            if (hasGlassTint) {
+                                if (itemBg.luminance() > 0.40f) Color(0xFF141416) else Color.White
+                            } else {
+                                scheme.onSurface
+                            }
                         AppearanceConfig.FAB_ITEM_STYLE_FILLED_TONAL ->
                             if (hasGlassTint) {
                                 if (itemBg.luminance() > 0.40f) Color(0xFF141416) else Color.White
@@ -890,7 +929,8 @@ object MaterialGlassFabHost {
             isLeftState,
             sizeDpState,
             activeSizeDpState,
-            squareFabState,
+            fabShapeState,
+            fabActiveShapeState,
             fabColorState,
             fabActiveColorState,
             fabIconColorState,
@@ -944,22 +984,22 @@ object MaterialGlassFabHost {
         )
     }
 
-    private fun cornerRadiusFor(sizeDp: Int, square: Boolean): Int {
-        return if (square) {
-            Math.ceil((sizeDp * 16) / 56.0).toInt()
-        } else {
+    private fun cornerRadiusFor(sizeDp: Int, shape: Int): Int {
+        return if (shape == 0) {
             sizeDp / 2
+        } else {
+            Math.ceil((sizeDp * 16) / 56.0).toInt()
         }
     }
 
     private fun iconForKey(key: String): ImageVector = when (key) {
         "chat" -> Icons.Filled.Edit
-        "group" -> Icons.Filled.Group
-        "channel" -> Icons.Filled.Campaign
+        "group" -> MaterialGlassIcons.Group
+        "channel" -> MaterialGlassIcons.Campaign
         "secret" -> Icons.Filled.Lock
-        "story" -> Icons.Filled.CameraAlt
-        "qr" -> Icons.Filled.QrCodeScanner
-        "saved" -> Icons.Filled.Bookmark
+        "story" -> MaterialGlassIcons.CameraAlt
+        "qr" -> MaterialGlassIcons.QrCodeScanner
+        "saved" -> MaterialGlassIcons.Bookmark
         else -> Icons.Filled.Star
     }
 }

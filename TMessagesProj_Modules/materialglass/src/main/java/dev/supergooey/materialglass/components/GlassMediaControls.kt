@@ -14,11 +14,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Forward10
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -29,7 +24,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
@@ -164,8 +161,8 @@ fun GlassScope.GlassMediaControls(
     travelMergeRadius: Dp = GlassMediaControlsDefaults.TravelMergeRadius,
     tintAlpha: Float = GlassMediaControlsDefaults.TintAlpha,
     expansionStiffness: Float = Spring.StiffnessVeryLow,
-    replayIcon: ImageVector = Icons.Filled.Replay10,
-    forwardIcon: ImageVector = Icons.Filled.Forward10,
+    replayIcon: ImageVector = MediaControlIcons.Replay10,
+    forwardIcon: ImageVector = MediaControlIcons.Forward10,
     replayContentDescription: String = "Replay 10 seconds",
     forwardContentDescription: String = "Forward 10 seconds",
     alwaysShowSides: Boolean = false,
@@ -275,7 +272,7 @@ fun GlassScope.GlassMediaControls(
             ) {
                 Crossfade(playing, animationSpec = GlassMotion.iconSwapSpec()) { isPlaying ->
                     MediaIcon(
-                        icon = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        icon = if (isPlaying) MediaControlIcons.Pause else MediaControlIcons.PlayArrow,
                         contentDescription = if (isPlaying) "Pause" else "Play",
                         size = scaledPlayIconSize,
                         tint = playIconColor,
@@ -427,4 +424,194 @@ private fun MediaIcon(
     tint: Color,
 ) {
     Icon(icon, contentDescription = contentDescription, modifier = Modifier.size(size), tint = tint)
+}
+
+private object MediaControlIcons {
+    val PlayArrow: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        ImageVector.Builder(
+            name = "MediaControl.PlayArrow",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).path(fill = SolidColor(Color.Black)) {
+            moveTo(8.0f, 5.0f)
+            verticalLineToRelative(14.0f)
+            lineToRelative(11.0f, -7.0f)
+            close()
+        }.build()
+    }
+
+    val Pause: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        ImageVector.Builder(
+            name = "MediaControl.Pause",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).path(fill = SolidColor(Color.Black)) {
+            moveTo(6.0f, 19.0f)
+            horizontalLineToRelative(4.0f)
+            verticalLineTo(5.0f)
+            horizontalLineTo(6.0f)
+            verticalLineToRelative(14.0f)
+            close()
+            moveTo(14.0f, 5.0f)
+            verticalLineToRelative(14.0f)
+            horizontalLineToRelative(4.0f)
+            verticalLineTo(5.0f)
+            horizontalLineToRelative(-4.0f)
+            close()
+        }.build()
+    }
+
+    val Replay10: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        ImageVector.Builder(
+            name = "MediaControl.Replay10",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).path(fill = SolidColor(Color.Black)) {
+            moveTo(12.0f, 5.0f)
+            verticalLineTo(1.0f)
+            lineTo(7.0f, 6.0f)
+            lineToRelative(5.0f, 5.0f)
+            verticalLineTo(7.0f)
+            curveToRelative(3.31f, 0.0f, 6.0f, 2.69f, 6.0f, 6.0f)
+            reflectiveCurveToRelative(-2.69f, 6.0f, -6.0f, 6.0f)
+            reflectiveCurveToRelative(-6.0f, -2.69f, -6.0f, -6.0f)
+            horizontalLineTo(4.0f)
+            curveToRelative(0.0f, 4.42f, 3.58f, 8.0f, 8.0f, 8.0f)
+            reflectiveCurveToRelative(8.0f, -3.58f, 8.0f, -8.0f)
+            curveToRelative(0.0f, -4.42f, -3.58f, -8.0f, -8.0f, -8.0f)
+            close()
+        }.path(fill = SolidColor(Color.Black)) {
+            moveTo(10.89f, 16.0f)
+            horizontalLineTo(10.0f)
+            verticalLineToRelative(-3.27f)
+            lineToRelative(-1.01f, 0.31f)
+            verticalLineToRelative(-0.69f)
+            lineToRelative(1.82f, -0.65f)
+            horizontalLineToRelative(0.09f)
+            verticalLineTo(16.0f)
+            close()
+        }.path(fill = SolidColor(Color.Black)) {
+            moveTo(15.17f, 14.24f)
+            curveToRelative(0.0f, 0.32f, -0.03f, 0.6f, -0.1f, 0.82f)
+            reflectiveCurveToRelative(-0.17f, 0.42f, -0.29f, 0.57f)
+            reflectiveCurveToRelative(-0.28f, 0.26f, -0.45f, 0.33f)
+            reflectiveCurveToRelative(-0.37f, 0.1f, -0.59f, 0.1f)
+            reflectiveCurveToRelative(-0.41f, -0.03f, -0.59f, -0.1f)
+            reflectiveCurveToRelative(-0.33f, -0.18f, -0.46f, -0.33f)
+            reflectiveCurveToRelative(-0.23f, -0.34f, -0.3f, -0.57f)
+            reflectiveCurveToRelative(-0.11f, -0.5f, -0.11f, -0.82f)
+            verticalLineToRelative(-0.74f)
+            curveToRelative(0.0f, -0.32f, 0.03f, -0.6f, 0.1f, -0.82f)
+            reflectiveCurveToRelative(0.17f, -0.42f, 0.29f, -0.57f)
+            reflectiveCurveToRelative(0.28f, -0.26f, 0.45f, -0.33f)
+            reflectiveCurveToRelative(0.37f, -0.1f, 0.59f, -0.1f)
+            reflectiveCurveToRelative(0.41f, 0.03f, 0.59f, 0.1f)
+            reflectiveCurveToRelative(0.33f, 0.18f, 0.46f, 0.33f)
+            reflectiveCurveToRelative(0.23f, 0.34f, 0.3f, 0.57f)
+            reflectiveCurveToRelative(0.11f, 0.5f, 0.11f, 0.82f)
+            verticalLineTo(14.24f)
+            close()
+            moveTo(14.32f, 13.38f)
+            curveToRelative(0.0f, -0.19f, -0.01f, -0.35f, -0.04f, -0.48f)
+            reflectiveCurveToRelative(-0.06f, -0.24f, -0.11f, -0.32f)
+            reflectiveCurveToRelative(-0.11f, -0.14f, -0.19f, -0.17f)
+            reflectiveCurveToRelative(-0.16f, -0.05f, -0.25f, -0.05f)
+            reflectiveCurveToRelative(-0.18f, 0.02f, -0.25f, 0.05f)
+            reflectiveCurveToRelative(-0.14f, 0.09f, -0.19f, 0.17f)
+            reflectiveCurveToRelative(-0.09f, 0.19f, -0.11f, 0.32f)
+            reflectiveCurveToRelative(-0.04f, 0.29f, -0.04f, 0.48f)
+            verticalLineToRelative(0.97f)
+            curveToRelative(0.0f, 0.19f, 0.01f, 0.35f, 0.04f, 0.48f)
+            reflectiveCurveToRelative(0.06f, 0.24f, 0.11f, 0.32f)
+            reflectiveCurveToRelative(0.11f, 0.14f, 0.19f, 0.17f)
+            reflectiveCurveToRelative(0.16f, 0.05f, 0.25f, 0.05f)
+            reflectiveCurveToRelative(0.18f, -0.02f, 0.25f, -0.05f)
+            reflectiveCurveToRelative(0.14f, -0.09f, 0.19f, -0.17f)
+            reflectiveCurveToRelative(0.09f, -0.19f, 0.11f, -0.32f)
+            reflectiveCurveToRelative(0.04f, -0.29f, 0.04f, -0.48f)
+            verticalLineTo(13.38f)
+            close()
+        }.build()
+    }
+
+    val Forward10: ImageVector by lazy(LazyThreadSafetyMode.NONE) {
+        ImageVector.Builder(
+            name = "MediaControl.Forward10",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f,
+        ).path(fill = SolidColor(Color.Black)) {
+            moveTo(18.0f, 13.0f)
+            curveToRelative(0.0f, 3.31f, -2.69f, 6.0f, -6.0f, 6.0f)
+            reflectiveCurveToRelative(-6.0f, -2.69f, -6.0f, -6.0f)
+            reflectiveCurveToRelative(2.69f, -6.0f, 6.0f, -6.0f)
+            verticalLineToRelative(4.0f)
+            lineToRelative(5.0f, -5.0f)
+            lineToRelative(-5.0f, -5.0f)
+            verticalLineToRelative(4.0f)
+            curveToRelative(-4.42f, 0.0f, -8.0f, 3.58f, -8.0f, 8.0f)
+            curveToRelative(0.0f, 4.42f, 3.58f, 8.0f, 8.0f, 8.0f)
+            reflectiveCurveToRelative(8.0f, -3.58f, 8.0f, -8.0f)
+            horizontalLineToRelative(-2.0f)
+            close()
+        }.path(fill = SolidColor(Color.Black)) {
+            moveTo(10.9f, 16.0f)
+            horizontalLineTo(10.0f)
+            verticalLineToRelative(-3.27f)
+            lineToRelative(-1.01f, 0.31f)
+            verticalLineToRelative(-0.69f)
+            lineToRelative(1.82f, -0.65f)
+            horizontalLineToRelative(0.09f)
+            verticalLineTo(16.0f)
+            close()
+        }.path(fill = SolidColor(Color.Black)) {
+            moveTo(15.17f, 14.24f)
+            curveToRelative(0.0f, 0.32f, -0.03f, 0.6f, -0.1f, 0.82f)
+            reflectiveCurveToRelative(-0.17f, 0.42f, -0.29f, 0.57f)
+            reflectiveCurveToRelative(-0.28f, 0.26f, -0.45f, 0.33f)
+            reflectiveCurveToRelative(-0.37f, 0.1f, -0.59f, 0.1f)
+            reflectiveCurveToRelative(-0.41f, -0.03f, -0.59f, -0.1f)
+            reflectiveCurveToRelative(-0.33f, -0.18f, -0.46f, -0.33f)
+            reflectiveCurveToRelative(-0.23f, -0.34f, -0.3f, -0.57f)
+            reflectiveCurveToRelative(-0.11f, -0.5f, -0.11f, -0.82f)
+            verticalLineToRelative(-0.74f)
+            curveToRelative(0.0f, -0.32f, 0.03f, -0.6f, 0.1f, -0.82f)
+            reflectiveCurveToRelative(0.17f, -0.42f, 0.29f, -0.57f)
+            reflectiveCurveToRelative(0.28f, -0.26f, 0.45f, -0.33f)
+            reflectiveCurveToRelative(0.37f, -0.1f, 0.59f, -0.1f)
+            reflectiveCurveToRelative(0.41f, 0.03f, 0.59f, 0.1f)
+            reflectiveCurveToRelative(0.33f, 0.18f, 0.46f, 0.33f)
+            reflectiveCurveToRelative(0.23f, 0.34f, 0.3f, 0.57f)
+            reflectiveCurveToRelative(0.11f, 0.5f, 0.11f, 0.82f)
+            verticalLineTo(14.24f)
+            close()
+            moveTo(14.32f, 13.38f)
+            curveToRelative(0.0f, -0.19f, -0.01f, -0.35f, -0.04f, -0.48f)
+            reflectiveCurveToRelative(-0.06f, -0.24f, -0.11f, -0.32f)
+            reflectiveCurveToRelative(-0.11f, -0.14f, -0.19f, -0.17f)
+            reflectiveCurveToRelative(-0.16f, -0.05f, -0.25f, -0.05f)
+            reflectiveCurveToRelative(-0.18f, 0.02f, -0.25f, 0.05f)
+            reflectiveCurveToRelative(-0.14f, 0.09f, -0.19f, 0.17f)
+            reflectiveCurveToRelative(-0.09f, 0.19f, -0.11f, 0.32f)
+            reflectiveCurveToRelative(-0.04f, 0.29f, -0.04f, 0.48f)
+            verticalLineToRelative(0.97f)
+            curveToRelative(0.0f, 0.19f, 0.01f, 0.35f, 0.04f, 0.48f)
+            reflectiveCurveToRelative(0.06f, 0.24f, 0.11f, 0.32f)
+            reflectiveCurveToRelative(0.11f, 0.14f, 0.19f, 0.17f)
+            reflectiveCurveToRelative(0.16f, 0.05f, 0.25f, 0.05f)
+            reflectiveCurveToRelative(0.18f, -0.02f, 0.25f, -0.05f)
+            reflectiveCurveToRelative(0.14f, -0.09f, 0.19f, -0.17f)
+            reflectiveCurveToRelative(0.09f, -0.19f, 0.11f, -0.32f)
+            reflectiveCurveToRelative(0.04f, -0.29f, 0.04f, -0.48f)
+            verticalLineTo(13.38f)
+            close()
+        }.build()
+    }
 }

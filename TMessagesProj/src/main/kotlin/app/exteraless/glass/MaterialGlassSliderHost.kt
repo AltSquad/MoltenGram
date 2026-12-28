@@ -1,15 +1,11 @@
 package app.exteraless.glass
 
 import android.content.Context
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffColorFilter
 import android.os.Build
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import android.widget.ImageView
-import androidx.annotation.DrawableRes
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,12 +23,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.core.content.ContextCompat
 import dev.supergooey.materialglass.components.GlassSlider
 import dev.supergooey.materialglass.components.GlassSliderDefaults
 import dev.supergooey.materialglass.glass.InlineGlass
-import org.telegram.messenger.AndroidUtilities
-import org.telegram.ui.ActionBar.Theme
 import kotlin.math.abs
 
 /**
@@ -53,6 +46,7 @@ object MaterialGlassSliderHost {
         var wanted: Boolean = false
         var composed: Boolean = false
         var hostDetached: Boolean = false
+        var isDragging: Boolean = false
     }
 
     /** Stored in the host/container tag; avoids WeakHashMap values pinning legacy parent views. */
@@ -86,6 +80,15 @@ object MaterialGlassSliderHost {
     }
 
     @JvmStatic
+    fun isDragging(host: FrameLayout): Boolean {
+        if (!LiquidGlassConfig.isMaterialGlassComposeEnabled() || Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            return false
+        }
+        val child = findHost(host) ?: return false
+        return stateOf(child)?.isDragging == true
+    }
+
+    @JvmStatic
     fun sync(
         host: FrameLayout,
         fraction: Float,
@@ -101,6 +104,7 @@ object MaterialGlassSliderHost {
             existing?.let { wrapper ->
                 stateOf(wrapper)?.let { state ->
                     state.wanted = false
+                    state.isDragging = false
                     state.listener = null
                 }
                 wrapper.visibility = View.GONE
@@ -143,148 +147,9 @@ object MaterialGlassSliderHost {
         val wrapper = findHost(host) ?: return
         val safe = fraction.coerceIn(0f, 1f)
         val state = stateOf(wrapper) ?: return
+        if (state.isDragging) return
         if (abs(state.value.floatValue - safe) > 1e-4f) {
             state.value.floatValue = safe
-        }
-    }
-
-    /**
-     * Creates a standalone Apple iOS 26.1-style icon-flanked slider view:
-     * `[leftIcon] ---(o)--- [rightIcon]`.
-     * Returns `null` when Compose MaterialGlass is disabled or below Android 14 so callers
-     * can fall back cleanly to a `SeekBarView` layout. The [ComposeView] is created lazily when
-     * the container is actually attached to a window with Compose owners.
-     */
-    @JvmStatic
-    fun createIconSliderView(
-        context: Context,
-        @DrawableRes leftIconRes: Int,
-        @DrawableRes rightIconRes: Int,
-        initialFraction: Float,
-        steps: Int,
-        enabled: Boolean,
-        listener: ChangeListener?,
-    ): View? {
-        if (!LiquidGlassConfig.isMaterialGlassComposeEnabled() || Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            return null
-        }
-        val container = TouchLockFrameLayout(context)
-        if (!ensureComposeOwners(container)) {
-            return null
-        }
-        val state = StateHolder().apply {
-            value.floatValue = if (initialFraction.isNaN()) 0f else initialFraction.coerceIn(0f, 1f)
-            this.steps.intValue = if (steps in 1..MAX_VISUAL_STEPS) steps else 0
-            this.enabled.value = enabled
-            this.listener = listener
-            wanted = true
-        }
-        container.apply {
-            tag = HostTag(state)
-            isClickable = true
-            isFocusable = false
-            clipChildren = false
-            clipToPadding = false
-            alpha = if (enabled) 1f else 0.5f
-        }
-        val iconColor = Theme.getColor(Theme.key_windowBackgroundWhiteGrayIcon)
-        val iconSizePx = AndroidUtilities.dp(20f)
-        val iconMarginPx = AndroidUtilities.dp(18f)
-        if (leftIconRes != 0) {
-            val leftIcon = ImageView(context).apply {
-                scaleType = ImageView.ScaleType.CENTER_INSIDE
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                ContextCompat.getDrawable(context, leftIconRes)?.let { setImageDrawable(it.mutate()) }
-                colorFilter = PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN)
-            }
-            val lp = FrameLayout.LayoutParams(iconSizePx, iconSizePx, Gravity.LEFT or Gravity.CENTER_VERTICAL).apply {
-                leftMargin = iconMarginPx
-            }
-            container.addView(leftIcon, lp)
-        }
-        if (rightIconRes != 0) {
-            val rightIcon = ImageView(context).apply {
-                scaleType = ImageView.ScaleType.CENTER_INSIDE
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                ContextCompat.getDrawable(context, rightIconRes)?.let { setImageDrawable(it.mutate()) }
-                colorFilter = PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN)
-            }
-            val lp = FrameLayout.LayoutParams(iconSizePx, iconSizePx, Gravity.RIGHT or Gravity.CENTER_VERTICAL).apply {
-                rightMargin = iconMarginPx
-            }
-            container.addView(rightIcon, lp)
-        }
-        val sliderLp = FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            Gravity.CENTER,
-        ).apply {
-            leftMargin = AndroidUtilities.dp(if (leftIconRes != 0) 48f else 16f)
-            rightMargin = AndroidUtilities.dp(if (rightIconRes != 0) 48f else 16f)
-        }
-        var composeAdded = false
-        var pendingRetry: Runnable? = null
-        fun addComposeNow() {
-            if (composeAdded || !container.isAttachedToWindow) return
-            composeAdded = true
-            container.addView(createSliderComposeView(context, state), sliderLp)
-        }
-        container.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-            override fun onViewAttachedToWindow(v: View) {
-                state.hostDetached = false
-                if (composeAdded) {
-                    ensureComposeOwners(container)
-                    return
-                }
-                if (ensureComposeOwners(container)) {
-                    addComposeNow()
-                } else {
-                    pendingRetry?.let { container.removeCallbacks(it) }
-                    val r = Runnable {
-                        pendingRetry = null
-                        if (container.isAttachedToWindow && !composeAdded && ensureComposeOwners(container)) {
-                            addComposeNow()
-                        }
-                    }
-                    pendingRetry = r
-                    container.postDelayed(r, 32L)
-                }
-            }
-
-            override fun onViewDetachedFromWindow(v: View) {
-                state.hostDetached = true
-                pendingRetry?.let { container.removeCallbacks(it) }
-                pendingRetry = null
-            }
-        })
-        return container
-    }
-
-    @JvmStatic
-    fun updateIconSliderValue(view: View, fraction: Float) {
-        if (fraction.isNaN()) return
-        val safe = fraction.coerceIn(0f, 1f)
-        val state = stateOf(view) ?: return
-        if (abs(state.value.floatValue - safe) > 1e-4f) {
-            state.value.floatValue = safe
-        }
-    }
-
-    @JvmStatic
-    fun updateIconSliderEnabled(view: View, enabled: Boolean) {
-        val state = stateOf(view)
-        if (state != null) {
-            state.enabled.value = enabled
-        }
-        view.alpha = if (enabled) 1f else 0.5f
-    }
-
-    @JvmStatic
-    fun updateIconSliderColors(view: View, iconColor: Int) {
-        val group = view as? ViewGroup ?: return
-        val filter = PorterDuffColorFilter(iconColor, PorterDuff.Mode.SRC_IN)
-        for (i in 0 until group.childCount) {
-            (group.getChildAt(i) as? ImageView)?.colorFilter = filter
         }
     }
 
@@ -361,52 +226,42 @@ object MaterialGlassSliderHost {
                     state.composed = true
                     onDispose {
                         state.composed = false
+                        state.isDragging = false
                     }
                 }
                 val version = rememberGlassConfigVersion()
                 MoltenMaterialGlassTheme(version = version) {
-                    val dark = remember(version) { Theme.isCurrentThemeDark() }
                     val scheme = MaterialTheme.colorScheme
-                    val appearance = remember(version) {
-                        currentGlassAppearance(GlassSliderDefaults.ThumbHeight, isSwitch = true)
-                    }
-                    val tintAlpha = remember(version) {
-                        currentGlassTintAlpha(GlassSliderDefaults.ThumbAlpha)
-                    }
                     val activeColor = remember(version, scheme) {
-                        applyGlassTint(scheme.primary)
+                        applyGlassTint(scheme.primary).copy(alpha = 1f)
                     }
-                    val inactiveColor = remember(version, dark, scheme) {
-                        currentGlassSurfaceTint(dark, scheme)
-                    }
-                    val activeTick = remember(version, scheme, activeColor) {
-                        currentGlassSurfaceContentColor(scheme, activeColor)
-                    }
-                    val inactiveTick = remember(version, scheme, inactiveColor) {
-                        currentGlassSurfaceContentColor(scheme, inactiveColor)
+                    val inactiveColor = remember(version, scheme) {
+                        applyGlassTint(scheme.primaryContainer).copy(alpha = 1f)
                     }
                     val sliderColors = GlassSliderDefaults.colors(
                         activeTrackColor = activeColor,
                         inactiveTrackColor = inactiveColor,
-                        activeTickColor = activeTick,
-                        inactiveTickColor = inactiveTick,
-                        thumbColor = activeColor.copy(alpha = tintAlpha),
+                        activeTickColor = scheme.onPrimary,
+                        inactiveTickColor = scheme.onPrimaryContainer,
+                        thumbColor = activeColor,
                     )
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         InlineGlass {
                             GlassSlider(
                                 value = state.value.floatValue,
                                 onValueChange = { v ->
+                                    state.isDragging = true
                                     state.value.floatValue = v
                                     state.listener?.onChange(v, false)
                                 },
                                 onValueChangeFinished = {
+                                    state.isDragging = false
                                     state.listener?.onChange(state.value.floatValue, true)
                                 },
                                 enabled = state.enabled.value,
                                 steps = state.steps.intValue,
                                 colors = sliderColors,
-                                thumbAppearance = appearance,
+                                thumbAppearance = GlassSliderDefaults.ThumbAppearance,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
@@ -461,6 +316,7 @@ object MaterialGlassSliderHost {
                 cancelPending()
                 state.hostDetached = true
                 state.composed = false
+                state.isDragging = false
                 wrapper.visibility = View.GONE
                 state.listener = null
             }

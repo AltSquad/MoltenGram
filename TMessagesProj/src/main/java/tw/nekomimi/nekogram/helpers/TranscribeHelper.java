@@ -559,6 +559,11 @@ public class TranscribeHelper {
     }
 
     private static void requestVosk(String path, BiConsumer<String, Exception> callback) {
+        if (!VoskTranscriber.isAddonInstalled()) {
+            callback.accept(null, new SetupRequiredException(
+                    getString(R.string.TranscribeSetupVoskEngine)));
+            return;
+        }
         if (!VoskTranscriber.isReady()) {
             callback.accept(null, new SetupRequiredException(
                     getString(R.string.TranscribeSetupVosk)));

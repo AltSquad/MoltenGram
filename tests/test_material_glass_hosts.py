@@ -1004,22 +1004,7 @@ API_SPECS = [
                 ],
             ),
             ("syncValue", True, [r"host\s*:\s*FrameLayout", r"fraction\s*:\s*Float"]),
-            (
-                "createIconSliderView",
-                True,
-                [
-                    r"context\s*:\s*Context",
-                    r"leftIconRes\s*:\s*Int",
-                    r"rightIconRes\s*:\s*Int",
-                    r"initialFraction\s*:\s*Float",
-                    r"steps\s*:\s*Int",
-                    r"enabled\s*:\s*Boolean",
-                    r"listener\s*:\s*ChangeListener\?",
-                ],
-            ),
-            ("updateIconSliderValue", True, [r"view\s*:\s*View", r"fraction\s*:\s*Float"]),
-            ("updateIconSliderEnabled", True, [r"view\s*:\s*View", r"enabled\s*:\s*Boolean"]),
-            ("updateIconSliderColors", True, [r"view\s*:\s*View", r"iconColor\s*:\s*Int"]),
+            ("isDragging", True, [r"host\s*:\s*FrameLayout"]),
         ],
     ),
     (
@@ -1374,3 +1359,138 @@ def test_host_public_java_facing_api_signatures(filename, decl_regexes, method_s
             f"{filename}: {method_name}(...) no longer has the expected parameter signature "
             f"(expected patterns {param_patterns!r}; found {[d['params'] for d in declarations]!r})"
         )
+
+
+# ---------------------------------------------------------------------------
+# 5. Cross-file regressions: Tabs/FAB, Sliders, Player, Addons, Icons
+# ---------------------------------------------------------------------------
+
+
+def _read_repo(rel_path: str) -> str:
+    path = REPO_ROOT / rel_path
+    assert path.is_file(), f"missing source file: {path}"
+    return path.read_text(encoding="utf-8")
+
+
+def test_main_tabs_clear_views_and_no_double_dp():
+    """MainTabsActivity disposes materialGlassTabs in clearViews() and avoids double-dp()."""
+    tabs_activity = _read_repo("TMessagesProj/src/main/java/org/telegram/ui/MainTabsActivity.java")
+    assert "MainTabsUiHelper.getTabsViewHeightDp()" in tabs_activity
+    assert "MainTabsUiHelper.getTabsViewHeight(0)" not in tabs_activity
+    assert "materialGlassTabs.getView().getParent() != tabsViewWrapper" in tabs_activity
+
+    clear_idx = tabs_activity.find("public void clearViews()")
+    assert clear_idx != -1, "MainTabsActivity.clearViews() not found"
+    open_brace = tabs_activity.find("{", clear_idx)
+    close_brace = _match_brace(tabs_activity, open_brace)
+    clear_body = tabs_activity[open_brace + 1 : close_brace]
+    assert "materialGlassTabs.dispose()" in clear_body
+    assert "materialGlassTabs = null;" in clear_body
+
+    tabs_layout = _read_repo("TMessagesProj/src/main/java/org/telegram/ui/MainTabsLayout.java")
+    assert "dp(MainTabsUiHelper.getBackgroundRadius())" not in tabs_layout
+
+
+def test_dialogs_fab_clear_views_and_shape_fallback():
+    """DialogsActivity disposes materialGlassFab in clearViews() and gates on fabShape/fabActiveShape."""
+    dialogs = _read_repo("TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java")
+    assert "AppearanceConfig.fabShape()" in dialogs
+    assert "AppearanceConfig.fabActiveShape()" in dialogs
+    assert "materialGlassFab.getView().getParent() != rootView" in dialogs
+    assert re.search(r"fabShape\s*>=\s*0\s*&&\s*fabShape\s*<\s*2\s*&&\s*fabActiveShape\s*>=\s*0\s*&&\s*fabActiveShape\s*<\s*2", dialogs)
+    assert re.search(r"updateFullConfig\([^;]*fabShape\s*,\s*fabActiveShape", dialogs, re.S)
+
+    clear_idx = dialogs.find("public void clearViews()")
+    assert clear_idx != -1, "DialogsActivity.clearViews() not found"
+    open_brace = dialogs.find("{", clear_idx)
+    close_brace = _match_brace(dialogs, open_brace)
+    clear_body = dialogs[open_brace + 1 : close_brace]
+    assert "materialGlassFab.dispose()" in clear_body
+    assert "materialGlassFab = null;" in clear_body
+
+
+def test_slider_host_opaque_thumb_and_is_dragging():
+    """MaterialGlassSliderHost uses opaque thumbColor (no double-alpha) and exposes isDragging."""
+    slider = _strip_comments(_read("MaterialGlassSliderHost.kt"))
+    assert re.search(r"\bthumbColor\s*=\s*activeColor\b", slider)
+    assert not re.search(r"\bthumbColor\s*=\s*activeColor\.copy\(", slider)
+    assert re.search(r"@JvmStatic\s+fun\s+isDragging\s*\(\s*host\s*:\s*FrameLayout\s*\)\s*:\s*Boolean", slider)
+    assert "if (state.isDragging) return" in slider
+
+    seekbar = _read_repo("TMessagesProj/src/main/java/org/telegram/ui/Components/SeekBarView.java")
+    assert "MaterialGlassSliderHost.isDragging(this)" in seekbar
+
+
+def test_hosts_invalidate_glass_backdrop_capture():
+    """GlassBackdropCapture.invalidate is exposed and called across backdrop-backed hosts."""
+    theme = _strip_comments(_read(THEME_FILE))
+    assert "object GlassBackdropCapture" in theme
+    assert re.search(r"\bfun\s+invalidate\s*\(", theme)
+
+    for host in (
+        "MaterialGlassTabsHost.kt",
+        "MaterialGlassFabHost.kt",
+        "MaterialGlassMediaControlsHost.kt",
+        "MaterialGlassSearchHost.kt",
+        "MaterialGlassFilterChipsHost.kt",
+        "MaterialGlassSegmentedHost.kt",
+        "MaterialGlassSnackbarHost.kt",
+        "MaterialGlassSurfaceHost.kt",
+    ):
+        text = _strip_comments(_read(host))
+        assert "GlassBackdropCapture.invalidate(" in text, (
+            f"{host}: expected GlassBackdropCapture.invalidate(...) call"
+        )
+
+
+def test_player_sheet_decouples_glass_and_preserves_mini_player():
+    """PlayerSheet decouples glass material from full-bleed layout and BottomSheet excludes it."""
+    sheet = _read_repo("TMessagesProj/src/main/java/app/exteraless/player/PlayerSheet.java")
+    assert "artworkBackdropView" not in sheet
+    assert "playerBackdropView" in sheet
+    assert "public static void onStyleSettingsChanged()" in sheet
+    assert "isFullBleedArtwork()" in sheet
+
+    presets = _read_repo("TMessagesProj/src/main/java/app/exteraless/settings/UiStylePresetHelper.java")
+    apply_idx = presets.find("private static void applyLiquidGlass()")
+    assert apply_idx != -1, "UiStylePresetHelper.applyLiquidGlass() not found"
+    open_brace = presets.find("{", apply_idx)
+    close_brace = _match_brace(presets, open_brace)
+    apply_body = presets[open_brace + 1 : close_brace]
+    assert "md3MiniPlayer.setConfigBool(false)" not in apply_body
+
+    bottom_sheet = _read_repo("TMessagesProj/src/main/java/org/telegram/ui/ActionBar/BottomSheet.java")
+    assert "private static boolean solegramGlass()" not in bottom_sheet
+    assert "private boolean solegramGlass()" in bottom_sheet
+    sg_idx = bottom_sheet.find("private boolean solegramGlass()")
+    open_brace = bottom_sheet.find("{", sg_idx)
+    close_brace = _match_brace(bottom_sheet, open_brace)
+    sg_body = bottom_sheet[open_brace + 1 : close_brace]
+    assert "PlayerSheet" in sg_body
+
+
+def test_no_bundled_tor_or_vosk_in_main_app():
+    """Main app source must not reference bundled Tor/IPtProxy/Vosk packages directly."""
+    banned = re.compile(r"\b(?:org\.torproject\.jni|net\.freehaven\.tor|IPtProxy|org\.vosk)\b")
+    hits = []
+    src_root = REPO_ROOT / "TMessagesProj" / "src"
+    for path in src_root.rglob("*"):
+        if path.suffix not in (".java", ".kt", ".xml"):
+            continue
+        text = path.read_text(encoding="utf-8", errors="ignore")
+        if banned.search(text):
+            hits.append(str(path.relative_to(REPO_ROOT)))
+    assert not hits, f"unexpected bundled Tor/Vosk references in: {hits}"
+
+
+def test_no_material_icons_extended_in_gradle():
+    """No Gradle build script may depend on material-icons-extended."""
+    hits = []
+    for ext in ("*.gradle", "*.kts"):
+        for path in REPO_ROOT.rglob(ext):
+            if ".git" in path.parts:
+                continue
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            if "material-icons-extended" in text:
+                hits.append(str(path.relative_to(REPO_ROOT)))
+    assert not hits, f"unexpected material-icons-extended references in: {hits}"

@@ -382,6 +382,7 @@ object MaterialGlassFilterChipsHost {
         state.backdropTick.intValue = if (state.backdropTick.intValue == Int.MAX_VALUE) 0 else state.backdropTick.intValue + 1
         val compose = (wrapper as? ViewGroup)?.getChildAt(0)
         if (compose != null) {
+            GlassBackdropCapture.invalidate(compose)
             compose.invalidate()
         } else {
             wrapper.invalidate()
@@ -516,7 +517,7 @@ object MaterialGlassFilterChipsHost {
                     }
                     val chipBackdrop = if (dark) Color(0xFF141416) else Color.White
                     val neutralContainer = remember(version, dark, scheme) {
-                        currentGlassNeutralSurfaceTint(dark, scheme)
+                        applyGlassTint(if (dark) scheme.surfaceContainerHigh else scheme.primaryContainer)
                     }
                     val neutralContent = remember(version, dark, scheme, neutralContainer, effectiveTintAlpha, hasCustomTint, chipStyle, md3Colors, customInactiveColor) {
                         val isTransparentUnselected = chipStyle == 1 || (chipStyle == 2 && (md3Colors || customInactiveColor == 0))

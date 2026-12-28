@@ -493,7 +493,8 @@ public class ApplicationLoader extends Application implements CameraXConfig.Prov
         });
         ProxyRotationController.init();
         app.exteraless.links.LinkCleaner.preloadIfEnabled();
-        if (app.exteraless.tor.TorController.getInstance().isEnabled()) {
+        if (app.exteraless.tor.TorController.getInstance().isEnabled()
+                && app.exteraless.tor.TorController.getInstance().isAddonInstalled()) {
             app.exteraless.tor.TorController.getInstance().start();
         }
     }

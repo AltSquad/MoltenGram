@@ -138,7 +138,11 @@ object MaterialGlassSearchHost {
         if (now - state.lastTickMs < 16L) return
         state.lastTickMs = now
         state.backdropTick.intValue = if (state.backdropTick.intValue == Int.MAX_VALUE) 0 else state.backdropTick.intValue + 1
-        (host as? ViewGroup)?.getChildAt(0)?.invalidate()
+        val compose = (host as? ViewGroup)?.getChildAt(0)
+        if (compose != null) {
+            GlassBackdropCapture.invalidate(compose)
+            compose.invalidate()
+        }
         host.invalidate()
     }
 
@@ -183,13 +187,13 @@ object MaterialGlassSearchHost {
                     val dark = remember(version) { Theme.isCurrentThemeDark() }
                     val scheme = MaterialTheme.colorScheme
                     val appearance = remember(version) {
-                        currentGlassAppearance(40.dp, isSwitch = true)
+                        currentGlassAppearance(40.dp)
                     }
                     val tintAlpha = remember(version) {
                         currentGlassTintAlpha(0.80f)
                     }
                     val surfaceTint = remember(version, dark, scheme) {
-                        currentGlassNeutralSurfaceTint(dark, scheme)
+                        applyGlassTint(if (dark) scheme.surfaceContainerHigh else scheme.primaryContainer)
                     }
                     val activeBackdropRoot = state.backdropRoot.value
                     if (activeBackdropRoot == null) {
@@ -199,7 +203,7 @@ object MaterialGlassSearchHost {
                                     .fillMaxSize()
                                     .glass(appearance = appearance) {
                                         corners = GlassCorners((size.height / 2f).coerceAtLeast(0f).toDp())
-                                        tint = surfaceTint.copy(alpha = surfaceTint.alpha * tintAlpha)
+                                        tint = surfaceTint.copy(alpha = tintAlpha)
                                     },
                             )
                         }
@@ -222,7 +226,7 @@ object MaterialGlassSearchHost {
                                     .fillMaxSize()
                                     .glass(appearance = appearance) {
                                         corners = GlassCorners((size.height / 2f).coerceAtLeast(0f).toDp())
-                                        tint = surfaceTint.copy(alpha = surfaceTint.alpha * tintAlpha)
+                                        tint = surfaceTint.copy(alpha = tintAlpha)
                                     },
                             )
                         }

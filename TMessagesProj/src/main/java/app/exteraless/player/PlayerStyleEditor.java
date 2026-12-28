@@ -241,12 +241,19 @@ public class PlayerStyleEditor extends LinearLayout {
                 getString(R.string.OEAppearancePlayerSeekbarStraight)
         }, () -> AppearanceConfig.playerSeekbarStyle() == 1 ? 1 : 0, value -> {
             AppearanceConfig.playerSeekbarStyle.setConfigInt(value);
-            if (value == 0) {
-                AppearanceConfig.playerWavy.setConfigBool(true);
-            }
+            AppearanceConfig.playerWavy.setConfigBool(value == 0);
         });
         ChipGroup progressChips = addChips();
-        waveChip = addChip(progressChips, R.string.OEPlayerShowWave, AppearanceConfig.playerWavy);
+        Chip waveChipView = new Chip(context, getString(R.string.OEPlayerShowWave),
+                () -> PlayerStyle.wavy(),
+                value -> {
+                    AppearanceConfig.playerWavy.setConfigBool(value);
+                    AppearanceConfig.playerSeekbarStyle.setConfigInt(value ? 0 : 1);
+                    changed();
+                });
+        progressChips.addView(waveChipView);
+        parts.add(waveChipView);
+        waveChip = waveChipView;
         addSlider(R.string.OEPlayerSeekbarThickness, 2, 16, 1, " dp",
                 AppearanceConfig::playerSeekbarThickness, value -> AppearanceConfig.playerSeekbarThickness.setConfigInt(value));
         waveAmpSlider = addSlider(R.string.OEPlayerWaveAmplitude, 1, 16, 1, " dp",
@@ -509,8 +516,8 @@ public class PlayerStyleEditor extends LinearLayout {
     }
 
     private void refreshVisibility() {
-        boolean wavy = AppearanceConfig.playerSeekbarStyle() != 1 && AppearanceConfig.playerWavy.Bool();
-        setVisible(waveChip, AppearanceConfig.playerSeekbarStyle() != 1);
+        boolean wavy = PlayerStyle.wavy();
+        setVisible(waveChip, true);
         setVisible(waveAmpSlider, wavy);
         setVisible(waveSpeedSlider, wavy);
     }

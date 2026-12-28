@@ -229,14 +229,18 @@ object MaterialGlassRadioHost {
                     val tintAlpha = remember(version) {
                         currentGlassTintAlpha(GlassRadioDefaults.TintAlpha)
                     }
-                    val ringColor = remember(version, dark, scheme) {
-                        currentGlassSurfaceTint(dark, scheme)
+                    val ringColor = remember(version, scheme) {
+                        applyGlassTint(scheme.primaryContainer).copy(alpha = 1f)
                     }
                     val beadColor = remember(version, scheme) {
-                        applyGlassTint(scheme.primary)
+                        applyGlassTint(scheme.primary).copy(alpha = 1f)
                     }
                     val outlineColor = remember(version, scheme, ringColor) {
-                        currentGlassSurfaceContentColor(scheme, ringColor)
+                        if (SolegramGlass.tintColor(null) != 0 && LiquidGlassConfig.glassTintAmount > 0) {
+                            currentGlassSurfaceContentColor(scheme, ringColor)
+                        } else {
+                            scheme.onPrimaryContainer
+                        }
                     }
                     val radioColors = GlassRadioDefaults.colors(
                         ringColor = ringColor,

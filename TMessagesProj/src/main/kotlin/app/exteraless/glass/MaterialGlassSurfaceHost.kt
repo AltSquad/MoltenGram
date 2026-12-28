@@ -59,7 +59,7 @@ import kotlin.math.roundToInt
  */
 object MaterialGlassSurfaceHost {
 
-    private const val CROSS_WINDOW_CAPTURE_TTL_MS = 100L
+    private const val CROSS_WINDOW_CAPTURE_TTL_MS = 32L
     private const val BACKDROP_ELIGIBILITY_TTL_MS = 500L
 
     fun interface AttachListener {
@@ -665,6 +665,7 @@ object MaterialGlassSurfaceHost {
 
         fun invalidateBackdrop() {
             if (disposed) return
+            GlassBackdropCapture.invalidate(guardContainer)
             backdropTick.intValue = if (backdropTick.intValue == Int.MAX_VALUE) 0 else backdropTick.intValue + 1
             composeView?.invalidate()
             guardContainer?.invalidate()
@@ -883,7 +884,9 @@ object MaterialGlassSurfaceHost {
             val tintAlpha = remember(version, tintDefault) {
                 currentGlassTintAlpha(tintDefault)
             }
-            val surfaceTint = currentGlassNeutralSurfaceTint(dark, scheme).copy(alpha = tintAlpha)
+            val surfaceTint = applyGlassTint(
+                if (dark) scheme.surfaceContainerHigh else scheme.primaryContainer,
+            ).copy(alpha = tintAlpha)
             val fallbackColor = Theme.getColor(Theme.key_windowBackgroundWhite)
             val eligibilityCache = remember(backdropRoot) { BackdropEligibilityCache() }
             val canCapture = backdropRoot != null &&
@@ -1050,7 +1053,7 @@ object MaterialGlassSurfaceHost {
                     drawImage(
                         image = img,
                         dstSize = IntSize(widthPx, heightPx),
-                        filterQuality = FilterQuality.Low,
+                        filterQuality = FilterQuality.Medium,
                     )
                 },
         )
@@ -1079,7 +1082,7 @@ object MaterialGlassSurfaceHost {
         ) {
             return null
         }
-        val scale = 0.5f
+        val scale = 0.65f
         val maxDim = 720
         val rawW = (regionWidthPx * scale).roundToInt().coerceAtLeast(1)
         val rawH = (regionHeightPx * scale).roundToInt().coerceAtLeast(1)

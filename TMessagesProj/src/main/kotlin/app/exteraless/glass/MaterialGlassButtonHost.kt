@@ -179,20 +179,22 @@ object MaterialGlassButtonHost {
                     val scheme = MaterialTheme.colorScheme
                     val containerColor = remember(version, dark, scheme, isAccent, isNeutral) {
                         when {
-                            isAccent -> applyGlassTint(scheme.primary)
-                            isNeutral -> currentGlassNeutralSurfaceTint(dark, scheme)
-                            else -> currentGlassSurfaceTint(dark, scheme)
+                            isAccent -> applyGlassTint(scheme.primary).copy(alpha = 1f)
+                            isNeutral -> applyGlassTint(if (dark) scheme.surfaceContainerHigh else scheme.primaryContainer).copy(alpha = 1f)
+                            else -> applyGlassTint(scheme.primaryContainer).copy(alpha = 1f)
                         }
                     }
                     val contentColor = remember(version, dark, scheme, containerColor, tintAlpha, isAccent, isNeutral) {
+                        val hasCustomTint = SolegramGlass.tintColor(null) != 0 && LiquidGlassConfig.glassTintAmount > 0
                         val backdrop = if (dark) Color(0xFF141416) else Color.White
                         val effectiveBg = lerp(backdrop, containerColor, tintAlpha.coerceIn(0f, 1f))
                         when {
-                            isAccent || tintAlpha < 0.50f -> {
+                            hasCustomTint || tintAlpha < 0.50f -> {
                                 if (effectiveBg.luminance() > 0.40f) Color(0xFF141416) else Color.White
                             }
-                            isNeutral -> currentGlassNeutralContentColor(dark, scheme, containerColor)
-                            else -> currentGlassSurfaceContentColor(scheme, containerColor)
+                            isAccent -> scheme.onPrimary
+                            isNeutral -> if (dark) scheme.onSurface else scheme.onPrimaryContainer
+                            else -> scheme.onPrimaryContainer
                         }
                     }
                     val colors = GlassButtonDefaults.colors(

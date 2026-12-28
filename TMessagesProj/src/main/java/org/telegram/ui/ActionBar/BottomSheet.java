@@ -1921,10 +1921,11 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         }
     }
 
-    private static boolean solegramGlass() {
+    private boolean solegramGlass() {
         return (app.exteraless.glass.LiquidGlassConfig.glassOn || app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled())
                 && app.exteraless.glass.LiquidGlassConfig.glassSheets
-                && app.exteraless.glass.SolegramLiveGlass.available();
+                && app.exteraless.glass.SolegramLiveGlass.available()
+                && !(this instanceof app.exteraless.player.PlayerSheet);
     }
 
     private boolean solegramIsDark() {

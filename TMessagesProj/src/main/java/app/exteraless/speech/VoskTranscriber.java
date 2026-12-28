@@ -4,10 +4,6 @@ import android.text.TextUtils;
 
 import org.json.JSONObject;
 import org.telegram.messenger.FileLog;
-import org.vosk.LibVosk;
-import org.vosk.LogLevel;
-import org.vosk.Model;
-import org.vosk.Recognizer;
 
 import java.io.File;
 import java.io.IOException;
@@ -15,6 +11,9 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
+
+import app.exteraless.addons.RuntimeAddonManager;
+import app.exteraless.addons.api.VoskAddonApi;
 
 public final class VoskTranscriber {
 
@@ -24,18 +23,29 @@ public final class VoskTranscriber {
 
     private static final ScheduledThreadPoolExecutor executor = createExecutor();
 
-    private static Model cachedModel;
+    private static Object cachedModel;
+    private static VoskAddonApi cachedApi;
     private static String cachedCode;
-    private static boolean logLevelSet;
     private static int activeCount;
     private static boolean pendingRelease;
     private static ScheduledFuture<?> idleRelease;
 
+    static {
+        RuntimeAddonManager.getInstance().registerPreUnloadCallback(
+                RuntimeAddonManager.ADDON_VOSK,
+                VoskTranscriber::releaseModel
+        );
+    }
+
     private VoskTranscriber() {
     }
 
+    public static boolean isAddonInstalled() {
+        return RuntimeAddonManager.getInstance().isInstalled(RuntimeAddonManager.ADDON_VOSK);
+    }
+
     public static boolean isReady() {
-        return VoskManager.isInstalled(VoskManager.getLanguage());
+        return isAddonInstalled() && VoskManager.isInstalled(VoskManager.getLanguage());
     }
 
     private static ScheduledThreadPoolExecutor createExecutor() {
@@ -71,9 +81,9 @@ public final class VoskTranscriber {
         }
     }
 
-    private static synchronized Model acquireModel(String code) throws IOException {
+    private static synchronized Object acquireModel(String code, VoskAddonApi api) throws IOException {
         cancelIdleRelease();
-        Model model = obtainModel(code);
+        Object model = obtainModel(code, api);
         activeCount++;
         return model;
     }
@@ -103,17 +113,20 @@ public final class VoskTranscriber {
         pendingRelease = false;
         if (cachedModel != null) {
             try {
-                cachedModel.close();
+                if (cachedApi != null) {
+                    cachedApi.closeModel(cachedModel);
+                }
             } catch (Exception e) {
                 FileLog.e(e);
             }
             cachedModel = null;
+            cachedApi = null;
             cachedCode = null;
         }
     }
 
-    private static synchronized Model obtainModel(String code) throws IOException {
-        if (cachedModel != null && code.equals(cachedCode)) {
+    private static synchronized Object obtainModel(String code, VoskAddonApi api) throws IOException {
+        if (cachedModel != null && cachedApi == api && code.equals(cachedCode)) {
             return cachedModel;
         }
         if (activeCount > 0) {
@@ -124,15 +137,8 @@ public final class VoskTranscriber {
         if (dir == null || !dir.exists()) {
             throw new IOException("model not installed");
         }
-        if (!logLevelSet) {
-            logLevelSet = true;
-            try {
-                LibVosk.setLogLevel(LogLevel.WARNINGS);
-            } catch (Throwable e) {
-                FileLog.e(e);
-            }
-        }
-        cachedModel = new Model(dir.getAbsolutePath());
+        cachedModel = api.openModel(dir.getAbsolutePath());
+        cachedApi = api;
         cachedCode = code;
         return cachedModel;
     }
@@ -154,19 +160,31 @@ public final class VoskTranscriber {
         if (TextUtils.isEmpty(path) || !new File(path).exists()) {
             throw new IOException("no audio file");
         }
+        if (!isAddonInstalled()) {
+            throw new IOException("vosk addon not installed");
+        }
+        VoskAddonApi api = RuntimeAddonManager.getInstance().loadVoskApi();
         String code = VoskManager.getLanguage();
-        Model model = acquireModel(code);
+        Object model = acquireModel(code, api);
         StringBuilder text = new StringBuilder();
+        Object recognizer = null;
         try {
-            try (Recognizer recognizer = new Recognizer(model, TARGET_RATE)) {
-                AudioPcmDecoder.decode(path, samples -> {
-                    if (recognizer.acceptWaveForm(samples, samples.length)) {
-                        appendResult(text, recognizer.getResult());
-                    }
-                });
-                appendResult(text, recognizer.getFinalResult());
-            }
+            recognizer = api.createRecognizer(model, TARGET_RATE);
+            final Object rec = recognizer;
+            AudioPcmDecoder.decode(path, samples -> {
+                if (api.acceptWaveForm(rec, samples, samples.length)) {
+                    appendResult(text, api.getResult(rec));
+                }
+            });
+            appendResult(text, api.getFinalResult(rec));
         } finally {
+            if (recognizer != null) {
+                try {
+                    api.closeRecognizer(recognizer);
+                } catch (Throwable t) {
+                    FileLog.e(t);
+                }
+            }
             releaseUse();
         }
         return text.toString().trim();

@@ -182,7 +182,7 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
         listView.applyPaddingToSections = true;
         listView.setSections();
         listView.setClipChildren(true);
-        listView.setClipToPadding(true);
+        listView.setClipToPadding(false);
         listView.setItemAnimator(null);
         listView.setVerticalScrollBarEnabled(false);
         contentColumn.addView(listView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 0, 1f));
@@ -209,16 +209,16 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
                 getString(R.string.SG_GlassClarity),
                 v -> {
                     LiquidGlassConfig.applyGlassClarity(v);
-                    if (blurSlider != null) {
+                    if (blurSlider != null && !blurSlider.isDragging()) {
                         blurSlider.setValue(LiquidGlassConfig.glassBlur, false);
                     }
-                    if (thicknessSlider != null) {
+                    if (thicknessSlider != null && !thicknessSlider.isDragging()) {
                         thicknessSlider.setValue(LiquidGlassConfig.glassThickness, false);
                     }
-                    if (refractionSlider != null) {
+                    if (refractionSlider != null && !refractionSlider.isDragging()) {
                         refractionSlider.setValue(LiquidGlassConfig.glassRefraction, false);
                     }
-                    if (dispersionSlider != null) {
+                    if (dispersionSlider != null && !dispersionSlider.isDragging()) {
                         dispersionSlider.setValue(LiquidGlassConfig.glassDispersion, false);
                     }
                     if (glassPreview != null) {
@@ -352,7 +352,9 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
         }
         final boolean hasTint = LiquidGlassConfig.glassTint != SolegramGlass.TINT_NONE;
         tintAmountSlider.setSliderEnabled(hasTint);
-        tintAmountSlider.setValue(LiquidGlassConfig.glassTintAmount, false);
+        if (!tintAmountSlider.isDragging()) {
+            tintAmountSlider.setValue(LiquidGlassConfig.glassTintAmount, false);
+        }
     }
 
     private void syncControlsFromConfig() {

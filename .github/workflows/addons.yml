@@ -1,0 +1,129 @@
+name: Build Runtime Addons
+
+on:
+  push:
+    paths:
+      - 'TMessagesProj_Modules/addon_api/**'
+      - 'TMessagesProj_Modules/addon_tor/**'
+      - 'TMessagesProj_Modules/addon_vosk/**'
+      - '.github/workflows/addons.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-addons:
+    name: Build & Publish Addon Packs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Set up JDK
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'corretto'
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Set up Android SDK Tools
+        uses: android-actions/setup-android@v4
+        with:
+          packages: "build-tools;36.0.0 ndk;29.0.14206865 platforms;android-36 platforms;android-37.0"
+
+      - name: Configure Android SDK Path
+        run: |
+          echo "sdk.dir=${ANDROID_HOME}" >> local.properties
+
+      - name: Build Tor & Vosk Addons (arm64-v8a & x86_64)
+        run: |
+          mkdir -p addon-release
+          for ABI in arm64-v8a x86_64; do
+            ./gradlew :TMessagesProj_Modules:addon_tor:packageTorAddon -PADDON_ABI="$ABI" --no-daemon
+            cp "TMessagesProj_Modules/addon_tor/build/outputs/addon/moltengram-addon-tor-${ABI}.zip" addon-release/
+            ./gradlew :TMessagesProj_Modules:addon_vosk:packageVoskAddon -PADDON_ABI="$ABI" --no-daemon
+            cp "TMessagesProj_Modules/addon_vosk/build/outputs/addon/moltengram-addon-vosk-${ABI}.zip" addon-release/
+          done
+
+      - name: Generate addons-manifest.json
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          import zipfile
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          tag = "addons-v1"
+          base_url = f"https://github.com/{repo}/releases/download/{tag}"
+
+          manifest = {
+              "schemaVersion": 1,
+              "addons": {}
+          }
+
+          for addon_id in ("tor", "vosk"):
+              packages = {}
+              version = None
+              for abi in ("arm64-v8a", "x86_64"):
+                  filename = f"moltengram-addon-{addon_id}-{abi}.zip"
+                  path = os.path.join("addon-release", filename)
+                  if not os.path.isfile(path):
+                      raise FileNotFoundError(f"Missing addon archive: {path}")
+                  with open(path, "rb") as f:
+                      data = f.read()
+                  sha256 = hashlib.sha256(data).hexdigest()
+                  size = len(data)
+                  with zipfile.ZipFile(path, "r") as zf:
+                      inner = json.loads(zf.read("manifest.json").decode("utf-8"))
+                      version = inner["version"]
+                  packages[abi] = {
+                      "url": f"{base_url}/{filename}",
+                      "sha256": sha256,
+                      "size": size
+                  }
+              manifest["addons"][addon_id] = {
+                  "version": version,
+                  "packages": packages
+              }
+
+          out_path = os.path.join("addon-release", "addons-manifest.json")
+          with open(out_path, "w", encoding="utf-8") as f:
+              json.dump(manifest, f, indent=2)
+
+          # Sanity check: ensure no .apk files exist in release dir (OTA updaters ignore addons-v1)
+          for entry in os.listdir("addon-release"):
+              if entry.endswith(".apk"):
+                  raise RuntimeError(f"Unexpected APK in addon-release: {entry}")
+          print(json.dumps(manifest, indent=2))
+          PY
+
+      - name: Upload Addon Pack Artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: runtime-addons
+          path: addon-release/*
+
+      - name: Publish to addons-v1 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: addons-v1
+          name: MoltenGram Runtime Addons (v1)
+          prerelease: false
+          make_latest: false
+          body: |
+            Optional runtime addon packs for MoltenGram (`tor` and `vosk`) for `arm64-v8a` and `x86_64`.
+            These archives are downloaded on demand inside MoltenGram settings with SHA-256 verification.
+            No APK files are published under this tag.
+          files: |
+            addon-release/*.zip
+            addon-release/addons-manifest.json

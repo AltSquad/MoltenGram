@@ -274,12 +274,8 @@
     public void clearAuxEffectInfo();
 }
 
--keep class org.vosk.** { *; }
--keep class com.sun.jna.** { *; }
--keep class * implements com.sun.jna.Library { *; }
--keep class * extends com.sun.jna.Structure { *; }
--dontwarn java.awt.**
--dontwarn com.sun.jna.**
+-keep class app.exteraless.addons.api.** { *; }
+-keep class app.exteraless.addons.RuntimeAddonManager { *; }
 
 # ONNX Runtime (MobileCLIP-S0 multimodal semantic search)
 

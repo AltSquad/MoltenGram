@@ -1,0 +1,10 @@
+-keep class app.exteraless.addons.tor.** { *; }
+-keep class org.torproject.jni.** { *; }
+-keep class net.freehaven.tor.** { *; }
+-keep class IPtProxy.** { *; }
+-keep class go.** { *; }
+-keep class androidx.localbroadcastmanager.** { *; }
+-dontwarn app.exteraless.addons.api.**
+-dontwarn org.torproject.jni.**
+-dontwarn IPtProxy.**
+-dontwarn go.**

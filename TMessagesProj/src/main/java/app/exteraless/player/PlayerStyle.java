@@ -159,7 +159,7 @@ public final class PlayerStyle {
     }
 
     public static boolean wavy() {
-        return item(AppearanceConfig.playerWavy).Bool();
+        return item(AppearanceConfig.playerSeekbarStyle).Int() != 1 && item(AppearanceConfig.playerWavy).Bool();
     }
 
     public static int waveAmplitude() {
@@ -319,6 +319,7 @@ public final class PlayerStyle {
         ConfigItem[] items = {
                 AppearanceConfig.playerBackgroundStyle,
                 AppearanceConfig.playerColorStyle,
+                AppearanceConfig.playerPaletteStyle,
                 AppearanceConfig.playerCoverShape,
                 AppearanceConfig.playerSwipeTrack,
                 AppearanceConfig.playerCropCover,
@@ -340,6 +341,16 @@ public final class PlayerStyle {
                 AppearanceConfig.playerControlsSize,
                 AppearanceConfig.playerActionsStyle,
                 AppearanceConfig.playerActionButtons,
+                AppearanceConfig.playerMiniCover,
+                AppearanceConfig.playerMiniShape,
+                AppearanceConfig.playerMiniProgress,
+                AppearanceConfig.playerMiniColors,
+                AppearanceConfig.playerMiniCompact,
+                AppearanceConfig.playerMiniArtist,
+                AppearanceConfig.playerMiniPrevious,
+                AppearanceConfig.playerMiniNext,
+                AppearanceConfig.playerMiniClose,
+                AppearanceConfig.playerMiniTop,
                 AppearanceConfig.playerMiniWavy,
                 AppearanceConfig.playerMiniCoverShape
         };

@@ -25,7 +25,12 @@ public class ControlsRow extends ViewGroup implements MorphButton.PressListener 
     private boolean modesVisible = true;
     private long lastFrame;
     private boolean ticking;
+    private Runnable glassSyncCallback;
     private final Runnable tick = this::tick;
+
+    public void setGlassSyncCallback(Runnable callback) {
+        glassSyncCallback = callback;
+    }
 
     public ControlsRow(Context context) {
         super(context);
@@ -154,6 +159,9 @@ public class ControlsRow extends ViewGroup implements MorphButton.PressListener 
             layoutButtons(getWidth(), getHeight());
         } else {
             requestLayout();
+        }
+        if (glassSyncCallback != null) {
+            glassSyncCallback.run();
         }
         if (animating) {
             postOnAnimation(tick);

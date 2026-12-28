@@ -59,6 +59,7 @@ object MaterialGlassSnackbarHost {
 
         fun invalidateBackdrop() {
             if (detached || !view.isAttachedToWindow) return
+            GlassBackdropCapture.invalidate(composeView)
             backdropTick.intValue = if (backdropTick.intValue == Int.MAX_VALUE) 0 else backdropTick.intValue + 1
             composeView.invalidate()
             view.invalidate()
@@ -161,7 +162,7 @@ object MaterialGlassSnackbarHost {
                         hostView = composeView,
                         backdropRoot = backdropRoot,
                         modifier = backdropModifier,
-                        fallbackColor = android.graphics.Color.TRANSPARENT,
+                        fallbackColorProvider = { Theme.getColor(Theme.key_windowBackgroundWhite) },
                     )
                     Box(
                         modifier = Modifier

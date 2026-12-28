@@ -238,17 +238,25 @@ object MaterialGlassSwitchHost {
                     val tintAlpha = remember(version) {
                         currentGlassTintAlpha(GlassSwitchDefaults.TintAlpha)
                     }
-                    val trackOff = remember(version, dark, scheme) {
-                        currentGlassSurfaceTint(dark, scheme)
+                    val trackOff = remember(version, scheme) {
+                        applyGlassTint(scheme.primaryContainer).copy(alpha = 1f)
                     }
                     val trackOn = remember(version, scheme) {
-                        applyGlassTint(scheme.primary)
+                        applyGlassTint(scheme.primary).copy(alpha = 1f)
                     }
                     val thumbOffContent = remember(version, scheme, trackOn) {
-                        currentGlassSurfaceContentColor(scheme, trackOn)
+                        if (SolegramGlass.tintColor(null) != 0 && LiquidGlassConfig.glassTintAmount > 0) {
+                            currentGlassSurfaceContentColor(scheme, trackOn)
+                        } else {
+                            scheme.onPrimary
+                        }
                     }
                     val thumbOnContent = remember(version, scheme, trackOff) {
-                        currentGlassSurfaceContentColor(scheme, trackOff)
+                        if (SolegramGlass.tintColor(null) != 0 && LiquidGlassConfig.glassTintAmount > 0) {
+                            currentGlassSurfaceContentColor(scheme, trackOff)
+                        } else {
+                            scheme.onPrimaryContainer
+                        }
                     }
                     val switchColors = GlassSwitchDefaults.colors(
                         trackColor = trackOff,

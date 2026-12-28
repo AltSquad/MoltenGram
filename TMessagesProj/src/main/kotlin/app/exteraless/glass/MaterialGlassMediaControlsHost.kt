@@ -11,18 +11,21 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,34 +42,24 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.PlaylistAdd
-import androidx.compose.material.icons.filled.QueueMusic
-import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.RepeatOne
-import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -86,24 +79,31 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
-import dev.supergooey.materialglass.components.GlassButtonGroup
-import dev.supergooey.materialglass.components.GlassButtonGroupColors
 import dev.supergooey.materialglass.components.GlassButtonSize
 import dev.supergooey.materialglass.components.GlassIconButton
 import dev.supergooey.materialglass.components.GlassMediaControls
 import dev.supergooey.materialglass.components.GlassMediaControlsDefaults
+import dev.supergooey.materialglass.components.GlassSplitButtonDefaults
+import dev.supergooey.materialglass.components.PressShape
+import dev.supergooey.materialglass.components.PressSpring
 import dev.supergooey.materialglass.glass.GlassAppearance
 import dev.supergooey.materialglass.glass.GlassCorners
+import dev.supergooey.materialglass.glass.GlassGroup
 import dev.supergooey.materialglass.glass.GlassScope
 import dev.supergooey.materialglass.glass.InlineGlass
+import dev.supergooey.materialglass.motion.GlassMotion
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.ui.ActionBar.Theme
 import kotlin.math.PI
@@ -113,16 +113,34 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
+ * Immutable palette snapshot passed from Java player views (`PlayerSheet` / `PlayerMiniView`)
+ * so MaterialGlass controls honor `playerColorStyle`, `playerPaletteStyle`, and the actual
+ * backdrop darkness without hardcoding dark/white assumptions.
+ */
+@Immutable
+data class PlayerGlassPalette(
+    @JvmField val primary: Int,
+    @JvmField val onPrimary: Int,
+    @JvmField val primaryContainer: Int,
+    @JvmField val onPrimaryContainer: Int,
+    @JvmField val secondaryContainer: Int,
+    @JvmField val surfaceContainerHigh: Int,
+    @JvmField val onSurface: Int,
+    @JvmField val isBackdropDark: Boolean,
+)
+
+/**
  * Live Compose `:materialglass` media controls built exclusively with real [GlassScope] +
  * offscreen cropped [GlassCapturedBackdrop] capture (zero flat fake glass drawables):
  * - [createTransportController] / [createSkipTransportController] host [GlassMediaControls]
  *   for `AudioPlayerAlert`.
  * - [createArtworkTransportController] hosts optical-glass [GlassMediaControls] plus optional
- *   shuffle/repeat [GlassIconButton]s over `PlayerSheet`'s `artworkBackdropView`.
+ *   shuffle/repeat [GlassIconButton]s over `PlayerSheet`'s unified `playerBackdropView`.
  * - [createIconButtonController] hosts top-bar `collapse`/`more` and `like` [GlassIconButton]s.
- * - [createActionGroupController] hosts the bottom action island / [GlassButtonGroup].
+ * - [createActionGroupController] hosts the bottom action island / connected button group with
+ *   full long-press support in both styles.
  * - [createMiniPillBackdrop] and [createMiniButtons] host `PlayerMiniView`'s full-card glass pill
- *   and compact controls honoring `PlayerStyle.mini*`.
+ *   and compact controls honoring `PlayerStyle.mini*` without double refraction.
  */
 object MaterialGlassMediaControlsHost {
 
@@ -134,17 +152,29 @@ object MaterialGlassMediaControlsHost {
         state.intValue = if (state.intValue == Int.MAX_VALUE) 0 else state.intValue + 1
     }
 
-    private fun resolveArtworkAccent(accentArgb: Int, schemePrimary: Color): Color =
-        if (accentArgb != 0) Color(accentArgb or 0xFF000000.toInt()) else schemePrimary
+    private fun opaque(argb: Int): Color = Color(argb or 0xFF000000.toInt())
+
+    private fun resolveAccent(
+        accentArgb: Int,
+        palette: PlayerGlassPalette?,
+        schemePrimary: Color,
+    ): Color = when {
+        accentArgb != 0 -> opaque(accentArgb)
+        palette != null -> opaque(palette.primary)
+        else -> schemePrimary
+    }
 
     /**
-     * Optical tint opacity tuned for controls layered directly over full-bleed album art:
-     * Clear (0) stays translucent so cover art refracts cleanly (~0.22–0.32 effective alpha at
-     * default/low clarity), while Tinted (100) rises to a rich frosted tint (~0.55–0.70).
+     * Single linear tint opacity curve derived from Glass clarity (0..100). Passed directly as
+     * `tintAlpha` to glass components whose `withTint` multiplies `color.alpha * tintAlpha` once.
      */
-    private fun currentArtworkTintAlpha(): Float {
+    private fun currentPlayerTintAlpha(isBackdropDark: Boolean): Float {
         val t = LiquidGlassConfig.glassClarity.coerceIn(0, 100) / 100f
-        return (0.22f + t * 0.46f).coerceIn(0.22f, 0.68f)
+        return if (isBackdropDark) {
+            (0.24f + t * 0.48f).coerceIn(0.22f, 0.74f)
+        } else {
+            (0.28f + t * 0.46f).coerceIn(0.26f, 0.76f)
+        }
     }
 
     /**
@@ -153,14 +183,10 @@ object MaterialGlassMediaControlsHost {
      */
     private fun currentMiniGlassTintAlpha(): Float {
         val t = LiquidGlassConfig.glassClarity.coerceIn(0, 100) / 100f
-        return (0.24f + t * 0.44f).coerceIn(0.22f, 0.68f)
+        return (0.24f + t * 0.46f).coerceIn(0.22f, 0.72f)
     }
 
-    /**
-     * Keeps a crisp specular bevel edge over busy artwork/backdrops without overriding an explicit
-     * zero rim preference from Glass settings.
-     */
-    private fun currentOpticalGlassAppearance(height: androidx.compose.ui.unit.Dp): GlassAppearance {
+    private fun currentOpticalGlassAppearance(height: Dp): GlassAppearance {
         val base = currentGlassAppearance(height)
         if (LiquidGlassConfig.materialGlassRim <= 0) {
             return base
@@ -172,22 +198,24 @@ object MaterialGlassMediaControlsHost {
         )
     }
 
-    private fun resolveOnArtworkAccent(
-        accent: Color,
+    private fun resolveContentOnGlass(
+        container: Color,
         effectiveAlpha: Float,
-        onArtwork: Boolean,
+        isBackdropDark: Boolean,
+        preferredContent: Color? = null,
     ): Color {
-        if (onArtwork && effectiveAlpha < 0.50f) {
-            return Color.White
+        if (effectiveAlpha < 0.46f) {
+            return if (isBackdropDark) Color.White else Color(0xFF14161A)
         }
-        return if (accent.luminance() > 0.55f) Color(0xFF101218) else Color.White
+        if (preferredContent != null) {
+            val lumDiff = abs(container.luminance() - preferredContent.luminance())
+            if (lumDiff > 0.35f) {
+                return preferredContent
+            }
+        }
+        return if (container.luminance() > 0.52f) Color(0xFF14161A) else Color.White
     }
 
-    /**
-     * [GlassGuardFrameLayout] variant that supports native long-press callback without consuming
-     * `ACTION_DOWN` or breaking Compose [GlassIconButton] press squish, while preserving the
-     * left-edge 40dp swipe-back guard.
-     */
     private class LongPressGlassGuardFrameLayout(
         context: Context,
         private val onLongClick: (() -> Unit)?,
@@ -272,6 +300,7 @@ object MaterialGlassMediaControlsHost {
         private val shuffleReversedState: MutableState<Boolean>,
         private val repeatModeState: MutableIntState,
         private val accentColorState: MutableIntState,
+        private val paletteState: MutableState<PlayerGlassPalette?>,
     ) {
         fun updatePlaying(isPlaying: Boolean) {
             if (playing.value != isPlaying) {
@@ -302,6 +331,12 @@ object MaterialGlassMediaControlsHost {
             if (accentColorState.intValue != accentArgb) accentColorState.intValue = accentArgb
         }
 
+        fun updatePalette(palette: PlayerGlassPalette?) {
+            if (paletteState.value != palette) {
+                paletteState.value = palette
+            }
+        }
+
         fun setBackdropRoot(root: View?) {
             if (backdropRootState.value !== root) {
                 backdropRootState.value = root
@@ -311,6 +346,7 @@ object MaterialGlassMediaControlsHost {
 
         fun invalidateBackdrop() {
             if (!view.isAttachedToWindow) return
+            GlassBackdropCapture.invalidate(composeView)
             bumpTick(backdropTick)
             composeView.invalidate()
             view.invalidate()
@@ -322,6 +358,7 @@ object MaterialGlassMediaControlsHost {
         private val composeView: ComposeView,
         private val activeState: MutableState<Boolean>,
         private val accentColorState: MutableIntState,
+        private val paletteState: MutableState<PlayerGlassPalette?>,
         private val backdropTick: MutableIntState,
         private val backdropRootState: MutableState<View?>,
     ) {
@@ -337,6 +374,12 @@ object MaterialGlassMediaControlsHost {
             }
         }
 
+        fun setPalette(palette: PlayerGlassPalette?) {
+            if (paletteState.value != palette) {
+                paletteState.value = palette
+            }
+        }
+
         fun setBackdropRoot(root: View?) {
             if (backdropRootState.value !== root) {
                 backdropRootState.value = root
@@ -346,6 +389,7 @@ object MaterialGlassMediaControlsHost {
 
         fun invalidateBackdrop() {
             if (!view.isAttachedToWindow) return
+            GlassBackdropCapture.invalidate(composeView)
             bumpTick(backdropTick)
             composeView.invalidate()
             view.invalidate()
@@ -362,6 +406,7 @@ object MaterialGlassMediaControlsHost {
         private val sleepActiveState: MutableState<Boolean>,
         private val likeActiveState: MutableState<Boolean>,
         private val accentColorState: MutableIntState,
+        private val paletteState: MutableState<PlayerGlassPalette?>,
         private val backdropTick: MutableIntState,
         private val backdropRootState: MutableState<View?>,
     ) {
@@ -386,6 +431,12 @@ object MaterialGlassMediaControlsHost {
             if (accentColorState.intValue != accentArgb) accentColorState.intValue = accentArgb
         }
 
+        fun setPalette(palette: PlayerGlassPalette?) {
+            if (paletteState.value != palette) {
+                paletteState.value = palette
+            }
+        }
+
         fun setBackdropRoot(root: View?) {
             if (backdropRootState.value !== root) {
                 backdropRootState.value = root
@@ -395,6 +446,7 @@ object MaterialGlassMediaControlsHost {
 
         fun invalidateBackdrop() {
             if (!view.isAttachedToWindow) return
+            GlassBackdropCapture.invalidate(composeView)
             bumpTick(backdropTick)
             composeView.invalidate()
             view.invalidate()
@@ -408,6 +460,7 @@ object MaterialGlassMediaControlsHost {
         private val backdropTick: MutableIntState,
         private val cornerRadiusDpState: MutableFloatState,
         private val morphProgressState: MutableFloatState,
+        private val paletteState: MutableState<PlayerGlassPalette?>,
     ) {
         fun setBackdropRoot(root: View?) {
             if (backdropRootState.value !== root) {
@@ -430,8 +483,16 @@ object MaterialGlassMediaControlsHost {
             }
         }
 
+        fun setPalette(palette: PlayerGlassPalette?) {
+            if (paletteState.value != palette) {
+                paletteState.value = palette
+                invalidateBackdrop()
+            }
+        }
+
         fun invalidateBackdrop() {
             if (!view.isAttachedToWindow) return
+            GlassBackdropCapture.invalidate(composeView)
             bumpTick(backdropTick)
             composeView.invalidate()
             view.invalidate()
@@ -452,6 +513,7 @@ object MaterialGlassMediaControlsHost {
         private val wavyState: MutableState<Boolean>,
         private val compactState: MutableState<Boolean>,
         private val accentColorState: MutableIntState,
+        private val paletteState: MutableState<PlayerGlassPalette?>,
     ) {
         fun updatePlaying(isPlaying: Boolean) {
             if (playing.value != isPlaying) {
@@ -484,6 +546,12 @@ object MaterialGlassMediaControlsHost {
             if (accentColorState.intValue != accentArgb) accentColorState.intValue = accentArgb
         }
 
+        fun setPalette(palette: PlayerGlassPalette?) {
+            if (paletteState.value != palette) {
+                paletteState.value = palette
+            }
+        }
+
         fun setBackdropRoot(root: View?) {
             if (backdropRootState.value !== root) {
                 backdropRootState.value = root
@@ -493,6 +561,7 @@ object MaterialGlassMediaControlsHost {
 
         fun invalidateBackdrop() {
             if (!view.isAttachedToWindow) return
+            GlassBackdropCapture.invalidate(composeView)
             bumpTick(backdropTick)
             composeView.invalidate()
             view.invalidate()
@@ -511,6 +580,13 @@ object MaterialGlassMediaControlsHost {
         fun onAction(actionId: String)
     }
 
+    private fun GlassCorners.lerpCornersTo(target: GlassCorners, fraction: Float): GlassCorners = GlassCorners(
+        topStart = lerp(topStart, target.topStart, fraction),
+        topEnd = lerp(topEnd, target.topEnd, fraction),
+        bottomEnd = lerp(bottomEnd, target.bottomEnd, fraction),
+        bottomStart = lerp(bottomStart, target.bottomStart, fraction),
+    )
+
     @JvmStatic
     fun createTransportController(
         parent: ViewGroup,
@@ -521,7 +597,6 @@ object MaterialGlassMediaControlsHost {
     ): TransportController? = buildTransportController(
         parent = parent,
         backdropRoot = backdropRoot,
-        onArtwork = false,
         useSkipIcons = false,
         alwaysShowSides = false,
         onPlayingChange = onPlayingChange,
@@ -529,6 +604,7 @@ object MaterialGlassMediaControlsHost {
         onForward = onForward,
         onShuffleToggle = null,
         onRepeatToggle = null,
+        initialPalette = null,
     )
 
     @JvmStatic
@@ -541,7 +617,6 @@ object MaterialGlassMediaControlsHost {
     ): TransportController? = buildTransportController(
         parent = parent,
         backdropRoot = backdropRoot,
-        onArtwork = false,
         useSkipIcons = true,
         alwaysShowSides = true,
         onPlayingChange = onPlayingChange,
@@ -549,6 +624,7 @@ object MaterialGlassMediaControlsHost {
         onForward = onNext,
         onShuffleToggle = null,
         onRepeatToggle = null,
+        initialPalette = null,
     )
 
     @JvmStatic
@@ -561,10 +637,10 @@ object MaterialGlassMediaControlsHost {
         onNext: TransportAction,
         onShuffleToggle: TransportAction? = null,
         onRepeatToggle: TransportAction? = null,
+        initialPalette: PlayerGlassPalette? = null,
     ): TransportController? = buildTransportController(
         parent = parent,
         backdropRoot = backdropRoot,
-        onArtwork = true,
         useSkipIcons = true,
         alwaysShowSides = true,
         onPlayingChange = onPlayingChange,
@@ -572,12 +648,12 @@ object MaterialGlassMediaControlsHost {
         onForward = onNext,
         onShuffleToggle = onShuffleToggle,
         onRepeatToggle = onRepeatToggle,
+        initialPalette = initialPalette,
     )
 
     private fun buildTransportController(
         parent: ViewGroup,
         backdropRoot: View?,
-        onArtwork: Boolean,
         useSkipIcons: Boolean,
         alwaysShowSides: Boolean,
         onPlayingChange: PlayingToggle,
@@ -585,6 +661,7 @@ object MaterialGlassMediaControlsHost {
         onForward: TransportAction,
         onShuffleToggle: TransportAction?,
         onRepeatToggle: TransportAction?,
+        initialPalette: PlayerGlassPalette?,
     ): TransportController? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || !ensureComposeOwners(parent)) {
             return null
@@ -598,6 +675,7 @@ object MaterialGlassMediaControlsHost {
         val shuffleReversedState = mutableStateOf(false)
         val repeatModeState = mutableIntStateOf(0)
         val accentColorState = mutableIntStateOf(0)
+        val paletteState = mutableStateOf(initialPalette)
 
         val wrapper = GlassGuardFrameLayout(parent.context).apply {
             clipChildren = false
@@ -616,50 +694,46 @@ object MaterialGlassMediaControlsHost {
             setContent {
                 val version = rememberGlassConfigVersion()
                 MoltenMaterialGlassTheme(version = version) {
-                    val dark = Theme.isCurrentThemeDark()
+                    val palette = paletteState.value
+                    val isDark = palette?.isBackdropDark ?: Theme.isCurrentThemeDark()
                     val scheme = MaterialTheme.colorScheme
                     val safeScale = scaleState.floatValue.coerceIn(0.6f, 1.4f)
-                    val appearance = remember(version, safeScale, onArtwork) {
+                    val appearance = remember(version, safeScale) {
                         val targetH = GlassMediaControlsDefaults.Height * safeScale
-                        if (onArtwork) currentOpticalGlassAppearance(targetH) else currentGlassAppearance(targetH)
+                        currentOpticalGlassAppearance(targetH)
                     }
-                    val modeAppearance = remember(version, onArtwork) {
-                        if (onArtwork) currentOpticalGlassAppearance(GlassButtonSize.Small.height) else currentGlassAppearance(GlassButtonSize.Small.height)
+                    val modeAppearance = remember(version) {
+                        currentOpticalGlassAppearance(GlassButtonSize.Small.height)
                     }
-                    val tintAlpha = remember(version, onArtwork) {
-                        if (onArtwork) currentArtworkTintAlpha() else currentGlassTintAlpha(0.75f)
+                    val tintAlpha = remember(version, isDark) {
+                        currentPlayerTintAlpha(isDark)
                     }
-                    val accent = resolveArtworkAccent(accentColorState.intValue, scheme.primary)
-                    val playingContainer = if (onArtwork) {
-                        lerp(accent, Color.White, 0.12f).copy(alpha = 0.92f)
-                    } else {
-                        accent
-                    }
-                    val onAccent = resolveOnArtworkAccent(
-                        accent = playingContainer,
-                        effectiveAlpha = playingContainer.alpha * tintAlpha,
-                        onArtwork = onArtwork,
+                    val accent = resolveAccent(accentColorState.intValue, palette, scheme.primary)
+                    val onAccentPref = palette?.let { opaque(it.onPrimary) } ?: scheme.onPrimary
+                    val playingContainer = accent
+                    val onAccent = resolveContentOnGlass(
+                        container = playingContainer,
+                        effectiveAlpha = tintAlpha,
+                        isBackdropDark = isDark,
+                        preferredContent = onAccentPref,
                     )
-                    val sideContainer = if (onArtwork) {
-                        lerp(scheme.surfaceContainerHigh, Color.White, 0.14f).copy(alpha = 0.78f)
-                    } else {
-                        currentGlassNeutralSurfaceTint(dark, scheme)
-                    }
-                    val pausedContainer = if (onArtwork) {
-                        lerp(scheme.surfaceContainerHighest, accent, 0.22f).copy(alpha = 0.84f)
-                    } else {
-                        sideContainer
-                    }
-                    val sideContent = if (onArtwork) {
-                        resolveOnArtworkAccent(sideContainer, sideContainer.alpha * tintAlpha, true)
-                    } else {
-                        currentGlassNeutralContentColor(dark, scheme, sideContainer)
-                    }
-                    val pausedContent = if (onArtwork) {
-                        resolveOnArtworkAccent(pausedContainer, pausedContainer.alpha * tintAlpha, true)
-                    } else {
-                        sideContent
-                    }
+                    val sideContainer = palette?.let { opaque(it.primaryContainer) }
+                        ?: currentGlassNeutralSurfaceTint(isDark, scheme)
+                    val sideContentPref = palette?.let { opaque(it.onPrimaryContainer) }
+                        ?: currentGlassNeutralContentColor(isDark, scheme, sideContainer)
+                    val sideContent = resolveContentOnGlass(
+                        container = sideContainer,
+                        effectiveAlpha = tintAlpha,
+                        isBackdropDark = isDark,
+                        preferredContent = sideContentPref,
+                    )
+                    val pausedContainer = palette?.let { opaque(it.primaryContainer) } ?: sideContainer
+                    val pausedContent = resolveContentOnGlass(
+                        container = pausedContainer,
+                        effectiveAlpha = tintAlpha,
+                        isBackdropDark = isDark,
+                        preferredContent = sideContentPref,
+                    )
                     val colors = GlassMediaControlsDefaults.colors(
                         sideContainerColor = sideContainer,
                         sideContentColor = sideContent,
@@ -668,8 +742,8 @@ object MaterialGlassMediaControlsHost {
                         playingContainerColor = playingContainer,
                         playingContentColor = onAccent,
                     )
-                    val replayVec = if (useSkipIcons) Icons.Filled.SkipPrevious else Icons.Filled.Replay10
-                    val forwardVec = if (useSkipIcons) Icons.Filled.SkipNext else Icons.Filled.Forward10
+                    val replayVec = if (useSkipIcons) MaterialGlassIcons.SkipPrevious else MaterialGlassIcons.Replay10
+                    val forwardVec = if (useSkipIcons) MaterialGlassIcons.SkipNext else MaterialGlassIcons.Forward10
                     val replayDesc = if (useSkipIcons) "Previous" else "Replay 10 seconds"
                     val forwardDesc = if (useSkipIcons) "Next" else "Forward 10 seconds"
                     val backdropModifier = remember(backdropTick) {
@@ -678,9 +752,9 @@ object MaterialGlassMediaControlsHost {
                             backdropTick.intValue
                         }
                     }
-                    val backdropFallback = remember(onArtwork) {
+                    val backdropFallback = remember(palette, isDark) {
                         {
-                            if (onArtwork) 0xFF101218.toInt() else Theme.getColor(Theme.key_player_background)
+                            palette?.surfaceContainerHigh ?: Theme.getColor(Theme.key_player_background)
                         }
                     }
 
@@ -703,12 +777,28 @@ object MaterialGlassMediaControlsHost {
                             if (showModesState.value && onShuffleToggle != null && onRepeatToggle != null) {
                                 val shuffleOn = shuffleActiveState.value || shuffleReversedState.value
                                 val repeatMode = repeatModeState.intValue
-                                val repeatOn = repeatMode == 1 || repeatMode == 2
-                                            val activeContainer = accent.copy(alpha = 0.90f)
-                                val activeContent = resolveOnArtworkAccent(
-                                    accent = activeContainer,
-                                    effectiveAlpha = activeContainer.alpha * tintAlpha,
-                                    onArtwork = onArtwork,
+                                val repeatOn = repeatMode in 1..3
+                                val modeNeutral = palette?.let { opaque(it.surfaceContainerHigh) }
+                                    ?: currentGlassNeutralSurfaceTint(isDark, scheme)
+                                val modeNeutralContent = resolveContentOnGlass(
+                                    container = modeNeutral,
+                                    effectiveAlpha = tintAlpha,
+                                    isBackdropDark = isDark,
+                                    preferredContent = palette?.let { opaque(it.onSurface) } ?: scheme.onSurface,
+                                )
+                                val activeContainer = palette?.let { opaque(it.secondaryContainer) } ?: accent
+                                val activeContent = resolveContentOnGlass(
+                                    container = activeContainer,
+                                    effectiveAlpha = tintAlpha,
+                                    isBackdropDark = isDark,
+                                    preferredContent = palette?.let { opaque(it.onPrimaryContainer) } ?: onAccentPref,
+                                )
+                                val badgeBg = accent
+                                val badgeFg = resolveContentOnGlass(
+                                    container = badgeBg,
+                                    effectiveAlpha = 1f,
+                                    isBackdropDark = isDark,
+                                    preferredContent = onAccentPref,
                                 )
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
@@ -717,13 +807,13 @@ object MaterialGlassMediaControlsHost {
                                     GlassIconButton(
                                         onClick = { onShuffleToggle.run() },
                                         size = GlassButtonSize.Small,
-                                        containerColor = if (shuffleOn) activeContainer else sideContainer,
-                                        contentColor = if (shuffleOn) activeContent else sideContent,
+                                        containerColor = if (shuffleOn) activeContainer else modeNeutral,
+                                        contentColor = if (shuffleOn) activeContent else modeNeutralContent,
                                         tintAlpha = tintAlpha,
                                         appearance = modeAppearance,
                                     ) {
                                         Icon(
-                                            imageVector = if (shuffleReversedState.value) Icons.Filled.SwapHoriz else Icons.Filled.Shuffle,
+                                            imageVector = if (shuffleReversedState.value) MaterialGlassIcons.SwapHoriz else MaterialGlassIcons.Shuffle,
                                             contentDescription = "Shuffle",
                                             modifier = Modifier.size(20.dp),
                                         )
@@ -732,33 +822,35 @@ object MaterialGlassMediaControlsHost {
                                         GlassIconButton(
                                             onClick = { onRepeatToggle.run() },
                                             size = GlassButtonSize.Small,
-                                            containerColor = if (repeatOn) activeContainer else sideContainer,
-                                            contentColor = if (repeatOn) activeContent else sideContent,
+                                            containerColor = if (repeatOn) activeContainer else modeNeutral,
+                                            contentColor = if (repeatOn) activeContent else modeNeutralContent,
                                             tintAlpha = tintAlpha,
                                             appearance = modeAppearance,
                                         ) {
                                             Icon(
-                                                imageVector = if (repeatMode == 2) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
+                                                imageVector = if (repeatMode == 2) MaterialGlassIcons.RepeatOne else MaterialGlassIcons.Repeat,
                                                 contentDescription = "Repeat",
                                                 modifier = Modifier.size(20.dp),
                                             )
                                         }
-                                        if (repeatMode == 2) {
+                                        if (repeatMode == 2 || repeatMode == 3) {
                                             Box(
                                                 modifier = Modifier
                                                     .align(Alignment.TopEnd)
                                                     .offset(x = 2.dp, y = (-2).dp)
-                                                    .size(14.dp)
-                                                    .background(Color.White, CircleShape),
+                                                    .size(if (repeatMode == 2) 14.dp else 10.dp)
+                                                    .background(badgeBg, CircleShape),
                                                 contentAlignment = Alignment.Center,
                                             ) {
-                                                Text(
-                                                    text = "1",
-                                                    fontSize = 9.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = Color(0xFF101218),
-                                                    lineHeight = 9.sp,
-                                                )
+                                                if (repeatMode == 2) {
+                                                    Text(
+                                                        text = "1",
+                                                        fontSize = 9.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = badgeFg,
+                                                        lineHeight = 9.sp,
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -807,6 +899,7 @@ object MaterialGlassMediaControlsHost {
             shuffleReversedState = shuffleReversedState,
             repeatModeState = repeatModeState,
             accentColorState = accentColorState,
+            paletteState = paletteState,
         )
     }
 
@@ -818,12 +911,14 @@ object MaterialGlassMediaControlsHost {
         iconType: Int,
         onClick: TransportAction,
         onLongClick: TransportAction? = null,
+        initialPalette: PlayerGlassPalette? = null,
     ): IconButtonController? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || !ensureComposeOwners(parent)) {
             return null
         }
         val activeState = mutableStateOf(false)
         val accentColorState = mutableIntStateOf(0)
+        val paletteState = mutableStateOf(initialPalette)
         val backdropTick = mutableIntStateOf(0)
         val backdropRootState = mutableStateOf<View?>(backdropRoot)
 
@@ -847,25 +942,34 @@ object MaterialGlassMediaControlsHost {
             setContent {
                 val version = rememberGlassConfigVersion()
                 MoltenMaterialGlassTheme(version = version) {
+                    val palette = paletteState.value
+                    val isDark = palette?.isBackdropDark ?: Theme.isCurrentThemeDark()
                     val scheme = MaterialTheme.colorScheme
                     val appearance = remember(version) {
                         currentOpticalGlassAppearance(GlassButtonSize.Small.height)
                     }
-                    val tintAlpha = remember(version) {
-                        currentArtworkTintAlpha()
+                    val tintAlpha = remember(version, isDark) {
+                        currentPlayerTintAlpha(isDark)
                     }
                     val active = activeState.value
-                    val accent = resolveArtworkAccent(accentColorState.intValue, scheme.primary)
+                    val accent = resolveAccent(accentColorState.intValue, palette, scheme.primary)
                     val containerColor = if (active && iconType == ICON_LIKE) {
-                        lerp(accent, Color.White, 0.12f).copy(alpha = 0.90f)
+                        accent
                     } else {
-                        lerp(scheme.surfaceContainerHigh, Color.White, 0.14f).copy(alpha = 0.76f)
+                        palette?.let { opaque(it.surfaceContainerHigh) }
+                            ?: currentGlassNeutralSurfaceTint(isDark, scheme)
                     }
-                    val contentColor = if (active && iconType == ICON_LIKE) {
-                        resolveOnArtworkAccent(accent, containerColor.alpha * tintAlpha, true)
+                    val preferredContent = if (active && iconType == ICON_LIKE) {
+                        palette?.let { opaque(it.onPrimary) } ?: scheme.onPrimary
                     } else {
-                        resolveOnArtworkAccent(containerColor, containerColor.alpha * tintAlpha, true)
+                        palette?.let { opaque(it.onSurface) } ?: scheme.onSurface
                     }
+                    val contentColor = resolveContentOnGlass(
+                        container = containerColor,
+                        effectiveAlpha = tintAlpha,
+                        isBackdropDark = isDark,
+                        preferredContent = preferredContent,
+                    )
                     val icon = when (iconType) {
                         ICON_COLLAPSE -> Icons.Filled.KeyboardArrowDown
                         ICON_MORE -> Icons.Filled.MoreVert
@@ -882,6 +986,11 @@ object MaterialGlassMediaControlsHost {
                             backdropTick.intValue
                         }
                     }
+                    val backdropFallback = remember(palette) {
+                        {
+                            palette?.surfaceContainerHigh ?: Theme.getColor(Theme.key_player_background)
+                        }
+                    }
 
                     GlassScope(
                         modifier = Modifier.fillMaxSize(),
@@ -892,7 +1001,7 @@ object MaterialGlassMediaControlsHost {
                             hostView = this@apply,
                             backdropRoot = backdropRootState.value,
                             modifier = backdropModifier,
-                            fallbackColor = 0xFF101218.toInt(),
+                            fallbackColorProvider = backdropFallback,
                         )
                         Box(
                             modifier = Modifier.fillMaxSize(),
@@ -930,6 +1039,7 @@ object MaterialGlassMediaControlsHost {
             composeView = composeView,
             activeState = activeState,
             accentColorState = accentColorState,
+            paletteState = paletteState,
             backdropTick = backdropTick,
             backdropRootState = backdropRootState,
         )
@@ -942,6 +1052,7 @@ object MaterialGlassMediaControlsHost {
         backdropRoot: View?,
         onAction: ActionCallback,
         onActionLongClick: ActionCallback? = null,
+        initialPalette: PlayerGlassPalette? = null,
     ): ActionGroupController? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || !ensureComposeOwners(parent)) {
             return null
@@ -953,6 +1064,7 @@ object MaterialGlassMediaControlsHost {
         val sleepActiveState = mutableStateOf(false)
         val likeActiveState = mutableStateOf(false)
         val accentColorState = mutableIntStateOf(0)
+        val paletteState = mutableStateOf(initialPalette)
         val backdropTick = mutableIntStateOf(0)
         val backdropRootState = mutableStateOf<View?>(backdropRoot)
 
@@ -973,6 +1085,8 @@ object MaterialGlassMediaControlsHost {
             setContent {
                 val version = rememberGlassConfigVersion()
                 MoltenMaterialGlassTheme(version = version) {
+                    val palette = paletteState.value
+                    val isDark = palette?.isBackdropDark ?: Theme.isCurrentThemeDark()
                     val scheme = MaterialTheme.colorScheme
                     val actions = actionsState.value
                     val island = islandState.value
@@ -980,10 +1094,11 @@ object MaterialGlassMediaControlsHost {
                     val appearance = remember(version, targetHeight) {
                         currentOpticalGlassAppearance(targetHeight)
                     }
-                    val tintAlpha = remember(version) {
-                        currentArtworkTintAlpha()
+                    val tintAlpha = remember(version, isDark) {
+                        currentPlayerTintAlpha(isDark)
                     }
-                    val accent = resolveArtworkAccent(accentColorState.intValue, scheme.primary)
+                    val accent = resolveAccent(accentColorState.intValue, palette, scheme.primary)
+                    val onAccentPref = palette?.let { opaque(it.onPrimary) } ?: scheme.onPrimary
                     val checkedList = actions.map { id ->
                         when (id) {
                             "speed" -> speedActiveState.value
@@ -999,6 +1114,11 @@ object MaterialGlassMediaControlsHost {
                             backdropTick.intValue
                         }
                     }
+                    val backdropFallback = remember(palette) {
+                        {
+                            palette?.surfaceContainerHigh ?: Theme.getColor(Theme.key_player_background)
+                        }
+                    }
 
                     GlassScope(
                         modifier = Modifier.fillMaxSize(),
@@ -1009,76 +1129,54 @@ object MaterialGlassMediaControlsHost {
                             hostView = this@apply,
                             backdropRoot = backdropRootState.value,
                             modifier = backdropModifier,
-                            fallbackColor = 0xFF101218.toInt(),
+                            fallbackColorProvider = backdropFallback,
                         )
                         Box(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center,
                         ) {
                             if (actions.isNotEmpty()) {
+                                val neutralContainer = palette?.let { opaque(it.surfaceContainerHigh) }
+                                    ?: currentGlassNeutralSurfaceTint(isDark, scheme)
+                                val neutralContent = resolveContentOnGlass(
+                                    container = neutralContainer,
+                                    effectiveAlpha = tintAlpha,
+                                    isBackdropDark = isDark,
+                                    preferredContent = palette?.let { opaque(it.onSurface) } ?: scheme.onSurface,
+                                )
+                                val checkedContainer = accent
+                                val checkedContent = resolveContentOnGlass(
+                                    container = checkedContainer,
+                                    effectiveAlpha = tintAlpha,
+                                    isBackdropDark = isDark,
+                                    preferredContent = onAccentPref,
+                                )
                                 if (island) {
-                                    val islandContainer = lerp(scheme.surfaceContainerHigh, Color.White, 0.12f).copy(alpha = 0.76f)
-                                    val islandContent = resolveOnArtworkAccent(islandContainer, islandContainer.alpha * tintAlpha, true)
                                     ActionIslandRow(
                                         actions = actions,
                                         checkedList = checkedList,
-                                        accent = accent,
-                                        containerColor = islandContainer,
-                                        contentColor = islandContent,
+                                        activeContainer = checkedContainer,
+                                        activeContent = checkedContent,
+                                        containerColor = neutralContainer,
+                                        contentColor = neutralContent,
                                         tintAlpha = tintAlpha,
                                         appearance = appearance,
                                         onAction = onAction,
                                         onActionLongClick = onActionLongClick,
                                     )
                                 } else {
-                                    val groupContainer = lerp(scheme.surfaceContainerHigh, Color.White, 0.12f).copy(alpha = 0.76f)
-                                    val groupContent = resolveOnArtworkAccent(groupContainer, groupContainer.alpha * tintAlpha, true)
-                                    val checkedContainer = lerp(accent, Color.White, 0.12f).copy(alpha = 0.90f)
-                                    val checkedContent = resolveOnArtworkAccent(
-                                        accent = checkedContainer,
-                                        effectiveAlpha = checkedContainer.alpha * tintAlpha,
-                                        onArtwork = true,
-                                    )
-                                    GlassButtonGroup(
-                                        checked = checkedList,
-                                        onCheckedChange = { idx, _ ->
-                                            if (idx in actions.indices) {
-                                                onAction.onAction(actions[idx])
-                                            }
-                                        },
-                                        modifier = Modifier.fillMaxWidth(),
-                                        size = GlassButtonSize.Medium,
-                                        role = Role.Button,
-                                        colors = GlassButtonGroupColors(
-                                            containerColor = groupContainer,
-                                            contentColor = groupContent,
-                                            checkedContainerColor = checkedContainer,
-                                            checkedContentColor = checkedContent,
-                                        ),
-                                        appearance = appearance,
-                                        gap = 4.dp,
+                                    ActionButtonsGroupRow(
+                                        actions = actions,
+                                        checkedList = checkedList,
+                                        containerColor = neutralContainer,
+                                        contentColor = neutralContent,
+                                        checkedContainerColor = checkedContainer,
+                                        checkedContentColor = checkedContent,
                                         tintAlpha = tintAlpha,
-                                        contentPadding = PaddingValues(horizontal = 4.dp),
-                                    ) { idx ->
-                                        val id = actions[idx]
-                                        val active = checkedList[idx]
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = actionIcon(id, active),
-                                                contentDescription = id,
-                                                modifier = Modifier.size(22.dp),
-                                            )
-                                            if (id == "sleep" && active) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .align(Alignment.TopEnd)
-                                                        .offset(x = 4.dp, y = (-3).dp)
-                                                        .size(6.dp)
-                                                        .background(checkedContent, CircleShape),
-                                                )
-                                            }
-                                        }
-                                    }
+                                        appearance = appearance,
+                                        onAction = onAction,
+                                        onActionLongClick = onActionLongClick,
+                                    )
                                 }
                             }
                         }
@@ -1104,9 +1202,166 @@ object MaterialGlassMediaControlsHost {
             sleepActiveState = sleepActiveState,
             likeActiveState = likeActiveState,
             accentColorState = accentColorState,
+            paletteState = paletteState,
             backdropTick = backdropTick,
             backdropRootState = backdropRootState,
         )
+    }
+
+    /**
+     * Connected M3 Expressive glass button group with full [combinedClickable] long-press
+     * support (e.g. Playlist -> open playlists, Like -> save to Saved Messages), matching
+     * [dev.supergooey.materialglass.components.GlassButtonGroup] geometry and press squish.
+     */
+    @OptIn(ExperimentalFoundationApi::class)
+    @Composable
+    private fun GlassScope.ActionButtonsGroupRow(
+        actions: List<String>,
+        checkedList: List<Boolean>,
+        containerColor: Color,
+        contentColor: Color,
+        checkedContainerColor: Color,
+        checkedContentColor: Color,
+        tintAlpha: Float,
+        appearance: GlassAppearance,
+        onAction: ActionCallback,
+        onActionLongClick: ActionCallback?,
+    ) {
+        val count = actions.size
+        val size = GlassButtonSize.Medium
+        val gap = 4.dp
+        val spatialSpec = GlassMotion.pressSpec<Float>()
+        val group = remember { GlassGroup(mergeRadius = 0.dp) }
+        val presses = remember(count) { List(count) { Animatable(0f) } }
+
+        Layout(
+            modifier = Modifier.fillMaxWidth(),
+            content = {
+                for (index in 0 until count) {
+                    val id = actions[index]
+                    val checked = checkedList[index]
+                    val interactionSource = remember(id) { MutableInteractionSource() }
+                    val pressed by interactionSource.collectIsPressedAsState()
+                    PressSpring(interactionSource, presses[index], spatialSpec)
+                    val squish by animateFloatAsState(
+                        targetValue = if (pressed) 1f else 0f,
+                        animationSpec = GlassMotion.squishSpec(),
+                        label = "actionBtnSquish",
+                    )
+                    val checkedProgress = remember(id) { Animatable(if (checked) 1f else 0f) }
+                    LaunchedEffect(checked) {
+                        checkedProgress.animateTo(
+                            if (checked) 1f else 0f,
+                            GlassSplitButtonDefaults.checkedSpec(Spring.StiffnessMediumLow),
+                        )
+                    }
+                    val c = checkedProgress.value
+                    val cc = c.coerceIn(0f, 1f)
+                    val full = size.height / 2
+                    val inner = lerp(size.innerCorner, full, c)
+                    val leading = index == 0
+                    val trailing = index == count - 1
+                    val restCorners = GlassCorners(
+                        topStart = if (leading) full else inner,
+                        topEnd = if (trailing) full else inner,
+                        bottomEnd = if (trailing) full else inner,
+                        bottomStart = if (leading) full else inner,
+                    )
+                    val corners = restCorners.lerpCornersTo(GlassCorners(PressShape.corner(size.height)), squish)
+                    val baseTint = lerp(containerColor, checkedContainerColor, cc)
+                    val tint = baseTint.copy(alpha = baseTint.alpha * tintAlpha)
+                    val itemContent = lerp(contentColor, checkedContentColor, cc)
+
+                    Box(
+                        modifier = Modifier
+                            .glass(
+                                corners = corners,
+                                tint = tint,
+                                group = group,
+                                appearance = appearance,
+                            )
+                            .combinedClickable(
+                                interactionSource = interactionSource,
+                                indication = null,
+                                role = Role.Button,
+                                onClick = { onAction.onAction(id) },
+                                onLongClick = onActionLongClick?.let { cb ->
+                                    { cb.onAction(id) }
+                                },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CompositionLocalProvider(LocalContentColor provides itemContent) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = actionIcon(id, checked),
+                                    contentDescription = id,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                                if (id == "sleep" && checked) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .offset(x = 4.dp, y = (-3).dp)
+                                            .size(6.dp)
+                                            .background(itemContent, CircleShape),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+        ) { measurables, constraints ->
+            val spacingPx = gap.roundToPx()
+            val totalSpacing = spacingPx * (count - 1).coerceAtLeast(0)
+            val height = size.height.roundToPx()
+            val intrinsic = IntArray(count) { measurables[it].maxIntrinsicWidth(height) }
+            val fillWidth = constraints.minWidth - totalSpacing
+            val base = if (count > 0 && fillWidth > intrinsic.sum()) {
+                IntArray(count) { maxOf(fillWidth / count, intrinsic[it]) }
+            } else {
+                intrinsic
+            }
+            val widths = base.copyOf()
+            if (count > 1) {
+                for (i in 0 until count) {
+                    val t = presses[i].value.coerceAtLeast(0f)
+                    if (t == 0f) continue
+                    when (i) {
+                        0, count - 1 -> {
+                            val neighbor = if (i == 0) i + 1 else i - 1
+                            val growth = (t * PressShape.growth(base[i].toFloat())).roundToInt()
+                            widths[neighbor] -= growth
+                            widths[i] += growth
+                        }
+                        else -> {
+                            val growth = (t * PressShape.growth(base[i].toFloat()) / 2f).roundToInt()
+                            widths[i - 1] -= growth
+                            widths[i + 1] -= growth
+                            widths[i] += growth * 2
+                        }
+                    }
+                }
+            }
+            val tops = IntArray(count)
+            val placeables = measurables.mapIndexed { i, measurable ->
+                val w = widths[i].coerceAtLeast(0)
+                val h = height * PressShape.scale(presses[i].value)
+                tops[i] = ((height - h) / 2f).roundToInt()
+                val bottom = ((height + h) / 2f).roundToInt()
+                measurable.measure(Constraints.fixed(w, bottom - tops[i]))
+            }
+            val width = (placeables.sumOf { it.width } + totalSpacing)
+                .coerceIn(constraints.minWidth, constraints.maxWidth)
+            layout(width, height) {
+                var x = 0
+                placeables.forEachIndexed { i, placeable ->
+                    placeable.placeRelative(x, tops[i])
+                    x += placeable.width + spacingPx
+                }
+            }
+        }
     }
 
     @OptIn(ExperimentalFoundationApi::class)
@@ -1114,7 +1369,8 @@ object MaterialGlassMediaControlsHost {
     private fun GlassScope.ActionIslandRow(
         actions: List<String>,
         checkedList: List<Boolean>,
-        accent: Color,
+        activeContainer: Color,
+        activeContent: Color,
         containerColor: Color,
         contentColor: Color,
         tintAlpha: Float,
@@ -1124,8 +1380,7 @@ object MaterialGlassMediaControlsHost {
     ) {
         val itemSize = if (actions.size > 5) 38.dp else 44.dp
         val gap = if (actions.size > 5) 2.dp else 4.dp
-        val activeContainer = accent.copy(alpha = (0.28f + tintAlpha * 0.56f).coerceIn(0.28f, 0.70f))
-        val activeContent = resolveOnArtworkAccent(accent, activeContainer.alpha, true)
+        val activeChipBg = activeContainer.copy(alpha = (0.36f + tintAlpha * 0.54f).coerceIn(0.36f, 0.90f))
 
         Row(
             modifier = Modifier
@@ -1148,7 +1403,7 @@ object MaterialGlassMediaControlsHost {
                         .size(itemSize)
                         .clip(CircleShape)
                         .then(
-                            if (active) Modifier.background(activeContainer, CircleShape) else Modifier
+                            if (active) Modifier.background(activeChipBg, CircleShape) else Modifier
                         )
                         .combinedClickable(
                             interactionSource = interactionSource,
@@ -1182,20 +1437,22 @@ object MaterialGlassMediaControlsHost {
     }
 
     private fun actionIcon(actionId: String, active: Boolean): ImageVector = when (actionId) {
-        "speed" -> Icons.Filled.Speed
-        "lyrics" -> Icons.Filled.Lyrics
-        "playlist" -> Icons.Filled.PlaylistAdd
-        "sleep" -> Icons.Filled.Bedtime
-        "queue" -> Icons.Filled.QueueMusic
+        "speed" -> MaterialGlassIcons.Speed
+        "lyrics" -> MaterialGlassIcons.Lyrics
+        "playlist" -> MaterialGlassIcons.PlaylistAdd
+        "sleep" -> MaterialGlassIcons.Bedtime
+        "queue" -> MaterialGlassIcons.QueueMusic
         "share" -> Icons.Filled.Share
         "like" -> if (active) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder
-        else -> Icons.Filled.QueueMusic
+        else -> MaterialGlassIcons.QueueMusic
     }
 
     @JvmStatic
+    @JvmOverloads
     fun createMiniPillBackdrop(
         parent: ViewGroup,
         backdropRoot: View?,
+        initialPalette: PlayerGlassPalette? = null,
     ): MiniPillBackdropController? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || !ensureComposeOwners(parent)) {
             return null
@@ -1204,6 +1461,7 @@ object MaterialGlassMediaControlsHost {
         val backdropTick = mutableIntStateOf(0)
         val cornerRadiusDpState = mutableFloatStateOf(29f)
         val morphProgressState = mutableFloatStateOf(0f)
+        val paletteState = mutableStateOf(initialPalette)
 
         val wrapper = GlassGuardFrameLayout(parent.context).apply {
             clipChildren = false
@@ -1226,7 +1484,8 @@ object MaterialGlassMediaControlsHost {
             setContent {
                 val version = rememberGlassConfigVersion()
                 MoltenMaterialGlassTheme(version = version) {
-                    val dark = Theme.isCurrentThemeDark()
+                    val palette = paletteState.value
+                    val dark = palette?.isBackdropDark ?: Theme.isCurrentThemeDark()
                     val scheme = MaterialTheme.colorScheme
                     val appearance = remember(version) {
                         currentOpticalGlassAppearance(58.dp)
@@ -1234,8 +1493,12 @@ object MaterialGlassMediaControlsHost {
                     val tintAlpha = remember(version) {
                         currentMiniGlassTintAlpha()
                     }
-                    val baseTint = remember(version, dark, scheme) {
-                        currentGlassNeutralSurfaceTint(dark, scheme)
+                    val baseTint = remember(version, dark, scheme, palette) {
+                        if (palette != null) {
+                            opaque(palette.primaryContainer)
+                        } else {
+                            currentGlassNeutralSurfaceTint(dark, scheme)
+                        }
                     }
                     val morph = morphProgressState.floatValue.coerceIn(0f, 1f)
                     val baseCornerDp = cornerRadiusDpState.floatValue.coerceAtLeast(0f)
@@ -1245,8 +1508,8 @@ object MaterialGlassMediaControlsHost {
                             backdropTick.intValue
                         }
                     }
-                    val backdropFallback = remember {
-                        { Theme.getColor(Theme.key_windowBackgroundWhite) }
+                    val backdropFallback = remember(palette) {
+                        { palette?.primaryContainer ?: Theme.getColor(Theme.key_windowBackgroundWhite) }
                     }
 
                     GlassScope(
@@ -1261,8 +1524,7 @@ object MaterialGlassMediaControlsHost {
                             fallbackColorProvider = backdropFallback,
                         )
                         Box(
-                            modifier = Modifier
-                                .fillMaxSize(),
+                            modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.CenterStart,
                         ) {
                             Box(
@@ -1292,7 +1554,7 @@ object MaterialGlassMediaControlsHost {
                                         corners = GlassCorners(
                                             (baseCornerDp + (29f - baseCornerDp) * morph).dp
                                         ),
-                                        tint = baseTint.copy(alpha = baseTint.alpha * tintAlpha),
+                                        tint = baseTint.copy(alpha = tintAlpha),
                                         appearance = appearance,
                                     ),
                             )
@@ -1316,6 +1578,7 @@ object MaterialGlassMediaControlsHost {
             backdropTick = backdropTick,
             cornerRadiusDpState = cornerRadiusDpState,
             morphProgressState = morphProgressState,
+            paletteState = paletteState,
         )
     }
 
@@ -1328,6 +1591,7 @@ object MaterialGlassMediaControlsHost {
         onNext: TransportAction,
         onClose: TransportAction,
         onPrev: TransportAction? = null,
+        initialPalette: PlayerGlassPalette? = null,
     ): MiniButtonsController? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || !ensureComposeOwners(parent)) {
             return null
@@ -1343,6 +1607,7 @@ object MaterialGlassMediaControlsHost {
         val wavyState = mutableStateOf(true)
         val compactState = mutableStateOf(false)
         val accentColorState = mutableIntStateOf(0)
+        val paletteState = mutableStateOf(initialPalette)
 
         val wrapper = GlassGuardFrameLayout(parent.context).apply {
             clipChildren = false
@@ -1361,7 +1626,8 @@ object MaterialGlassMediaControlsHost {
             setContent {
                 val version = rememberGlassConfigVersion()
                 MoltenMaterialGlassTheme(version = version) {
-                    val dark = Theme.isCurrentThemeDark()
+                    val palette = paletteState.value
+                    val dark = palette?.isBackdropDark ?: Theme.isCurrentThemeDark()
                     val scheme = MaterialTheme.colorScheme
                     val btnSize = if (compactState.value) GlassButtonSize.ExtraSmall else GlassButtonSize.Small
                     val appearance = remember(version, btnSize) {
@@ -1370,27 +1636,24 @@ object MaterialGlassMediaControlsHost {
                     val tintAlpha = remember(version) {
                         currentMiniGlassTintAlpha()
                     }
-                    val accent = resolveArtworkAccent(accentColorState.intValue, scheme.primary)
-                    val playTint = lerp(if (dark) Color.White else accent, accent, 0.70f).copy(alpha = 0.78f)
-                    val effectivePlayAlpha = playTint.alpha * tintAlpha
-                    val playContent = if (effectivePlayAlpha < 0.45f) {
-                        if (dark) Color.White else Color(0xFF14161A)
-                    } else if (accent.luminance() > 0.55f) {
-                        Color(0xFF101218)
-                    } else {
-                        Color.White
-                    }
-                    val secondaryContainer = if (dark) {
-                        lerp(scheme.surfaceContainerHigh, Color.White, 0.12f).copy(alpha = 0.68f)
-                    } else {
-                        lerp(Color.White, scheme.surfaceContainerHigh, 0.14f).copy(alpha = 0.72f)
-                    }
-                    val secondaryContent = if (secondaryContainer.alpha * tintAlpha < 0.44f) {
-                        if (dark) Color.White else Color(0xFF14161A)
-                    } else if (secondaryContainer.luminance() > 0.45f) {
-                        Color(0xFF101218)
-                    } else {
-                        Color.White
+                    val accent = resolveAccent(accentColorState.intValue, palette, scheme.primary)
+                    val playTint = accent
+                    val playContent = resolveContentOnGlass(
+                        container = playTint,
+                        effectiveAlpha = tintAlpha,
+                        isBackdropDark = dark,
+                        preferredContent = palette?.let { opaque(it.onPrimary) } ?: scheme.onPrimary,
+                    )
+                    val secondaryContainer = palette?.let { opaque(it.surfaceContainerHigh) }
+                        ?: currentGlassNeutralSurfaceTint(dark, scheme)
+                    val secondaryContent = resolveContentOnGlass(
+                        container = secondaryContainer,
+                        effectiveAlpha = tintAlpha,
+                        isBackdropDark = dark,
+                        preferredContent = palette?.let { opaque(it.onSurface) } ?: scheme.onSurface,
+                    )
+                    val ringColor = if (accentColorState.intValue != 0 || palette != null) accent else {
+                        if (dark) Color.White else scheme.primary
                     }
                     val count = 1 +
                         (if (showPrevState.value && onPrev != null) 1 else 0) +
@@ -1403,74 +1666,32 @@ object MaterialGlassMediaControlsHost {
                     val boxModifier = Modifier
                         .width(rowWidth)
                         .height(rowHeight)
-                    val currentBackdrop = backdropRootState.value
-                    val backdropModifier = remember(backdropTick) {
-                        Modifier.drawBehind {
-                            @Suppress("UNUSED_EXPRESSION")
-                            backdropTick.intValue
-                        }
-                    }
 
-                    if (currentBackdrop == null) {
-                        InlineGlass {
-                            MiniButtonsRow(
-                                modifier = boxModifier,
-                                btnSize = btnSize,
-                                showPrev = showPrevState.value && onPrev != null,
-                                showNext = showNextState.value,
-                                showClose = showCloseState.value,
-                                showRing = showRingState.value,
-                                wavy = wavyState.value,
-                                isPlaying = playingState.value,
-                                progressState = progressState,
-                                primaryContainer = playTint,
-                                primaryContent = playContent,
-                                ringColor = if (dark) Color.White else accent,
-                                secondaryContainer = secondaryContainer,
-                                secondaryContent = secondaryContent,
-                                tintAlpha = tintAlpha,
-                                appearance = appearance,
-                                onPrev = onPrev,
-                                onPlayToggle = onPlayToggle,
-                                onNext = onNext,
-                                onClose = onClose,
-                            )
-                        }
-                    } else {
-                        GlassScope(
+                    // Render mini-player buttons with InlineGlass to eliminate double refraction
+                    // over the parent glass pill's own GlassCapturedBackdrop.
+                    InlineGlass {
+                        MiniButtonsRow(
                             modifier = boxModifier,
+                            btnSize = btnSize,
+                            showPrev = showPrevState.value && onPrev != null,
+                            showNext = showNextState.value,
+                            showClose = showCloseState.value,
+                            showRing = showRingState.value,
+                            wavy = wavyState.value,
+                            isPlaying = playingState.value,
+                            progressState = progressState,
+                            primaryContainer = playTint,
+                            primaryContent = playContent,
+                            ringColor = ringColor,
+                            secondaryContainer = secondaryContainer,
+                            secondaryContent = secondaryContent,
+                            tintAlpha = tintAlpha,
                             appearance = appearance,
-                            drawBackdropToScreen = false,
-                        ) {
-                            GlassCapturedBackdrop(
-                                hostView = this@apply,
-                                backdropRoot = currentBackdrop,
-                                modifier = backdropModifier,
-                                fallbackColor = android.graphics.Color.TRANSPARENT,
-                            )
-                            MiniButtonsRow(
-                                modifier = Modifier.fillMaxSize(),
-                                btnSize = btnSize,
-                                showPrev = showPrevState.value && onPrev != null,
-                                showNext = showNextState.value,
-                                showClose = showCloseState.value,
-                                showRing = showRingState.value,
-                                wavy = wavyState.value,
-                                isPlaying = playingState.value,
-                                progressState = progressState,
-                                primaryContainer = playTint,
-                                primaryContent = playContent,
-                                ringColor = if (dark) Color.White else accent,
-                                secondaryContainer = secondaryContainer,
-                                secondaryContent = secondaryContent,
-                                tintAlpha = tintAlpha,
-                                appearance = appearance,
-                                onPrev = onPrev,
-                                onPlayToggle = onPlayToggle,
-                                onNext = onNext,
-                                onClose = onClose,
-                            )
-                        }
+                            onPrev = onPrev,
+                            onPlayToggle = onPlayToggle,
+                            onNext = onNext,
+                            onClose = onClose,
+                        )
                     }
                 }
             }
@@ -1497,6 +1718,7 @@ object MaterialGlassMediaControlsHost {
             wavyState = wavyState,
             compactState = compactState,
             accentColorState = accentColorState,
+            paletteState = paletteState,
         )
     }
 
@@ -1540,7 +1762,7 @@ object MaterialGlassMediaControlsHost {
                     appearance = appearance,
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.SkipPrevious,
+                        imageVector = MaterialGlassIcons.SkipPrevious,
                         contentDescription = "Previous",
                         modifier = Modifier.size(iconSize),
                     )
@@ -1569,7 +1791,7 @@ object MaterialGlassMediaControlsHost {
                     appearance = appearance,
                 ) {
                     Icon(
-                        imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        imageVector = if (isPlaying) MaterialGlassIcons.Pause else Icons.Filled.PlayArrow,
                         contentDescription = if (isPlaying) "Pause" else "Play",
                         modifier = Modifier.size(iconSize),
                     )
@@ -1585,7 +1807,7 @@ object MaterialGlassMediaControlsHost {
                     appearance = appearance,
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.SkipNext,
+                        imageVector = MaterialGlassIcons.SkipNext,
                         contentDescription = "Next",
                         modifier = Modifier.size(iconSize),
                     )

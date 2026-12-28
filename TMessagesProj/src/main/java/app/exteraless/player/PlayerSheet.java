@@ -93,6 +93,7 @@ import app.exteraless.appearance.AppearanceConfig;
 import app.exteraless.appearance.Md3AvatarShapesActivity;
 import app.exteraless.glass.LiquidGlassConfig;
 import app.exteraless.glass.MaterialGlassMediaControlsHost;
+import app.exteraless.glass.PlayerGlassPalette;
 
 public class PlayerSheet extends BottomSheet implements NotificationCenter.NotificationCenterDelegate {
 
@@ -116,7 +117,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
     private final PlayerIcon moreIcon = PlayerIcon.fill(PlayerIcon.MORE, 24);
     private final TextView headerLabel;
     private final TextView headerTitle;
-    private final View artworkBackdropView;
+    private final View playerBackdropView;
     private final CoverImage cover;
     private final LinearLayout titleRow;
     private final LinearLayout titles;
@@ -267,8 +268,16 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
     private boolean dragActive;
     private boolean coverAnimating;
     private final int touchSlop;
+    private static final int GLASS_MAT_NONE = 0;
+    private static final int GLASS_MAT_NATIVE = 1;
+    private static final int GLASS_MAT_COMPOSE = 2;
+
+    private int playerGlassMaterial = GLASS_MAT_NONE;
     private boolean glassOverlayMode;
     private boolean useComposeTransport;
+    private boolean lastCropCover;
+    private int lastBackgroundStyle = -1;
+    private int lastContentWidthPx;
     private ValueAnimator glassSheetAnimator;
     private GlassSourceColor nativeGlassFallbackColor;
     private GlassSourceRenderNode nativeGlassSource;
@@ -284,6 +293,8 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
     private BlurredBackgroundDrawable collapseGlassDrawable;
     private BlurredBackgroundDrawable moreGlassDrawable;
     private BlurredBackgroundDrawable likeGlassDrawable;
+    private BlurredBackgroundDrawable shuffleGlassDrawable;
+    private BlurredBackgroundDrawable repeatGlassDrawable;
     private BlurredBackgroundDrawable prevGlassDrawable;
     private BlurredBackgroundDrawable playGlassDrawable;
     private BlurredBackgroundDrawable nextGlassDrawable;
@@ -395,14 +406,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
                     backgroundPaint.setShader(null);
                     backgroundPaint.setColor(ColorUtils.blendARGB(colors.surface, colors.surfaceLow, editorFraction));
                     canvas.drawRect(0, 0, getWidth(), getHeight(), backgroundPaint);
-                    return;
                 }
-                if (glassOverlayMode) {
-                    return;
-                }
-                float r = dp(28) * Math.max(0f, Math.min(1f, getTranslationY() / dp(56)));
-                backgroundRect.set(0, 0, getWidth(), getHeight() + r);
-                drawBackdrop(canvas, backgroundRect, r);
             }
 
             @Override
@@ -429,15 +433,20 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         layout = new PlayerLayout(context);
         root.addView(layout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
-        artworkBackdropView = new View(context) {
+        lastCropCover = AppearanceConfig.playerCropCover();
+        lastBackgroundStyle = AppearanceConfig.playerBackgroundStyle();
+
+        playerBackdropView = new View(context) {
             @Override
             protected void onDraw(@NonNull Canvas canvas) {
-                drawGlassArtworkBackdrop(canvas, getWidth(), getHeight(), true);
+                float r = editorFraction > 0f ? 0f : dp(28) * clamp01(root.getTranslationY() / dp(56));
+                backgroundRect.set(0, 0, getWidth(), getHeight() + r);
+                drawBackdrop(canvas, backgroundRect, r, true);
             }
         };
-        artworkBackdropView.setVisibility(View.GONE);
-        artworkBackdropView.setOnTouchListener(this::onArtworkTouch);
-        layout.addView(artworkBackdropView);
+        playerBackdropView.setVisibility(View.VISIBLE);
+        playerBackdropView.setOnTouchListener(this::onArtworkTouch);
+        layout.addView(playerBackdropView, 0);
 
         header = new FrameLayout(context);
         header.setClipChildren(false);
@@ -641,6 +650,12 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         layout.addView(timeRow);
 
         controls = new ControlsRow(context);
+        controls.setGlassSyncCallback(() -> {
+            if (isNativeGlassActive()) {
+                syncNativeGlassOffsets();
+                syncNativeGlassRadii();
+            }
+        });
         controls.shuffle.setOnClickListener(v -> {
             MediaController.getInstance().setPlaybackOrderType(SharedConfig.shuffleMusic ? 0 : 2);
             updateModes(true);
@@ -733,24 +748,74 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         bind(playing, false);
     }
 
+    private int computePlayerGlassMaterial() {
+        if (!isGlassSurfaceAllowed()) {
+            return GLASS_MAT_NONE;
+        }
+        if (Build.VERSION.SDK_INT >= 34 && LiquidGlassConfig.isMaterialGlassComposeEnabled()) {
+            return GLASS_MAT_COMPOSE;
+        }
+        if (Build.VERSION.SDK_INT >= 33 && LiquidGlassConfig.isLiquidGlassEnabled()) {
+            return GLASS_MAT_NATIVE;
+        }
+        return GLASS_MAT_NONE;
+    }
+
+    private boolean isFullBleedArtwork() {
+        return AppearanceConfig.playerBackgroundStyle() == 3;
+    }
+
+    private boolean isArtworkOrBlurBackdrop() {
+        int bgStyle = AppearanceConfig.playerBackgroundStyle();
+        return bgStyle == 3 || (bgStyle == 1 && cover != null && cover.getBitmap() != null);
+    }
+
+    private boolean isBackdropDark() {
+        if (isArtworkOrBlurBackdrop()) {
+            return true;
+        }
+        return colors != null ? colors.dark : dark;
+    }
+
     private boolean isGlassSurfaceAllowed() {
         return LiquidGlassConfig.glassMiniPlayer || LiquidGlassConfig.glassSheets;
     }
 
     private boolean isGlassOverlayEnabled() {
-        return (LiquidGlassConfig.isLiquidGlassEnabled() || LiquidGlassConfig.isMaterialGlassComposeEnabled())
-                && isGlassSurfaceAllowed();
+        return computePlayerGlassMaterial() != GLASS_MAT_NONE;
     }
 
     private boolean wantsComposeTransport() {
-        return glassOverlayMode
-                && Build.VERSION.SDK_INT >= 34
-                && LiquidGlassConfig.isMaterialGlassComposeEnabled()
-                && isGlassSurfaceAllowed();
+        return playerGlassMaterial == GLASS_MAT_COMPOSE;
+    }
+
+    private float clampedComposeControlsScale() {
+        float userScale = PlayerStyle.controlsScale();
+        int width = lastContentWidthPx > 0 ? lastContentWidthPx : (layout != null && layout.getWidth() > dp(48) ? layout.getWidth() - dp(48) : 0);
+        if (width > 0) {
+            return Math.max(0.6f, Math.min(userScale, width / (float) dp(296f)));
+        }
+        return userScale;
+    }
+
+    private PlayerGlassPalette currentGlassPalette() {
+        if (colors == null) {
+            return null;
+        }
+        return new PlayerGlassPalette(
+                colors.primary,
+                colors.onPrimary,
+                colors.primaryContainer,
+                colors.onPrimaryContainer,
+                colors.secondaryContainer,
+                colors.surfaceHigh,
+                colors.onSurface,
+                isBackdropDark()
+        );
     }
 
     private int currentComposeAccentArgb() {
-        return AppearanceConfig.playerColorStyle() == 1 ? 0 : (colors != null ? colors.primary : 0);
+        return colors != null ? colors.primary : 0;
     }
 
     private void invalidateComposeBackdrop() {
@@ -773,16 +838,34 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
 
     private void syncComposeAccentAndStates() {
         int accentArgb = currentComposeAccentArgb();
+        PlayerGlassPalette palette = currentGlassPalette();
+        float clampedScale = clampedComposeControlsScale();
         if (composeArtworkControls != null) {
+            composeArtworkControls.updatePalette(palette);
             composeArtworkControls.updateAccentColor(accentArgb);
-            composeArtworkControls.updateScale(PlayerStyle.controlsScale());
-            composeArtworkControls.updateModes(PlayerStyle.showModes(), SharedConfig.shuffleMusic, false, SharedConfig.repeatMode);
+            composeArtworkControls.updateScale(clampedScale);
+            composeArtworkControls.updateModes(
+                    PlayerStyle.showModes(),
+                    SharedConfig.shuffleMusic,
+                    SharedConfig.playOrderReversed,
+                    SharedConfig.repeatMode
+            );
+        }
+        if (composeCollapseButton != null) {
+            composeCollapseButton.setPalette(palette);
+            composeCollapseButton.setAccentColor(accentArgb);
+        }
+        if (composeMoreButton != null) {
+            composeMoreButton.setPalette(palette);
+            composeMoreButton.setAccentColor(accentArgb);
         }
         if (composeLikeButton != null) {
+            composeLikeButton.setPalette(palette);
             composeLikeButton.setAccentColor(accentArgb);
             composeLikeButton.setActive(current != null && PlayerActions.isSavedToProfile(current));
         }
         if (composeActionGroup != null) {
+            composeActionGroup.setPalette(palette);
             composeActionGroup.setAccentColor(accentArgb);
             float speed = MediaController.getInstance().getPlaybackSpeed(true);
             float pitch = MediaController.getInstance().getPlaybackPitch();
@@ -826,34 +909,38 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
     }
 
     private boolean isNativeGlassActive() {
-        return glassOverlayMode && !useComposeTransport && Build.VERSION.SDK_INT >= 33;
+        return playerGlassMaterial == GLASS_MAT_NATIVE && !useComposeTransport && Build.VERSION.SDK_INT >= 33;
     }
 
     private float artworkGlassAlpha(boolean accent) {
         float t = Math.max(0f, Math.min(1f, LiquidGlassConfig.glassClarity / 100f));
+        boolean backdropDark = isBackdropDark();
         if (accent) {
-            return 0.24f + t * 0.38f;
+            return backdropDark ? (0.28f + t * 0.42f) : (0.34f + t * 0.44f);
         }
-        return 0.18f + t * 0.38f;
+        return backdropDark ? (0.20f + t * 0.36f) : (0.24f + t * 0.38f);
     }
 
     private BlurredBackgroundProvider createArtworkGlassProvider(int role) {
         return new BlurredBackgroundProviderBuilder(resourcesProvider)
                 .setBackgroundColor((r, isDark) -> {
+                    boolean backdropDark = isBackdropDark();
                     if (role == 1) {
-                        int accent = (AppearanceConfig.playerColorStyle() == 1 || colors == null) ? 0xFFFFFFFF : colors.primary;
-                        int base = ColorUtils.blendARGB(accent, 0xFFFFFFFF, 0.22f);
+                        int accent = colors != null ? colors.primary : 0xFF4285F4;
+                        int base = backdropDark ? ColorUtils.blendARGB(accent, 0xFFFFFFFF, 0.14f) : accent;
                         return ColorUtils.setAlphaComponent(base, Math.round(artworkGlassAlpha(true) * 255f));
                     }
                     if (role == 2) {
-                        int base = ColorUtils.blendARGB(0xFF141820, 0xFFFFFFFF, 0.32f);
-                        return ColorUtils.setAlphaComponent(base, Math.round(artworkGlassAlpha(false) * 0.88f * 255f));
+                        int neutralBase = colors != null ? colors.surfaceHigh : (backdropDark ? 0xFF141820 : 0xFFF2F4F8);
+                        int base = backdropDark ? ColorUtils.blendARGB(neutralBase, 0xFFFFFFFF, 0.18f) : neutralBase;
+                        return ColorUtils.setAlphaComponent(base, Math.round(artworkGlassAlpha(false) * 0.90f * 255f));
                     }
-                    int base = ColorUtils.blendARGB(0xFF141820, 0xFFFFFFFF, 0.36f);
+                    int neutralBase = colors != null ? colors.surfaceHigh : (backdropDark ? 0xFF141820 : 0xFFF2F4F8);
+                    int base = backdropDark ? ColorUtils.blendARGB(neutralBase, 0xFFFFFFFF, 0.22f) : neutralBase;
                     return ColorUtils.setAlphaComponent(base, Math.round(artworkGlassAlpha(false) * 255f));
                 })
-                .setStrokeColorTop(0x66FFFFFF, 0x55FFFFFF)
-                .setStrokeColorBottom(0x28FFFFFF, 0x20FFFFFF)
+                .setStrokeColorTop(isBackdropDark() ? 0x66FFFFFF : 0x44000000, isBackdropDark() ? 0x55FFFFFF : 0x33000000)
+                .setStrokeColorBottom(isBackdropDark() ? 0x28FFFFFF : 0x1A000000, isBackdropDark() ? 0x20FFFFFF : 0x14000000)
                 .setStrokeWidth(AndroidUtilities.dpf2(0.85f), AndroidUtilities.dpf2(0.65f))
                 .setShadowColor(0, 0)
                 .setShadowLayer(0, 0, 0)
@@ -900,6 +987,15 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             boolean saved = current != null && PlayerActions.isSavedToProfile(current);
             likeGlassDrawable = createNativeGlassDrawable(likeButton, 0, 0, dp(saved ? 14 : 24), 0.85f);
         }
+        if (shuffleGlassDrawable == null) {
+            boolean shuffleOn = SharedConfig.shuffleMusic || SharedConfig.playOrderReversed;
+            shuffleGlassDrawable = createNativeGlassDrawable(controls.shuffle, 0, 0, dp(shuffleOn ? 14 : 24), 0.82f);
+        }
+        if (repeatGlassDrawable == null) {
+            int mode = SharedConfig.repeatMode;
+            boolean repeatOn = mode >= 1 && mode <= 3;
+            repeatGlassDrawable = createNativeGlassDrawable(controls.repeat, 0, 0, dp(repeatOn ? 14 : 24), 0.82f);
+        }
         if (prevGlassDrawable == null) {
             prevGlassDrawable = createNativeGlassDrawable(controls.prev, 0, 0, dp(32), 0.85f);
         }
@@ -938,6 +1034,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
 
     private void clearNativeGlassAttachments() {
         boolean hasAny = collapseGlassDrawable != null || moreGlassDrawable != null || likeGlassDrawable != null
+                || shuffleGlassDrawable != null || repeatGlassDrawable != null
                 || prevGlassDrawable != null || playGlassDrawable != null || nextGlassDrawable != null
                 || groupGlassDrawable != null || !bottomActionGlassDrawables.isEmpty();
         if (!hasAny) {
@@ -947,6 +1044,8 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         clearNativeGlassFromView(moreButton);
         clearNativeGlassFromView(likeButton);
         if (controls != null) {
+            clearNativeGlassFromView(controls.shuffle);
+            clearNativeGlassFromView(controls.repeat);
             clearNativeGlassFromView(controls.prev);
             clearNativeGlassFromView(controls.play);
             clearNativeGlassFromView(controls.next);
@@ -958,6 +1057,8 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         collapseGlassDrawable = null;
         moreGlassDrawable = null;
         likeGlassDrawable = null;
+        shuffleGlassDrawable = null;
+        repeatGlassDrawable = null;
         prevGlassDrawable = null;
         playGlassDrawable = null;
         nextGlassDrawable = null;
@@ -990,6 +1091,8 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         setSourceOffsetForView(moreButton, moreGlassDrawable);
         setSourceOffsetForView(likeButton, likeGlassDrawable);
         if (controls != null) {
+            setSourceOffsetForView(controls.shuffle, shuffleGlassDrawable);
+            setSourceOffsetForView(controls.repeat, repeatGlassDrawable);
             setSourceOffsetForView(controls.prev, prevGlassDrawable);
             setSourceOffsetForView(controls.play, playGlassDrawable);
             setSourceOffsetForView(controls.next, nextGlassDrawable);
@@ -1015,6 +1118,15 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             likeGlassDrawable.setRadius(dp(saved ? 14 : 24));
         }
         if (controls != null) {
+            if (shuffleGlassDrawable != null) {
+                boolean shuffleOn = SharedConfig.shuffleMusic || SharedConfig.playOrderReversed;
+                shuffleGlassDrawable.setRadius(dp(shuffleOn ? 14 : 24));
+            }
+            if (repeatGlassDrawable != null) {
+                int mode = SharedConfig.repeatMode;
+                boolean repeatOn = mode >= 1 && mode <= 3;
+                repeatGlassDrawable.setRadius(dp(repeatOn ? 14 : 24));
+            }
             if (prevGlassDrawable != null) {
                 float prevH = controls.prev.getHeight() > 0 ? controls.prev.getHeight() : dp(64);
                 prevGlassDrawable.setRadius(prevH * 0.5f);
@@ -1060,6 +1172,8 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             updateNativeGlassDrawable(moreGlassDrawable, moreButton);
             updateNativeGlassDrawable(likeGlassDrawable, likeButton);
             if (controls != null) {
+                updateNativeGlassDrawable(shuffleGlassDrawable, controls.shuffle);
+                updateNativeGlassDrawable(repeatGlassDrawable, controls.repeat);
                 updateNativeGlassDrawable(prevGlassDrawable, controls.prev);
                 updateNativeGlassDrawable(playGlassDrawable, controls.play);
                 updateNativeGlassDrawable(nextGlassDrawable, controls.next);
@@ -1073,6 +1187,8 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             if (moreButton != null) moreButton.invalidate();
             if (likeButton != null) likeButton.invalidate();
             if (controls != null) {
+                controls.shuffle.invalidate();
+                controls.repeat.invalidate();
                 controls.prev.invalidate();
                 controls.play.invalidate();
                 controls.next.invalidate();
@@ -1085,15 +1201,15 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
     }
 
     private void recordNativeGlassSourceIfNeeded() {
-        if (Build.VERSION.SDK_INT < 33 || !isNativeGlassActive() || artworkBackdropView == null) {
+        if (Build.VERSION.SDK_INT < 33 || !isNativeGlassActive() || playerBackdropView == null) {
             return;
         }
         ensureNativeGlass();
         if (nativeGlassSource == null || nativeGlassSource.inRecording()) {
             return;
         }
-        int w = artworkBackdropView.getWidth();
-        int h = artworkBackdropView.getHeight();
+        int w = playerBackdropView.getWidth();
+        int h = playerBackdropView.getHeight();
         if (w <= 0 || h <= 0) {
             return;
         }
@@ -1111,7 +1227,8 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         }
         Canvas rc = nativeGlassSource.beginRecording(w, h);
         try {
-            drawGlassArtworkBackdrop(rc, w, h, false);
+            backgroundRect.set(0, 0, w, h);
+            drawBackdrop(rc, backgroundRect, 0f, false);
         } finally {
             nativeGlassSource.endRecording();
         }
@@ -1138,18 +1255,21 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
     }
 
     private void syncGlassOverlayMode(boolean animated) {
-        boolean nextGlass = isGlassOverlayEnabled();
-        boolean changed = nextGlass != glassOverlayMode;
+        int nextMaterial = computePlayerGlassMaterial();
+        boolean nextGlass = nextMaterial != GLASS_MAT_NONE;
+        boolean changed = nextGlass != glassOverlayMode || nextMaterial != playerGlassMaterial;
+        playerGlassMaterial = nextMaterial;
         glassOverlayMode = nextGlass;
-        if (artworkBackdropView != null) {
-            artworkBackdropView.setVisibility(glassOverlayMode ? View.VISIBLE : View.GONE);
+        if (playerBackdropView != null) {
+            playerBackdropView.setVisibility(View.VISIBLE);
         }
         boolean wantCompose = wantsComposeTransport();
+        PlayerGlassPalette initialPalette = currentGlassPalette();
         if (wantCompose && Build.VERSION.SDK_INT >= 34) {
             if (composeArtworkControls == null) {
                 composeArtworkControls = MaterialGlassMediaControlsHost.createArtworkTransportController(
                         layout,
-                        artworkBackdropView,
+                        playerBackdropView,
                         play -> {
                             MediaController mc = MediaController.getInstance();
                             MessageObject mo = mc.getPlayingMessageObject();
@@ -1172,7 +1292,8 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
                             int mode = SharedConfig.repeatMode;
                             SharedConfig.setRepeatMode(mode == 0 ? 1 : mode == 1 ? 2 : 0);
                             updateModes(true);
-                        }
+                        },
+                        initialPalette
                 );
                 if (composeArtworkControls != null) {
                     View composeView = composeArtworkControls.getView();
@@ -1189,9 +1310,11 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             if (composeCollapseButton == null) {
                 composeCollapseButton = MaterialGlassMediaControlsHost.createIconButtonController(
                         header,
-                        artworkBackdropView,
+                        playerBackdropView,
                         MaterialGlassMediaControlsHost.ICON_COLLAPSE,
-                        this::dismiss
+                        this::dismiss,
+                        null,
+                        initialPalette
                 );
                 if (composeCollapseButton != null) {
                     header.addView(composeCollapseButton.getView(), LayoutHelper.createFrame(52, 52, Gravity.LEFT | Gravity.CENTER_VERTICAL, -2, 0, 0, 0));
@@ -1200,9 +1323,11 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             if (composeMoreButton == null) {
                 composeMoreButton = MaterialGlassMediaControlsHost.createIconButtonController(
                         header,
-                        artworkBackdropView,
+                        playerBackdropView,
                         MaterialGlassMediaControlsHost.ICON_MORE,
-                        () -> showMenu(composeMoreButton != null ? composeMoreButton.getView() : moreButton)
+                        () -> showMenu(composeMoreButton != null ? composeMoreButton.getView() : moreButton),
+                        null,
+                        initialPalette
                 );
                 if (composeMoreButton != null) {
                     header.addView(composeMoreButton.getView(), LayoutHelper.createFrame(52, 52, Gravity.RIGHT | Gravity.CENTER_VERTICAL, 0, 0, -2, 0));
@@ -1211,10 +1336,11 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             if (composeLikeButton == null) {
                 composeLikeButton = MaterialGlassMediaControlsHost.createIconButtonController(
                         titleRow,
-                        artworkBackdropView,
+                        playerBackdropView,
                         MaterialGlassMediaControlsHost.ICON_LIKE,
                         this::toggleProfile,
-                        this::saveCurrentToSavedMessages
+                        this::saveCurrentToSavedMessages,
+                        initialPalette
                 );
                 if (composeLikeButton != null) {
                     titleRow.addView(composeLikeButton.getView(), LayoutHelper.createLinear(52, 52, Gravity.CENTER_VERTICAL, 10, 0, 0, 0));
@@ -1223,9 +1349,10 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             if (composeActionGroup == null) {
                 composeActionGroup = MaterialGlassMediaControlsHost.createActionGroupController(
                         layout,
-                        artworkBackdropView,
+                        playerBackdropView,
                         this::handleComposeAction,
-                        this::handleComposeActionLongClick
+                        this::handleComposeActionLongClick,
+                        initialPalette
                 );
                 if (composeActionGroup != null) {
                     View gv = composeActionGroup.getView();
@@ -1269,15 +1396,16 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         updateLike(false);
         syncComposeAccentAndStates();
         if (cover != null) {
-            if (glassOverlayMode) {
+            boolean hideCover = isFullBleedArtwork() || lyricsFraction >= 1f;
+            cover.setVisibility(hideCover ? View.INVISIBLE : View.VISIBLE);
+            if (isFullBleedArtwork() || cover.getShapeId() >= 0) {
                 cover.setElevation(0f);
-                cover.setVisibility(View.INVISIBLE);
             } else {
-                cover.setVisibility(lyricsFraction >= 1f ? View.INVISIBLE : View.VISIBLE);
+                cover.setElevation(dp(14));
             }
         }
-        if (artworkBackdropView != null) {
-            artworkBackdropView.invalidate();
+        if (playerBackdropView != null) {
+            playerBackdropView.invalidate();
         }
         if (changed) {
             layout.requestLayout();
@@ -1783,7 +1911,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
 
     private void restoreMorphCover() {
         if (morphCoverView == cover) {
-            cover.setVisibility(glassOverlayMode || lyricsFraction >= 1f ? View.INVISIBLE : View.VISIBLE);
+            cover.setVisibility(isFullBleedArtwork() || lyricsFraction >= 1f ? View.INVISIBLE : View.VISIBLE);
         } else if (morphCoverView != null) {
             morphCoverView.setVisibility(View.VISIBLE);
         }
@@ -1919,7 +2047,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         }
         morphBarsState = state;
         if (state == 1) {
-            boolean light = !glassOverlayMode && colors.lightStatusBar();
+            boolean light = !isBackdropDark();
             setBars(light, light);
         } else {
             setBars(underLightStatus, underLightNav);
@@ -2058,8 +2186,8 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         cachedBlurredArt = null;
         lastBlurredKey = null;
         lastBlurredSource = null;
-        if (artworkBackdropView != null) {
-            artworkBackdropView.invalidate();
+        if (playerBackdropView != null) {
+            playerBackdropView.invalidate();
         }
         invalidateNativeGlassSource(false);
         invalidateComposeBackdrop();
@@ -2190,6 +2318,12 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
     public static void onModesChanged() {
         if (instance != null) {
             instance.updateModes(true);
+        }
+    }
+
+    public static void onStyleSettingsChanged() {
+        if (instance != null) {
+            instance.applyStyle(true);
         }
     }
 
@@ -2457,11 +2591,29 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
 
     private void updateModes(boolean animated) {
         int mode = SharedConfig.repeatMode;
+        boolean reversed = SharedConfig.playOrderReversed;
+        boolean shuffleActive = SharedConfig.shuffleMusic;
         boolean repeatActive = mode == 1 || mode == 2;
-        controls.setModes(SharedConfig.shuffleMusic, repeatActive, mode == 2, animated);
-        controls.repeat.setContentDescription(getString(mode == 2 ? R.string.AccDescrRepeatOne : mode == 1 ? R.string.AccDescrRepeatList : R.string.AccDescrRepeatOff));
+        boolean playOnce = mode == 3;
+        controls.setModes(shuffleActive, reversed, repeatActive, mode == 2, playOnce, animated);
+        controls.repeat.setContentDescription(getString(
+                mode == 2 ? R.string.AccDescrRepeatOne
+                        : mode == 1 ? R.string.AccDescrRepeatList
+                        : mode == 3 ? R.string.PlayOnce
+                        : R.string.AccDescrRepeatOff
+        ));
+        if (isNativeGlassActive()) {
+            if (shuffleGlassDrawable != null) {
+                shuffleGlassDrawable.setRadius(dp((shuffleActive || reversed) ? 14 : 24));
+                shuffleGlassDrawable.invalidateDisplayList();
+            }
+            if (repeatGlassDrawable != null) {
+                repeatGlassDrawable.setRadius(dp((repeatActive || playOnce) ? 14 : 24));
+                repeatGlassDrawable.invalidateDisplayList();
+            }
+        }
         if (composeArtworkControls != null) {
-            composeArtworkControls.updateModes(PlayerStyle.showModes(), SharedConfig.shuffleMusic, false, mode);
+            composeArtworkControls.updateModes(PlayerStyle.showModes(), shuffleActive, reversed, mode);
         }
     }
 
@@ -2947,12 +3099,12 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
                 artworkScaleAnimator.cancel();
                 artworkScaleAnimator = null;
             }
-            if (animated && glassOverlayMode) {
+            if (animated && isFullBleedArtwork()) {
                 artworkScaleAnimator = ValueAnimator.ofFloat(artworkScale, targetArtScale);
                 artworkScaleAnimator.addUpdateListener(a -> {
                     artworkScale = (float) a.getAnimatedValue();
-                    if (artworkBackdropView != null) {
-                        artworkBackdropView.invalidate();
+                    if (playerBackdropView != null) {
+                        playerBackdropView.invalidate();
                     }
                     invalidateNativeGlassSource(false);
                     invalidateComposeBackdrop();
@@ -2962,10 +3114,12 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
                 artworkScaleAnimator.start();
             } else {
                 artworkScale = targetArtScale;
-                if (artworkBackdropView != null) {
-                    artworkBackdropView.invalidate();
+                if (isFullBleedArtwork()) {
+                    if (playerBackdropView != null) {
+                        playerBackdropView.invalidate();
+                    }
+                    invalidateNativeGlassSource(false);
                 }
-                invalidateNativeGlassSource(false);
             }
         }
         if (playGlassDrawable != null && isNativeGlassActive()) {
@@ -3082,7 +3236,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             return;
         }
         lyricsPanel.setVisibility(View.VISIBLE);
-        cover.setVisibility(glassOverlayMode ? View.INVISIBLE : View.VISIBLE);
+        cover.setVisibility(isFullBleedArtwork() ? View.INVISIBLE : View.VISIBLE);
         titleRow.setVisibility(View.VISIBLE);
         lyricsAnimator = ValueAnimator.ofFloat(lyricsFraction, target);
         lyricsAnimator.addUpdateListener(a -> setLyricsFraction((float) a.getAnimatedValue()));
@@ -3107,11 +3261,11 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         titleRow.setTranslationY(-dp(24) * f);
         lyricsPanel.setAlpha(lyricsAlpha);
         lyricsPanel.setTranslationY(dp(24) * (1f - f));
-        cover.setVisibility(glassOverlayMode || f >= 1f ? View.INVISIBLE : View.VISIBLE);
+        cover.setVisibility(isFullBleedArtwork() || f >= 1f ? View.INVISIBLE : View.VISIBLE);
         titleRow.setVisibility(f >= 1f ? View.INVISIBLE : View.VISIBLE);
         lyricsPanel.setVisibility(f <= 0f ? View.GONE : View.VISIBLE);
-        if (artworkBackdropView != null && glassOverlayMode) {
-            artworkBackdropView.invalidate();
+        if (playerBackdropView != null && (isFullBleedArtwork() || AppearanceConfig.playerBackgroundStyle() == 1)) {
+            playerBackdropView.invalidate();
             invalidateNativeGlassSource(false);
         }
         if (useComposeTransport) {
@@ -3120,9 +3274,11 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         }
     }
 
-    private void drawBackdrop(Canvas canvas, RectF rect, float r) {
+    private void drawBackdrop(Canvas canvas, RectF rect, float r, boolean applyCornerClip) {
         int bgStyle = AppearanceConfig.playerBackgroundStyle();
-        if (bgStyle == 1 && cover != null && cover.getBitmap() != null) {
+        if (bgStyle == 3) {
+            drawGlassArtworkBackdrop(canvas, Math.round(rect.width()), Math.round(rect.height()), applyCornerClip);
+        } else if (bgStyle == 1 && cover != null && cover.getBitmap() != null) {
             drawBlurredBackground(canvas, rect, r);
         } else if (bgStyle == 2) {
             drawGradientBackground(canvas, rect, r);
@@ -3380,8 +3536,27 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         int shapeId = PlayerArt.getOrCycleShape(current);
         cover.setShapeId(shapeId, animated);
         smallCover.setShapeId(shapeId, animated);
-        cover.setElevation(glassOverlayMode || shapeId >= 0 ? 0 : dp(14));
+        boolean cropCover = AppearanceConfig.playerCropCover();
+        if (cropCover != lastCropCover) {
+            lastCropCover = cropCover;
+            if (current != null) {
+                cover.setMessage(current);
+                smallCover.setMessage(current);
+            }
+        }
+        boolean fullBleed = isFullBleedArtwork();
+        cover.setVisibility(fullBleed || lyricsFraction >= 1f ? View.INVISIBLE : View.VISIBLE);
+        cover.setElevation(fullBleed || shapeId >= 0 ? 0 : dp(14));
         cover.invalidateOutline();
+
+        int bgStyle = AppearanceConfig.playerBackgroundStyle();
+        if (bgStyle != lastBackgroundStyle) {
+            lastBackgroundStyle = bgStyle;
+            nativeGlassSourceDirty = true;
+            if (playerBackdropView != null) {
+                playerBackdropView.invalidate();
+            }
+        }
 
         seekBar.setMaxAmplitude(PlayerStyle.wavy() ? dp(PlayerStyle.waveAmplitude()) : 0);
         seekBar.setWaveSpeed(PlayerStyle.waveSpeed());
@@ -3407,6 +3582,8 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         updatePlayState(false);
         lyricsView.refreshStyle();
         setLyricsFraction(lyricsFraction);
+        invalidateNativeGlassSource(true);
+        invalidateComposeBackdrop();
         layout.requestLayout();
         layout.invalidate();
         root.invalidate();
@@ -4014,7 +4191,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
     }
 
     private boolean onArtworkTouch(View v, MotionEvent e) {
-        if (!glassOverlayMode || !AppearanceConfig.playerSwipeTrack() || coverAnimating || lyricsMode) {
+        if (!isFullBleedArtwork() || !AppearanceConfig.playerSwipeTrack() || coverAnimating || lyricsMode) {
             return false;
         }
         int action = e.getActionMasked();
@@ -4056,7 +4233,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
                 }
                 if (dragActive) {
                     artworkDragX = dx;
-                    artworkBackdropView.invalidate();
+                    playerBackdropView.invalidate();
                     invalidateNativeGlassSource(false);
                     invalidateComposeBackdrop();
                 }
@@ -4098,8 +4275,8 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         artworkDragAnimator = ValueAnimator.ofFloat(artworkDragX, 0f);
         artworkDragAnimator.addUpdateListener(a -> {
             artworkDragX = (float) a.getAnimatedValue();
-            if (artworkBackdropView != null) {
-                artworkBackdropView.invalidate();
+            if (playerBackdropView != null) {
+                playerBackdropView.invalidate();
             }
             invalidateNativeGlassSource(false);
             invalidateComposeBackdrop();
@@ -4225,132 +4402,143 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             nativeGlassSourceDirty = true;
         }
         root.invalidate();
-        if (artworkBackdropView != null) {
-            artworkBackdropView.invalidate();
+        if (playerBackdropView != null) {
+            playerBackdropView.invalidate();
         }
+        boolean artworkOrBlur = isArtworkOrBlurBackdrop();
+        boolean backdropDark = isBackdropDark();
+        int fg = artworkOrBlur ? 0xFFFFFFFF : c.onSurface;
+        int fgSub = artworkOrBlur ? 0xCCFFFFFF : c.onSurfaceVariant;
+        int fgLabel = artworkOrBlur ? 0xB8FFFFFF : c.onSurfaceVariant;
+        int ripple = artworkOrBlur ? 0x33FFFFFF : c.ripple();
+
+        cover.setColors(c.primaryContainer, c.onPrimaryContainer);
+        smallCover.setColors(c.primaryContainer, c.onPrimaryContainer);
+        if (isFullBleedArtwork() || cover.getShapeId() >= 0) {
+            cover.setElevation(0f);
+        } else {
+            cover.setElevation(dp(14));
+            if (Build.VERSION.SDK_INT >= 28) {
+                cover.setOutlineSpotShadowColor(c.shadow());
+                cover.setOutlineAmbientShadowColor(c.shadow());
+            }
+        }
+        collapseIcon.setColor(fg);
+        moreIcon.setColor(fg);
+        headerCenter.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(artworkOrBlur ? 12 : 8), 0, ripple));
+        headerLabel.setTextColor(fgLabel);
+        headerTitle.setTextColor(fg);
+        titleView.setTextColor(fg);
+        artistView.setTextColor(fgSub);
+        smallTitle.setTextColor(fg);
+        smallArtist.setTextColor(fgSub);
+        if (artworkOrBlur && !c.dark) {
+            if (glassDarkLyricsColors == null || lastGlassLyricsPrimary != c.primary) {
+                lastGlassLyricsPrimary = c.primary;
+                glassDarkLyricsColors = PlayerColors.fromSeed(c.primary, true);
+            }
+            lyricsView.setColors(glassDarkLyricsColors);
+        } else {
+            lyricsView.setColors(c);
+        }
+        if (translateButton != null) {
+            translateButton.setColorFilter(new PorterDuffColorFilter(fg, PorterDuff.Mode.SRC_IN));
+            translateButton.setBackground(Theme.createSelectorDrawable(ripple, Theme.RIPPLE_MASK_CIRCLE_20DP));
+        }
+        sourceView.setTextColor(fgSub);
+        if (artworkOrBlur) {
+            seekBar.setColors(0xFFFFFFFF, 0x4DFFFFFF);
+            bubbleBg.setColor(0xCC12141A);
+            bubbleBg.setStroke(useComposeTransport ? 0 : Math.max(1, dp(0.75f)), useComposeTransport ? 0 : 0x38FFFFFF);
+            bubble.setTextColor(0xFFFFFFFF);
+        } else {
+            seekBar.setColors(c.primary, c.secondaryContainer);
+            bubbleBg.setStroke(0, 0);
+            bubbleBg.setColor(c.onSurface);
+            bubble.setTextColor(c.surface);
+        }
+        timeNow.setTextColor(fgSub);
+        timeLeft.setTextColor(fgSub);
+
         if (glassOverlayMode) {
-            int white = 0xFFFFFFFF;
-            int whiteSub = 0xCCFFFFFF;
-            int glassRipple = 0x33FFFFFF;
             boolean nativeGlass = isNativeGlassActive();
-            collapseIcon.setColor(white);
-            moreIcon.setColor(white);
+            int activeTintAlpha = Math.round(artworkGlassAlpha(true) * 255f);
+            int neutralActiveFill = backdropDark ? 0x38FFFFFF : ColorUtils.setAlphaComponent(c.primary, 0x2A);
+            int accentActiveFill = ColorUtils.setAlphaComponent(c.primary, activeTintAlpha);
+            int accentActiveFg = AndroidUtilities.computePerceivedBrightness(c.primary) > 0.65f ? 0xFF14161A : 0xFFFFFFFF;
+            int badgeBg = artworkOrBlur ? 0xFFFFFFFF : c.primary;
+            int badgeFg = artworkOrBlur ? 0xFF101218 : c.onPrimary;
+
             if (useComposeTransport) {
                 clearNativeGlassAttachments();
                 collapseButton.setBackground(null);
                 moreButton.setBackground(null);
-            } else if (nativeGlass) {
-                ensureNativeGlass();
-                collapseButton.setBackground(collapseGlassDrawable);
-                moreButton.setBackground(moreGlassDrawable);
-                if (Build.VERSION.SDK_INT >= 23) {
-                    collapseButton.setForeground(Theme.createSelectorDrawable(glassRipple, Theme.RIPPLE_MASK_CIRCLE_20DP));
-                    moreButton.setForeground(Theme.createSelectorDrawable(glassRipple, Theme.RIPPLE_MASK_CIRCLE_20DP));
-                }
-            } else {
-                clearNativeGlassAttachments();
-                int glassFill = 0x26FFFFFF;
-                int glassStroke = 0x38FFFFFF;
-                collapseButton.setBackground(createGlassCircleButtonDrawable(glassFill, glassStroke, glassRipple));
-                moreButton.setBackground(createGlassCircleButtonDrawable(glassFill, glassStroke, glassRipple));
-            }
-            collapseButton.setElevation(0f);
-            moreButton.setElevation(0f);
-            headerCenter.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(12), 0, glassRipple));
-            headerLabel.setTextColor(0xB8FFFFFF);
-            headerTitle.setTextColor(white);
-            cover.setColors(c.primaryContainer, c.onPrimaryContainer);
-            smallCover.setColors(c.primaryContainer, c.onPrimaryContainer);
-            cover.setElevation(0f);
-            titleView.setTextColor(white);
-            artistView.setTextColor(whiteSub);
-            smallTitle.setTextColor(white);
-            smallArtist.setTextColor(whiteSub);
-            int activeTintAlpha = Math.round(artworkGlassAlpha(true) * 255f);
-            if (useComposeTransport) {
-                likeButton.setColors(0, white, 0, white);
-            } else if (nativeGlass) {
-                likeButton.setBackground(likeGlassDrawable);
-                likeButton.setColors(0, white, ColorUtils.setAlphaComponent(c.primary, activeTintAlpha), white);
-            } else {
-                likeButton.setColors(0x26FFFFFF, white, ColorUtils.setAlphaComponent(c.primary, 0xCC), white);
-            }
-            if (c.dark) {
-                lyricsView.setColors(c);
-            } else {
-                if (glassDarkLyricsColors == null || lastGlassLyricsPrimary != c.primary) {
-                    lastGlassLyricsPrimary = c.primary;
-                    glassDarkLyricsColors = PlayerColors.fromSeed(c.primary, true);
-                }
-                lyricsView.setColors(glassDarkLyricsColors);
-            }
-            if (translateButton != null) {
-                translateButton.setColorFilter(new PorterDuffColorFilter(white, PorterDuff.Mode.SRC_IN));
-                translateButton.setBackground(Theme.createSelectorDrawable(glassRipple, Theme.RIPPLE_MASK_CIRCLE_20DP));
-            }
-            sourceView.setTextColor(whiteSub);
-            seekBar.setColors(white, 0x4DFFFFFF);
-            timeNow.setTextColor(whiteSub);
-            timeLeft.setTextColor(whiteSub);
-            bubbleBg.setColor(0xCC12141A);
-            if (useComposeTransport) {
-                bubbleBg.setStroke(0, 0);
-            } else {
-                bubbleBg.setStroke(Math.max(1, dp(0.75f)), 0x38FFFFFF);
-            }
-            bubble.setTextColor(white);
-            if (useComposeTransport) {
+                likeButton.setColors(0, fg, 0, fg);
                 glassIslandBg.setColor(0);
                 glassIslandBg.setStroke(0, 0);
                 islandBackground.setColor(0);
                 group.setBackground(null);
             } else if (nativeGlass) {
-                int glassFillActive = 0x38FFFFFF;
-                controls.shuffle.setColors(0, 0xB8FFFFFF, glassFillActive, white);
-                controls.repeat.setColors(0, 0xB8FFFFFF, glassFillActive, white);
-                controls.repeat.setBadgeColors(white, 0xFF101218);
+                ensureNativeGlass();
+                collapseButton.setBackground(collapseGlassDrawable);
+                moreButton.setBackground(moreGlassDrawable);
+                if (Build.VERSION.SDK_INT >= 23) {
+                    collapseButton.setForeground(Theme.createSelectorDrawable(ripple, Theme.RIPPLE_MASK_CIRCLE_20DP));
+                    moreButton.setForeground(Theme.createSelectorDrawable(ripple, Theme.RIPPLE_MASK_CIRCLE_20DP));
+                }
+                likeButton.setBackground(likeGlassDrawable);
+                likeButton.setColors(0, fg, accentActiveFill, accentActiveFg);
+                controls.shuffle.setBackground(shuffleGlassDrawable);
+                controls.repeat.setBackground(repeatGlassDrawable);
+                controls.shuffle.setColors(0, fgSub, neutralActiveFill, fg);
+                controls.repeat.setColors(0, fgSub, neutralActiveFill, fg);
+                controls.repeat.setBadgeColors(badgeBg, badgeFg);
                 controls.prev.setBackground(prevGlassDrawable);
                 controls.next.setBackground(nextGlassDrawable);
                 controls.play.setBackground(playGlassDrawable);
-                controls.prev.setColors(0, white, 0, white);
-                controls.next.setColors(0, white, 0, white);
-                controls.play.setColors(0, white, 0, white);
-                int btnActive = ColorUtils.setAlphaComponent(c.primary, activeTintAlpha);
-                speedButton.setColors(0, white, btnActive, white);
-                lyricsButton.setColors(0, white, btnActive, white);
-                playlistButton.setColors(0, white, glassFillActive, white);
-                sleepButton.setColors(0, white, btnActive, white);
-                queueButton.setColors(0, white, glassFillActive, white);
-                shareButton.setColors(0, white, glassFillActive, white);
-                bottomLikeButton.setColors(0, white, btnActive, white);
+                controls.prev.setColors(0, fg, 0, fg);
+                controls.next.setColors(0, fg, 0, fg);
+                controls.play.setColors(0, backdropDark ? 0xFFFFFFFF : c.onPrimary, 0, backdropDark ? 0xFFFFFFFF : c.onPrimary);
+                speedButton.setColors(0, fg, accentActiveFill, accentActiveFg);
+                lyricsButton.setColors(0, fg, accentActiveFill, accentActiveFg);
+                playlistButton.setColors(0, fg, neutralActiveFill, fg);
+                sleepButton.setColors(0, fg, accentActiveFill, accentActiveFg);
+                queueButton.setColors(0, fg, neutralActiveFill, fg);
+                shareButton.setColors(0, fg, neutralActiveFill, fg);
+                bottomLikeButton.setColors(0, fg, accentActiveFill, accentActiveFg);
                 group.setBackground(islandActions ? groupGlassDrawable : null);
                 syncNativeGlassRadii();
                 syncNativeGlassOffsets();
                 invalidateNativeGlassSource(true);
             } else {
-                int glassFill = 0x26FFFFFF;
-                int glassFillActive = 0x42FFFFFF;
-                int glassStroke = 0x38FFFFFF;
-                controls.shuffle.setColors(0, 0xB8FFFFFF, glassFillActive, white);
-                controls.repeat.setColors(0, 0xB8FFFFFF, glassFillActive, white);
-                controls.repeat.setBadgeColors(white, 0xFF101218);
-                controls.prev.setColors(glassFill, white, glassFillActive, white);
-                controls.next.setColors(glassFill, white, glassFillActive, white);
-                controls.play.setColors(0x47FFFFFF, white, 0x55FFFFFF, white);
+                clearNativeGlassAttachments();
+                int glassFill = backdropDark ? 0x26FFFFFF : ColorUtils.setAlphaComponent(c.surfaceHigh, 0xCC);
+                int glassStroke = backdropDark ? 0x38FFFFFF : ColorUtils.setAlphaComponent(c.outlineVariant, 0x88);
+                collapseButton.setBackground(createGlassCircleButtonDrawable(glassFill, glassStroke, ripple));
+                moreButton.setBackground(createGlassCircleButtonDrawable(glassFill, glassStroke, ripple));
+                likeButton.setColors(glassFill, fg, accentActiveFill, accentActiveFg);
+                controls.shuffle.setBackground(null);
+                controls.repeat.setBackground(null);
+                controls.shuffle.setColors(0, fgSub, neutralActiveFill, fg);
+                controls.repeat.setColors(0, fgSub, neutralActiveFill, fg);
+                controls.repeat.setBadgeColors(badgeBg, badgeFg);
+                controls.prev.setColors(glassFill, fg, neutralActiveFill, fg);
+                controls.next.setColors(glassFill, fg, neutralActiveFill, fg);
+                controls.play.setColors(c.primary, c.onPrimary, c.primary, c.onPrimary);
                 int btnBase = islandActions ? 0 : glassFill;
-                int btnActive = ColorUtils.setAlphaComponent(c.primary, 0xCC);
-                speedButton.setColors(btnBase, white, btnActive, white);
-                lyricsButton.setColors(btnBase, white, btnActive, white);
-                playlistButton.setColors(btnBase, white, glassFillActive, white);
-                sleepButton.setColors(btnBase, white, btnActive, white);
-                queueButton.setColors(btnBase, white, glassFillActive, white);
-                shareButton.setColors(btnBase, white, glassFillActive, white);
-                bottomLikeButton.setColors(btnBase, white, btnActive, white);
-                glassIslandBg.setColor(0x24FFFFFF);
+                speedButton.setColors(btnBase, fg, accentActiveFill, accentActiveFg);
+                lyricsButton.setColors(btnBase, fg, accentActiveFill, accentActiveFg);
+                playlistButton.setColors(btnBase, fg, neutralActiveFill, fg);
+                sleepButton.setColors(btnBase, fg, accentActiveFill, accentActiveFg);
+                queueButton.setColors(btnBase, fg, neutralActiveFill, fg);
+                shareButton.setColors(btnBase, fg, neutralActiveFill, fg);
+                bottomLikeButton.setColors(btnBase, fg, accentActiveFill, accentActiveFg);
+                glassIslandBg.setColor(backdropDark ? 0x24FFFFFF : ColorUtils.setAlphaComponent(c.surfaceHigh, 0xCC));
                 glassIslandBg.setStroke(Math.max(1, dp(0.75f)), glassStroke);
-                islandBackground.setColor(0x24FFFFFF);
                 group.setBackground(islandActions ? glassIslandBg : null);
             }
+            collapseButton.setElevation(0f);
+            moreButton.setElevation(0f);
             group.setElevation(0f);
             syncComposeAccentAndStates();
             invalidateComposeBackdrop();
@@ -4359,39 +4547,22 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             return;
         }
         clearNativeGlassAttachments();
-        collapseIcon.setColor(c.onSurface);
-        moreIcon.setColor(c.onSurface);
-        collapseButton.setBackground(Theme.createSelectorDrawable(c.ripple(), Theme.RIPPLE_MASK_CIRCLE_20DP));
-        moreButton.setBackground(Theme.createSelectorDrawable(c.ripple(), Theme.RIPPLE_MASK_CIRCLE_20DP));
-        headerCenter.setBackground(Theme.createSimpleSelectorRoundRectDrawable(dp(8), 0, c.ripple()));
-        headerLabel.setTextColor(c.onSurfaceVariant);
-        headerTitle.setTextColor(c.onSurface);
-        cover.setColors(c.primaryContainer, c.onPrimaryContainer);
-        smallCover.setColors(c.primaryContainer, c.onPrimaryContainer);
-        if (Build.VERSION.SDK_INT >= 28) {
-            cover.setOutlineSpotShadowColor(c.shadow());
-            cover.setOutlineAmbientShadowColor(c.shadow());
+        collapseButton.setBackground(Theme.createSelectorDrawable(ripple, Theme.RIPPLE_MASK_CIRCLE_20DP));
+        moreButton.setBackground(Theme.createSelectorDrawable(ripple, Theme.RIPPLE_MASK_CIRCLE_20DP));
+        if (Build.VERSION.SDK_INT >= 23) {
+            collapseButton.setForeground(null);
+            moreButton.setForeground(null);
         }
-        titleView.setTextColor(c.onSurface);
-        artistView.setTextColor(c.onSurfaceVariant);
-        smallTitle.setTextColor(c.onSurface);
-        smallArtist.setTextColor(c.onSurfaceVariant);
-        likeButton.setColors(0, c.onSurfaceVariant, c.primaryContainer, c.onPrimaryContainer);
-        lyricsView.setColors(c);
-        if (translateButton != null) {
-            translateButton.setColorFilter(new PorterDuffColorFilter(c.onSurface, PorterDuff.Mode.SRC_IN));
-            translateButton.setBackground(Theme.createSelectorDrawable(c.ripple(), Theme.RIPPLE_MASK_CIRCLE_20DP));
-        }
-        sourceView.setTextColor(c.onSurfaceVariant);
-        seekBar.setColors(c.primary, c.secondaryContainer);
-        timeNow.setTextColor(c.onSurfaceVariant);
-        timeLeft.setTextColor(c.onSurfaceVariant);
-        bubbleBg.setStroke(0, 0);
-        bubbleBg.setColor(c.onSurface);
-        bubble.setTextColor(c.surface);
-        controls.shuffle.setColors(0, c.onSurfaceVariant, c.secondaryContainer, c.onSecondaryContainer);
-        controls.repeat.setColors(0, c.onSurfaceVariant, c.secondaryContainer, c.onSecondaryContainer);
-        controls.repeat.setBadgeColors(c.primary, c.onPrimary);
+        controls.shuffle.setBackground(null);
+        controls.repeat.setBackground(null);
+        controls.prev.setBackground(null);
+        controls.next.setBackground(null);
+        controls.play.setBackground(null);
+        likeButton.setBackground(null);
+        likeButton.setColors(0, fgSub, c.primaryContainer, c.onPrimaryContainer);
+        controls.shuffle.setColors(0, fgSub, artworkOrBlur ? 0x42FFFFFF : c.secondaryContainer, artworkOrBlur ? 0xFFFFFFFF : c.onSecondaryContainer);
+        controls.repeat.setColors(0, fgSub, artworkOrBlur ? 0x42FFFFFF : c.secondaryContainer, artworkOrBlur ? 0xFFFFFFFF : c.onSecondaryContainer);
+        controls.repeat.setBadgeColors(artworkOrBlur ? 0xFFFFFFFF : c.primary, artworkOrBlur ? 0xFF101218 : c.onPrimary);
         controls.prev.setColors(c.primaryContainer, c.onPrimaryContainer, c.primaryContainer, c.onPrimaryContainer);
         controls.next.setColors(c.primaryContainer, c.onPrimaryContainer, c.primaryContainer, c.onPrimaryContainer);
         controls.play.setColors(c.primary, c.onPrimary, c.primary, c.onPrimary);
@@ -4401,7 +4572,6 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         sleepButton.setColors(c.surfaceHigh, c.onSurface, c.primary, c.onPrimary);
         queueButton.setColors(c.surfaceHigh, c.onSurface, c.surfaceHigh, c.onSurface);
         shareButton.setColors(c.surfaceHigh, c.onSurface, c.surfaceHigh, c.onSurface);
-        likeButton.setColors(0, c.onSurfaceVariant, c.primaryContainer, c.onPrimaryContainer);
         bottomLikeButton.setColors(c.surfaceHigh, c.onSurface, c.primary, c.onPrimary);
         islandBackground.setColor(c.surfaceHigh);
         group.setBackground(islandActions ? islandBackground : null);
@@ -4499,7 +4669,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         if (morphProgress >= 0f || closing) {
             return;
         }
-        boolean light = !glassOverlayMode && colors.lightStatusBar();
+        boolean light = !isBackdropDark();
         if (!force && lightBars != null && lightBars == light) {
             return;
         }
@@ -4597,7 +4767,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             if (hit(titleRow, x, y)) {
                 return PlayerStyleEditor.TARGET_TITLE;
             }
-            if ((glassOverlayMode && hit(artworkBackdropView, x, y)) || hit(cover, x, y)) {
+            if ((isFullBleedArtwork() && hit(playerBackdropView, x, y)) || hit(cover, x, y)) {
                 return PlayerStyleEditor.TARGET_COVER;
             }
             return PlayerStyleEditor.TARGET_NONE;
@@ -4620,10 +4790,6 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
                 previewPath.addRoundRect(previewRect, r, r, Path.Direction.CW);
                 canvas.save();
                 canvas.clipPath(previewPath);
-                overlayPaint.setShader(null);
-                overlayPaint.setColor(colors.surface);
-                canvas.drawRect(previewRect, overlayPaint);
-                drawBackdrop(canvas, previewRect, r);
             }
             if (isNativeGlassActive()) {
                 recordNativeGlassSourceIfNeeded();
@@ -4658,7 +4824,7 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
         }
 
         private int composeControlsHeightPx() {
-            float s = Math.max(0.6f, Math.min(1.4f, PlayerStyle.controlsScale()));
+            float s = clampedComposeControlsScale();
             return Math.round(dp(96f * s + (PlayerStyle.showModes() ? 50f : 0f) + 16f));
         }
 
@@ -4713,37 +4879,35 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             int bottom = getBottomInset();
             int side = dp(24);
             int contentW = Math.max(0, width - side * 2);
+            lastContentWidthPx = contentW;
             int exactW = MeasureSpec.makeMeasureSpec(contentW, MeasureSpec.EXACTLY);
+            playerBackdropView.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
             header.measure(MeasureSpec.makeMeasureSpec(contentW + dp(24), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(56), MeasureSpec.EXACTLY));
             seekBar.measure(exactW, MeasureSpec.makeMeasureSpec(dp(40), MeasureSpec.EXACTLY));
             timeRow.measure(exactW, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
             controls.measure(exactW, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
             int composeTransportH = composeControlsHeightPx();
             if (composeArtworkControls != null && useComposeTransport) {
+                composeArtworkControls.updateScale(clampedComposeControlsScale());
                 View cv = composeArtworkControls.getView();
-                if (cv.isAttachedToWindow() && cv.getWindowToken() != null && cv.getRootView().isAttachedToWindow()) {
-                    cv.measure(
-                            MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
-                            MeasureSpec.makeMeasureSpec(composeTransportH, MeasureSpec.EXACTLY)
-                    );
-                }
+                cv.measure(
+                        MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(composeTransportH, MeasureSpec.EXACTLY)
+                );
             }
             if (composeActionGroup != null && useComposeTransport && composeActionGroup.getView().getVisibility() != GONE) {
                 View gv = composeActionGroup.getView();
-                if (gv.isAttachedToWindow() && gv.getWindowToken() != null && gv.getRootView().isAttachedToWindow()) {
-                    gv.measure(
-                            MeasureSpec.makeMeasureSpec(contentW, MeasureSpec.EXACTLY),
-                            MeasureSpec.makeMeasureSpec(heightOf(PlayerStyle.BLOCK_ACTIONS), MeasureSpec.EXACTLY)
-                    );
-                }
+                gv.measure(
+                        MeasureSpec.makeMeasureSpec(contentW, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(heightOf(PlayerStyle.BLOCK_ACTIONS), MeasureSpec.EXACTLY)
+                );
             }
             group.measure(islandActions ? MeasureSpec.makeMeasureSpec(contentW, MeasureSpec.AT_MOST) : exactW,
                     MeasureSpec.makeMeasureSpec(heightOf(PlayerStyle.BLOCK_ACTIONS), MeasureSpec.EXACTLY));
             titleRow.measure(exactW, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
             bubble.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
             int headerBottom = top + dp(56);
-            if (glassOverlayMode) {
-                artworkBackdropView.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
+            if (isFullBleedArtwork()) {
                 int bottomY = height - bottom - dp(24);
                 int lower = lowerHeight();
                 placeLower(bottomY - lower);
@@ -4791,37 +4955,32 @@ public class PlayerSheet extends BottomSheet implements NotificationCenter.Notif
             int top = getStatusBarHeight();
             int side = dp(24);
             int contentW = Math.max(0, width - side * 2);
-            if (glassOverlayMode) {
-                artworkBackdropView.layout(0, 0, width, height);
-            }
+            boolean fullBleed = isFullBleedArtwork();
+            playerBackdropView.layout(0, 0, width, height);
             header.layout(side - dp(12), top, side - dp(12) + header.getMeasuredWidth(), top + dp(56));
             int coverLeft = (width - coverSize) / 2;
             cover.layout(coverLeft, coverTop, coverLeft + coverSize, coverTop + coverSize);
             titleRow.layout(side, titleY, side + contentW, titleY + titleRow.getMeasuredHeight());
             lyricsPanel.layout(side, stageTop, side + contentW, stageTop + stageHeight);
-            int seekTop = glassOverlayMode ? glassSeekTop : blockY[PlayerStyle.BLOCK_PROGRESS];
+            int seekTop = fullBleed ? glassSeekTop : blockY[PlayerStyle.BLOCK_PROGRESS];
             seekBar.layout(side, seekTop, side + contentW, seekTop + dp(40));
             int bubbleTop = seekTop - dp(36);
             bubble.layout(side, bubbleTop, side + bubble.getMeasuredWidth(), bubbleTop + bubble.getMeasuredHeight());
             int timeTop = seekTop + dp(40);
             timeRow.layout(side, timeTop, side + contentW, timeTop + timeRow.getMeasuredHeight());
-            int controlsTop = glassOverlayMode ? glassControlsTop : blockY[PlayerStyle.BLOCK_CONTROLS];
+            int controlsTop = fullBleed ? glassControlsTop : blockY[PlayerStyle.BLOCK_CONTROLS];
             controls.layout(side, controlsTop, side + contentW, controlsTop + controls.getMeasuredHeight());
             if (composeArtworkControls != null && useComposeTransport) {
                 View cv = composeArtworkControls.getView();
-                if (cv.isAttachedToWindow() && cv.getWindowToken() != null && cv.getRootView().isAttachedToWindow()) {
-                    int cw = cv.getMeasuredWidth();
-                    int ch = cv.getMeasuredHeight();
-                    int cl = (width - cw) / 2;
-                    cv.layout(cl, controlsTop, cl + cw, controlsTop + ch);
-                }
+                int cw = cv.getMeasuredWidth();
+                int ch = cv.getMeasuredHeight();
+                int cl = (width - cw) / 2;
+                cv.layout(cl, controlsTop, cl + cw, controlsTop + ch);
             }
-            int groupTop = glassOverlayMode ? glassGroupTop : blockY[PlayerStyle.BLOCK_ACTIONS];
+            int groupTop = fullBleed ? glassGroupTop : blockY[PlayerStyle.BLOCK_ACTIONS];
             if (composeActionGroup != null && useComposeTransport && composeActionGroup.getView().getVisibility() != GONE) {
                 View gv = composeActionGroup.getView();
-                if (gv.isAttachedToWindow() && gv.getWindowToken() != null && gv.getRootView().isAttachedToWindow()) {
-                    gv.layout(side, groupTop, side + gv.getMeasuredWidth(), groupTop + gv.getMeasuredHeight());
-                }
+                gv.layout(side, groupTop, side + gv.getMeasuredWidth(), groupTop + gv.getMeasuredHeight());
             }
             if (group.getVisibility() != GONE) {
                 int groupLeft = side + (contentW - group.getMeasuredWidth()) / 2;

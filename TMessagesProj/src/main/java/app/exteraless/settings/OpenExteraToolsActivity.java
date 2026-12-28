@@ -133,16 +133,21 @@ public class OpenExteraToolsActivity extends BaseNekoSettingsActivity {
                     } else if (position == ayuMomentsRow) {
                         cell.setTextAndIcon(getString(R.string.OEGeneralAyuMoments), R.drawable.ayu_ghost, true);
                     } else if (position == torRow) {
-                        int torStatus = app.exteraless.tor.TorController.getInstance().getStatus();
+                        app.exteraless.tor.TorController torController = app.exteraless.tor.TorController.getInstance();
                         String statusStr;
-                        if (torStatus == app.exteraless.tor.TorController.STATUS_CONNECTED) {
-                            statusStr = getString(R.string.TorConnected);
-                        } else if (torStatus == app.exteraless.tor.TorController.STATUS_CONNECTING) {
-                            statusStr = getString(R.string.TorStarting);
-                        } else if (torStatus == app.exteraless.tor.TorController.STATUS_STOPPING) {
-                            statusStr = getString(R.string.TorStopping);
+                        if (!torController.isAddonInstalled()) {
+                            statusStr = getString(R.string.AddonNotInstalled);
                         } else {
-                            statusStr = getString(R.string.TorDisabled);
+                            int torStatus = torController.getStatus();
+                            if (torStatus == app.exteraless.tor.TorController.STATUS_CONNECTED) {
+                                statusStr = getString(R.string.TorConnected);
+                            } else if (torStatus == app.exteraless.tor.TorController.STATUS_CONNECTING) {
+                                statusStr = getString(R.string.TorStarting);
+                            } else if (torStatus == app.exteraless.tor.TorController.STATUS_STOPPING) {
+                                statusStr = getString(R.string.TorStopping);
+                            } else {
+                                statusStr = getString(R.string.TorDisabled);
+                            }
                         }
                         cell.setTextAndValueAndIcon(TextCell.applyNewSpan(getString(R.string.TorSettingsTitle)), statusStr, R.drawable.ic_orbot, true);
                     } else if (position == deviceSpoofRow) {

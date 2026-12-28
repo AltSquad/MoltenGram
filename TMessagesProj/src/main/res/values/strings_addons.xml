@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="AddonNotInstalled">Not installed</string>
+    <string name="AddonInstalled">Installed</string>
+    <string name="AddonInstalledWithSize">Installed · %1$s</string>
+    <string name="AddonInstalling">Installing...</string>
+    <string name="AddonDownloadingProgress">Downloading: %1$d%%</string>
+    <string name="AddonDownloadingProgressBytes">Downloading: %1$s / %2$s (%3$d%%)</string>
+    <string name="AddonInstall">Install</string>
+    <string name="AddonInstallFromZip">Install from ZIP</string>
+    <string name="AddonUninstall">Uninstall</string>
+    <string name="AddonCancel">Cancel</string>
+    <string name="AddonInstallSuccess">Module installed</string>
+    <string name="AddonInstallFailed">Failed to install module: %1$s</string>
+    <string name="AddonUnsupportedAbi">Unsupported CPU architecture for this addon</string>
+    <string name="AddonRestartRecommended">Module removed. Restart the app to fully unload native libraries.</string>
+    <string name="AddonRemoved">Module removed</string>
+    <string name="AddonUninstallConfirmTitle">Uninstall module?</string>
+    <string name="AddonUninstallConfirmText">This removes the downloaded module files from app storage. You can reinstall it at any time.</string>
+
+    <string name="TorAddonCardTitle">Tor Engine Module</string>
+    <string name="TorAddonCardSubtitleNotInstalled">Optional runtime pack (Tor, jtorctl, obfs4/Snowflake/WebTunnel bridges). Not bundled in the base APK.</string>
+    <string name="TorAddonCardSubtitleInstalled">Ready to use (%1$s · %2$s)</string>
+    <string name="TorAddonInstallRequired">Install the Tor module above to connect.</string>
+    <string name="TorAddonRestartToReconnect">Restart the app to reconnect Tor.</string>
+
+    <string name="VoskAddonCardTitle">Vosk Speech Engine</string>
+    <string name="VoskAddonCardSubtitleNotInstalled">Optional offline speech recognition runtime (libvosk + JNA). Install it before downloading language models.</string>
+    <string name="VoskAddonCardSubtitleInstalled">Ready to use (%1$s · %2$s)</string>
+    <string name="VoskAddonUninstallTitle">Uninstall Vosk engine?</string>
+    <string name="VoskAddonUninstallMessage">Choose whether to keep or delete downloaded language models.</string>
+    <string name="VoskAddonKeepModels">Keep models</string>
+    <string name="VoskAddonDeleteModels">Delete all</string>
+    <string name="TranscribeSetupVoskEngine">Vosk engine module is not installed</string>
+</resources>

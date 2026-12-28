@@ -32,38 +32,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.AttachFile
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.Campaign
-import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Contacts
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Mood
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.QueueMusic
-import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -346,7 +326,7 @@ private fun ShowcaseContent(
                     .padding(end = 16.dp, top = statusBarHeight + 8.dp),
             ) {
                 Icon(
-                    if (dark) Icons.Filled.LightMode else Icons.Filled.DarkMode,
+                    if (dark) MaterialGlassIcons.LightMode else MaterialGlassIcons.DarkMode,
                     contentDescription = "Theme",
                 )
             }
@@ -415,17 +395,17 @@ private fun ShowcaseContent(
             ) {
                 GlassFabMenuItem(
                     onClick = {},
-                    icon = { Icon(Icons.Filled.Radio, contentDescription = null) },
+                    icon = { Icon(MaterialGlassIcons.Radio, contentDescription = null) },
                     text = { Text("New station") },
                 )
                 GlassFabMenuItem(
                     onClick = onNextSeed,
-                    icon = { Icon(Icons.Filled.Palette, contentDescription = null) },
+                    icon = { Icon(MaterialGlassIcons.Palette, contentDescription = null) },
                     text = { Text("Theme color") },
                 )
                 GlassFabMenuItem(
                     onClick = {},
-                    icon = { Icon(Icons.Filled.MusicNote, contentDescription = null) },
+                    icon = { Icon(MaterialGlassIcons.MusicNote, contentDescription = null) },
                     text = { Text("New playlist") },
                 )
             }
@@ -452,7 +432,7 @@ private fun ShowcaseContent(
                         Icons.Filled.Home to "Home",
                         Icons.Filled.Person to "Profile",
                         Icons.Filled.Search to "Search",
-                        Icons.Filled.ChatBubble to "Chat",
+                        MaterialGlassIcons.ChatBubble to "Chat",
                     )
                     items.forEachIndexed { index, (icon, label) ->
                         GlassToolbarItem(
@@ -522,7 +502,7 @@ private fun GlassScope.ShowcaseControlLineup(
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GlassFilterChip(selected = on, onSelectedChange = { on = it }) { Text("Filter") }
-                GlassAssistChip(onClick = {}, leadingIcon = { Icon(Icons.Filled.Event, contentDescription = null) }) {
+                GlassAssistChip(onClick = {}, leadingIcon = { Icon(MaterialGlassIcons.Event, contentDescription = null) }) {
                     Text("Assist")
                 }
                 GlassInputChip(selected = false, onClick = {}, onRemove = {}, removeDescription = "Remove") {
@@ -791,7 +771,7 @@ private fun ShowcaseMoltenGramLineup(
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                Icons.Filled.MusicNote,
+                                MaterialGlassIcons.MusicNote,
                                 contentDescription = null,
                                 tint = Color.White,
                                 modifier = Modifier.size(22.dp),
@@ -822,7 +802,7 @@ private fun ShowcaseMoltenGramLineup(
                             appearance = buttonAppearance,
                         ) {
                             Icon(
-                                if (miniPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                if (miniPlaying) MaterialGlassIcons.Pause else Icons.Filled.PlayArrow,
                                 contentDescription = if (miniPlaying) "Pause" else "Play",
                             )
                         }
@@ -834,7 +814,7 @@ private fun ShowcaseMoltenGramLineup(
                             tintAlpha = tintAlpha,
                             appearance = buttonAppearance,
                         ) {
-                            Icon(Icons.Filled.SkipNext, contentDescription = "Next")
+                            Icon(MaterialGlassIcons.SkipNext, contentDescription = "Next")
                         }
                         GlassIconButton(
                             onClick = { miniPlaying = false },
@@ -938,8 +918,8 @@ private fun ShowcaseMoltenGramLineup(
                                 ),
                                 appearance = mediaAppearance,
                                 tintAlpha = tintAlpha,
-                                replayIcon = Icons.Filled.SkipPrevious,
-                                forwardIcon = Icons.Filled.SkipNext,
+                                replayIcon = MaterialGlassIcons.SkipPrevious,
+                                forwardIcon = MaterialGlassIcons.SkipNext,
                                 alwaysShowSides = true,
                                 scale = 0.82f,
                             )
@@ -961,8 +941,8 @@ private fun ShowcaseMoltenGramLineup(
                             ) { index ->
                                 when (index) {
                                     0 -> Icon(Icons.Filled.Favorite, contentDescription = "Like")
-                                    1 -> Icon(Icons.Filled.Subtitles, contentDescription = "Lyrics")
-                                    2 -> Icon(Icons.Filled.QueueMusic, contentDescription = "Queue")
+                                    1 -> Icon(MaterialGlassIcons.Subtitles, contentDescription = "Lyrics")
+                                    2 -> Icon(MaterialGlassIcons.QueueMusic, contentDescription = "Queue")
                                     else -> Icon(Icons.Filled.Share, contentDescription = "Share")
                                 }
                             }
@@ -1028,7 +1008,7 @@ private fun ShowcaseMoltenGramLineup(
                                         color = currentGlassSurfaceContentColor(scheme, accentTint).copy(alpha = 0.78f),
                                     )
                                     Icon(
-                                        Icons.Filled.DoneAll,
+                                        MaterialGlassIcons.DoneAll,
                                         contentDescription = null,
                                         tint = currentGlassSurfaceContentColor(scheme, accentTint).copy(alpha = 0.78f),
                                         modifier = Modifier.size(14.dp),
@@ -1049,15 +1029,15 @@ private fun ShowcaseMoltenGramLineup(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Icon(Icons.Filled.Mood, contentDescription = null, tint = scheme.onSurfaceVariant)
+                            Icon(MaterialGlassIcons.Mood, contentDescription = null, tint = scheme.onSurfaceVariant)
                             Text(
                                 text = "Message",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = scheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f),
                             )
-                            Icon(Icons.Filled.AttachFile, contentDescription = null, tint = scheme.onSurfaceVariant)
-                            Icon(Icons.Filled.Mic, contentDescription = null, tint = scheme.onSurfaceVariant)
+                            Icon(MaterialGlassIcons.AttachFile, contentDescription = null, tint = scheme.onSurfaceVariant)
+                            Icon(MaterialGlassIcons.Mic, contentDescription = null, tint = scheme.onSurfaceVariant)
                             GlassIconButton(
                                 onClick = { snackbarVisible = true },
                                 size = GlassButtonSize.Small,
@@ -1204,8 +1184,8 @@ private fun ShowcaseMoltenGramLineup(
                             modifier = Modifier.align(Alignment.BottomStart),
                         ) {
                             val navItems = listOf(
-                                Triple(Icons.Filled.ChatBubble, "Chats", 4),
-                                Triple(Icons.Filled.Contacts, "Contacts", 0),
+                                Triple(MaterialGlassIcons.ChatBubble, "Chats", 4),
+                                Triple(MaterialGlassIcons.Contacts, "Contacts", 0),
                                 Triple(Icons.Filled.Settings, "Settings", 0),
                                 Triple(Icons.Filled.Person, "Profile", 1),
                             )
@@ -1240,17 +1220,17 @@ private fun ShowcaseMoltenGramLineup(
                             )
                             GlassFabMenuItem(
                                 onClick = { fabExpanded = false },
-                                icon = { Icon(Icons.Filled.Group, contentDescription = null) },
+                                icon = { Icon(MaterialGlassIcons.Group, contentDescription = null) },
                                 text = { Text("New Group") },
                             )
                             GlassFabMenuItem(
                                 onClick = { fabExpanded = false },
-                                icon = { Icon(Icons.Filled.Campaign, contentDescription = null) },
+                                icon = { Icon(MaterialGlassIcons.Campaign, contentDescription = null) },
                                 text = { Text("New Channel") },
                             )
                             GlassFabMenuItem(
                                 onClick = { fabExpanded = false },
-                                icon = { Icon(Icons.Filled.Bookmark, contentDescription = null) },
+                                icon = { Icon(MaterialGlassIcons.Bookmark, contentDescription = null) },
                                 text = { Text("Saved") },
                             )
                         }

@@ -195,13 +195,13 @@ public class MorphButton extends android.view.View {
         float half = Math.min(w, h) / 2f;
         float rl = Math.max(0f, Math.min(half, radiusLeft.value * scale));
         float rr = Math.max(0f, Math.min(half, radiusRight.value * scale));
+        rect.set(0, 0, w, h);
+        radii[0] = radii[1] = radii[6] = radii[7] = rl;
+        radii[2] = radii[3] = radii[4] = radii[5] = rr;
+        path.rewind();
+        path.addRoundRect(rect, radii, Path.Direction.CW);
         if ((bg >>> 24) != 0) {
             bgPaint.setColor(bg);
-            rect.set(0, 0, w, h);
-            radii[0] = radii[1] = radii[6] = radii[7] = rl;
-            radii[2] = radii[3] = radii[4] = radii[5] = rr;
-            path.rewind();
-            path.addRoundRect(rect, radii, Path.Direction.CW);
             canvas.drawPath(path, bgPaint);
         }
 

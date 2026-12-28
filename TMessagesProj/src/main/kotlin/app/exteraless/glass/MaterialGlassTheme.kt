@@ -329,7 +329,7 @@ object GlassBackdropCapture {
     /** Minimum time between two capture attempts for the same [GlassCapturedBackdrop]. */
     @Volatile
     @JvmField
-    var throttleIntervalMs: Long = 100L
+    var throttleIntervalMs: Long = 32L
 
     /**
      * Maximum age of a cached capture before the next draw refreshes it even when no size, offset,
@@ -338,7 +338,7 @@ object GlassBackdropCapture {
      */
     @Volatile
     @JvmField
-    var cacheTtlMs: Long = 120L
+    var cacheTtlMs: Long = 250L
 
     /**
      * How long [captureBackdropRegionBitmap] may reuse a [hasWindowBoundContent] scan result for
@@ -566,7 +566,7 @@ fun captureBackdropRegionBitmap(
     regionWidthPx: Int = hostView.width,
     regionHeightPx: Int = hostView.height,
     reuse: Bitmap? = null,
-    scale: Float = 0.5f,
+    scale: Float = 0.65f,
     maxDimensionPx: Int = 720,
     eraseColor: Int = AndroidColor.TRANSPARENT,
     offsetX: Float = 0f,
@@ -632,14 +632,40 @@ fun captureBackdropRegionBitmap(
     return try {
         hostView.getLocationInWindow(hostLoc)
         root.getLocationInWindow(rootLoc)
-        val dx = (rootLoc[0] - hostLoc[0]).toFloat() - offsetX
-        val dy = (rootLoc[1] - hostLoc[1]).toFloat() - offsetY
+        var rootScaleX = 1f
+        var rootScaleY = 1f
+        var cur: View? = root
+        while (cur != null) {
+            rootScaleX *= cur.scaleX
+            rootScaleY *= cur.scaleY
+            cur = cur.parent as? View
+        }
+        if (abs(rootScaleX) < 0.01f) rootScaleX = 1f
+        if (abs(rootScaleY) < 0.01f) rootScaleY = 1f
+
+        var hostScaleX = 1f
+        var hostScaleY = 1f
+        cur = hostView
+        while (cur != null) {
+            hostScaleX *= cur.scaleX
+            hostScaleY *= cur.scaleY
+            cur = cur.parent as? View
+        }
+        if (abs(hostScaleX) < 0.01f) hostScaleX = 1f
+        if (abs(hostScaleY) < 0.01f) hostScaleY = 1f
+
+        val relScaleX = hostScaleX / rootScaleX
+        val relScaleY = hostScaleY / rootScaleY
+        val dx = (rootLoc[0] - hostLoc[0]).toFloat() / rootScaleX - offsetX * relScaleX
+        val dy = (rootLoc[1] - hostLoc[1]).toFloat() / rootScaleY - offsetY * relScaleY
+        val effSx = sx / relScaleX
+        val effSy = sy / relScaleY
         val target = Canvas(bitmap)
         canvas = target
         saveCount = target.save()
         saved = true
         bitmap.eraseColor(eraseColor)
-        target.scale(sx, sy)
+        target.scale(effSx, effSy)
         target.translate(dx, dy)
         root.draw(target)
         bitmap
@@ -689,7 +715,7 @@ fun GlassScope.GlassCapturedBackdrop(
     modifier: Modifier = Modifier,
     fallbackColor: Int? = null,
     fallbackColorProvider: (() -> Int)? = null,
-    captureScale: Float = 0.5f,
+    captureScale: Float = 0.65f,
     maxDimensionPx: Int = 720,
     eraseColor: Int = AndroidColor.TRANSPARENT,
 ) {
@@ -820,7 +846,7 @@ fun GlassScope.GlassCapturedBackdrop(
                 drawImage(
                     image = img,
                     dstSize = IntSize(widthPx, heightPx),
-                    filterQuality = FilterQuality.Low,
+                    filterQuality = FilterQuality.Medium,
                 )
             },
     )
@@ -869,8 +895,8 @@ internal fun currentGlassAppearance(height: Dp, isSwitch: Boolean = false): Glas
         aberration = (base.aberration * dispersionScale).coerceIn(0f, 80f),
         blurRadius = blurDp,
         rimStrength = rimScale,
-        rimFloor = if (rimScale > 0.001f) 0.15f * rimCap else 0f,
-        shadeStrength = 0.45f * rimCap,
+        rimFloor = if (rimScale > 0.001f) (if (isSwitch) 0.18f else 0.15f) * rimCap else 0f,
+        shadeStrength = if (isSwitch) (0.28f * rimCap).coerceAtMost(0.25f) else (0.40f * rimCap).coerceAtMost(0.45f),
         ior = ior,
     )
 }
@@ -878,13 +904,13 @@ internal fun currentGlassAppearance(height: Dp, isSwitch: Boolean = false): Glas
 internal fun currentGlassTintAlpha(showcaseDefault: Float = 0.75f): Float {
     val opacity = LiquidGlassConfig.glassOpacity.coerceIn(0, 100).toFloat()
     val baseAlpha = when {
-        opacity <= 16f -> 0.10f + (opacity / 16f) * 0.08f
-        opacity <= 38f -> 0.18f + ((opacity - 16f) / 22f) * 0.20f
-        opacity <= 82f -> 0.38f + ((opacity - 38f) / 44f) * 0.38f
-        else -> 0.76f + ((opacity - 82f) / 18f) * 0.12f
+        opacity <= 16f -> 0.18f + (opacity / 16f) * 0.18f
+        opacity <= 38f -> 0.36f + ((opacity - 16f) / 22f) * 0.30f
+        opacity <= 82f -> 0.66f + ((opacity - 38f) / 44f) * 0.18f
+        else -> 0.84f + ((opacity - 82f) / 18f) * 0.06f
     }
     val scale = showcaseDefault.coerceAtLeast(0f) / 0.75f
-    return (baseAlpha * scale).coerceIn(0.10f, 0.88f)
+    return (baseAlpha * scale).coerceIn(0.15f, 0.94f)
 }
 
 internal fun applyGlassTint(base: Color, amountScale: Float = 1f): Color {
@@ -945,7 +971,7 @@ internal fun MoltenMaterialGlassTheme(
     val dark = Theme.isCurrentThemeDark()
     val activeTheme = Theme.getActiveTheme()
     val useMonet = activeTheme != null && activeTheme.isMonet()
-    val monetPaletteStyle = if (useMonet) AppearanceConfig.monetPaletteStyle() else AppearanceConfig.MONET_PALETTE_FIDELITY
+    val monetPaletteStyle = if (useMonet) AppearanceConfig.monetPaletteStyle() else AppearanceConfig.MONET_PALETTE_EXPRESSIVE
     val monetContrast = if (useMonet) AppearanceConfig.monetContrastLevel() else AppearanceConfig.MONET_CONTRAST_STANDARD
     val customMonetSeed = if (useMonet) MonetHelper.getCustomSeedColor() else 0
     val accentInt = resolveTelegramAccentColor()
@@ -975,7 +1001,7 @@ internal fun MoltenMaterialGlassTheme(
             buildMoltenColorScheme(
                 seed = seed,
                 dark = dark,
-                paletteStyle = AppearanceConfig.MONET_PALETTE_FIDELITY,
+                paletteStyle = AppearanceConfig.MONET_PALETTE_EXPRESSIVE,
                 contrastLevel = 0.0,
             )
         }

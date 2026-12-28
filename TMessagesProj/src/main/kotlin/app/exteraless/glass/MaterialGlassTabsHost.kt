@@ -28,11 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.ChatBubble
-import androidx.compose.material.icons.filled.Newspaper
-import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.RssFeed
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
@@ -194,11 +190,12 @@ object MaterialGlassTabsHost {
 
         fun updateBottomInset(extraPx: Int) {
             if (renderState.disposed) return
-            val clamped = extraPx.coerceAtLeast(0)
+            val clamped = extraPx.coerceIn(0, AndroidUtilities.dp(160f))
             if (extraBottomInsetPx.intValue != clamped) {
                 extraBottomInsetPx.intValue = clamped
             }
             val desiredH = computeHeightPx(clamped)
+            if (desiredH <= 0) return
             var changed = false
             composeView.layoutParams?.let { lp ->
                 if (lp.height != desiredH) {
@@ -282,6 +279,7 @@ object MaterialGlassTabsHost {
             if (backdropReadyState.value != ready) {
                 backdropReadyState.value = ready
             }
+            GlassBackdropCapture.invalidate(composeView)
             backdropTick.intValue = if (backdropTick.intValue == Int.MAX_VALUE) 0 else backdropTick.intValue + 1
             composeView.invalidate()
             view.invalidate()
@@ -302,6 +300,7 @@ object MaterialGlassTabsHost {
                 needsInvalidate = true
             }
             if (needsInvalidate) {
+                GlassBackdropCapture.invalidate(composeView)
                 composeView.invalidate()
                 view.invalidate()
             }
@@ -317,7 +316,9 @@ object MaterialGlassTabsHost {
     }
 
     private fun computeHeightPx(extraInsetPx: Int): Int {
-        return AndroidUtilities.dp(MainTabsUiHelper.getTabsViewHeightDp().toFloat()) + extraInsetPx.coerceAtLeast(0)
+        val baseDp = MainTabsUiHelper.getTabsViewHeightDp().coerceIn(48, 160)
+        val clampedExtraPx = extraInsetPx.coerceIn(0, AndroidUtilities.dp(160f))
+        return AndroidUtilities.dp(baseDp.toFloat()) + clampedExtraPx
     }
 
     @JvmStatic
@@ -416,6 +417,7 @@ object MaterialGlassTabsHost {
             if (renderState.disposed || wrapper.parent !== parent) return@OnLayoutChangeListener
             val expectedW = (parent.width - parent.paddingLeft - parent.paddingRight).coerceAtLeast(0)
             val desiredH = computeHeightPx(extraInsetState.intValue)
+            if (desiredH <= 0) return@OnLayoutChangeListener
             var lpChanged = false
             wrapper.layoutParams?.let { lp ->
                 if (lp.width != ViewGroup.LayoutParams.MATCH_PARENT || lp.height != desiredH) {
@@ -634,15 +636,15 @@ object MaterialGlassTabsHost {
                         computeItemWidths(hideTitles, screenWidthDp, entries.size, reservedHorizontalDp, expressiveMode)
                     }
                     val pillColor = remember(version, dark, scheme) {
-                        currentGlassNeutralSurfaceTint(dark, scheme)
+                        currentGlassSurfaceTint(dark, scheme)
                     }
                     val unselectedContentColor = remember(version, dark, scheme, pillColor) {
-                        currentGlassNeutralContentColor(dark, scheme, pillColor)
+                        currentGlassSurfaceContentColor(scheme, pillColor)
                     }
                     val selectedPillBase = remember(version, scheme) {
                         applyGlassTint(scheme.primary, 0.85f)
                     }
-                    val selectedPillAlpha = (tintAlpha * 0.55f + 0.48f).coerceIn(0.55f, 0.95f)
+                    val selectedPillAlpha = (tintAlpha * 0.45f + 0.56f).coerceIn(0.68f, 0.96f)
                     val selectedPillColor = selectedPillBase.copy(alpha = selectedPillAlpha)
                     val selectedIconColor = remember(version, scheme, selectedPillBase) {
                         if (SolegramGlass.tintColor(null) != 0 && LiquidGlassConfig.glassTintAmount > 0) {
@@ -975,13 +977,13 @@ object MaterialGlassTabsHost {
     }
 
     private fun iconForIndex(index: Int): ImageVector = when (index) {
-        0 -> Icons.Filled.ChatBubble
-        1 -> Icons.Filled.Newspaper
-        2 -> Icons.Filled.People
+        0 -> MaterialGlassIcons.ChatBubble
+        1 -> MaterialGlassIcons.Newspaper
+        2 -> MaterialGlassIcons.People
         3 -> Icons.Filled.Settings
         4 -> Icons.Filled.Call
         5 -> Icons.Filled.Person
-        6 -> Icons.Filled.RssFeed
-        else -> Icons.Filled.ChatBubble
+        6 -> MaterialGlassIcons.RssFeed
+        else -> MaterialGlassIcons.ChatBubble
     }
 }

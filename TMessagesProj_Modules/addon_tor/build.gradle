@@ -1,0 +1,141 @@
+import groovy.json.JsonOutput
+import java.security.MessageDigest
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+
+plugins {
+    id 'com.android.application'
+}
+
+def addonAbi = (project.findProperty('ADDON_ABI') ?: 'arm64-v8a').toString().trim()
+def addonId = 'tor'
+def addonVersion = '0.4.9.8-1'
+def addonEntryClass = 'app.exteraless.addons.tor.TorAddonEntry'
+
+android {
+    namespace = 'app.exteraless.addons.tor'
+    compileSdk = 36
+    buildToolsVersion = "36.0.0"
+
+    defaultConfig {
+        applicationId = "app.exteraless.addons.tor"
+        minSdk = 24
+        targetSdk = 36
+        versionCode = 1
+        versionName = addonVersion
+
+        ndk {
+            abiFilters addonAbi
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    buildTypes {
+        release {
+            // Keep bytecode intact for dynamic ClassLoader entry + Go/JNI callbacks.
+            minifyEnabled = false
+            shrinkResources = false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig = signingConfigs.debug
+        }
+        debug {
+            minifyEnabled = false
+        }
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            pickFirsts += ['**/libc++_shared.so']
+        }
+    }
+
+    lint {
+        abortOnError = false
+    }
+}
+
+dependencies {
+    compileOnly project(':TMessagesProj_Modules:addon_api')
+    implementation 'info.guardianproject:tor-android:0.4.9.8'
+    implementation 'info.guardianproject:jtorctl:0.4.5.7'
+    implementation 'com.netzarchitekten:IPtProxy:5.5.1'
+    implementation 'androidx.localbroadcastmanager:localbroadcastmanager:1.1.0'
+    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs_nio:2.1.5'
+}
+
+static String sha256Hex(byte[] data) {
+    def md = MessageDigest.getInstance('SHA-256')
+    md.update(data)
+    return md.digest().collect { String.format('%02x', it & 0xff) }.join('')
+}
+
+tasks.register('packageTorAddon') {
+    dependsOn 'assembleRelease'
+    doLast {
+        def apkDir = layout.buildDirectory.dir('outputs/apk/release').get().asFile
+        def apkFiles = apkDir.listFiles()?.findAll { it.name.endsWith('.apk') } ?: []
+        if (apkFiles.isEmpty()) {
+            throw new GradleException("No release APK found in ${apkDir}")
+        }
+        def apkFile = apkFiles.sort { it.lastModified() }.last()
+        def outDir = layout.buildDirectory.dir('outputs/addon').get().asFile
+        outDir.mkdirs()
+        def outZip = new File(outDir, "moltengram-addon-${addonId}-${addonAbi}.zip")
+        if (outZip.exists()) {
+            outZip.delete()
+        }
+
+        def fileHashes = new LinkedHashMap<String, String>()
+        def libPrefix = "lib/${addonAbi}/"
+
+        new ZipFile(apkFile).withCloseable { srcZip ->
+            new ZipOutputStream(new FileOutputStream(outZip)).withCloseable { dstZip ->
+                srcZip.entries().toList().sort { it.name }.each { ZipEntry entry ->
+                    if (entry.isDirectory()) return
+                    String targetName = null
+                    if (entry.name ==~ /classes\d*\.dex/) {
+                        targetName = "dex/${entry.name}"
+                    } else if (entry.name.startsWith(libPrefix) && entry.name.endsWith('.so')) {
+                        def soName = entry.name.substring(libPrefix.length())
+                        if (!soName.contains('/')) {
+                            targetName = "lib/${soName}"
+                        }
+                    }
+                    if (targetName == null) return
+
+                    byte[] bytes = srcZip.getInputStream(entry).withCloseable { it.bytes }
+                    fileHashes[targetName] = sha256Hex(bytes)
+                    dstZip.putNextEntry(new ZipEntry(targetName))
+                    dstZip.write(bytes)
+                    dstZip.closeEntry()
+                }
+
+                if (!fileHashes.keySet().any { it.startsWith('dex/') && it.endsWith('.dex') }) {
+                    throw new GradleException("No dex entries extracted from ${apkFile}")
+                }
+                if (!fileHashes.keySet().any { it.startsWith('lib/') && it.endsWith('.so') }) {
+                    throw new GradleException("No native .so entries extracted for ABI ${addonAbi} from ${apkFile}")
+                }
+
+                def manifest = [
+                    addonId   : addonId,
+                    version   : addonVersion,
+                    abi       : addonAbi,
+                    entryClass: addonEntryClass,
+                    files     : fileHashes
+                ]
+                byte[] manifestBytes = JsonOutput.prettyPrint(JsonOutput.toJson(manifest)).getBytes('UTF-8')
+                dstZip.putNextEntry(new ZipEntry('manifest.json'))
+                dstZip.write(manifestBytes)
+                dstZip.closeEntry()
+            }
+        }
+        logger.lifecycle("Packaged Tor addon: ${outZip} (${outZip.length()} bytes, ${fileHashes.size()} files)")
+    }
+}
