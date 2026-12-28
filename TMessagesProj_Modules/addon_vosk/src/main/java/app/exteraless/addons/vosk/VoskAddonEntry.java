@@ -64,7 +64,7 @@ public final class VoskAddonEntry implements VoskAddonApi {
     }
 
     @Override
-    public boolean acceptWaveForm(Object rec, short[] data, int len) {
+    public boolean acceptWaveForm(Object rec, byte[] data, int len) {
         if (!(rec instanceof Recognizer)) {
             return false;
         }

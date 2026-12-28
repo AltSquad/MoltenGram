@@ -68,33 +68,8 @@ public final class TorAddonEntry implements TorAddonApi {
     }
 
     private static final class EmbeddedTorService extends TorService {
-        private final Service hostService;
-
-        EmbeddedTorService(Service hostService) {
-            this.hostService = hostService;
-        }
-
         void attach(Context ctx) {
             attachBaseContext(ctx);
-        }
-
-        @Override
-        public void stopSelf() {
-            if (hostService != null) {
-                hostService.stopSelf();
-            }
-        }
-
-        @Override
-        public void stopSelf(int startId) {
-            if (hostService != null) {
-                hostService.stopSelf(startId);
-            }
-        }
-
-        @Override
-        public boolean stopSelfResult(int startId) {
-            return hostService != null && hostService.stopSelfResult(startId);
         }
     }
 
@@ -118,7 +93,7 @@ public final class TorAddonEntry implements TorAddonApi {
                 return;
             }
             registerReceiver();
-            torService = new EmbeddedTorService(hostService);
+            torService = new EmbeddedTorService();
             torService.attach(hostService);
             torService.onCreate();
             Intent intent = new Intent(hostService, TorService.class);

@@ -11,7 +11,7 @@ public interface VoskAddonApi {
 
     Object createRecognizer(Object modelHandle, float sampleRate) throws IOException;
 
-    boolean acceptWaveForm(Object rec, short[] data, int len);
+    boolean acceptWaveForm(Object rec, byte[] data, int len);
 
     String getResult(Object rec);
 
