@@ -24,6 +24,14 @@ const val MAX_GLASS_SHAPES = 8
 @Language("AGSL")
 internal val GlassShaderSource = """
     uniform shader background;
+    uniform float2 surfaceSize;
+    uniform shader customSdf;
+    uniform int customIdx;
+    uniform float2 customCenter;
+    uniform float2 customHalfSize;
+    uniform float2 customTexSize;
+    uniform float customPadFrac;
+    uniform float customRangePx;
 
     // Per-shape geometry (indices 0..count-1 are valid).
     uniform int count;
@@ -66,6 +74,26 @@ internal val GlassShaderSource = """
         return -(length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - cornerRadius);
     }
 
+    float sampleCustomSdf(float2 point) {
+        float2 paddedHalf = max(customHalfSize * (1.0 + 2.0 * customPadFrac), float2(1.0));
+        float2 rel = point - customCenter;
+        // Analytical distance outside the padded box so smoothUnion stays C0-continuous far away.
+        float2 outsideVec = max(abs(rel) - paddedHalf, float2(0.0));
+        float outsideDist = length(outsideVec);
+        float2 clampedRel = clamp(rel, -paddedHalf, paddedHalf);
+        float2 maxCoord = max(customTexSize - 1.0, float2(0.0));
+        float2 uv = clamp((clampedRel / paddedHalf * 0.5 + 0.5) * customTexSize - 0.5, float2(0.0), maxCoord);
+        float2 f0 = floor(uv);
+        float2 f1 = min(f0 + 1.0, maxCoord);
+        float2 frac = uv - f0;
+        float v00 = customSdf.eval(f0 + 0.5).r;
+        float v10 = customSdf.eval(float2(f1.x, f0.y) + 0.5).r;
+        float v01 = customSdf.eval(float2(f0.x, f1.y) + 0.5).r;
+        float v11 = customSdf.eval(f1 + 0.5).r;
+        float v = mix(mix(v00, v10, frac.x), mix(v01, v11, frac.x), frac.y);
+        return (v - 0.5) * 2.0 * customRangePx - outsideDist;
+    }
+
     float smoothUnion(float a, float b, float k) {
         if (k <= 0.0) {
             return max(a, b);
@@ -85,7 +113,12 @@ internal val GlassShaderSource = """
         float nearestMerge = 0.0;
         for (int i = 0; i < MAX_GLASS; i++) {
             if (i >= count) break;
-            float di = sdRoundedRect(point - centers[i], halfSizes[i], cornerRadii[i]);
+            float di;
+            if (i == customIdx) {
+                di = sampleCustomSdf(point);
+            } else {
+                di = sdRoundedRect(point - centers[i], halfSizes[i], cornerRadii[i]);
+            }
             float merge = mergeRadii[i];
             d = smoothUnion(d, di, max(merge, nearestMerge));
             if (di > nearest) {
@@ -107,7 +140,12 @@ internal val GlassShaderSource = """
         tint = float4(0.0);
         for (int i = 0; i < MAX_GLASS; i++) {
             if (i >= count) break;
-            float di = sdRoundedRect(point - centers[i], halfSizes[i], cornerRadii[i]);
+            float di;
+            if (i == customIdx) {
+                di = sampleCustomSdf(point);
+            } else {
+                di = sdRoundedRect(point - centers[i], halfSizes[i], cornerRadii[i]);
+            }
             float merge = mergeRadii[i];
             float k = max(merge, nearestMerge);
             float h = k <= 0.0
@@ -158,28 +196,41 @@ internal val GlassShaderSource = """
 
         float3 n = sceneNormal(point);
 
-        float3 viewDir = float3(0.0, 0.0, 1.0);
+        float3 eyeDir = float3(0.0, 0.0, 1.0);
+        float3 incident = float3(0.0, 0.0, -1.0);
         float eta = 1.0 / max(ior, 1.01);
-        float3 refracted = refract(viewDir, n, eta);
+        float3 refracted = refract(incident, n, eta);
 
+        float maxOffset = max(bevelWidth * 0.85, 6.0);
         float2 offset = refracted.xy * strength;
+        float offsetLen = length(offset);
+        if (offsetLen > maxOffset) {
+            offset *= maxOffset / offsetLen;
+        }
+        float maxAb = max(bevelWidth * 0.35, 3.0);
         float2 abOffset = refracted.xy * aberration;
-        half r = background.eval(point + offset + abOffset).r;
-        half g = background.eval(point + offset).g;
-        half b = background.eval(point + offset - abOffset).b;
+        float abLen = length(abOffset);
+        if (abLen > maxAb) {
+            abOffset *= maxAb / abLen;
+        }
+        float2 uvMin = float2(0.5);
+        float2 uvMax = max(surfaceSize - float2(0.5), uvMin);
+        half r = background.eval(clamp(point + offset + abOffset, uvMin, uvMax)).r;
+        half g = background.eval(clamp(point + offset, uvMin, uvMax)).g;
+        half b = background.eval(clamp(point + offset - abOffset, uvMin, uvMax)).b;
         half3 refracted_color = half3(r, g, b);
 
         half3 tinted_color = mix(refracted_color, half3(tint.rgb), tint.a);
 
-        // Angled, mirrored rim lighting (0 when rimStrength == 0, branch-free for AdrenoVK AGSL).
-        float fresnel = pow(max(1.0 - dot(n, viewDir), 1e-5), fresnelPower);
+        // Angled, mirrored Fresnel rim lighting (0 when rimStrength == 0, branch-free for AdrenoVK AGSL).
+        float fresnel = pow(max(1.0 - dot(n, eyeDir), 1e-5), fresnelPower);
         float2 lightDir = float2(cos(lightAngle), sin(lightAngle));
         float l2 = dot(n.xy, n.xy);
         float2 rimDir = l2 > 1e-8 ? n.xy * inversesqrt(l2) : float2(1.0, 0.0);
         float axis = dot(rimDir, lightDir);
         float directional = pow(max(abs(axis), 1e-5), rimSharpness);
-        float rim = fresnel * (rimFloor + (1.0 - rimFloor) * directional) * rimStrength;
-        half3 lit = clamp(tinted_color + half3(rim), 0.0, 1.0);
+        float rim = min(fresnel * (rimFloor + (1.0 - rimFloor) * directional) * rimStrength, 0.85);
+        half3 lit = clamp(tinted_color + half3(rim) * (half3(1.0) - tinted_color), 0.0, 1.0);
 
         return mix(half4(0.0), half4(lit, 1.0), mask);
     }
@@ -197,8 +248,8 @@ internal fun RuntimeShader.setGlassAppearanceUniforms(
     setFloatUniform("aberration", appearance.aberration)
     setFloatUniform("ior", appearance.ior.coerceIn(1.01f, 3.0f))
     setFloatUniform("lightAngle", Math.toRadians(45.0).toFloat())
-    setFloatUniform("fresnelPower", 1f)
-    setFloatUniform("rimSharpness", 4f)
+    setFloatUniform("fresnelPower", 2f)
+    setFloatUniform("rimSharpness", 3f)
     setFloatUniform("rimStrength", appearance.rimStrength.coerceAtLeast(0f))
     setFloatUniform("rimFloor", appearance.rimFloor.coerceIn(0f, 1f))
 }
@@ -206,7 +257,14 @@ internal fun RuntimeShader.setGlassAppearanceUniforms(
 // Flattens up to MAX_GLASS_SHAPES shapes into the shader's fixed-size
 // geometry uniforms. `origin` re-bases each shape's scope-space center into
 // the local space of the surface the shader is evaluated over.
-internal fun RuntimeShader.setGlassGeometryUniforms(shapes: List<GlassBounds>, origin: Offset) {
+internal fun RuntimeShader.setGlassGeometryUniforms(
+    shapes: List<GlassBounds>,
+    origin: Offset,
+    surfaceWidth: Float,
+    surfaceHeight: Float,
+    customIdx: Int = -1,
+    customSdf: GlassSdfData? = null,
+) {
     val active = shapes.take(MAX_GLASS_SHAPES)
     val centers = FloatArray(MAX_GLASS_SHAPES * 2)
     val halfSizes = FloatArray(MAX_GLASS_SHAPES * 2)
@@ -228,12 +286,34 @@ internal fun RuntimeShader.setGlassGeometryUniforms(shapes: List<GlassBounds>, o
         tints[i * 4 + 2] = b.tint.blue
         tints[i * 4 + 3] = b.tint.alpha
     }
+    setFloatUniform("surfaceSize", surfaceWidth.coerceAtLeast(1f), surfaceHeight.coerceAtLeast(1f))
     setIntUniform("count", active.size)
     setFloatUniform("centers", centers)
     setFloatUniform("halfSizes", halfSizes)
     setFloatUniform("cornerRadii", radii)
     setFloatUniform("tints", tints)
     setFloatUniform("mergeRadii", merges)
+
+    val activeCustom = if (customIdx in active.indices && customSdf != null) customSdf else null
+    if (activeCustom != null) {
+        val b = active[customIdx]
+        setIntUniform("customIdx", customIdx)
+        setFloatUniform("customCenter", b.center.x - origin.x, b.center.y - origin.y)
+        setFloatUniform("customHalfSize", b.halfSize.width, b.halfSize.height)
+        setFloatUniform("customTexSize", activeCustom.texWidth.toFloat(), activeCustom.texHeight.toFloat())
+        setFloatUniform("customPadFrac", activeCustom.padFrac)
+        setFloatUniform("customRangePx", activeCustom.rangePx)
+        setInputShader("customSdf", activeCustom.shader)
+    } else {
+        val dummy = GlassSdf.dummy
+        setIntUniform("customIdx", -1)
+        setFloatUniform("customCenter", 0f, 0f)
+        setFloatUniform("customHalfSize", 1f, 1f)
+        setFloatUniform("customTexSize", dummy.texWidth.toFloat(), dummy.texHeight.toFloat())
+        setFloatUniform("customPadFrac", dummy.padFrac)
+        setFloatUniform("customRangePx", dummy.rangePx)
+        setInputShader("customSdf", dummy.shader)
+    }
 }
 
 // How far past its shapes a glass surface can draw (the merge fillet) or

@@ -1837,14 +1837,25 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                 && !(this instanceof app.exteraless.player.PlayerSheet);
     }
 
-    private void syncMaterialGlassSheet() {
+    protected int getMaterialGlassSheetTopInset() {
+        return solegramPanelPadding.top;
+    }
+
+    protected float getMaterialGlassSheetTopCornerDp() {
+        return 28f;
+    }
+
+    protected void syncMaterialGlassSheet() {
         if (materialGlassSurface == null || containerView == null) {
             return;
         }
+        final int topInset = Math.max(0, getMaterialGlassSheetTopInset());
+        final float topCornerDp = Math.max(0f, getMaterialGlassSheetTopCornerDp());
+        materialGlassSurface.setCornerRadii(topCornerDp, topCornerDp, 0f, 0f);
         materialGlassSurface.syncPositionToView(
                 containerView,
                 solegramPanelPadding.left,
-                solegramPanelPadding.top,
+                topInset,
                 solegramPanelPadding.right,
                 0
         );

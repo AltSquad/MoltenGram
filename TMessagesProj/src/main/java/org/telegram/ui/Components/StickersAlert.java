@@ -1966,6 +1966,30 @@ public class StickersAlert extends BottomSheet implements NotificationCenter.Not
         }
     }
 
+    @Override
+    protected int getMaterialGlassSheetTopInset() {
+        int top = scrollOffsetY - backgroundPaddingTop - AndroidUtilities.dp(13) + AndroidUtilities.statusBarHeight;
+        if (fullHeight && top + backgroundPaddingTop < AndroidUtilities.statusBarHeight * 2) {
+            int diff = Math.min(AndroidUtilities.statusBarHeight, AndroidUtilities.statusBarHeight * 2 - top - backgroundPaddingTop);
+            top -= diff;
+        }
+        return Math.max(0, top + backgroundPaddingTop);
+    }
+
+    @Override
+    protected float getMaterialGlassSheetTopCornerDp() {
+        if (!fullHeight) {
+            return 28f;
+        }
+        int top = scrollOffsetY - backgroundPaddingTop - AndroidUtilities.dp(13) + AndroidUtilities.statusBarHeight;
+        if (top + backgroundPaddingTop < AndroidUtilities.statusBarHeight * 2) {
+            int diff = Math.min(AndroidUtilities.statusBarHeight, AndroidUtilities.statusBarHeight * 2 - top - backgroundPaddingTop);
+            float radProgress = Math.max(0f, 1.0f - Math.min(1.0f, (diff * 2) / (float) AndroidUtilities.statusBarHeight));
+            return 28f * radProgress;
+        }
+        return 28f;
+    }
+
     private void setScrollOffsetY(int newOffset) {
         scrollOffsetY = newOffset;
 //        gridView.setTopGlowOffset(newOffset);
@@ -1979,6 +2003,7 @@ public class StickersAlert extends BottomSheet implements NotificationCenter.Not
             }
             shadow[0].setTranslationY(newOffset);
         }
+        syncMaterialGlassSheet();
         containerView.invalidate();
     }
 

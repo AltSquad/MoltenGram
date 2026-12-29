@@ -42,6 +42,7 @@ object MaterialGlassSearchHost {
         val backdropTick: MutableIntState = mutableIntStateOf(0)
         val backdropRoot: MutableState<View?> = mutableStateOf(initialBackdropRoot)
         val glassSource: MutableState<GlassSourceRenderNode?> = mutableStateOf(null)
+        val glassSourceRoot: MutableState<View?> = mutableStateOf(null)
         var lastTickMs: Long = 0L
         var wanted: Boolean = false
         var composed: Boolean = false
@@ -126,6 +127,16 @@ object MaterialGlassSearchHost {
             return false
         }
         attachComposeIfNeeded(field, host, state)
+        (host.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+            if (lp.width != LayoutHelper.MATCH_PARENT || lp.height != LayoutHelper.MATCH_PARENT ||
+                lp.leftMargin != 0 || lp.topMargin != 0 || lp.rightMargin != 0 || lp.bottomMargin != 0
+            ) {
+                lp.width = LayoutHelper.MATCH_PARENT
+                lp.height = LayoutHelper.MATCH_PARENT
+                lp.setMargins(0, 0, 0, 0)
+                host.layoutParams = lp
+            }
+        }
         host.visibility = View.VISIBLE
         invalidateBackdrop(field)
         return isRendered(host)
@@ -135,8 +146,23 @@ object MaterialGlassSearchHost {
     fun setGlassSource(host: View, source: GlassSourceRenderNode?) {
         val target = (host as? FrameLayout)?.let { findHost(it) } ?: host
         val state = stateOf(target) ?: return
+        setGlassSource(target, source, state.glassSourceRoot.value)
+    }
+
+    @JvmStatic
+    fun setGlassSource(host: View, source: GlassSourceRenderNode?, sourceRoot: View?) {
+        val target = (host as? FrameLayout)?.let { findHost(it) } ?: host
+        val state = stateOf(target) ?: return
+        var changed = false
         if (state.glassSource.value !== source) {
             state.glassSource.value = source
+            changed = true
+        }
+        if (state.glassSourceRoot.value !== sourceRoot) {
+            state.glassSourceRoot.value = sourceRoot
+            changed = true
+        }
+        if (changed) {
             val compose = (target as? ViewGroup)?.getChildAt(0)
             if (compose != null) {
                 GlassBackdropCapture.invalidate(compose)
@@ -147,9 +173,23 @@ object MaterialGlassSearchHost {
     }
 
     @JvmStatic
+    fun setBlurredBackgroundVisibility(field: FrameLayout, visibility: Float) {
+        val host = findHost(field) ?: return
+        val clamped = visibility.coerceIn(0f, 1f)
+        val wasHidden = host.alpha <= 0.001f
+        if (kotlin.math.abs(host.alpha - clamped) > 0.001f) {
+            host.alpha = clamped
+            host.invalidate()
+            if (wasHidden && clamped > 0.001f) {
+                invalidateBackdrop(field)
+            }
+        }
+    }
+
+    @JvmStatic
     fun invalidateBackdrop(field: FrameLayout) {
         val host = findHost(field) ?: return
-        if (host.visibility != View.VISIBLE || !host.isAttachedToWindow) return
+        if (host.visibility != View.VISIBLE || !host.isAttachedToWindow || host.alpha <= 0.001f) return
         val state = stateOf(host) ?: return
         val now = SystemClock.uptimeMillis()
         if (now - state.lastTickMs < 16L) return
@@ -238,6 +278,7 @@ object MaterialGlassSearchHost {
                                     state.backdropTick.intValue
                                 },
                                 glassSource = state.glassSource.value,
+                                glassSourceRoot = state.glassSourceRoot.value,
                             )
                             Box(
                                 modifier = Modifier

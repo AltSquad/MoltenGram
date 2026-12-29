@@ -1546,7 +1546,7 @@ def test_dialogs_parent_tabs_glass_invalidation_callback():
     assert dialogs.count("parentTabsGlassInvalidationCallback.run();") >= 2
     assert "MaterialGlassSearchHost.setGlassSource(fragmentSearchField, iBlur3SourceGlass)" in dialogs
     assert "filterTabsView.setGlassSource(iBlur3SourceGlass)" in dialogs
-    assert "materialGlassFab.setGlassSource(iBlur3SourceGlass)" in dialogs
+    assert "materialGlassFab.setGlassSource(iBlur3SourceGlass, sourceRoot)" in dialogs
 
 
 def test_fab_menu_border_after_graphics_layer_and_outline_borderless():

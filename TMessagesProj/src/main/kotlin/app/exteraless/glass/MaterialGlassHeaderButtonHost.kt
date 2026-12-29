@@ -119,6 +119,8 @@ object MaterialGlassHeaderButtonHost {
             }
         }
 
+        fun getContainerView(): View? = guardContainer
+
         fun isAttached(): Boolean {
             if (disposed || !attached || !isEnabledNow()) return false
             val container = guardContainer ?: return false
@@ -412,14 +414,21 @@ object MaterialGlassHeaderButtonHost {
             val dark = Theme.isCurrentThemeDark()
             val density = LocalDensity.current
             val baseAppearance = remember(version) {
-                currentGlassAppearance(42.dp)
+                val tuned = currentGlassAppearance(42.dp)
+                tuned.copy(
+                    rimStrength = (tuned.rimStrength * 0.65f).coerceAtMost(0.85f),
+                    rimFloor = (tuned.rimFloor * 0.55f).coerceAtMost(0.10f),
+                    shadeStrength = (tuned.shadeStrength * 0.70f).coerceAtMost(0.28f),
+                )
             }
             val tintAlpha = remember(version) {
                 currentGlassTintAlpha(0.75f)
             }
-            val surfaceTint = applyGlassTint(
-                if (dark) scheme.surfaceContainerHigh else scheme.primaryContainer,
-            ).copy(alpha = tintAlpha)
+            val surfaceTint = remember(version, dark, scheme, tintAlpha) {
+                applyGlassTint(
+                    if (dark) scheme.surfaceContainerHigh else scheme.primaryContainer,
+                ).copy(alpha = tintAlpha)
+            }
 
             InlineGlass {
                 Box(modifier = Modifier.fillMaxSize()) {

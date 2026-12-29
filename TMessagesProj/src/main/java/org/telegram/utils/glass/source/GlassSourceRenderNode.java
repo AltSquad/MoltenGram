@@ -2,6 +2,7 @@ package org.telegram.utils.glass.source;
 
 import android.graphics.Canvas;
 import android.graphics.RecordingCanvas;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.RenderEffect;
 import android.graphics.RenderNode;
@@ -43,6 +44,7 @@ public final class GlassSourceRenderNode implements GlassSource, BlurredBackgrou
     private boolean renderNodeWithHashUpdated;
 
     private boolean noClip;
+    private final Rect tmpClipRect = new Rect();
 
     public GlassSourceRenderNode(GlassSource fallbackSource) {
         this.fallbackSource = fallbackSource;
@@ -244,7 +246,22 @@ public final class GlassSourceRenderNode implements GlassSource, BlurredBackgrou
             return drew;
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && scrollableNoiseSuppressor != null) {
-            if (!scrollableNoiseSuppressor.hasSharpDisplayList()) {
+            float reqLeft = left;
+            float reqTop = top;
+            float reqRight = right;
+            float reqBottom = bottom;
+            if (canvas.getClipBounds(tmpClipRect)) {
+                reqLeft = Math.max(reqLeft, tmpClipRect.left);
+                reqTop = Math.max(reqTop, tmpClipRect.top);
+                reqRight = Math.min(reqRight, tmpClipRect.right);
+                reqBottom = Math.min(reqBottom, tmpClipRect.bottom);
+            } else {
+                return false;
+            }
+            if (reqRight <= reqLeft || reqBottom <= reqTop) {
+                return false;
+            }
+            if (!scrollableNoiseSuppressor.hasSharpDisplayList(reqLeft, reqTop, reqRight, reqBottom)) {
                 return false;
             }
             drawUnderSourceSharp(canvas, left, top, right, bottom);
@@ -252,7 +269,7 @@ public final class GlassSourceRenderNode implements GlassSource, BlurredBackgrou
             if (!noClip) {
                 canvas.clipRect(left, top, right, bottom);
             }
-            final boolean drew = scrollableNoiseSuppressor.drawSharpInline(canvas);
+            final boolean drew = scrollableNoiseSuppressor.drawSharpInline(canvas, reqLeft, reqTop, reqRight, reqBottom);
             canvas.restore();
             return drew;
         }

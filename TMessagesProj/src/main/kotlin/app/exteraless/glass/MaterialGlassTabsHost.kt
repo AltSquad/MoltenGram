@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
@@ -139,14 +140,27 @@ object MaterialGlassTabsHost {
         private val speedDialDimState: MutableFloatState,
         private val speedDialScrimClickState: MutableState<Runnable?>,
         private val glassSourceState: MutableState<GlassSourceRenderNode?>,
+        private val glassSourceRootState: MutableState<View?>,
         private val cleanup: () -> Unit,
     ) {
         private var lastSoftTickMs = 0L
 
         fun setGlassSource(source: GlassSourceRenderNode?) {
+            setGlassSource(source, null)
+        }
+
+        fun setGlassSource(source: GlassSourceRenderNode?, sourceRoot: View?) {
             if (renderState.disposed) return
+            var changed = false
             if (glassSourceState.value !== source) {
                 glassSourceState.value = source
+                changed = true
+            }
+            if (glassSourceRootState.value !== sourceRoot) {
+                glassSourceRootState.value = sourceRoot
+                changed = true
+            }
+            if (changed) {
                 invalidateBackdrop()
             }
         }
@@ -379,6 +393,7 @@ object MaterialGlassTabsHost {
         val speedDialDimState = mutableFloatStateOf(0f)
         val speedDialScrimClickState = mutableStateOf<Runnable?>(null)
         val glassSourceState = mutableStateOf<GlassSourceRenderNode?>(null)
+        val glassSourceRootState = mutableStateOf<View?>(null)
         val renderState = RenderState()
         val initialHeightPx = computeHeightPx(0)
 
@@ -635,16 +650,22 @@ object MaterialGlassTabsHost {
                     }
                     val reservedHorizontalDp = (startReserveDp.value + endReserveDp.value)
                     val hideTitles = hideTitlesState.value
+                    val boxWidthPx = remember { mutableIntStateOf(0) }
                     val screenWidthDp = LocalConfiguration.current.screenWidthDp
+                    val availableWidthDp = if (boxWidthPx.intValue > 0) {
+                        with(density) { boxWidthPx.intValue.toDp().value }
+                    } else {
+                        (screenWidthDp - 24f).coerceAtLeast(0f)
+                    }
                     val entries = tabsState.value
                     val (itemWidth, selectedItemWidth) = remember(
                         hideTitles,
-                        screenWidthDp,
+                        availableWidthDp.roundToInt(),
                         entries.size,
                         reservedHorizontalDp.roundToInt(),
                         expressiveMode,
                     ) {
-                        computeItemWidths(hideTitles, screenWidthDp, entries.size, reservedHorizontalDp, expressiveMode)
+                        computeItemWidths(hideTitles, availableWidthDp, entries.size, reservedHorizontalDp, expressiveMode)
                     }
                     val pillColor = remember(version, dark, scheme) {
                         currentGlassSurfaceTint(dark, scheme)
@@ -689,6 +710,11 @@ object MaterialGlassTabsHost {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
+                                .onSizeChanged { size ->
+                                    if (boxWidthPx.intValue != size.width) {
+                                        boxWidthPx.intValue = size.width
+                                    }
+                                }
                                 .padding(
                                     start = if (expressiveMode) startReserveDp else 0.dp,
                                     end = if (expressiveMode) endReserveDp else 0.dp,
@@ -799,6 +825,7 @@ object MaterialGlassTabsHost {
                                 maxDimensionPx = 720,
                                 eraseColor = AndroidColor.TRANSPARENT,
                                 glassSource = glassSourceState.value,
+                                glassSourceRoot = glassSourceRootState.value,
                             )
                             toolbarContent()
                         }
@@ -848,13 +875,14 @@ object MaterialGlassTabsHost {
             speedDialDimState,
             speedDialScrimClickState,
             glassSourceState,
+            glassSourceRootState,
             cleanup,
         )
     }
 
     private fun computeItemWidths(
         hideTitles: Boolean,
-        screenWidthDp: Int,
+        availableWidthDp: Float,
         count: Int,
         reservedHorizontalDp: Float,
         expressiveMode: Boolean,
@@ -862,24 +890,28 @@ object MaterialGlassTabsHost {
         if (count <= 0) {
             return GlassFloatingToolbarDefaults.ItemWidth to GlassFloatingToolbarDefaults.SelectedItemWidth
         }
-        val baseMarginDp = 28f
         val reservedDp = if (expressiveMode) reservedHorizontalDp.coerceAtLeast(0f) else 0f
-        val maxRowDp = (screenWidthDp - baseMarginDp - reservedDp).coerceAtLeast(160f).roundToInt()
+        val maxRowDp = (availableWidthDp - reservedDp - 8f).coerceAtLeast(0f).toInt()
+        val rowPaddingDp = 8 // PillContentPadding = 4.dp on each side
+        val innerBudget = (maxRowDp - rowPaddingDp).coerceAtLeast(count)
         if (hideTitles) {
             val defaultBase = GlassFloatingToolbarDefaults.ItemWidth.value.roundToInt()
             val defaultSel = GlassFloatingToolbarDefaults.SelectedItemWidth.value.roundToInt()
-            val defaultTotal = 8 + (count - 1) * defaultBase + defaultSel
+            val defaultTotal = rowPaddingDp + (count - 1) * defaultBase + defaultSel
             if (defaultTotal <= maxRowDp) {
                 return defaultBase.dp to defaultSel.dp
             }
-            val extraSel = (defaultSel - defaultBase).coerceAtMost(((maxRowDp - 8) / 6).coerceAtLeast(4))
-            val baseW = ((maxRowDp - 8 - extraSel) / count).coerceIn(30, defaultBase)
+            val desiredExtra = (defaultSel - defaultBase).coerceAtLeast(0)
+            val maxExtra = (innerBudget / (count + 2)).coerceAtLeast(0).coerceAtMost((innerBudget - count * 24).coerceAtLeast(0))
+            val extraSel = desiredExtra.coerceAtMost(maxExtra)
+            val baseW = ((innerBudget - extraSel) / count).coerceIn(1, defaultBase)
             val selW = (baseW + extraSel).coerceAtMost(defaultSel)
             return baseW.dp to selW.dp
         }
-        val extraSel = if (maxRowDp < 248) 6 else 12
-        val maxBase = (maxRowDp - 8 - extraSel) / count
-        val baseW = maxBase.coerceIn(32, 74)
+        val desiredExtra = if (maxRowDp < 248) 6 else 12
+        val maxExtra = (innerBudget / (count + 2)).coerceAtLeast(0).coerceAtMost((innerBudget - count * 24).coerceAtLeast(0))
+        val extraSel = desiredExtra.coerceAtMost(maxExtra)
+        val baseW = ((innerBudget - extraSel) / count).coerceIn(1, 74)
         val selW = (baseW + extraSel).coerceAtMost(88)
         return baseW.dp to selW.dp
     }

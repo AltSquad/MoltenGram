@@ -54,6 +54,7 @@ import org.telegram.ui.MainTabsLayout;
 
 import app.exteraless.appearance.MainTabsUiHelper;
 import app.exteraless.components.ChatActivityEnterViewStaticIconView;
+import tw.nekomimi.nekogram.helpers.MainTabsHelper;
 
 import me.vkryl.android.AnimatorUtils;
 import me.vkryl.android.animator.BoolAnimator;
@@ -300,7 +301,9 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         final float revealedLabelSlot = labelW > 0f ? (iconTextGap + labelW) * MathUtils.clamp(expressiveLabelExpand, 0f, 1f) : 0f;
         // Skipii Row(horizontalArrangement = Arrangement.Center): icon + revealed label stays dead-center!
         final float groupW = iconSize + revealedLabelSlot;
-        final float iconX = Math.max(dp(8), (slotWidth - groupW) / 2f);
+        final float minIconX = Math.min(dp(4), Math.max(0f, (slotWidth - iconSize) / 2f));
+        final float maxIconX = Math.max(minIconX, slotWidth - iconSize);
+        final float iconX = MathUtils.clamp((slotWidth - groupW) / 2f, minIconX, maxIconX);
         this.expressiveIconX = iconX;
         if (backupImageView != null) {
             backupImageView.setTranslationX(iconX);
@@ -325,12 +328,17 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     private void applyMainTabsMaterial3() {
         mainTabMaterial3 = true;
         MainTabsUiHelper.applyMaterial3MainTabStyle(textView, isSelectedAnimator);
+        final boolean hideTitle = MainTabsUiHelper.isMaterial3NavigationBar() && MainTabsHelper.isMainTabsHideTitleStyle();
         if (backupImageView != null) {
-            backupImageView.setLayoutParams(LayoutHelper.createFrame(22, 22,
-                    Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, MainTabsUiHelper.getMaterial3MainTabAvatarTopDp(), 0, 0));
+            backupImageView.setLayoutParams(hideTitle
+                    ? LayoutHelper.createFrame(22, 22, Gravity.CENTER)
+                    : LayoutHelper.createFrame(22, 22,
+                            Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, MainTabsUiHelper.getMaterial3MainTabAvatarTopDp(), 0, 0));
         } else {
-            imageView.setLayoutParams(LayoutHelper.createFrame(24, 24,
-                    Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, MainTabsUiHelper.getMaterial3MainTabIconTopDp(), 0, 0));
+            imageView.setLayoutParams(hideTitle
+                    ? LayoutHelper.createFrame(24, 24, Gravity.CENTER)
+                    : LayoutHelper.createFrame(24, 24,
+                            Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, MainTabsUiHelper.getMaterial3MainTabIconTopDp(), 0, 0));
         }
     }
 
@@ -1097,13 +1105,14 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
             setContentDescription(null);
         }
 
+        final boolean centerIcon = compact || (mainTabMaterial3 && MainTabsHelper.isMainTabsHideTitleStyle());
         if (backupImageView != null) {
-            backupImageView.setLayoutParams(compact ?
+            backupImageView.setLayoutParams(centerIcon ?
                     LayoutHelper.createFrame(22, 22, Gravity.CENTER) :
                     LayoutHelper.createFrame(22, 22, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0,
                             mainTabMaterial3 ? MainTabsUiHelper.getMaterial3MainTabAvatarTopDp() : 5f, 0, 0));
         } else {
-            imageView.setLayoutParams(compact ?
+            imageView.setLayoutParams(centerIcon ?
                     LayoutHelper.createFrame(24, 24, Gravity.CENTER) :
                     LayoutHelper.createFrame(24, 24, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0,
                             mainTabMaterial3 ? MainTabsUiHelper.getMaterial3MainTabIconTopDp() : 4f, 0, 0));

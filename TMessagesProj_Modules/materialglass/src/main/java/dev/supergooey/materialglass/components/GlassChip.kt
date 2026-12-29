@@ -18,7 +18,6 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -145,6 +144,7 @@ fun GlassScope.GlassFilterChip(
     selectedSpec: AnimationSpec<Float> = GlassChipDefaults.SelectedSpec,
     pressScaleEnabled: Boolean = true,
     trailingBadge: String? = null,
+    iconOnly: Boolean = false,
     label: @Composable () -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
@@ -178,6 +178,7 @@ fun GlassScope.GlassFilterChip(
         selectedSpec = selectedSpec,
         pressScaleEnabled = pressScaleEnabled,
         trailingBadge = trailingBadge,
+        iconOnly = iconOnly,
         modifier = modifier,
         label = label,
     )
@@ -299,6 +300,7 @@ private fun GlassScope.ChipCore(
     selectedSpec: AnimationSpec<Float> = GlassChipDefaults.SelectedSpec,
     pressScaleEnabled: Boolean = true,
     trailingBadge: String? = null,
+    iconOnly: Boolean = false,
     label: @Composable () -> Unit,
 ) {
     val d = GlassChipDefaults
@@ -315,7 +317,7 @@ private fun GlassScope.ChipCore(
         selected -> colors.selectedContentColor
         else -> colors.contentColor
     }
-    val hasIcon = leadingIcon != null
+    val hasIcon = !iconOnly && leadingIcon != null
     val hasBadge = !trailingBadge.isNullOrEmpty()
     val drawBorder = borderWidth > 0.dp && borderColor.alpha > 0f
     val layoutDirection = LocalLayoutDirection.current
@@ -336,7 +338,6 @@ private fun GlassScope.ChipCore(
         ProvideTextStyle(d.labelStyle) {
             Layout(
                 modifier = modifier
-                    .minimumInteractiveComponentSize()
                     .then(input)
                     .glass(appearance = appearance) {
                         val c = lerpCorners(unselectedCorners, selectedCorners, progress())
@@ -364,7 +365,7 @@ private fun GlassScope.ChipCore(
                         if (strokePx <= 0f) return@drawBehind
                         val c = lerpCorners(unselectedCorners, selectedCorners, progress())
                         fun cornerPx(rest: Dp): Float {
-                            val dpVal = if (pressScaleEnabled) press.corner(rest, height) * press.scale else rest
+                            val dpVal = if (pressScaleEnabled) press.corner(rest, height) else rest
                             return dpVal.toPx().coerceAtLeast(0f)
                         }
                         val ltr = layoutDirection == LayoutDirection.Ltr
@@ -391,7 +392,7 @@ private fun GlassScope.ChipCore(
                     },
                 content = {
                     Box(contentAlignment = Alignment.Center) {
-                        if (leadingIcon != null) {
+                        if (!iconOnly && leadingIcon != null) {
                             Box(
                                 modifier = Modifier
                                     .size(d.IconSize)
@@ -399,7 +400,7 @@ private fun GlassScope.ChipCore(
                                 contentAlignment = Alignment.Center,
                             ) { leadingIcon() }
                         }
-                        if (marked) {
+                        if (!iconOnly && marked) {
                             Box(
                                 Modifier
                                     .size(d.IconSize)
@@ -435,37 +436,72 @@ private fun GlassScope.ChipCore(
                 },
             ) { (lead: Measurable, text: Measurable, badge: Measurable, remove: Measurable), constraints ->
                 val chipHeightPx = height.roundToPx()
-                // How much room there is for something ahead of the label, 0 to 1.
-                val room = if (hasIcon) 1f else if (marked) on.value else 0f
                 val leadPlaceable = lead.measure(Constraints())
-                val textStart = lerp(
-                    d.LabelPadding.toPx(),
-                    d.IconPadding.toPx() + d.IconSize.toPx() + d.IconSpacing.toPx(),
-                    room,
-                ).roundToInt().coerceAtLeast(0)
                 val badgeGap = if (hasBadge) 6.dp.roundToPx() else 0
                 val badgePlaceable = badge.measure(Constraints(maxHeight = chipHeightPx))
                 val removePlaceable = remove.measure(Constraints(maxWidth = d.RemoveWidth.roundToPx(), maxHeight = chipHeightPx))
-                val endPad = when {
-                    onRemove != null -> d.RemoveWidth.roundToPx()
-                    hasBadge -> 8.dp.roundToPx()
-                    else -> d.LabelPadding.roundToPx()
-                }
-                val badgeReserve = if (hasBadge) badgeGap + badgePlaceable.width else 0
-                val textMax = if (constraints.hasBoundedWidth) {
-                    (constraints.maxWidth - textStart - badgeReserve - endPad).coerceAtLeast(0)
-                } else {
-                    Constraints.Infinity
-                }
-                val textPlaceable = text.measure(Constraints(maxWidth = textMax, maxHeight = chipHeightPx))
-                val width = (textStart + textPlaceable.width + badgeReserve + endPad).coerceIn(constraints.minWidth, constraints.maxWidth)
-                layout(width, chipHeightPx) {
-                    leadPlaceable.placeRelative(d.IconPadding.roundToPx(), (chipHeightPx - leadPlaceable.height) / 2)
-                    textPlaceable.placeRelative(textStart, (chipHeightPx - textPlaceable.height) / 2)
-                    if (hasBadge) {
-                        badgePlaceable.placeRelative(width - endPad - badgePlaceable.width, (chipHeightPx - badgePlaceable.height) / 2)
+                if (iconOnly && !hasBadge && onRemove == null) {
+                    val textMax = if (constraints.hasBoundedWidth) {
+                        minOf(chipHeightPx, constraints.maxWidth)
+                    } else {
+                        chipHeightPx
                     }
-                    removePlaceable.placeRelative(width - removePlaceable.width, (chipHeightPx - removePlaceable.height) / 2)
+                    val textPlaceable = text.measure(Constraints(maxWidth = textMax, maxHeight = chipHeightPx))
+                    val width = chipHeightPx.coerceIn(constraints.minWidth, constraints.maxWidth)
+                    layout(width, chipHeightPx) {
+                        textPlaceable.placeRelative(
+                            ((width - textPlaceable.width) / 2f).roundToInt(),
+                            ((chipHeightPx - textPlaceable.height) / 2f).roundToInt(),
+                        )
+                    }
+                } else {
+                    // How much room there is for something ahead of the label, 0 to 1.
+                    val room = if (hasIcon) 1f else if (!iconOnly && marked) on.value else 0f
+                    val textStart = if (iconOnly) {
+                        10.dp.roundToPx()
+                    } else {
+                        lerp(
+                            d.LabelPadding.toPx(),
+                            d.IconPadding.toPx() + d.IconSize.toPx() + d.IconSpacing.toPx(),
+                            room,
+                        ).roundToInt().coerceAtLeast(0)
+                    }
+                    val endPad = when {
+                        onRemove != null -> d.RemoveWidth.roundToPx()
+                        hasBadge -> 8.dp.roundToPx()
+                        hasIcon -> 12.dp.roundToPx()
+                        else -> d.LabelPadding.roundToPx()
+                    }
+                    val badgeReserve = if (hasBadge) badgeGap + badgePlaceable.width else 0
+                    val textMax = if (constraints.hasBoundedWidth) {
+                        (constraints.maxWidth - textStart - badgeReserve - endPad).coerceAtLeast(0)
+                    } else {
+                        Constraints.Infinity
+                    }
+                    val textPlaceable = text.measure(Constraints(maxWidth = textMax, maxHeight = chipHeightPx))
+                    val width = (textStart + textPlaceable.width + badgeReserve + endPad).coerceIn(constraints.minWidth, constraints.maxWidth)
+                    layout(width, chipHeightPx) {
+                        if (!iconOnly) {
+                            leadPlaceable.placeRelative(
+                                d.IconPadding.roundToPx(),
+                                ((chipHeightPx - leadPlaceable.height) / 2f).roundToInt(),
+                            )
+                        }
+                        textPlaceable.placeRelative(
+                            textStart,
+                            ((chipHeightPx - textPlaceable.height) / 2f).roundToInt(),
+                        )
+                        if (hasBadge) {
+                            badgePlaceable.placeRelative(
+                                width - endPad - badgePlaceable.width,
+                                ((chipHeightPx - badgePlaceable.height) / 2f).roundToInt(),
+                            )
+                        }
+                        removePlaceable.placeRelative(
+                            width - removePlaceable.width,
+                            ((chipHeightPx - removePlaceable.height) / 2f).roundToInt(),
+                        )
+                    }
                 }
             }
         }

@@ -121,6 +121,7 @@ object MaterialGlassFabHost {
         private val useMenu: MutableState<Boolean>,
         private val backdropRoot: MutableState<View?>,
         private val glassSourceState: MutableState<GlassSourceRenderNode?>,
+        private val glassSourceRootState: MutableState<View?>,
         private val backdropTick: MutableIntState,
         onExpandedChanged: ExpandedListener?,
     ) {
@@ -170,9 +171,16 @@ object MaterialGlassFabHost {
         }
 
         fun setGlassSource(source: GlassSourceRenderNode?) {
+            setGlassSource(source, null)
+        }
+
+        fun setGlassSource(source: GlassSourceRenderNode?, sourceRoot: View?) {
             if (renderState.disposed) return
             if (glassSourceState.value !== source) {
                 glassSourceState.value = source
+            }
+            if (glassSourceRootState.value !== sourceRoot) {
+                glassSourceRootState.value = sourceRoot
             }
         }
 
@@ -434,6 +442,7 @@ object MaterialGlassFabHost {
         val useMenuState = mutableStateOf(useMenu)
         val backdropRootState = mutableStateOf(backdropRoot)
         val glassSourceState = mutableStateOf<GlassSourceRenderNode?>(null)
+        val glassSourceRootState = mutableStateOf<View?>(null)
         val backdropReadyState = mutableStateOf(isBackdropReady(backdropRoot))
         val backdropTick = mutableIntStateOf(0)
         val renderState = RenderState()
@@ -674,6 +683,13 @@ object MaterialGlassFabHost {
                             null
                         }
                     }
+                    val fabCustomPathKey: ((Float) -> String)? = remember(fabShapeVal, fabActiveShapeVal) {
+                        if (fabShapeVal >= 2 || fabActiveShapeVal >= 2) {
+                            { p -> "${fabShapeVal}_${fabActiveShapeVal}_${(p.coerceIn(0f, 1f) * 32f).roundToInt()}" }
+                        } else {
+                            null
+                        }
+                    }
                     val fabIconSize = (restingDpInt * 0.43f).coerceIn(18f, 40f).dp
                     val closeIconSize = (activeDpInt * 0.36f).coerceIn(18f, 36f).dp
                     val menuEnabled = useMenuState.value
@@ -864,6 +880,7 @@ object MaterialGlassFabHost {
                                     itemBorderWidth = itemBorderWidth,
                                     expansionSpecOverride = expansionSpec,
                                     fabCustomPath = fabCustomPath,
+                                    fabCustomPathKey = fabCustomPathKey,
                                 ) {
                                     items.forEach { entry ->
                                         GlassFabMenuItem(
@@ -917,9 +934,10 @@ object MaterialGlassFabHost {
                                     },
                                     fallbackColorProvider = windowBackgroundFallback,
                                     captureScale = 0.5f,
-                                    maxDimensionPx = 720,
+                                    maxDimensionPx = 1024,
                                     eraseColor = AndroidColor.TRANSPARENT,
                                     glassSource = glassSourceState.value,
+                                    glassSourceRoot = glassSourceRootState.value,
                                 )
                                 fabContent()
                             }
@@ -970,6 +988,7 @@ object MaterialGlassFabHost {
             useMenuState,
             backdropRootState,
             glassSourceState,
+            glassSourceRootState,
             backdropTick,
             onExpandedChanged,
         )

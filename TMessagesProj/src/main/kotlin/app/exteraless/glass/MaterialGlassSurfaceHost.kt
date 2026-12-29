@@ -116,6 +116,7 @@ object MaterialGlassSurfaceHost {
         initialBackdropRoot: View?,
         initialCorners: CornersSpec,
         private val tintDefault: Float,
+        private val minTintAlpha: Float,
         private val autoSyncToParent: Boolean,
         listener: AttachListener?,
     ) {
@@ -308,6 +309,7 @@ object MaterialGlassSurfaceHost {
                             backdropRoot = backdropRootState.value,
                             cornersSpec = cornersState.value,
                             tintDefault = tintDefault,
+                            minTintAlpha = minTintAlpha,
                             backdropTickState = backdropTick,
                             visible = visibleState.value,
                             contentAlpha = alphaState.floatValue,
@@ -806,6 +808,7 @@ object MaterialGlassSurfaceHost {
         backdropRoot = backdropRoot,
         corners = CornersSpec(20f, 20f, 20f, 20f),
         tintDefault = 0.80f,
+        minTintAlpha = 0.72f,
         autoSyncToParent = true,
         listener = listener,
     )
@@ -822,6 +825,7 @@ object MaterialGlassSurfaceHost {
         backdropRoot = backdropRoot,
         corners = CornersSpec(cornerDp, cornerDp, cornerDp, cornerDp),
         tintDefault = 0.84f,
+        minTintAlpha = 0.80f,
         autoSyncToParent = true,
         listener = listener,
     )
@@ -836,7 +840,8 @@ object MaterialGlassSurfaceHost {
         parent = parent,
         backdropRoot = backdropRoot,
         corners = CornersSpec(28f, 28f, 0f, 0f),
-        tintDefault = 0.82f,
+        tintDefault = 0.86f,
+        minTintAlpha = 0.84f,
         autoSyncToParent = false,
         listener = listener,
     )
@@ -846,12 +851,13 @@ object MaterialGlassSurfaceHost {
         backdropRoot: View?,
         corners: CornersSpec,
         tintDefault: Float,
+        minTintAlpha: Float,
         autoSyncToParent: Boolean,
         listener: AttachListener?,
     ): SurfaceController? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return null
         if (!LiquidGlassConfig.isMaterialGlassComposeEnabled()) return null
-        val controller = SurfaceController(parent, backdropRoot, corners, tintDefault, autoSyncToParent, listener)
+        val controller = SurfaceController(parent, backdropRoot, corners, tintDefault, minTintAlpha, autoSyncToParent, listener)
         controller.start()
         return controller
     }
@@ -863,6 +869,7 @@ object MaterialGlassSurfaceHost {
         backdropRoot: View?,
         cornersSpec: CornersSpec,
         tintDefault: Float,
+        minTintAlpha: Float,
         backdropTickState: MutableIntState,
         visible: Boolean,
         contentAlpha: Float,
@@ -879,10 +886,16 @@ object MaterialGlassSurfaceHost {
                 bottomStart = cornersSpec.bottomStartDp.dp,
             )
             val appearance = remember(version) {
-                currentGlassAppearance(56.dp)
+                val base = currentGlassAppearance(56.dp)
+                base.copy(
+                    rimStrength = (base.rimStrength * 0.60f).coerceAtMost(0.45f),
+                    rimFloor = (base.rimFloor * 0.55f).coerceAtMost(0.08f),
+                    shadeStrength = (base.shadeStrength * 0.70f).coerceAtMost(0.22f),
+                    blurRadius = base.blurRadius.coerceAtLeast(10.dp),
+                )
             }
-            val tintAlpha = remember(version, tintDefault) {
-                currentGlassTintAlpha(tintDefault)
+            val tintAlpha = remember(version, tintDefault, minTintAlpha) {
+                maxOf(currentGlassTintAlpha(tintDefault), minTintAlpha).coerceIn(0f, 0.94f)
             }
             val surfaceTint = applyGlassTint(
                 if (dark) scheme.surfaceContainerHigh else scheme.primaryContainer,

@@ -955,7 +955,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             if (child == viewPages[0] || (viewPages.length > 1 && child == viewPages[1]) || child == topPanelLayout || child == filterTabsView) {
                 canvas.save();
 
-                final boolean doNotClip = child == topPanelLayout || child == filterTabsView;
+                final boolean doNotClip = child == topPanelLayout;
                 if (!doNotClip) {
                     canvas.clipRect(0, -getY() + getActionBarTop() + getActionBarFullHeight(), getMeasuredWidth(), getMeasuredHeight());
                 }
@@ -1002,7 +1002,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
 
             final boolean isThemeLight = resourceProvider != null ? !resourceProvider.isDark() : !Theme.isCurrentThemeDark();
-            final boolean glassActive = app.exteraless.glass.LiquidGlassConfig.isLiquidGlassEnabled();
+            final boolean glassActive = app.exteraless.glass.LiquidGlassConfig.isLiquidGlassEnabled()
+                    || app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled();
             final boolean useLiquidHeader = top
                     && glassActive
                     && app.exteraless.glass.LiquidGlassConfig.glassMainHeader
@@ -1287,7 +1288,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     int h = heightSize + dp(2);
                     if (rightSlidingDialogContainer.hasFragment()) {
                         if (canShowFilterTabsView) {
-                            h += dp(app.exteraless.appearance.Md3ChipTabHelper.getBarHeightDp() + 14);
+                            h += dp(app.exteraless.appearance.Md3ChipTabHelper.getTotalBarHeightDp());
                         }
                         if (hasStories) {
                             h += dp(DialogStoriesCell.HEIGHT_IN_DP);
@@ -2208,10 +2209,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             final float filterTabsVisibility = getFilterTabsVisibilityFactor(false);
             final float topPanelsVisibility = topPanelLayout != null ? topPanelLayout.getMetadata().getTotalVisibility() : 0f;
 
-            final int md3BarHeightDp = app.exteraless.appearance.Md3ChipTabHelper.getBarHeightDp();
-            final int md3BarBottomDp = app.exteraless.appearance.Md3ChipTabHelper.getBarBottomPaddingDp();
-            final int md3ListTopDp = app.exteraless.appearance.Md3ChipTabHelper.getListTopPaddingDp();
-            final float filterTabsHeight = dp(md3BarHeightDp + 14 + md3BarBottomDp + md3ListTopDp) + (filterTabsView != null ? filterTabsView.getUnreadOnlyBannerHeight() : 0);
+            final float filterTabsHeight = dp(app.exteraless.appearance.Md3ChipTabHelper.getTotalBarHeightDp() + app.exteraless.appearance.Md3ChipTabHelper.getListTopPaddingDp()) + (filterTabsView != null ? filterTabsView.getUnreadOnlyBannerHeight() : 0);
             t += (int) (filterTabsHeight * filterTabsVisibility);
             additionalPadding += (int) (filterTabsHeight * filterTabsVisibility);
 
@@ -7094,7 +7092,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (filterTabsView != null) {
             filterTabsView.setTranslationY(totalOffset - searchOffset);
             filtersTabVisibility = filterTabsView.getAlpha();
-            filtersTabHeight = (dp(app.exteraless.appearance.Md3ChipTabHelper.getBarHeightDp() + 7 + app.exteraless.appearance.Md3ChipTabHelper.getBarBottomPaddingDp()) + filterTabsView.getUnreadOnlyBannerHeight()) * filtersTabVisibility;
+            filtersTabHeight = (dp(app.exteraless.appearance.Md3ChipTabHelper.getTotalBarHeightDp()) + filterTabsView.getUnreadOnlyBannerHeight()) * filtersTabVisibility;
             totalOffset += filtersTabHeight;
         }
 
@@ -7110,12 +7108,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
         if (topBubblesFadeView != null) {
             topBubblesFadeView.setTranslationY(fadeViewT - searchOffset);
-            final float s = lerp(dp(7), dp(app.exteraless.appearance.Md3ChipTabHelper.getBarHeightDp() + 14), Math.min(topPanelsVisibility, filtersTabVisibility));
+            final float s = lerp(dp(7), dp(app.exteraless.appearance.Md3ChipTabHelper.getTotalBarHeightDp()), Math.min(topPanelsVisibility, filtersTabVisibility));
             topBubblesFadeView.setPosition(s, Math.min(dp(40), topPanelsHeight + filtersTabHeight - s));
             final float baseAlpha = Math.max(filtersTabVisibility, topPanelsVisibility);
-            final float fadeScale = (app.exteraless.glass.LiquidGlassConfig.isLiquidGlassEnabled()
+            final boolean glassActive = app.exteraless.glass.LiquidGlassConfig.isLiquidGlassEnabled()
+                    || app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled();
+            final float fadeScale = (glassActive
                     && app.exteraless.glass.LiquidGlassConfig.glassMainHeader
-                    && !app.exteraless.glass.LiquidGlassConfig.frostedHeaders) ? 0.38f : 1f;
+                    && !app.exteraless.glass.LiquidGlassConfig.frostedHeaders) ? 0.12f : 1f;
             topBubblesFadeView.setAlpha(baseAlpha * fadeScale);
         }
     }
@@ -9685,6 +9685,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
     }
 
+    private int lastMaterialGlassFabBottomOffsetPx;
+
     private void updateFloatingButtonOffset() {
         if (hasMainTabs && MainTabsLayout.isBottomNavigationVisible()) {
             additionFloatingButtonOffset = dp(app.exteraless.appearance.MainTabsUiHelper.getTabsFabOffsetDp());
@@ -9703,8 +9705,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (floatingButton3 != null) {
             floatingButton3.setTranslationY(baseTranslationY);
         }
+        lastMaterialGlassFabBottomOffsetPx = Math.max(0, Math.round(-baseTranslationY));
         if (materialGlassFab != null) {
-            materialGlassFab.updateBottomOffset(Math.max(0, Math.round(-baseTranslationY)));
+            materialGlassFab.updateBottomOffset(lastMaterialGlassFabBottomOffsetPx);
         }
         if (floatingButtonStories != null) {
             int mainFabSize = app.exteraless.appearance.AppearanceConfig.fabSize();
@@ -9738,17 +9741,21 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     private void syncMaterialGlassBackdropRoots() {
         final View safeBackdrop = getMaterialGlassBackdropRoot();
+        final View sourceRoot = fragmentView;
         if (fragmentSearchField != null) {
             fragmentSearchField.setGlassBackdropRoot(safeBackdrop);
             app.exteraless.glass.MaterialGlassSearchHost.setGlassSource(fragmentSearchField, iBlur3SourceGlass);
+            fragmentSearchField.setGlassSource(iBlur3SourceGlass);
+            fragmentSearchField.setGlassSourceRoot(sourceRoot);
         }
         if (filterTabsView != null) {
             filterTabsView.setGlassBackdropRoot(safeBackdrop);
             filterTabsView.setGlassSource(iBlur3SourceGlass);
+            filterTabsView.setGlassSourceRoot(sourceRoot);
         }
         if (materialGlassFab != null) {
             materialGlassFab.updateBackdropRoot(safeBackdrop);
-            materialGlassFab.setGlassSource(iBlur3SourceGlass);
+            materialGlassFab.setGlassSource(iBlur3SourceGlass, sourceRoot);
         }
     }
 
@@ -15482,6 +15489,58 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         return false;
     }
 
+    private int countMaterialGlassFabItems() {
+        String savedItems = app.exteraless.appearance.AppearanceConfig.md3FabItems();
+        if (TextUtils.isEmpty(savedItems)) {
+            return 7;
+        }
+        int count = 0;
+        for (String rawKey : savedItems.split(",")) {
+            if (!rawKey.trim().isEmpty()) {
+                count++;
+            }
+        }
+        return Math.max(1, Math.min(10, count));
+    }
+
+    private int appendMaterialGlassFabCaptureRect(int expandPx, int poolIndex, float maxBottomY, boolean speedDialOpen) {
+        if (materialGlassFab == null || fragmentView == null || materialGlassFab.getView().getVisibility() != View.VISIBLE) {
+            return poolIndex;
+        }
+        final int w = fragmentView.getMeasuredWidth();
+        final int h = fragmentView.getMeasuredHeight();
+        if (w <= 0 || h <= 0) {
+            return poolIndex;
+        }
+        final boolean fabLeft = app.exteraless.appearance.AppearanceConfig.fabAlignment() == app.exteraless.appearance.AppearanceConfig.FAB_ALIGN_LEFT;
+        final int fabSizeDp = Math.max(36, Math.min(96, app.exteraless.appearance.AppearanceConfig.fabSize()));
+        final int activeSizeDp = Math.max(36, Math.min(96, app.exteraless.appearance.AppearanceConfig.fabActiveSize()));
+        final int slotSizePx = dp(speedDialOpen ? Math.max(fabSizeDp, activeSizeDp) : fabSizeDp);
+        final int sidePadPx = dp(20);
+        final int bottomPx = h - dp(14) - lastMaterialGlassFabBottomOffsetPx;
+        final int rectW = speedDialOpen ? Math.min(w, dp(280)) : slotSizePx;
+        final int rectH;
+        if (speedDialOpen) {
+            final int itemCount = countMaterialGlassFabItems();
+            rectH = dp(activeSizeDp) + dp(8) + itemCount * dp(56) + Math.max(0, itemCount - 1) * dp(4);
+        } else {
+            rectH = slotSizePx;
+        }
+        final float left = fabLeft ? sidePadPx : (w - sidePadPx - rectW);
+        final float right = fabLeft ? (sidePadPx + rectW) : (w - sidePadPx);
+        iBlur3TmpRect.set(left, bottomPx - rectH, right, bottomPx);
+        iBlur3TmpRect.inset(-expandPx, -expandPx);
+        iBlur3TmpRect.intersect(0, 0, w, Math.min(h, maxBottomY));
+        if (iBlur3TmpRect.top < iBlur3PositionActionBar.bottom && iBlur3TmpRect.bottom > iBlur3PositionActionBar.top) {
+            iBlur3TmpRect.top = Math.max(iBlur3TmpRect.top, iBlur3PositionActionBar.bottom);
+        }
+        if (!iBlur3TmpRect.isEmpty() && !isCoveredByExistingPositions(iBlur3TmpRect)) {
+            addDynamicCaptureRect(iBlur3TmpRect.left, iBlur3TmpRect.top, iBlur3TmpRect.right, iBlur3TmpRect.bottom, poolIndex);
+            return poolIndex + 1;
+        }
+        return poolIndex;
+    }
+
     private int appendExpandedViewCaptureRect(View view, int expandPx, int poolIndex, float maxBottomY) {
         if (view == null || fragmentView == null || view.getVisibility() != View.VISIBLE || view.getAlpha() <= 0f) {
             return poolIndex;
@@ -15582,9 +15641,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             fragmentSearchField.updateColors();
         }
         if (topBubblesFadeView != null) {
+            final boolean glassActive = app.exteraless.glass.LiquidGlassConfig.isLiquidGlassEnabled()
+                    || app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled();
+            final boolean glassHeaderFade = glassActive
+                    && app.exteraless.glass.LiquidGlassConfig.glassMainHeader
+                    && !app.exteraless.glass.LiquidGlassConfig.frostedHeaders;
             final float topPanelsVisibility = topPanelLayout != null ? topPanelLayout.getMetadata().getTotalVisibility() : 0f;
             final float filtersTabVisibility = animatorFilterTabsVisible != null ? animatorFilterTabsVisible.getFloatValue() : 0f;
-            topBubblesFadeView.setAlpha(Math.max(filtersTabVisibility, topPanelsVisibility) * (liquidHeaders ? 0.12f : 1f));
+            topBubblesFadeView.setAlpha(Math.max(filtersTabVisibility, topPanelsVisibility) * (glassHeaderFade ? 0.12f : 1f));
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             if (iBlur3SourceGlass != null) {
@@ -15622,7 +15686,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
             iBlur3PositionActionBar.set(0, -additionalList, fragmentView.getMeasuredWidth(), lerp(actionBarHeight, actionBarHeightSearch, animatorSearchVisible.getFloatValue()) + additionalList );
 
-            final boolean liquidActive = app.exteraless.glass.LiquidGlassConfig.isLiquidGlassEnabled();
+            final boolean glassActive = app.exteraless.glass.LiquidGlassConfig.isLiquidGlassEnabled()
+                    || app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled();
             iBlur3Positions.clear();
             iBlur3Positions.add(iBlur3PositionActionBar);
 
@@ -15630,23 +15695,23 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             if (hasMainTabs && MainTabsLayout.isBottomNavigationVisible()) {
                 app.exteraless.appearance.MainTabsUiHelper.setBlurBounds(iBlur3PositionMainTabs, fragmentView, navigationBarHeight);
                 final float miniPlayerBlurHeight = Math.max(miniPlayerInset, miniPlayerPadding);
-                if (miniPlayerBlurHeight > 0 && liquidActive && app.exteraless.glass.LiquidGlassConfig.glassMiniPlayer) {
+                if (miniPlayerBlurHeight > 0 && glassActive && app.exteraless.glass.LiquidGlassConfig.glassMiniPlayer) {
                     iBlur3PositionMainTabs.top = Math.max(0f, iBlur3PositionMainTabs.top - miniPlayerBlurHeight - dp(24));
                 }
-                iBlur3PositionMainTabs.inset(0, liquidActive ? 0 : -dp(48));
+                iBlur3PositionMainTabs.inset(0, glassActive ? 0 : -dp(48));
                 iBlur3Positions.add(iBlur3PositionMainTabs);
                 hasBottomBlur = true;
             } else if (commentView != null && chatInputViewsContainer != null) {
                 iBlur3PositionMainTabs.set(0,
                     fragmentView.getMeasuredHeight() - calculateListViewPaddingBottom(),
                     fragmentView.getMeasuredWidth(), fragmentView.getMeasuredHeight());
-                iBlur3PositionMainTabs.inset(0, liquidActive ? 0 : -dp(48));
+                iBlur3PositionMainTabs.inset(0, glassActive ? 0 : -dp(48));
                 iBlur3Positions.add(iBlur3PositionMainTabs);
                 hasBottomBlur = true;
             }
 
             int poolIdx = 0;
-            final boolean glassFabActive = liquidActive && app.exteraless.glass.LiquidGlassConfig.glassFab;
+            final boolean glassFabActive = glassActive && app.exteraless.glass.LiquidGlassConfig.glassFab;
             final float dynamicMaxBottom = hasBottomBlur
                     ? ((int) Math.floor(iBlur3PositionMainTabs.top / 16f)) * 16f
                     : Float.MAX_VALUE;
@@ -15670,7 +15735,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 }
             }
             if (glassFabActive) {
-                poolIdx = appendExpandedViewCaptureRect(floatingButton3, dp(16), poolIdx, dynamicMaxBottom);
+                if (materialGlassFab != null && isMaterialGlassFabActive()) {
+                    poolIdx = appendMaterialGlassFabCaptureRect(dp(16), poolIdx, dynamicMaxBottom, speedDialOpen);
+                } else {
+                    poolIdx = appendExpandedViewCaptureRect(floatingButton3, dp(16), poolIdx, dynamicMaxBottom);
+                }
                 if (!speedDialOpen && !app.exteraless.appearance.MainTabsUiHelper.isExpressiveToolbar()) {
                     appendExpandedViewCaptureRect(floatingButtonStories, dp(16), poolIdx, dynamicMaxBottom);
                 }

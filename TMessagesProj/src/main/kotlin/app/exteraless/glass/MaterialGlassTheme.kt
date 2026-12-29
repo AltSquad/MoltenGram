@@ -751,6 +751,7 @@ fun GlassScope.GlassCapturedBackdrop(
     maxDimensionPx: Int = 720,
     eraseColor: Int = AndroidColor.TRANSPARENT,
     glassSource: GlassSourceRenderNode? = null,
+    glassSourceRoot: View? = null,
 ) {
     val locView = remember { IntArray(2) }
     val locRoot = remember { IntArray(2) }
@@ -832,15 +833,16 @@ fun GlassScope.GlassCapturedBackdrop(
 
                 // Fast GPU RenderNode path (API 34+): zero software Bitmap copies, zero 32ms throttle.
                 val source = glassSource
+                val sourceRoot = glassSourceRoot ?: root
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
                     && source != null
                     && !GlassCaptureGuard.isCapturing
                     && !source.inRecording()
-                    && root !== hostView
-                    && root.isAttachedToWindow
+                    && sourceRoot !== hostView
+                    && sourceRoot.isAttachedToWindow
                     && hostView.isAttachedToWindow
-                    && root.width > 0
-                    && root.height > 0
+                    && sourceRoot.width > 0
+                    && sourceRoot.height > 0
                 ) {
                     var drewGpu = false
                     drawIntoCanvas { canvas ->
@@ -853,7 +855,7 @@ fun GlassScope.GlassCapturedBackdrop(
                         try {
                             computeBackdropTransform(
                                 hostView = hostView,
-                                root = root,
+                                root = sourceRoot,
                                 offsetX = holder.offsetX,
                                 offsetY = holder.offsetY,
                                 locHost = locView,
@@ -864,12 +866,19 @@ fun GlassScope.GlassCapturedBackdrop(
                             val relScaleY = transformScratch[1]
                             val dx = transformScratch[2]
                             val dy = transformScratch[3]
+                            val srcLeft = (-dx).coerceIn(0f, sourceRoot.width.toFloat())
+                            val srcTop = (-dy).coerceIn(0f, sourceRoot.height.toFloat())
+                            val srcRight = (size.width * relScaleX - dx).coerceIn(0f, sourceRoot.width.toFloat())
+                            val srcBottom = (size.height * relScaleY - dy).coerceIn(0f, sourceRoot.height.toFloat())
+                            if (srcRight <= srcLeft || srcBottom <= srcTop) {
+                                return@drawIntoCanvas
+                            }
                             nc.clipRect(0f, 0f, size.width, size.height)
                             if (abs(relScaleX - 1f) > 0.001f || abs(relScaleY - 1f) > 0.001f) {
                                 nc.scale(1f / relScaleX, 1f / relScaleY)
                             }
                             nc.translate(dx, dy)
-                            drewGpu = source.drawSharp(nc, 0f, 0f, root.width.toFloat(), root.height.toFloat())
+                            drewGpu = source.drawSharp(nc, srcLeft, srcTop, srcRight, srcBottom)
                         } catch (_: Throwable) {
                             drewGpu = false
                         } finally {
@@ -1005,24 +1014,26 @@ internal fun rememberGlassConfigVersion(): Int {
 internal fun currentGlassAppearance(height: Dp, isSwitch: Boolean = false): GlassAppearance {
     val base = (if (isSwitch) GlassSplitButtonDefaults.Appearance else GlassAppearance()).sizedFor(height)
     val bevelScale = LiquidGlassConfig.materialGlassBevelScale().coerceIn(0.4f, 2.0f)
-    val refractionScale = (LiquidGlassConfig.glassRefraction.coerceIn(0, 300) / 85f).coerceIn(0f, 3.0f)
-    val dispersionScale = (LiquidGlassConfig.glassDispersion.coerceIn(0, 100) / 38f).coerceIn(0f, 2.65f)
+    val refractionScale = (LiquidGlassConfig.glassRefraction.coerceIn(0, 300) / 85f).coerceIn(0f, 2.0f)
+    val dispersionScale = (LiquidGlassConfig.glassDispersion.coerceIn(0, 100) / 38f).coerceIn(0f, 2.0f)
     val blurDp = LiquidGlassConfig.materialGlassBlurDp().coerceIn(0f, 14f).dp
-    val rimScale = LiquidGlassConfig.materialGlassRimScale().coerceIn(0f, 1.5f)
-    val rimCap = rimScale.coerceAtMost(1.25f)
+    val rimScale = (LiquidGlassConfig.materialGlassRimScale() * 0.60f).coerceIn(0f, 0.75f)
+    val rimCap = rimScale.coerceAtMost(0.75f)
     val ior = (LiquidGlassConfig.glassIndex.coerceIn(101, 300) / 100f)
     val minBevel = minOf(base.bevelWidth, 2.dp)
     val maxBevel = maxOf(base.bevelWidth, height * 0.45f)
     val maxExtrusion = maxOf(base.extrusion, 12.dp)
+    val baseStrength = if (isSwitch) 28f else 36f
+    val baseAberration = if (isSwitch) 4f else 6f
     return base.copy(
         bevelWidth = (base.bevelWidth * bevelScale).coerceIn(minBevel, maxBevel),
         extrusion = (base.extrusion * bevelScale).coerceIn(1.dp, maxExtrusion),
-        strength = (base.strength * refractionScale).coerceIn(0f, 240f),
-        aberration = (base.aberration * dispersionScale).coerceIn(0f, 80f),
+        strength = (baseStrength * refractionScale).coerceIn(0f, 72f),
+        aberration = (baseAberration * dispersionScale).coerceIn(0f, 16f),
         blurRadius = blurDp,
         rimStrength = rimScale,
-        rimFloor = if (rimScale > 0.001f) (if (isSwitch) 0.18f else 0.15f) * rimCap else 0f,
-        shadeStrength = if (isSwitch) (0.28f * rimCap).coerceAtMost(0.25f) else (0.40f * rimCap).coerceAtMost(0.45f),
+        rimFloor = if (rimScale > 0.001f) (if (isSwitch) 0.14f else 0.12f) * rimCap else 0f,
+        shadeStrength = if (isSwitch) (0.28f * rimCap).coerceAtMost(0.22f) else (0.36f * rimCap).coerceAtMost(0.32f),
         ior = ior,
     )
 }

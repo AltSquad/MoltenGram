@@ -122,6 +122,8 @@ public final class SolegramLiveGlass implements GlassSource, org.telegram.ui.Com
         private int users;
         @Nullable
         private View recordingChild;
+        @Nullable
+        private View lastRecordedChild;
         private final ArrayList<Host> outgoing = new ArrayList<>();
         @Nullable
         private ViewTreeObserver observer;
@@ -187,6 +189,7 @@ public final class SolegramLiveGlass implements GlassSource, org.telegram.ui.Com
             final Canvas c = begin(canvas);
             if (c != null) {
                 recordingChild = child;
+                lastRecordedChild = child;
             }
             return c;
         }
@@ -315,6 +318,7 @@ public final class SolegramLiveGlass implements GlassSource, org.telegram.ui.Com
                     }
                 }
             }
+            lastRecordedChild = null;
             outgoing.clear();
             for (int i = 0; i < HOSTS.size(); i++) {
                 HOSTS.get(i).outgoing.remove(this);
@@ -431,7 +435,10 @@ public final class SolegramLiveGlass implements GlassSource, org.telegram.ui.Com
         if (host.recordingChild != null) {
             return host.recordingChild;
         }
-        return host.view.getChildCount() > 0 ? host.view.getChildAt(0) : null;
+        if (host.lastRecordedChild != null) {
+            return host.lastRecordedChild;
+        }
+        return host.view;
     }
 
     /**
@@ -635,6 +642,7 @@ public final class SolegramLiveGlass implements GlassSource, org.telegram.ui.Com
     private ViewTreeObserver observer;
 
     private final RenderNode blurNode;
+    private static int activeBlurRecordingDepth;
     private boolean recordingBlur;
     private int effectScale;
     private float effectRadius = -1;
@@ -878,6 +886,9 @@ public final class SolegramLiveGlass implements GlassSource, org.telegram.ui.Com
         if (target.node == null || target.recording || !target.hasContent()) {
             return false;
         }
+        if (ownerWindowHost == target || RECORDING_HOSTS.contains(target)) {
+            return false;
+        }
         if (isDescendantOf(owner, recordedViewOf(target))) {
             return false;
         }
@@ -901,7 +912,7 @@ public final class SolegramLiveGlass implements GlassSource, org.telegram.ui.Com
 
     @RequiresApi(33)
     private void drawLive(Canvas canvas, float left, float top, float right, float bottom) {
-        if (recordingBlur || GlassCaptureGuard.isCapturing()) {
+        if (recordingBlur || activeBlurRecordingDepth > 0 || GlassCaptureGuard.isCapturing()) {
             drawFallback(canvas, left, top, right, bottom);
             return;
         }
@@ -949,6 +960,7 @@ public final class SolegramLiveGlass implements GlassSource, org.telegram.ui.Com
         lastDrawnHosts.clear();
         final RecordingCanvas c = blurNode.beginRecording(w, h);
         recordingBlur = true;
+        activeBlurRecordingDepth++;
         try {
             c.scale(1f / scale, 1f / scale);
             c.translate(-rl, -rt);
@@ -977,6 +989,7 @@ public final class SolegramLiveGlass implements GlassSource, org.telegram.ui.Com
                 c.restore();
             }
         } finally {
+            activeBlurRecordingDepth--;
             recordingBlur = false;
             blurNode.endRecording();
         }

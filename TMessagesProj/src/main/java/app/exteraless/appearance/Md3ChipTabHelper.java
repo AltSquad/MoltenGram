@@ -96,6 +96,10 @@ public final class Md3ChipTabHelper {
         return Math.max(0, Math.min(24, AppearanceConfig.chipFoldersBarBottomPadding.Int()));
     }
 
+    public static int getTotalBarHeightDp() {
+        return getBarHeightDp() + 14 + getBarBottomPaddingDp();
+    }
+
     public static int getListTopPaddingDp() {
         if (!isEnabled()) {
             return 0;

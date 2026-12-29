@@ -1,22 +1,19 @@
 package dev.supergooey.materialglass.glass
 
-import android.graphics.Matrix
 import android.graphics.RuntimeShader
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.asAndroidPath
-import androidx.compose.ui.graphics.asComposePath
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -54,10 +51,11 @@ internal data class GlassScopeElement(
     val scope: GlassScopeImpl,
     val appearance: GlassAppearance,
     val drawBackdropToScreen: Boolean,
+    val clipToScope: Boolean = false,
 ) : ModifierNodeElement<GlassScopeNode>() {
-    override fun create() = GlassScopeNode(scope, appearance, drawBackdropToScreen)
+    override fun create() = GlassScopeNode(scope, appearance, drawBackdropToScreen, clipToScope)
 
-    override fun update(node: GlassScopeNode) = node.update(scope, appearance, drawBackdropToScreen)
+    override fun update(node: GlassScopeNode) = node.update(scope, appearance, drawBackdropToScreen, clipToScope)
 }
 
 /**
@@ -72,6 +70,7 @@ internal class GlassScopeNode(
     private var scope: GlassScopeImpl,
     private var appearance: GlassAppearance,
     private var drawBackdropToScreen: Boolean,
+    private var clipToScope: Boolean,
 ) : Modifier.Node(),
     DrawModifierNode,
     LayoutAwareModifierNode,
@@ -81,7 +80,6 @@ internal class GlassScopeNode(
     private var backdrop: GlassBackdrop? = null
     private val renderers = mutableMapOf<Any, GlassBatchRenderer>()
     private val overlayClipPath = Path()
-    private val customPathMatrix = Matrix()
 
     override fun onAttach() {
         scope.root = this
@@ -96,7 +94,12 @@ internal class GlassScopeNode(
         backdrop = null
     }
 
-    fun update(scope: GlassScopeImpl, appearance: GlassAppearance, drawBackdropToScreen: Boolean) {
+    fun update(
+        scope: GlassScopeImpl,
+        appearance: GlassAppearance,
+        drawBackdropToScreen: Boolean,
+        clipToScope: Boolean,
+    ) {
         if (scope !== this.scope) {
             if (this.scope.root === this) this.scope.root = null
             this.scope = scope
@@ -104,6 +107,7 @@ internal class GlassScopeNode(
         }
         this.appearance = appearance
         this.drawBackdropToScreen = drawBackdropToScreen
+        this.clipToScope = clipToScope
         invalidateDraw()
     }
 
@@ -121,128 +125,76 @@ internal class GlassScopeNode(
         val batches = batchElements(root)
         val scopeBounds = IntRect(0, 0, ceil(size.width).toInt(), ceil(size.height).toInt())
 
-        // Pre-build translated Compose paths for single-member custom-path batches
-        // so both overlay clipping and batch rendering reuse the same geometry.
-        var customPaths: MutableMap<GlassMember, Path>? = null
-        for (batch in batches) {
-            if (batch.members.size == 1) {
-                val single = batch.members[0]
-                val pathFn = single.customPath ?: continue
-                val b = single.bounds
-                if (b.halfSize.width <= 0f || b.halfSize.height <= 0f) continue
-                val raw = pathFn(Size(b.halfSize.width * 2f, b.halfSize.height * 2f))
-                val translated = Path().apply {
-                    addPath(raw, Offset(b.center.x - b.halfSize.width, b.center.y - b.halfSize.height))
-                }
-                val map = customPaths ?: HashMap<GlassMember, Path>().also { customPaths = it }
-                map[single] = translated
-            }
-        }
-
-        // Overlay mode: keep the captured layer in the on-screen display tree
-        // (some HWUI builds drop layers only reachable through RenderEffect
-        // surfaces), but only inside the glass shapes, which the glass covers.
-        if (!drawBackdropToScreen && batches.isNotEmpty()) {
-            val clip = overlayClipPath
-            clip.rewind()
-            var hasClip = false
-            for (batch in batches) {
-                for (member in batch.members) {
-                    val b = member.bounds
-                    if (b.halfSize.width <= 0f || b.halfSize.height <= 0f) continue
-                    val hw = (b.halfSize.width - 1.5f).coerceAtLeast(0f)
-                    val hh = (b.halfSize.height - 1.5f).coerceAtLeast(0f)
-                    if (hw <= 0f || hh <= 0f) continue
-                    val customPath = customPaths?.get(member)
-                    if (customPath != null) {
-                        val insetAndroid = android.graphics.Path(customPath.asAndroidPath())
-                        customPathMatrix.setScale(
-                            hw / b.halfSize.width,
-                            hh / b.halfSize.height,
-                            b.center.x,
-                            b.center.y,
+        val drawOverlay: DrawScope.() -> Unit = {
+            // Overlay mode: keep the captured layer in the on-screen display tree
+            // (some HWUI builds drop layers only reachable through RenderEffect
+            // surfaces), but only inside the glass shapes, which the glass covers.
+            if (!drawBackdropToScreen && batches.isNotEmpty()) {
+                val clip = overlayClipPath
+                clip.rewind()
+                var hasClip = false
+                for (batch in batches) {
+                    for (member in batch.members) {
+                        val b = member.bounds
+                        if (b.halfSize.width <= 0f || b.halfSize.height <= 0f) continue
+                        val sdf = member.sdfData
+                        if (sdf != null) {
+                            // Keep contentLayer alive strictly inside the shape's deepest interior disc
+                            // without allocating a Path copy every frame.
+                            val safeR = minOf(b.halfSize.width, b.halfSize.height) * sdf.anchorRadiusFrac
+                            if (safeR > 0.5f) {
+                                val ax = b.center.x + b.halfSize.width * sdf.anchorNormX
+                                val ay = b.center.y + b.halfSize.height * sdf.anchorNormY
+                                clip.addOval(Rect(ax - safeR, ay - safeR, ax + safeR, ay + safeR))
+                                hasClip = true
+                            }
+                            continue
+                        }
+                        val hw = (b.halfSize.width - 1.5f).coerceAtLeast(0f)
+                        val hh = (b.halfSize.height - 1.5f).coerceAtLeast(0f)
+                        if (hw <= 0f || hh <= 0f) continue
+                        val r = b.cornerRadii
+                        clip.addRoundRect(
+                            RoundRect(
+                                left = b.center.x - hw,
+                                top = b.center.y - hh,
+                                right = b.center.x + hw,
+                                bottom = b.center.y + hh,
+                                topLeftCornerRadius = CornerRadius((r.topLeft - 1.5f).coerceAtLeast(0f)),
+                                topRightCornerRadius = CornerRadius((r.topRight - 1.5f).coerceAtLeast(0f)),
+                                bottomRightCornerRadius = CornerRadius((r.bottomRight - 1.5f).coerceAtLeast(0f)),
+                                bottomLeftCornerRadius = CornerRadius((r.bottomLeft - 1.5f).coerceAtLeast(0f)),
+                            ),
                         )
-                        insetAndroid.transform(customPathMatrix)
-                        clip.addPath(insetAndroid.asComposePath())
                         hasClip = true
-                        continue
                     }
-                    val r = b.cornerRadii
-                    clip.addRoundRect(
-                        RoundRect(
-                            left = b.center.x - hw,
-                            top = b.center.y - hh,
-                            right = b.center.x + hw,
-                            bottom = b.center.y + hh,
-                            topLeftCornerRadius = CornerRadius(r.topLeft),
-                            topRightCornerRadius = CornerRadius(r.topRight),
-                            bottomRightCornerRadius = CornerRadius(r.bottomRight),
-                            bottomLeftCornerRadius = CornerRadius(r.bottomLeft),
-                        ),
-                    )
-                    hasClip = true
+                }
+                if (hasClip) {
+                    clipPath(clip) { with(backdrop) { drawCaptured() } }
                 }
             }
-            if (hasClip) {
-                clipPath(clip) { with(backdrop) { drawCaptured() } }
+
+            for (batch in batches) {
+                val renderer = renderers.getOrPut(batch.key) { GlassBatchRenderer(backdrop.createSurface()) }
+                // A group's members share one shader, so its first member's
+                // appearance stands for the whole batch.
+                val batchAppearance = batch.members.first().node.appearance ?: appearance
+                with(renderer) { draw(batch, batchAppearance, scopeBounds) }
+                for (member in batch.members) {
+                    val content = member.node.contentLayer ?: continue
+                    // The content shrinks and fades with any [glassShrink] above it.
+                    content.alpha = member.shrink.coerceIn(0f, 1f)
+                    translate(member.topLeft.x, member.topLeft.y) {
+                        scale(member.shrink, pivot = Offset.Zero) { drawLayer(content) }
+                    }
+                }
             }
         }
 
-        for (batch in batches) {
-            val renderer = renderers.getOrPut(batch.key) { GlassBatchRenderer(backdrop.createSurface()) }
-            // A group's members share one shader, so its first member's
-            // appearance stands for the whole batch.
-            val batchAppearance = batch.members.first().node.appearance ?: appearance
-            val singleCustomPath = if (batch.members.size == 1) customPaths?.get(batch.members[0]) else null
-            if (singleCustomPath != null) {
-                val single = batch.members[0]
-                val batchWithZeroCorners = GlassBatch(
-                    key = batch.key,
-                    mergeRadius = 0.dp,
-                    members = listOf(
-                        single.copy(
-                            bounds = single.bounds.copy(
-                                cornerRadii = GlassCornerRadii(0f, 0f, 0f, 0f),
-                                mergeRadius = 0f,
-                            ),
-                        ),
-                    ),
-                )
-                clipPath(singleCustomPath) {
-                    with(renderer) { draw(batchWithZeroCorners, batchAppearance, scopeBounds) }
-                    val rimStrength = batchAppearance.rimStrength.coerceAtLeast(0f)
-                    if (rimStrength > 0.001f) {
-                        val b = single.bounds
-                        val highlightAlpha = (0.45f * rimStrength).coerceIn(0f, 0.75f)
-                        val floorAlpha = (highlightAlpha * batchAppearance.rimFloor.coerceIn(0f, 1f)).coerceIn(0f, 0.5f)
-                        val strokeWidth = with(this) { 1.25.dp.toPx() }.coerceAtLeast(1f)
-                        val rimBrush = Brush.linearGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = highlightAlpha),
-                                Color.White.copy(alpha = floorAlpha),
-                                Color.White.copy(alpha = highlightAlpha * 0.75f),
-                            ),
-                            start = Offset(b.center.x - b.halfSize.width, b.center.y - b.halfSize.height),
-                            end = Offset(b.center.x + b.halfSize.width, b.center.y + b.halfSize.height),
-                        )
-                        drawPath(
-                            path = singleCustomPath,
-                            brush = rimBrush,
-                            style = Stroke(width = strokeWidth * 2f),
-                        )
-                    }
-                }
-            } else {
-                with(renderer) { draw(batch, batchAppearance, scopeBounds) }
-            }
-            for (member in batch.members) {
-                val content = member.node.contentLayer ?: continue
-                // The content shrinks and fades with any [glassShrink] above it.
-                content.alpha = member.shrink.coerceIn(0f, 1f)
-                translate(member.topLeft.x, member.topLeft.y) {
-                    scale(member.shrink, pivot = Offset.Zero) { drawLayer(content) }
-                }
-            }
+        if (clipToScope) {
+            clipRect(0f, 0f, size.width, size.height) { drawOverlay() }
+        } else {
+            drawOverlay()
         }
 
         // Release renderers for groups (or lone elements) that went away.
@@ -254,21 +206,38 @@ internal class GlassScopeNode(
 
     /**
      * Splits the scope's elements into batches in registration order: each
-     * group is one batch of up to [MAX_GLASS_SHAPES] members (overflow draws
-     * alone), and each ungrouped element is a batch of its own.
+     * group is one batch of up to [MAX_GLASS_SHAPES] members (and at most one
+     * custom-SDF member; extras draw alone), and each ungrouped element is a
+     * batch of its own.
      */
     private fun DrawScope.batchElements(root: LayoutCoordinates): List<GlassBatch> {
         val grouped = LinkedHashMap<Any, MutableList<GlassMember>>()
         for (node in scope.elements) {
             val member = node.memberIn(root, this) ?: continue
-            val batchKey: Any = if (node.customPath != null) node else (node.group ?: node)
+            val batchKey: Any = node.group ?: node
             grouped.getOrPut(batchKey) { mutableListOf() } += member
         }
         return buildList {
             for ((key, members) in grouped) {
                 val mergeRadius = (key as? GlassGroup)?.mergeRadius ?: 0.dp
-                add(GlassBatch(key, mergeRadius, members.take(MAX_GLASS_SHAPES)))
-                members.drop(MAX_GLASS_SHAPES).forEach { add(GlassBatch(it.node, 0.dp, listOf(it))) }
+                val primary = ArrayList<GlassMember>(minOf(members.size, MAX_GLASS_SHAPES))
+                val overflow = ArrayList<GlassMember>()
+                var hasCustom = false
+                for (member in members) {
+                    val isCustom = member.sdfData != null
+                    if (primary.size < MAX_GLASS_SHAPES && !(isCustom && hasCustom)) {
+                        primary += member
+                        if (isCustom) hasCustom = true
+                    } else {
+                        overflow += member
+                    }
+                }
+                if (primary.isNotEmpty()) {
+                    add(GlassBatch(key, mergeRadius, primary))
+                }
+                for (extra in overflow) {
+                    add(GlassBatch(extra.node, 0.dp, listOf(extra)))
+                }
             }
         }
     }
@@ -281,7 +250,7 @@ private data class GlassMember(
     /** How much [glassShrink]s above the element scale its content. */
     val shrink: Float,
     val bounds: GlassBounds,
-    val customPath: ((Size) -> Path)? = null,
+    val sdfData: GlassSdfData? = null,
 )
 
 private class GlassBatch(
@@ -307,6 +276,18 @@ private fun GlassElementNode.memberIn(root: LayoutCoordinates, density: Density)
     val halfHeight = height / 2f * glassScale
     if (halfWidth <= 0f || halfHeight <= 0f) return null
     val radii = shape.corners.resolve(currentValueOf(LocalLayoutDirection)) { with(density) { it.toPx() } }
+    val pathFn = customPath
+    val sdfData = if (pathFn != null) {
+        val w = halfWidth * 2f
+        val h = halfHeight * 2f
+        val key = customPathKey?.invoke()
+        (if (key != null) GlassSdf.get(key, w, h) else null) ?: run {
+            val raw = pathFn(Size(w, h))
+            GlassSdf.fromPath(key, raw.asAndroidPath(), w, h)
+        }
+    } else {
+        null
+    }
     return GlassMember(
         node = this,
         topLeft = shrink.apply(topLeft),
@@ -318,7 +299,7 @@ private fun GlassElementNode.memberIn(root: LayoutCoordinates, density: Density)
             tint = shape.tint,
             mergeRadius = with(density) { shape.mergeRadius.toPx() },
         ),
-        customPath = customPath,
+        sdfData = sdfData,
     )
 }
 
@@ -333,12 +314,13 @@ private class GlassBatchRenderer(private val surface: GlassBackdrop.Surface) {
     fun DrawScope.draw(batch: GlassBatch, appearance: GlassAppearance, scopeBounds: IntRect) {
         // The group's radius is every member's floor.
         val groupMergePx = batch.mergeRadius.toPx()
-        val shapes = batch.members
-            .filter { it.bounds.halfSize.width > 0f && it.bounds.halfSize.height > 0f }
-            .map { it.bounds.copy(mergeRadius = maxOf(it.bounds.mergeRadius, groupMergePx)) }
-        if (shapes.isEmpty()) return
+        val activeMembers = batch.members.filter { it.bounds.halfSize.width > 0f && it.bounds.halfSize.height > 0f }
+        if (activeMembers.isEmpty()) return
+        val shapes = activeMembers.map { it.bounds.copy(mergeRadius = maxOf(it.bounds.mergeRadius, groupMergePx)) }
+        val customIdx = activeMembers.indexOfFirst { it.sdfData != null }
+        val customSdf = if (customIdx >= 0) activeMembers[customIdx].sdfData else null
         val blurRadiusPx = appearance.blurRadius.toPx()
-        val reach = glassSampleReach(appearance, shapes.maxOf { it.mergeRadius }, blurRadiusPx)
+        val reach = maxOf(glassSampleReach(appearance, shapes.maxOf { it.mergeRadius }, blurRadiusPx), 2f)
         val bounds = shapes
             .map { Rect(it.center - Offset(it.halfSize.width, it.halfSize.height), it.halfSize * 2f) }
             .reduce(Rect::union)
@@ -348,7 +330,14 @@ private class GlassBatchRenderer(private val surface: GlassBackdrop.Surface) {
         if (bounds.isEmpty) return
 
         shader.setGlassAppearanceUniforms(this, appearance)
-        shader.setGlassGeometryUniforms(shapes, Offset(bounds.left.toFloat(), bounds.top.toFloat()))
+        shader.setGlassGeometryUniforms(
+            shapes = shapes,
+            origin = Offset(bounds.left.toFloat(), bounds.top.toFloat()),
+            surfaceWidth = bounds.width.toFloat(),
+            surfaceHeight = bounds.height.toFloat(),
+            customIdx = customIdx,
+            customSdf = customSdf,
+        )
         with(surface) { draw(bounds, glassRenderEffect(shader, blurRadiusPx)) }
     }
 

@@ -90,6 +90,9 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
     public final EditTextBoldCursor editText;
     private BlurredBackgroundDrawable blurredBackgroundDrawable;
     private View glassBackdropRoot;
+    private View glassSourceRoot;
+    private org.telegram.utils.glass.source.GlassSourceRenderNode glassSource;
+    private float blurredBackgroundVisibility = 1f;
 
     public FragmentSearchField(Context context, Theme.ResourcesProvider resourcesProvider) {
         super(context);
@@ -208,6 +211,20 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
         }
     }
 
+    public void setGlassSource(org.telegram.utils.glass.source.GlassSourceRenderNode source) {
+        if (glassSource != source) {
+            glassSource = source;
+            app.exteraless.glass.MaterialGlassSearchHost.setGlassSource(this, glassSource, glassSourceRoot);
+        }
+    }
+
+    public void setGlassSourceRoot(View root) {
+        if (glassSourceRoot != root) {
+            glassSourceRoot = root;
+            app.exteraless.glass.MaterialGlassSearchHost.setGlassSource(this, glassSource, glassSourceRoot);
+        }
+    }
+
     public void invalidateGlassBackdrop() {
         app.exteraless.glass.MaterialGlassSearchHost.invalidateBackdrop(this);
     }
@@ -224,6 +241,10 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
                 null,
                 null
         );
+        if (glassSource != null || glassSourceRoot != null) {
+            app.exteraless.glass.MaterialGlassSearchHost.setGlassSource(this, glassSource, glassSourceRoot);
+        }
+        app.exteraless.glass.MaterialGlassSearchHost.setBlurredBackgroundVisibility(this, blurredBackgroundVisibility);
         editText.setVisibility(View.VISIBLE);
         searchIcon.setVisibility(View.VISIBLE);
         if (!active) {
@@ -245,12 +266,9 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
 
     @Override
     protected void dispatchDraw(@NonNull Canvas canvas) {
-        if (app.exteraless.glass.MaterialGlassSearchHost.isActive(this)) {
-            super.dispatchDraw(canvas);
-            return;
-        }
+        final boolean composeActive = app.exteraless.glass.MaterialGlassSearchHost.isActive(this);
         canvas.save();
-        if (bg != null) {
+        if (bg != null && (!composeActive || (blurredBackgroundDrawable != null && bg.getAlpha() > 0))) {
             bg.setBounds(
                 getPaddingLeft(),
                 getPaddingTop(),
@@ -259,7 +277,7 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
             );
             bg.draw(canvas);
         }
-        if (blurredBackgroundDrawable != null) {
+        if (!composeActive && blurredBackgroundDrawable != null) {
             blurredBackgroundDrawable.setBounds(
                     getPaddingLeft() - dp(4),
                     getPaddingTop() - dp(4),
@@ -278,7 +296,9 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
     }
 
     public void setBlurredBackgroundVisibility(float visibility) {
-        final int alpha = (int) (255 * visibility);
+        final float clamped = Math.max(0f, Math.min(1f, visibility));
+        blurredBackgroundVisibility = clamped;
+        final int alpha = (int) (255 * clamped);
         boolean changed = false;
         if (blurredBackgroundDrawable != null) {
             if (blurredBackgroundDrawable.getAlpha() != alpha) {
@@ -292,6 +312,7 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
                 changed = true;
             }
         }
+        app.exteraless.glass.MaterialGlassSearchHost.setBlurredBackgroundVisibility(this, clamped);
         if (changed) {
             invalidate();
         }
@@ -363,6 +384,9 @@ public class FragmentSearchField extends FrameLayout implements FactorAnimator.T
         bg = isSectionBackground ?
             Theme.createRoundRectDrawableShadowed(dp(20), getThemedColor(Theme.key_windowBackgroundWhite)) :
             Theme.createRoundRectDrawable(dp(20), isWhiteBackground ? getThemedColor(Theme.key_windowBackgroundWhite) : getThemedColor(Theme.key_windowBackgroundWhiteBlackText, isDark ? 0.07f : 0.05f));
+        if (bg != null && blurredBackgroundDrawable != null) {
+            bg.setAlpha(255 - (int) (255 * blurredBackgroundVisibility));
+        }
         searchIcon.setColorFilter(getThemedColor(Theme.key_windowBackgroundWhiteBlackText, 0.6f), PorterDuff.Mode.MULTIPLY);
         closeIcon.setColorFilter(getThemedColor(Theme.key_windowBackgroundWhiteBlackText, 0.6f), PorterDuff.Mode.MULTIPLY);
         closeIcon.setBackground(Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), 1, dp(17)));

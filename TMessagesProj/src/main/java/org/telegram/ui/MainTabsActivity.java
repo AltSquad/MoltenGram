@@ -304,9 +304,14 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                         if (pageSource != null) {
                             canvas.save();
                             canvas.translate(fragmentPosition.left, fragmentPosition.top);
+                            final float sharpTop = Math.max(0f, tabsCapturePosition.isEmpty() ? 0f : tabsCapturePosition.top);
+                            final float sharpBottom = Math.min(height, tabsCapturePosition.isEmpty() ? height : tabsCapturePosition.bottom);
+                            final float sharpRight = Math.min(width, fragment.fragmentView.getWidth() > 0 ? fragment.fragmentView.getWidth() : width);
                             if (frosted
                                     || !app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()
-                                    || !pageSource.drawSharp(canvas, 0, 0, width, height)) {
+                                    || sharpBottom <= sharpTop
+                                    || sharpRight <= 0f
+                                    || !pageSource.drawSharp(canvas, 0, sharpTop, sharpRight, sharpBottom)) {
                                 pageSource.draw(canvas, 0, 0, width, height);
                             }
                             canvas.restore();
@@ -552,6 +557,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         miniPlayer.setGlassFactory(iBlur3FactoryGlass);
         miniPlayer.setGlassBackdropRoot(viewPager);
         miniPlayer.setGlassSource(iBlur3SourceTabGlass);
+        miniPlayer.setGlassSourceRoot(contentView);
         miniPlayer.setOffsetListener(this::onMiniPlayerOffsetChanged);
         contentView.addView(miniPlayer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, app.exteraless.player.PlayerMiniView.HEIGHT_DP + 16, Gravity.BOTTOM));
         contentView.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
@@ -711,7 +717,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             }
         }
         if (materialGlassTabs != null) {
-            materialGlassTabs.setGlassSource(iBlur3SourceTabGlass);
+            materialGlassTabs.setGlassSource(iBlur3SourceTabGlass, contentView);
             if (tabsViewWrapper.indexOfChild(materialGlassTabs.getView()) != tabsViewWrapper.getChildCount() - 1) {
                 tabsViewWrapper.bringChildToFront(materialGlassTabs.getView());
             }
@@ -1917,8 +1923,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
 
         final boolean fabLeft = app.exteraless.appearance.AppearanceConfig.fabAlignment() == app.exteraless.appearance.AppearanceConfig.FAB_ALIGN_LEFT;
-        final int fabSize = app.exteraless.appearance.AppearanceConfig.fabSize();
-        final int fabReserveInWrapper = Math.max(0, dp(20 + fabSize + 8) - dp(12));
+        final int fabSize = Math.max(36, Math.min(96, app.exteraless.appearance.AppearanceConfig.fabSize()));
+        final int activeSize = Math.max(36, Math.min(96, app.exteraless.appearance.AppearanceConfig.fabActiveSize()));
+        final int effectiveFabSize = Math.max(fabSize, activeSize);
+        final int fabReserveInWrapper = Math.max(0, dp(20 + effectiveFabSize + 10) - dp(12));
         final float leftReserve = fabLeft ? fabReserveInWrapper : 0f;
         final float rightReserve = fabLeft ? 0f : fabReserveInWrapper;
         if (tabsView != null) {
@@ -1945,7 +1953,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             final boolean compose = Build.VERSION.SDK_INT >= 34 && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled();
             final boolean expressive = MainTabsUiHelper.isExpressiveToolbar();
             int barTopDp;
-            int gapDp = 10;
+            int gapDp = 12;
             if (compose) {
                 barTopDp = expressive ? (MainTabsUiHelper.EXPRESSIVE_TOOLBAR_BOTTOM_MARGIN_DP + 64) : (6 + 8 + 64);
             } else if (expressive) {
@@ -1959,8 +1967,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 barTopDp = MainTabsHelper.getMainTabsMargin() + MainTabsHelper.getMainTabsHeight();
             }
             if (expressive) {
-                final int pillH = compose ? 64 : MainTabsUiHelper.EXPRESSIVE_TOOLBAR_HEIGHT_DP;
-                final int fabTopDp = MainTabsUiHelper.EXPRESSIVE_TOOLBAR_BOTTOM_MARGIN_DP + pillH / 2 + (app.exteraless.appearance.AppearanceConfig.fabSize() + 1) / 2;
+                final int fabSize = Math.max(36, Math.min(96, app.exteraless.appearance.AppearanceConfig.fabSize()));
+                final int activeSize = Math.max(36, Math.min(96, app.exteraless.appearance.AppearanceConfig.fabActiveSize()));
+                final int tallFabDp = speedDialDimProgress > 0.01f ? Math.max(fabSize, activeSize) : fabSize;
+                final int fabTopDp = 14 + MainTabsUiHelper.getTabsFabOffsetDp() + tallFabDp;
                 barTopDp = Math.max(barTopDp, fabTopDp);
             }
             clearancePx = dp(barTopDp + gapDp);
@@ -2388,6 +2398,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         }
         if (miniPlayer != null) {
             miniPlayer.setGlassSource(iBlur3SourceTabGlass);
+            miniPlayer.setGlassSourceRoot(contentView);
             miniPlayer.applyStyle(false);
             miniPlayer.invalidateGlass();
         }

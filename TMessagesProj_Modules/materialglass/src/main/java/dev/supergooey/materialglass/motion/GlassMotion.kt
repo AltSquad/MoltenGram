@@ -159,7 +159,7 @@ object GlassMotion {
     // --- Choreography: everything a traveling piece does, remapped from its one spring ---
 
     /** How far traveling pieces reach to blob, at the top of the [bell]. */
-    val TravelMergeRadius: Dp = 60.dp
+    val TravelMergeRadius: Dp = 28.dp
 
     /** The fraction of a collapse a piece slides at full size before it shrinks away. */
     const val ShrinkDelay = 0.35f

@@ -155,6 +155,7 @@ public final class UiStylePresetHelper {
 
     private static boolean isLiquidGlassState() {
         return LiquidGlassConfig.glassOn
+                && !LiquidGlassConfig.materialGlassCompose
                 && LiquidGlassConfig.glassHeaderButtons
                 && LiquidGlassConfig.frostedHeaders
                 && LiquidGlassConfig.glassMenus
@@ -371,6 +372,10 @@ public final class UiStylePresetHelper {
         // Ensure blur is active for glass surfaces
         if (SharedConfig.canBlurChat() && !SharedConfig.chatBlurEnabled()) {
             SharedConfig.toggleChatBlur();
+        }
+        // Ensure native Liquid Glass disables MaterialGlass Compose before applying preset defaults.
+        if (LiquidGlassConfig.materialGlassCompose) {
+            LiquidGlassConfig.setMaterialGlassComposeEnabled(false);
         }
         // Automatically configure balanced optical parameters & enable all glass surfaces
         LiquidGlassConfig.applyPresetDefaults();

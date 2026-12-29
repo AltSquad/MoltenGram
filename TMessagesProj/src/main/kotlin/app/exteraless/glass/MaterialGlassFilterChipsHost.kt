@@ -2,6 +2,7 @@ package app.exteraless.glass
 
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
+import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Looper
@@ -52,7 +53,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -139,16 +139,35 @@ object MaterialGlassFilterChipsHost {
         private companion object {
             fun animatedEmojiSignature(text: CharSequence): String {
                 val spanned = text as? Spanned ?: return ""
-                val spans = spanned.getSpans(0, spanned.length, AnimatedEmojiSpan::class.java)
-                if (spans.isNullOrEmpty()) return ""
                 val sb = StringBuilder()
-                for (span in spans) {
-                    sb.append(spanned.getSpanStart(span))
-                        .append('-')
-                        .append(spanned.getSpanEnd(span))
-                        .append(':')
-                        .append(span.getDocumentId())
-                        .append(';')
+                val spans = spanned.getSpans(0, spanned.length, AnimatedEmojiSpan::class.java)
+                if (!spans.isNullOrEmpty()) {
+                    for (span in spans) {
+                        val docId = span.getDocumentId().let { if (it != 0L) it else span.document?.id ?: 0L }
+                        sb.append("a:")
+                            .append(spanned.getSpanStart(span))
+                            .append('-')
+                            .append(spanned.getSpanEnd(span))
+                            .append(':')
+                            .append(docId)
+                            .append(':')
+                            .append(span.documentAbsolutePath.orEmpty())
+                            .append(';')
+                    }
+                }
+                val emojiSpans = spanned.getSpans(0, spanned.length, Emoji.EmojiSpan::class.java)
+                if (!emojiSpans.isNullOrEmpty()) {
+                    for (span in emojiSpans) {
+                        sb.append("e:")
+                            .append(spanned.getSpanStart(span))
+                            .append('-')
+                            .append(spanned.getSpanEnd(span))
+                            .append(':')
+                            .append(span.emoji.orEmpty())
+                            .append(':')
+                            .append(System.identityHashCode(span.drawable))
+                            .append(';')
+                    }
                 }
                 return sb.toString()
             }
@@ -162,14 +181,66 @@ object MaterialGlassFilterChipsHost {
         val emojiSpan: Emoji.EmojiSpan? = null,
     )
 
+    private data class ChipConfigSnapshot(
+        val style: Int,
+        val shape: Int,
+        val size: Int,
+        val customHeight: Int,
+        val spacing: Int,
+        val customSpacing: Int,
+        val barBottomPadding: Int,
+        val md3Colors: Boolean,
+        val colorActive: Int,
+        val colorInactive: Int,
+        val colorTextActive: Int,
+        val colorTextInactive: Int,
+        val anim: Int,
+        val animSpeed: Int,
+        val scrollDivider: Boolean,
+        val radiusActive: Int,
+        val radiusInactive: Int,
+        val radiusCustomActive: Int,
+        val radiusOuter: Int,
+        val radiusInner: Int,
+        val radiusAltActive: Int,
+        val radiusAltOuter: Int,
+    )
+
+    private fun currentChipConfigSnapshot(): ChipConfigSnapshot = ChipConfigSnapshot(
+        style = AppearanceConfig.chipFoldersStyle.Int(),
+        shape = AppearanceConfig.chipFoldersShape.Int(),
+        size = AppearanceConfig.chipFoldersSize.Int(),
+        customHeight = AppearanceConfig.chipFoldersCustomHeight.Int(),
+        spacing = AppearanceConfig.chipFoldersSpacing.Int(),
+        customSpacing = AppearanceConfig.chipFoldersCustomSpacing.Int(),
+        barBottomPadding = AppearanceConfig.chipFoldersBarBottomPadding.Int(),
+        md3Colors = AppearanceConfig.chipFoldersMd3Colors.Bool(),
+        colorActive = AppearanceConfig.chipFoldersColorActive.Int(),
+        colorInactive = AppearanceConfig.chipFoldersColorInactive.Int(),
+        colorTextActive = AppearanceConfig.chipFoldersColorTextActive.Int(),
+        colorTextInactive = AppearanceConfig.chipFoldersColorTextInactive.Int(),
+        anim = AppearanceConfig.chipFoldersAnim.Int(),
+        animSpeed = AppearanceConfig.chipFoldersAnimSpeed.Int(),
+        scrollDivider = AppearanceConfig.chipFoldersScrollDivider.Bool(),
+        radiusActive = AppearanceConfig.chipFoldersRadiusActive.Int(),
+        radiusInactive = AppearanceConfig.chipFoldersRadiusInactive.Int(),
+        radiusCustomActive = AppearanceConfig.chipFoldersRadiusCustomActive.Int(),
+        radiusOuter = AppearanceConfig.chipFoldersRadiusOuter.Int(),
+        radiusInner = AppearanceConfig.chipFoldersRadiusInner.Int(),
+        radiusAltActive = AppearanceConfig.chipFoldersRadiusAltActive.Int(),
+        radiusAltOuter = AppearanceConfig.chipFoldersRadiusAltOuter.Int(),
+    )
+
     private class StateHolder {
         val entries: MutableState<List<ChipEntry>> = mutableStateOf(emptyList())
         val selectedId: MutableIntState = mutableIntStateOf(-1)
         val backdropRoot: MutableState<View?> = mutableStateOf(null)
         val glassSource: MutableState<GlassSourceRenderNode?> = mutableStateOf(null)
+        val glassSourceRoot: MutableState<View?> = mutableStateOf(null)
         val backdropScrolled: MutableState<Boolean> = mutableStateOf(false)
         val backdropTick: MutableIntState = mutableIntStateOf(0)
         val chipConfigTick: MutableIntState = mutableIntStateOf(0)
+        var lastChipConfigSnapshot: ChipConfigSnapshot? = null
         var lastTickMs: Long = 0L
         var selectListener: ChipSelectListener? = null
         var longPressListener: ChipLongPressListener? = null
@@ -362,6 +433,12 @@ object MaterialGlassFilterChipsHost {
             if (state.backdropRoot.value != null) {
                 state.backdropRoot.value = null
             }
+            if (state.glassSource.value != null) {
+                state.glassSource.value = null
+            }
+            if (state.glassSourceRoot.value != null) {
+                state.glassSourceRoot.value = null
+            }
             if (state.backdropScrolled.value) {
                 state.backdropScrolled.value = false
             }
@@ -426,7 +503,11 @@ object MaterialGlassFilterChipsHost {
                 state.backdropScrolled.value = false
             }
         }
-        state.chipConfigTick.intValue = if (state.chipConfigTick.intValue == Int.MAX_VALUE) 0 else state.chipConfigTick.intValue + 1
+        val configSnapshot = currentChipConfigSnapshot()
+        if (state.lastChipConfigSnapshot != configSnapshot) {
+            state.lastChipConfigSnapshot = configSnapshot
+            state.chipConfigTick.intValue = if (state.chipConfigTick.intValue == Int.MAX_VALUE) 0 else state.chipConfigTick.intValue + 1
+        }
         state.selectListener = listener
         state.longPressListener = longPressListener
         if (wrapper.visibility != View.VISIBLE) {
@@ -442,10 +523,28 @@ object MaterialGlassFilterChipsHost {
 
     @JvmStatic
     fun setGlassSource(host: FrameLayout, source: GlassSourceRenderNode?) {
+        setGlassSource(host, source, null)
+    }
+
+    @JvmStatic
+    fun setGlassSource(host: FrameLayout, source: GlassSourceRenderNode?, sourceRoot: View?) {
         val wrapper = findHost(host) ?: return
         val state = stateOf(wrapper) ?: return
+        var changed = false
         if (state.glassSource.value !== source) {
             state.glassSource.value = source
+            changed = true
+        }
+        if (state.glassSourceRoot.value !== sourceRoot) {
+            state.glassSourceRoot.value = sourceRoot
+            changed = true
+        }
+        val compose = (wrapper as? ViewGroup)?.getChildAt(0)
+        if (compose != null) {
+            if (changed) {
+                GlassBackdropCapture.invalidate(compose)
+            }
+            compose.invalidate()
         }
     }
 
@@ -478,12 +577,11 @@ object MaterialGlassFilterChipsHost {
         val left = parent.paddingLeft
         val pw = (parent.width - parent.paddingLeft - parent.paddingRight).coerceAtLeast(0)
         val availH = (parent.height - parent.paddingTop - parent.paddingBottom).coerceAtLeast(0)
-        if (pw <= 0 || parent.height <= 0) {
+        if (pw <= 0 || availH <= 0) {
             return
         }
-        val minTouchH = AndroidUtilities.dp(48f)
-        val ph = maxOf(availH, minTouchH).coerceAtMost(parent.height)
-        val top = (parent.paddingTop + (availH - ph) / 2).coerceIn(0, (parent.height - ph).coerceAtLeast(0))
+        val ph = availH
+        val top = parent.paddingTop.coerceAtLeast(0)
         if (wrapper.left != left
             || wrapper.top != top
             || wrapper.width != pw
@@ -565,7 +663,6 @@ object MaterialGlassFilterChipsHost {
                     val customTextInactive = AppearanceConfig.chipFoldersColorTextInactive.Int()
                     val animMode = AppearanceConfig.chipFoldersAnim.Int()
                     val animSpeed = AppearanceConfig.chipFoldersAnimSpeed.Int()
-                    val barBottomPaddingDp = Md3ChipTabHelper.getBarBottomPaddingDp()
                     val scrollDividerEnabled = AppearanceConfig.chipFoldersScrollDivider.Bool()
                     val chipHeightDp = remember(version, cfgTick, chipSize, customHeight) {
                         Md3ChipTabHelper.getChipHeightDp().dp
@@ -602,7 +699,7 @@ object MaterialGlassFilterChipsHost {
                     }
                     val chipBackdrop = if (dark) Color(0xFF141416) else Color.White
                     val neutralContainer = remember(version, dark, scheme) {
-                        applyGlassTint(if (dark) scheme.surfaceContainerHigh else scheme.primaryContainer)
+                        applyGlassTint(scheme.surfaceContainerHigh)
                     }
                     val neutralContent = remember(version, dark, scheme, neutralContainer, effectiveTintAlpha, hasCustomTint, chipStyle, md3Colors, customInactiveColor) {
                         val isTransparentUnselected = chipStyle == 1 || (chipStyle == 2 && (md3Colors || customInactiveColor == 0))
@@ -621,9 +718,12 @@ object MaterialGlassFilterChipsHost {
                         md3Colors -> applyGlassTint(scheme.secondaryContainer)
                         else -> applyGlassTint(scheme.primary)
                     }
+                    val safeTintAlpha = effectiveTintAlpha.coerceAtLeast(0.15f)
+                    val style1TargetAlpha = if (!md3Colors && customActiveColor != 0) 0.30f else 0.26f
+                    val style2TargetAlpha = 0.30f
                     val selectedContainer = when (chipStyle) {
-                        1 -> selectedBase.copy(alpha = if (!md3Colors && customActiveColor != 0) 0.28f else 0.24f)
-                        2 -> if (!md3Colors && customActiveColor != 0) selectedBase else selectedBase.copy(alpha = 0.28f)
+                        1 -> selectedBase.copy(alpha = (style1TargetAlpha / safeTintAlpha).coerceIn(0f, 1f))
+                        2 -> if (!md3Colors && customActiveColor != 0) selectedBase else selectedBase.copy(alpha = (style2TargetAlpha / safeTintAlpha).coerceIn(0f, 1f))
                         else -> selectedBase
                     }
                     val selectedContent = when (chipStyle) {
@@ -692,6 +792,7 @@ object MaterialGlassFilterChipsHost {
                     val activeId = state.selectedId.intValue
                     val activeBackdropRoot = state.backdropRoot.value
                     val activeGlassSource = state.glassSource.value
+                    val activeGlassSourceRoot = state.glassSourceRoot.value
                     val backdropScrolled = state.backdropScrolled.value
                     val listState = rememberLazyListState()
                     val haptics = LocalHapticFeedback.current
@@ -708,9 +809,7 @@ object MaterialGlassFilterChipsHost {
                         Box(modifier = Modifier.fillMaxSize()) {
                             LazyRow(
                                 state = listState,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(bottom = barBottomPaddingDp.dp),
+                                modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(horizontal = 12.dp),
                                 horizontalArrangement = Arrangement.spacedBy(spacingDp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -723,13 +822,6 @@ object MaterialGlassFilterChipsHost {
                                     val chipBounds = remember { IntArray(4) }
                                     Box(
                                         modifier = Modifier
-                                            .onGloballyPositioned { coords ->
-                                                val pos = coords.positionInWindow()
-                                                chipBounds[0] = pos.x.roundToInt()
-                                                chipBounds[1] = pos.y.roundToInt()
-                                                chipBounds[2] = coords.size.width
-                                                chipBounds[3] = coords.size.height
-                                            }
                                             .pointerInput(entry.id, index) {
                                                 awaitEachGesture {
                                                     val down = awaitFirstDown(
@@ -780,6 +872,13 @@ object MaterialGlassFilterChipsHost {
                                             onSelectedChange = { _ ->
                                                 state.selectListener?.onSelect(index, entry.id)
                                             },
+                                            modifier = Modifier.onGloballyPositioned { coords ->
+                                                val pos = coords.positionInWindow()
+                                                chipBounds[0] = pos.x.roundToInt()
+                                                chipBounds[1] = pos.y.roundToInt()
+                                                chipBounds[2] = coords.size.width
+                                                chipBounds[3] = coords.size.height
+                                            },
                                             leadingIcon = if (hasIcon && !iconOnly) {
                                                 {
                                                     if (entry.localIconId != 0L) {
@@ -820,6 +919,7 @@ object MaterialGlassFilterChipsHost {
                                             selectedSpec = selectedSpec,
                                             pressScaleEnabled = pressScaleEnabled,
                                             trailingBadge = badgeText,
+                                            iconOnly = iconOnly,
                                         ) {
                                             if (iconOnly) {
                                                 if (entry.localIconId != 0L) {
@@ -860,7 +960,7 @@ object MaterialGlassFilterChipsHost {
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.BottomCenter)
-                                        .padding(start = 12.dp, end = 12.dp, bottom = barBottomPaddingDp.dp)
+                                        .padding(horizontal = 12.dp)
                                         .fillMaxWidth()
                                         .height(0.75.dp)
                                         .background(scheme.outlineVariant.copy(alpha = 0.55f)),
@@ -877,6 +977,7 @@ object MaterialGlassFilterChipsHost {
                             modifier = Modifier.fillMaxSize(),
                             appearance = appearance,
                             drawBackdropToScreen = false,
+                            clipToScope = true,
                         ) {
                             GlassCapturedBackdrop(
                                 hostView = this@apply,
@@ -886,6 +987,7 @@ object MaterialGlassFilterChipsHost {
                                     state.backdropTick.intValue
                                 },
                                 glassSource = activeGlassSource,
+                                glassSourceRoot = activeGlassSourceRoot,
                             )
                             chipRow()
                         }
@@ -966,7 +1068,9 @@ object MaterialGlassFilterChipsHost {
             mutableStateOf(drawable.imageReceiver?.hasImageLoaded() == true)
         }
         DisposableEffect(drawable, hostView) {
+            var disposed = false
             val holder = AnimatedEmojiSpan.InvalidateHolder {
+                if (disposed) return@InvalidateHolder
                 if (Looper.myLooper() == Looper.getMainLooper()) {
                     if (!isLoaded && drawable.imageReceiver?.hasImageLoaded() == true) {
                         isLoaded = true
@@ -974,6 +1078,7 @@ object MaterialGlassFilterChipsHost {
                     frameTick.longValue = frameTick.longValue + 1L
                 } else {
                     hostView.post {
+                        if (disposed) return@post
                         if (!isLoaded && drawable.imageReceiver?.hasImageLoaded() == true) {
                             isLoaded = true
                         }
@@ -982,22 +1087,17 @@ object MaterialGlassFilterChipsHost {
                 }
             }
             drawable.addView(holder)
+            val loadedNow = drawable.imageReceiver?.hasImageLoaded() == true
+            if (loadedNow && !isLoaded) {
+                isLoaded = true
+                frameTick.longValue = frameTick.longValue + 1L
+            }
             onDispose {
+                disposed = true
                 drawable.removeView(holder)
             }
         }
-        LaunchedEffect(drawable, noanimate) {
-            while (true) {
-                val loadedNow = drawable.imageReceiver?.hasImageLoaded() == true
-                if (loadedNow && !isLoaded) {
-                    isLoaded = true
-                }
-                if (noanimate && loadedNow) break
-                withFrameNanos {
-                    frameTick.longValue = frameTick.longValue + 1L
-                }
-            }
-        }
+        val savedBounds = remember { Rect() }
         Box(modifier = sizedModifier, contentAlignment = Alignment.Center) {
             if (!isLoaded && fallbackIconRes != 0) {
                 Icon(
@@ -1016,10 +1116,19 @@ object MaterialGlassFilterChipsHost {
                 val receiver = drawable.imageReceiver ?: return@Canvas
                 if (fallbackIconRes != 0 && !receiver.hasImageLoaded()) return@Canvas
                 val nc = drawContext.canvas.nativeCanvas
-                drawable.setAlpha(255)
-                drawable.setColorFilter(colorFilter)
-                drawable.setBounds(0, 0, w, h)
-                drawable.draw(nc)
+                savedBounds.set(drawable.bounds)
+                val prevAlpha = drawable.alpha
+                val prevColorFilter = drawable.colorFilter
+                try {
+                    drawable.setAlpha(255)
+                    drawable.setColorFilter(colorFilter)
+                    drawable.setBounds(0, 0, w, h)
+                    drawable.draw(nc)
+                } finally {
+                    drawable.setBounds(savedBounds)
+                    drawable.setAlpha(prevAlpha)
+                    drawable.setColorFilter(prevColorFilter)
+                }
             }
         }
     }
@@ -1029,13 +1138,19 @@ object MaterialGlassFilterChipsHost {
         drawable: Drawable,
         modifier: Modifier = Modifier,
     ) {
+        val savedBounds = remember { Rect() }
         Canvas(modifier = modifier) {
             val w = this.size.width.roundToInt()
             val h = this.size.height.roundToInt()
             if (w <= 0 || h <= 0) return@Canvas
             val nc = drawContext.canvas.nativeCanvas
-            drawable.setBounds(0, 0, w, h)
-            drawable.draw(nc)
+            savedBounds.set(drawable.bounds)
+            try {
+                drawable.setBounds(0, 0, w, h)
+                drawable.draw(nc)
+            } finally {
+                drawable.setBounds(savedBounds)
+            }
         }
     }
 

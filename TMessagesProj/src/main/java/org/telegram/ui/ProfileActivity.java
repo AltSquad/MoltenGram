@@ -2951,8 +2951,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     @Override
     public void onFragmentDestroy() {
         super.onFragmentDestroy();
+        app.exteraless.glass.LiquidGlassConfig.removeListener(miniPlayerGlassConfigListener);
         if (miniPlayer != null) {
             miniPlayer.setOffsetListener(null);
+        }
+        if (!hasMainTabs && glassEngine != null) {
+            glassEngine.setExternalCapturePosition(null);
         }
         if (sharedMediaLayout != null) {
             sharedMediaLayout.onDestroy();
@@ -6550,6 +6554,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 }
                 sharedMediaLayout.setPinnedToTop(sharedMediaLayout.getY() <= 0);
                 updateBottomButtonY();
+                if (miniPlayer != null && miniPlayer.getVisibility() == View.VISIBLE) {
+                    updateMiniPlayerCapturePosition();
+                    miniPlayer.invalidateGlass();
+                }
             }
         });
 
@@ -18848,6 +18856,41 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private int navigationBarHeight;
     private int miniPlayerPadding;
     private app.exteraless.player.PlayerMiniView miniPlayer;
+    private final RectF miniPlayerCaptureRect = new RectF();
+    private final app.exteraless.glass.LiquidGlassConfig.Listener miniPlayerGlassConfigListener = this::onLiquidGlassConfigChanged;
+
+    private void onLiquidGlassConfigChanged() {
+        if (miniPlayer == null) {
+            return;
+        }
+        final BaseFragmentSimpleGlass baseGlass = getBaseSimpleGlass();
+        if (baseGlass != null) {
+            miniPlayer.setGlassSource(baseGlass.getGlassSource());
+        }
+        updateMiniPlayerCapturePosition();
+        if (glassEngine != null) {
+            glassEngine.invalidate();
+        }
+        miniPlayer.invalidateGlass();
+    }
+
+    private void updateMiniPlayerCapturePosition() {
+        if (hasMainTabs || glassEngine == null) {
+            return;
+        }
+        if (miniPlayer == null || miniPlayer.getVisibility() != View.VISIBLE || fragmentView == null || miniPlayer.getWidth() <= 0 || miniPlayer.getHeight() <= 0) {
+            glassEngine.setExternalCapturePosition(null);
+            return;
+        }
+        final float top = miniPlayer.getY();
+        final float bottom = top + miniPlayer.getHeight();
+        miniPlayerCaptureRect.set(0f, Math.max(0f, top), fragmentView.getWidth(), Math.max(0f, bottom));
+        if (miniPlayerCaptureRect.isEmpty()) {
+            glassEngine.setExternalCapturePosition(null);
+        } else {
+            glassEngine.setExternalCapturePosition(miniPlayerCaptureRect);
+        }
+    }
 
     private void createMiniPlayer(Context context) {
         if (hasMainTabs || inPreviewMode || contentView == null) {
@@ -18856,17 +18899,25 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
         miniPlayer = new app.exteraless.player.PlayerMiniView(context, this, resourcesProvider);
         miniPlayer.setBottomOnly(true);
-        miniPlayer.setGlassBackdropRoot(listView);
-        if (buttonsGlass != null && buttonsGlass.actionsFactory != null) {
-            miniPlayer.setGlassFactory(buttonsGlass.actionsFactory);
-        } else if (getBaseSimpleGlass() != null && getBaseSimpleGlass().factory != null) {
-            miniPlayer.setGlassFactory(getBaseSimpleGlass().factory);
+        miniPlayer.setGlassBackdropRoot(fragmentView);
+        miniPlayer.setGlassSourceRoot(fragmentView);
+        final BaseFragmentSimpleGlass baseGlass = getBaseSimpleGlass();
+        if (baseGlass != null && baseGlass.factory != null) {
+            miniPlayer.setGlassFactory(baseGlass.factory);
+        }
+        if (baseGlass != null) {
+            miniPlayer.setGlassSource(baseGlass.getGlassSource());
         }
         miniPlayer.setOffsetListener(this::onMiniPlayerOffsetChanged);
         final FrameLayout.LayoutParams lp = LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, app.exteraless.player.PlayerMiniView.HEIGHT_DP + 16, Gravity.BOTTOM);
         contentView.addView(miniPlayer, lp);
+        miniPlayer.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            updateMiniPlayerCapturePosition();
+        });
+        app.exteraless.glass.LiquidGlassConfig.addListener(miniPlayerGlassConfigListener);
         updateMiniPlayerPosition();
         miniPlayer.update(false);
+        updateMiniPlayerCapturePosition();
     }
 
     private void updateMiniPlayerPosition() {
@@ -18881,6 +18932,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             offset = Math.max(offset, bottomButton2Container.getHeight() - bottomButton2Container.getTranslationY());
         }
         miniPlayer.setHostPosition(-offset, 1f);
+        updateMiniPlayerCapturePosition();
     }
 
     private void onMiniPlayerOffsetChanged() {
@@ -18889,6 +18941,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         }
         setMiniPlayerInset(miniPlayer.getVisibleOffset(), miniPlayer.getTargetOffset(false));
         updateGiftsButtonOffset();
+        updateMiniPlayerCapturePosition();
     }
 
     private void updateGiftsButtonOffset() {

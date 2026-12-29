@@ -27,11 +27,13 @@ internal data class GlassElement(
     val mergeRadius: Dp,
     val shape: (GlassShapeScope.() -> Unit)?,
     val customPath: ((Size) -> Path)? = null,
+    val customPathKey: (() -> String)? = null,
 ) : ModifierNodeElement<GlassElementNode>() {
-    override fun create() = GlassElementNode(scope, corners, tint, group, scale, appearance, mergeRadius, shape, customPath)
+    override fun create() =
+        GlassElementNode(scope, corners, tint, group, scale, appearance, mergeRadius, shape, customPath, customPathKey)
 
     override fun update(node: GlassElementNode) =
-        node.update(scope, corners, tint, group, scale, appearance, mergeRadius, shape, customPath)
+        node.update(scope, corners, tint, group, scale, appearance, mergeRadius, shape, customPath, customPathKey)
 }
 
 /**
@@ -51,6 +53,7 @@ internal class GlassElementNode(
     mergeRadius: Dp,
     shape: (GlassShapeScope.() -> Unit)?,
     customPath: ((Size) -> Path)? = null,
+    customPathKey: (() -> String)? = null,
 ) : Modifier.Node(),
     DrawModifierNode,
     GlobalPositionAwareModifierNode,
@@ -76,6 +79,8 @@ internal class GlassElementNode(
         private set
     private var shape: (GlassShapeScope.() -> Unit)? = shape
     var customPath: ((Size) -> Path)? = customPath
+        private set
+    var customPathKey: (() -> String)? = customPathKey
         private set
 
     private val resolved = GlassShape()
@@ -116,6 +121,7 @@ internal class GlassElementNode(
         mergeRadius: Dp,
         shape: (GlassShapeScope.() -> Unit)?,
         customPath: ((Size) -> Path)? = null,
+        customPathKey: (() -> String)? = null,
     ) {
         if (scope !== this.scope) {
             this.scope.unregister(this)
@@ -130,6 +136,7 @@ internal class GlassElementNode(
         this.mergeRadius = mergeRadius
         this.shape = shape
         this.customPath = customPath
+        this.customPathKey = customPathKey
         // Appearance-only changes (e.g. an animated scale) don't move the
         // node, so onGloballyPositioned won't redraw the overlay for them.
         scope.invalidate()

@@ -173,9 +173,10 @@ public final class MainTabsUiHelper {
         if (isExpressiveToolbar()) {
             final boolean compose = Build.VERSION.SDK_INT >= 34 && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled();
             final int pillHeightDp = compose ? 64 : EXPRESSIVE_TOOLBAR_HEIGHT_DP;
+            final int fabSizeDp = Math.max(36, Math.min(96, AppearanceConfig.fabSize()));
             // Align FAB vertical center with toolbar pill center (12dp bottom margin + half pill height).
             final int targetCenterDp = EXPRESSIVE_TOOLBAR_BOTTOM_MARGIN_DP + pillHeightDp / 2;
-            return Math.max(-14, Math.round(targetCenterDp - 14f - AppearanceConfig.fabSize() / 2f));
+            return Math.max(-14, Math.round(targetCenterDp - 14f - fabSizeDp / 2f));
         }
         if (Build.VERSION.SDK_INT >= 34 && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()) {
             // GlassHorizontalFloatingToolbar ContainerHeight = 80dp + 6dp bottom margin inside MainTabsActivity.

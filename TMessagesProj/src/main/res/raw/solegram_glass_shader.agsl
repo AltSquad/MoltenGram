@@ -56,6 +56,11 @@ half4 main(in float2 fragCoord) {
     float refract_length = (h + 8.0 * safeThickness) / max(-refract_vec.z, 0.15);
 
     offset = refract_vec.xy * refract_length * refract_intensity;
+    float maxOffset = max(min(size.x, size.y) * 0.75, safeThickness * 4.0);
+    float offsetLen = length(offset);
+    if (offsetLen > maxOffset) {
+      offset *= maxOffset / offsetLen;
+    }
     uv += offset;
     edge = bevelT;
   } else if (maxRadius >= 2.0) {

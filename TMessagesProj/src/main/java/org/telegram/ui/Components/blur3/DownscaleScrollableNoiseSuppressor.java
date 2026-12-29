@@ -167,6 +167,120 @@ public class DownscaleScrollableNoiseSuppressor {
         return false;
     }
 
+    public boolean hasSharpDisplayList(float left, float top, float right, float bottom) {
+        if (rectRenderNodesCount == 0 || right <= left || bottom <= top) {
+            return false;
+        }
+        return computeSharpCoverageRatio(left, top, right, bottom) >= 0.95f;
+    }
+
+    private float computeSharpCoverageRatio(float left, float top, float right, float bottom) {
+        final double targetArea = (double) (right - left) * (double) (bottom - top);
+        if (targetArea <= 0.0) {
+            return 0f;
+        }
+        // Fast non-allocating pass: check single-part full coverage and count valid intersecting parts.
+        int partCount = 0;
+        for (int b = 0; b < rectRenderNodesCount; b++) {
+            final SourcePart part = rectRenderNodes.get(b);
+            if (!part.renderNode.hasDisplayList()) {
+                continue;
+            }
+            final Rect pos = part.position;
+            if (pos.right <= left || pos.left >= right || pos.bottom <= top || pos.top >= bottom) {
+                continue;
+            }
+            if (pos.left <= left && pos.top <= top && pos.right >= right && pos.bottom >= bottom) {
+                return 1f;
+            }
+            partCount++;
+        }
+        if (partCount == 0) {
+            return 0f;
+        }
+        // Exact Y-slab sweep over clipped intersecting parts to compute union coverage without double counting.
+        final float[] pL = new float[partCount];
+        final float[] pT = new float[partCount];
+        final float[] pR = new float[partCount];
+        final float[] pB = new float[partCount];
+        final float[] ys = new float[partCount * 2];
+        int idxPart = 0;
+        int yCount = 0;
+        for (int b = 0; b < rectRenderNodesCount; b++) {
+            final SourcePart part = rectRenderNodes.get(b);
+            if (!part.renderNode.hasDisplayList()) {
+                continue;
+            }
+            final float cl = Math.max(left, part.position.left);
+            final float ct = Math.max(top, part.position.top);
+            final float cr = Math.min(right, part.position.right);
+            final float cb = Math.min(bottom, part.position.bottom);
+            if (cr <= cl || cb <= ct) {
+                continue;
+            }
+            pL[idxPart] = cl;
+            pT[idxPart] = ct;
+            pR[idxPart] = cr;
+            pB[idxPart] = cb;
+            idxPart++;
+            ys[yCount++] = ct;
+            ys[yCount++] = cb;
+        }
+        java.util.Arrays.sort(ys, 0, yCount);
+        final float[] xL = new float[idxPart];
+        final float[] xR = new float[idxPart];
+        final int[] order = new int[idxPart];
+        double coveredArea = 0.0;
+        for (int yi = 0; yi < yCount - 1; yi++) {
+            final float y0 = ys[yi];
+            final float y1 = ys[yi + 1];
+            final float slabH = y1 - y0;
+            if (slabH <= 0f) {
+                continue;
+            }
+            int segCount = 0;
+            for (int i = 0; i < idxPart; i++) {
+                if (pT[i] <= y0 && pB[i] >= y1) {
+                    xL[segCount] = pL[i];
+                    xR[segCount] = pR[i];
+                    order[segCount] = segCount;
+                    segCount++;
+                }
+            }
+            if (segCount == 0) {
+                continue;
+            }
+            for (int i = 1; i < segCount; i++) {
+                final int key = order[i];
+                final float keyL = xL[key];
+                int j = i - 1;
+                while (j >= 0 && xL[order[j]] > keyL) {
+                    order[j + 1] = order[j];
+                    j--;
+                }
+                order[j + 1] = key;
+            }
+            float curL = xL[order[0]];
+            float curR = xR[order[0]];
+            double slabWidth = 0.0;
+            for (int i = 1; i < segCount; i++) {
+                final int id = order[i];
+                if (xL[id] <= curR) {
+                    if (xR[id] > curR) {
+                        curR = xR[id];
+                    }
+                } else {
+                    slabWidth += curR - curL;
+                    curL = xL[id];
+                    curR = xR[id];
+                }
+            }
+            slabWidth += curR - curL;
+            coveredArea += slabWidth * slabH;
+        }
+        return (float) (coveredArea / targetArea);
+    }
+
     public boolean drawSharpInline(Canvas canvas) {
         if (!canvas.isHardwareAccelerated()) {
             return false;
@@ -184,6 +298,40 @@ public class DownscaleScrollableNoiseSuppressor {
             }
             canvas.save();
             canvas.translate(sourcePart.position.left, sourcePart.position.top);
+            if (sourcePart.captureScale > 1) {
+                canvas.scale(sourcePart.captureScale, sourcePart.captureScale);
+            }
+            canvas.drawRenderNode(rn);
+            canvas.restore();
+            drew = true;
+        }
+        return drew;
+    }
+
+    public boolean drawSharpInline(Canvas canvas, float left, float top, float right, float bottom) {
+        if (!canvas.isHardwareAccelerated() || right <= left || bottom <= top) {
+            return false;
+        }
+        if (!hasSharpDisplayList(left, top, right, bottom)) {
+            return false;
+        }
+        boolean drew = false;
+        for (int b = 0; b < rectRenderNodesCount; b++) {
+            final SourcePart sourcePart = rectRenderNodes.get(b);
+            final RenderNode rn = sourcePart.renderNode;
+            if (!rn.hasDisplayList()) {
+                hasLostDisplayLists = true;
+                continue;
+            }
+            final Rect pos = sourcePart.position;
+            if (pos.right <= left || pos.left >= right || pos.bottom <= top || pos.top >= bottom) {
+                continue;
+            }
+            if (canvas.quickReject(pos.left, pos.top, pos.right, pos.bottom)) {
+                continue;
+            }
+            canvas.save();
+            canvas.translate(pos.left, pos.top);
             if (sourcePart.captureScale > 1) {
                 canvas.scale(sourcePart.captureScale, sourcePart.captureScale);
             }
@@ -613,11 +761,11 @@ public class DownscaleScrollableNoiseSuppressor {
     }
 
     private static int roundDown(float value, int N) {
-        return Math.round(value - value % N);
+        return (int) Math.floor((double) value / N) * N;
     }
 
     public static int roundUp(float value, int N) {
-        return Math.round(value + (N - value % N));
+        return (int) Math.ceil((double) value / N) * N;
     }
 
 

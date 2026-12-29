@@ -422,6 +422,7 @@ fun GlassScope.GlassFabMenu(
     itemBorderWidth: Dp = 0.dp,
     expansionSpecOverride: AnimationSpec<Float>? = null,
     fabCustomPath: ((progress: Float, size: Size) -> Path)? = null,
+    fabCustomPathKey: ((progress: Float) -> String)? = null,
     content: @Composable GlassFabMenuScope.() -> Unit,
 ) {
     val group = remember { GlassGroup(mergeRadius = 0.dp) }
@@ -456,7 +457,7 @@ fun GlassScope.GlassFabMenu(
         }
     }
 
-    val maxMergedItems = if (fabCustomPath != null) MAX_GLASS_SHAPES else MAX_GLASS_SHAPES - 1
+    val maxMergedItems = MAX_GLASS_SHAPES - 1
     val scope = remember(
         this, group, state, expanded, colors, appearance, tintAlpha, travelMergeRadius,
         itemCornerRadius, itemBorderColor, itemBorderWidth, maxMergedItems,
@@ -504,6 +505,7 @@ fun GlassScope.GlassFabMenu(
                 group = group,
                 appearance = appearance,
                 fabCustomPath = fabCustomPath,
+                fabCustomPathKey = fabCustomPathKey,
                 icon = fabIcon,
             )
         },
@@ -671,6 +673,7 @@ fun GlassFabMenuScope.GlassFabMenuItem(
         }
     }
 
+    val isMergedItem = index in 0 until maxMergedItems
     val itemCorner = lerp(itemCornerRadius, PressShape.corner(GlassFabMenuDefaults.ItemHeight), squish)
     with(glassScope) {
         Box(
@@ -679,10 +682,10 @@ fun GlassFabMenuScope.GlassFabMenuItem(
                 .glass(
                     corners = GlassCorners(itemCorner),
                     tint = colors.itemContainerColor.copy(alpha = tintAlpha),
-                    group = if (index in 0 until maxMergedItems) group else null,
-                    scale = 1f - shrink,
+                    group = if (isMergedItem) group else null,
+                    scale = (1f - shrink).coerceIn(0f, 1.15f),
                     appearance = appearance,
-                    mergeRadius = travelMergeRadius * travel,
+                    mergeRadius = if (isMergedItem) travelMergeRadius * travel else 0.dp,
                 )
                 // After .glass, so it fades the content drawn on the glass.
                 .graphicsLayer { alpha = contentAlpha }
@@ -831,6 +834,7 @@ private fun GlassScope.GlassToggleFab(
     group: GlassGroup,
     appearance: GlassAppearance,
     fabCustomPath: ((progress: Float, size: Size) -> Path)? = null,
+    fabCustomPathKey: ((progress: Float) -> String)? = null,
     icon: @Composable (progress: () -> Float) -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -847,11 +851,8 @@ private fun GlassScope.GlassToggleFab(
         animationSpec = GlassMotion.squishSpec(),
     )
 
-    val p = progress.value
-    val pc = p.coerceIn(0f, 1f)
-    // Unclamped: the opening bounce carries the corner (and size) a little
-    // past the circle and back. The shader clamps radii to a stadium.
-    val restCorner = lerp(fabCornerRadius, closeCornerRadius, p)
+    val pc = progress.value.coerceIn(0f, 1f)
+    val restCorner = lerp(fabCornerRadius, closeCornerRadius, pc)
     val pressedCorner = PressShape.corner(lerp(fabContainerSize, closeContainerSize, pc))
     val corner = lerp(restCorner, pressedCorner, squish)
     val tint = lerp(colors.fabContainerColor, colors.closeContainerColor, pc).copy(alpha = tintAlpha)
@@ -861,7 +862,7 @@ private fun GlassScope.GlassToggleFab(
         modifier = Modifier
             .layout { measurable, constraints ->
                 val slot = maxOf(fabContainerSize, closeContainerSize).roundToPx()
-                val size = lerp(fabContainerSize.toPx(), closeContainerSize.toPx(), progress.value)
+                val size = lerp(fabContainerSize.toPx(), closeContainerSize.toPx(), progress.value.coerceIn(0f, 1f))
                     .coerceAtLeast(0f)
                 // Taller when pressed, shorter when the bottom item's press
                 // squishes it; wider toward the leading edge when pressed.
@@ -882,12 +883,18 @@ private fun GlassScope.GlassToggleFab(
             }
             .then(
                 if (fabCustomPath != null) {
+                    val customKey = fabCustomPathKey
                     Modifier.glass(
                         corners = GlassCorners(0.dp),
                         tint = tint,
-                        group = null,
+                        group = group,
                         appearance = appearance,
                         customPath = { size -> fabCustomPath(progress.value.coerceIn(0f, 1f), size) },
+                        customPathKey = if (customKey != null) {
+                            { customKey(progress.value.coerceIn(0f, 1f)) }
+                        } else {
+                            null
+                        },
                     )
                 } else {
                     Modifier.glass(

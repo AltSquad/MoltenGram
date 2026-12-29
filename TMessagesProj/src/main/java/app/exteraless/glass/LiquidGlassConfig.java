@@ -58,6 +58,10 @@ public final class LiquidGlassConfig {
         return Build.VERSION.SDK_INT >= 34 && materialGlassCompose;
     }
 
+    public static boolean isPureNativeLiquidGlassEnabled() {
+        return isLiquidGlassEnabled() && !isMaterialGlassComposeEnabled();
+    }
+
     public static boolean materialGlassCompose = false;
     public static int glassClarity = 40; // 0 = Clear, 100 = Tinted (iOS 26.1 style)
     public static boolean glassAdvancedOpen = false;
@@ -336,22 +340,31 @@ public final class LiquidGlassConfig {
         if ("glassShadow".equals(key) || "glassPreviewLook".equals(key) || "glassVibrancy".equals(key)) {
             value = false;
         }
-        prefs().edit().putBoolean(PREFIX + key, value).apply();
+        if ("materialGlassCompose".equals(key)) {
+            setMaterialGlassComposeEnabled(value);
+            return;
+        }
+        final SharedPreferences.Editor editor = prefs().edit().putBoolean(PREFIX + key, value);
         if ("glassMessages".equals(key)) {
+            editor.apply();
             syncGlassMessagesSetting(value);
         } else if ("glassOn".equals(key)) {
             if (value) {
-                enableTexturedGlass();
+                editor.putBoolean(PREFIX + "materialGlassCompose", false);
                 if (!prefs().contains(PREFIX + "liquidControls")) {
-                    prefs().edit().putBoolean(PREFIX + "liquidControls", true).apply();
+                    editor.putBoolean(PREFIX + "liquidControls", true);
                 }
+                editor.apply();
+                enableTexturedGlass();
             } else {
-                disableTexturedGlass();
                 // Keep both storage locations in sync; otherwise MG_glassMessages stays true
                 // and the next reload() resurrects glass messages together with glassOn.
-                prefs().edit().putBoolean(PREFIX + "glassMessages", false).apply();
+                editor.putBoolean(PREFIX + "glassMessages", false).apply();
+                disableTexturedGlass();
                 syncGlassMessagesSetting(false);
             }
+        } else {
+            editor.apply();
         }
         reload();
         notifyChanged();
@@ -367,6 +380,7 @@ public final class LiquidGlassConfig {
         final SharedPreferences.Editor editor = prefs().edit()
                 .putBoolean(PREFIX + "materialGlassCompose", enabled);
         if (enabled) {
+            editor.putBoolean(PREFIX + "glassOn", false);
             final SharedPreferences current = prefs();
             // glassFolders defaults to true, so it cannot be used as evidence that the user
             // picked a compose surface; the other seven flags can.
@@ -389,6 +403,9 @@ public final class LiquidGlassConfig {
             }
         }
         editor.commit();
+        if (enabled) {
+            disableTexturedGlass();
+        }
         reload();
         notifyChanged();
         scheduleThemeBroadcast(true);
@@ -424,6 +441,7 @@ public final class LiquidGlassConfig {
     public static void setAllGlassEnabled(boolean enabled) {
         final SharedPreferences.Editor editor = prefs().edit();
         editor.putBoolean(PREFIX + "glassOn", enabled)
+                .putBoolean(PREFIX + "materialGlassCompose", false)
                 .putBoolean(PREFIX + "glassPreviewLook", false)
                 .putBoolean(PREFIX + "glassShadow", false)
                 .putBoolean(PREFIX + "glassVibrancy", false)
@@ -438,9 +456,6 @@ public final class LiquidGlassConfig {
                 .putBoolean(PREFIX + "glassMessages", enabled)
                 .putBoolean(PREFIX + "glassMainHeader", enabled)
                 .putBoolean(PREFIX + "glassFolders", enabled);
-        if (!enabled) {
-            editor.putBoolean(PREFIX + "materialGlassCompose", false);
-        }
         editor.commit();
         reload();
         syncGlassMessagesSetting(enabled);
@@ -460,6 +475,7 @@ public final class LiquidGlassConfig {
     public static void applyPresetDefaults() {
         final SharedPreferences.Editor editor = prefs().edit();
         editor.putBoolean(PREFIX + "glassOn", true)
+                .putBoolean(PREFIX + "materialGlassCompose", false)
                 .putInt(PREFIX + "glassClarity", 40)
                 .putInt(PREFIX + "glassThickness", 100)
                 .putInt(PREFIX + "glassRefraction", 85)

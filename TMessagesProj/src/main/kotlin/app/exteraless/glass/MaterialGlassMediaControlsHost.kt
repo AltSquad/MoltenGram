@@ -179,12 +179,30 @@ object MaterialGlassMediaControlsHost {
     }
 
     /**
-     * Optical tint opacity tuned for the compact mini-player glass pill and controls so album
-     * artwork/list content refracts visibly instead of reading as opaque tinted disks.
+     * Frosted MaterialGlass tint opacity for the mini-player pill and controls so artwork/list
+     * content stays softly diffused behind the song title (matching Tabs / FilterChips).
      */
     private fun currentMiniGlassTintAlpha(): Float {
         val t = LiquidGlassConfig.glassClarity.coerceIn(0, 100) / 100f
-        return (0.24f + t * 0.46f).coerceIn(0.22f, 0.72f)
+        return (0.68f + t * 0.18f).coerceIn(0.68f, 0.86f)
+    }
+
+    /**
+     * Dedicated frosted MaterialGlass appearance for the mini-player pill and buttons: bevel and
+     * extrusion scale to [height] with soft blur, restrained refraction, minimal dispersion, and
+     * a subtle rim instead of the high-contrast optical rim used by full-screen player controls.
+     */
+    private fun currentMiniGlassAppearance(height: Dp): GlassAppearance {
+        val base = currentGlassAppearance(height)
+        val rim = if (LiquidGlassConfig.materialGlassRim <= 0) 0f else base.rimStrength.coerceAtMost(0.65f)
+        return base.copy(
+            blurRadius = maxOf(base.blurRadius, 10.dp).coerceAtMost(14.dp),
+            strength = base.strength.coerceAtMost(24f),
+            aberration = base.aberration.coerceAtMost(4f),
+            rimStrength = rim,
+            rimFloor = if (rim > 0.001f) base.rimFloor.coerceAtMost(0.10f) else 0f,
+            shadeStrength = if (rim > 0.001f) base.shadeStrength.coerceAtMost(0.22f) else 0f,
+        )
     }
 
     private fun currentOpticalGlassAppearance(height: Dp): GlassAppearance {
@@ -483,7 +501,10 @@ object MaterialGlassMediaControlsHost {
         private val composeView: ComposeView,
         private val backdropRootState: MutableState<View?>,
         private val glassSourceState: MutableState<GlassSourceRenderNode?>,
+        private val glassSourceRootState: MutableState<View?>,
         private val backdropTick: MutableIntState,
+        private val heightDpState: MutableIntState,
+        private val alignEndState: MutableState<Boolean>,
         private val cornerRadiusDpState: MutableFloatState,
         private val morphProgressState: MutableFloatState,
         private val paletteState: MutableState<PlayerGlassPalette?>,
@@ -498,6 +519,28 @@ object MaterialGlassMediaControlsHost {
         fun setGlassSource(source: GlassSourceRenderNode?) {
             if (glassSourceState.value !== source) {
                 glassSourceState.value = source
+                invalidateBackdrop()
+            }
+        }
+
+        fun setGlassSourceRoot(root: View?) {
+            if (glassSourceRootState.value !== root) {
+                glassSourceRootState.value = root
+                invalidateBackdrop()
+            }
+        }
+
+        fun setHeightDp(heightDp: Int) {
+            val clamped = heightDp.coerceAtLeast(32)
+            if (heightDpState.intValue != clamped) {
+                heightDpState.intValue = clamped
+                invalidateBackdrop()
+            }
+        }
+
+        fun setAlignEnd(alignEnd: Boolean) {
+            if (alignEndState.value != alignEnd) {
+                alignEndState.value = alignEnd
                 invalidateBackdrop()
             }
         }
@@ -540,6 +583,7 @@ object MaterialGlassMediaControlsHost {
         private val backdropTick: MutableIntState,
         private val backdropRootState: MutableState<View?>,
         private val glassSourceState: MutableState<GlassSourceRenderNode?>,
+        private val glassSourceRootState: MutableState<View?>,
         private val showPrevState: MutableState<Boolean>,
         private val showNextState: MutableState<Boolean>,
         private val showCloseState: MutableState<Boolean>,
@@ -596,6 +640,13 @@ object MaterialGlassMediaControlsHost {
         fun setGlassSource(source: GlassSourceRenderNode?) {
             if (glassSourceState.value !== source) {
                 glassSourceState.value = source
+                invalidateBackdrop()
+            }
+        }
+
+        fun setGlassSourceRoot(root: View?) {
+            if (glassSourceRootState.value !== root) {
+                glassSourceRootState.value = root
                 invalidateBackdrop()
             }
         }
@@ -1503,14 +1554,20 @@ object MaterialGlassMediaControlsHost {
         parent: ViewGroup,
         backdropRoot: View?,
         initialPalette: PlayerGlassPalette? = null,
+        heightDp: Int = 58,
+        alignEnd: Boolean = false,
     ): MiniPillBackdropController? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || !ensureComposeOwners(parent)) {
             return null
         }
         val backdropRootState = mutableStateOf<View?>(backdropRoot)
         val glassSourceState = mutableStateOf<GlassSourceRenderNode?>(null)
+        val glassSourceRootState = mutableStateOf<View?>(null)
         val backdropTick = mutableIntStateOf(0)
-        val cornerRadiusDpState = mutableFloatStateOf(29f)
+        val initialHeightDp = heightDp.coerceAtLeast(32)
+        val heightDpState = mutableIntStateOf(initialHeightDp)
+        val alignEndState = mutableStateOf(alignEnd)
+        val cornerRadiusDpState = mutableFloatStateOf(initialHeightDp / 2f)
         val morphProgressState = mutableFloatStateOf(0f)
         val paletteState = mutableStateOf(initialPalette)
 
@@ -1538,21 +1595,24 @@ object MaterialGlassMediaControlsHost {
                     val palette = paletteState.value
                     val dark = palette?.isBackdropDark ?: Theme.isCurrentThemeDark()
                     val scheme = MaterialTheme.colorScheme
-                    val appearance = remember(version) {
-                        currentOpticalGlassAppearance(58.dp)
+                    val effectiveHeightDp = heightDpState.intValue.coerceAtLeast(32)
+                    val isAlignEnd = alignEndState.value
+                    val appearance = remember(version, effectiveHeightDp) {
+                        currentMiniGlassAppearance(effectiveHeightDp.dp)
                     }
                     val tintAlpha = remember(version) {
                         currentMiniGlassTintAlpha()
                     }
                     val baseTint = remember(version, dark, scheme, palette) {
                         if (palette != null) {
-                            opaque(palette.primaryContainer)
+                            applyGlassTint(opaque(palette.primaryContainer))
                         } else {
-                            currentGlassNeutralSurfaceTint(dark, scheme)
+                            currentGlassSurfaceTint(dark, scheme)
                         }
                     }
                     val morph = morphProgressState.floatValue.coerceIn(0f, 1f)
                     val baseCornerDp = cornerRadiusDpState.floatValue.coerceAtLeast(0f)
+                    val morphCornerTargetDp = effectiveHeightDp / 2f
                     val backdropModifier = remember(backdropTick) {
                         Modifier.drawBehind {
                             @Suppress("UNUSED_EXPRESSION")
@@ -1574,10 +1634,11 @@ object MaterialGlassMediaControlsHost {
                             modifier = backdropModifier,
                             fallbackColorProvider = backdropFallback,
                             glassSource = glassSourceState.value,
+                            glassSourceRoot = glassSourceRootState.value,
                         )
                         Box(
                             modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.CenterStart,
+                            contentAlignment = if (isAlignEnd) Alignment.CenterEnd else Alignment.CenterStart,
                         ) {
                             Box(
                                 modifier = Modifier
@@ -1598,13 +1659,14 @@ object MaterialGlassMediaControlsHost {
                                             ),
                                         )
                                         layout(maxW, h) {
-                                            placeable.placeRelative(0, 0)
+                                            val x = if (isAlignEnd) maxW - targetW else 0
+                                            placeable.place(x, 0)
                                         }
                                     }
                                     .fillMaxHeight()
                                     .glass(
                                         corners = GlassCorners(
-                                            (baseCornerDp + (29f - baseCornerDp) * morph).dp
+                                            (baseCornerDp + (morphCornerTargetDp - baseCornerDp) * morph).dp
                                         ),
                                         tint = baseTint.copy(alpha = tintAlpha),
                                         appearance = appearance,
@@ -1628,7 +1690,10 @@ object MaterialGlassMediaControlsHost {
             composeView = composeView,
             backdropRootState = backdropRootState,
             glassSourceState = glassSourceState,
+            glassSourceRootState = glassSourceRootState,
             backdropTick = backdropTick,
+            heightDpState = heightDpState,
+            alignEndState = alignEndState,
             cornerRadiusDpState = cornerRadiusDpState,
             morphProgressState = morphProgressState,
             paletteState = paletteState,
@@ -1654,6 +1719,7 @@ object MaterialGlassMediaControlsHost {
         val backdropTick = mutableIntStateOf(0)
         val backdropRootState = mutableStateOf<View?>(backdropRoot)
         val glassSourceState = mutableStateOf<GlassSourceRenderNode?>(null)
+        val glassSourceRootState = mutableStateOf<View?>(null)
         val showPrevState = mutableStateOf(false)
         val showNextState = mutableStateOf(true)
         val showCloseState = mutableStateOf(true)
@@ -1685,30 +1751,56 @@ object MaterialGlassMediaControlsHost {
                     val scheme = MaterialTheme.colorScheme
                     val btnSize = if (compactState.value) GlassButtonSize.ExtraSmall else GlassButtonSize.Small
                     val appearance = remember(version, btnSize) {
-                        currentOpticalGlassAppearance(btnSize.height)
+                        currentMiniGlassAppearance(btnSize.height)
+                    }
+                    val secondaryAppearance = remember(appearance) {
+                        appearance.copy(
+                            rimStrength = appearance.rimStrength * 0.55f,
+                            rimFloor = appearance.rimFloor * 0.5f,
+                            shadeStrength = appearance.shadeStrength * 0.5f,
+                        )
                     }
                     val tintAlpha = remember(version) {
                         currentMiniGlassTintAlpha()
                     }
-                    val accent = resolveAccent(accentColorState.intValue, palette, scheme.primary)
-                    val playTint = accent
+                    val secondaryTintAlpha = remember(tintAlpha) {
+                        (tintAlpha * 0.42f).coerceIn(0.28f, 0.40f)
+                    }
+                    val pillSurface = remember(version, dark, scheme, palette) {
+                        if (palette != null) {
+                            applyGlassTint(opaque(palette.primaryContainer))
+                        } else {
+                            currentGlassSurfaceTint(dark, scheme)
+                        }
+                    }
+                    val pillContent = remember(version, dark, scheme, palette, pillSurface, tintAlpha) {
+                        if (palette != null) {
+                            resolveContentOnGlass(
+                                container = pillSurface,
+                                effectiveAlpha = tintAlpha,
+                                isBackdropDark = dark,
+                                preferredContent = opaque(palette.onPrimaryContainer),
+                            )
+                        } else {
+                            currentGlassSurfaceContentColor(scheme, pillSurface)
+                        }
+                    }
+                    val playTint = if (accentColorState.intValue != 0 || palette != null) {
+                        resolveAccent(accentColorState.intValue, palette, scheme.primary)
+                    } else {
+                        applyGlassTint(scheme.primary, 0.85f)
+                    }
                     val playContent = resolveContentOnGlass(
                         container = playTint,
                         effectiveAlpha = tintAlpha,
                         isBackdropDark = dark,
                         preferredContent = palette?.let { opaque(it.onPrimary) } ?: scheme.onPrimary,
                     )
-                    val secondaryContainer = palette?.let { opaque(it.surfaceContainerHigh) }
-                        ?: currentGlassNeutralSurfaceTint(dark, scheme)
-                    val secondaryContent = resolveContentOnGlass(
-                        container = secondaryContainer,
-                        effectiveAlpha = tintAlpha,
-                        isBackdropDark = dark,
-                        preferredContent = palette?.let { opaque(it.onSurface) } ?: scheme.onSurface,
-                    )
-                    val ringColor = if (accentColorState.intValue != 0 || palette != null) accent else {
-                        if (dark) Color.White else scheme.primary
+                    val secondaryContainer = remember(pillSurface, pillContent, dark) {
+                        lerp(pillSurface, if (dark) Color.White else pillContent, if (dark) 0.10f else 0.06f)
                     }
+                    val secondaryContent = pillContent
+                    val ringColor = if (accentColorState.intValue != 0 || palette != null) playTint else scheme.primary
                     val count = 1 +
                         (if (showPrevState.value && onPrev != null) 1 else 0) +
                         (if (showNextState.value) 1 else 0) +
@@ -1740,7 +1832,9 @@ object MaterialGlassMediaControlsHost {
                             secondaryContainer = secondaryContainer,
                             secondaryContent = secondaryContent,
                             tintAlpha = tintAlpha,
+                            secondaryTintAlpha = secondaryTintAlpha,
                             appearance = appearance,
+                            secondaryAppearance = secondaryAppearance,
                             onPrev = onPrev,
                             onPlayToggle = onPlayToggle,
                             onNext = onNext,
@@ -1766,6 +1860,7 @@ object MaterialGlassMediaControlsHost {
             backdropTick = backdropTick,
             backdropRootState = backdropRootState,
             glassSourceState = glassSourceState,
+            glassSourceRootState = glassSourceRootState,
             showPrevState = showPrevState,
             showNextState = showNextState,
             showCloseState = showCloseState,
@@ -1794,7 +1889,9 @@ object MaterialGlassMediaControlsHost {
         secondaryContainer: Color,
         secondaryContent: Color,
         tintAlpha: Float,
+        secondaryTintAlpha: Float,
         appearance: GlassAppearance,
+        secondaryAppearance: GlassAppearance,
         onPrev: TransportAction?,
         onPlayToggle: TransportAction,
         onNext: TransportAction,
@@ -1813,8 +1910,8 @@ object MaterialGlassMediaControlsHost {
                     size = btnSize,
                     containerColor = secondaryContainer,
                     contentColor = secondaryContent,
-                    tintAlpha = tintAlpha,
-                    appearance = appearance,
+                    tintAlpha = secondaryTintAlpha,
+                    appearance = secondaryAppearance,
                 ) {
                     Icon(
                         imageVector = MaterialGlassIcons.SkipPrevious,
@@ -1858,8 +1955,8 @@ object MaterialGlassMediaControlsHost {
                     size = btnSize,
                     containerColor = secondaryContainer,
                     contentColor = secondaryContent,
-                    tintAlpha = tintAlpha,
-                    appearance = appearance,
+                    tintAlpha = secondaryTintAlpha,
+                    appearance = secondaryAppearance,
                 ) {
                     Icon(
                         imageVector = MaterialGlassIcons.SkipNext,
@@ -1874,8 +1971,8 @@ object MaterialGlassMediaControlsHost {
                     size = btnSize,
                     containerColor = secondaryContainer,
                     contentColor = secondaryContent,
-                    tintAlpha = tintAlpha,
-                    appearance = appearance,
+                    tintAlpha = secondaryTintAlpha,
+                    appearance = secondaryAppearance,
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Close,

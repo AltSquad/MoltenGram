@@ -70,9 +70,10 @@ sealed interface GlassScope {
     ): Modifier
 
     /**
-     * [glass] rendered clipped to an arbitrary [customPath] (in local node
-     * coordinates for the given [Size]), with directional specular rim
-     * lighting. Custom-path glass draws in its own single-member batch.
+     * [glass] rendered using an exact signed distance field generated from
+     * [customPath] (in local node coordinates for the given [Size]), so custom
+     * silhouettes refract, rim-light, and smooth-union merge inside their
+     * [group].
      */
     fun Modifier.glass(
         corners: GlassCorners,
@@ -83,6 +84,21 @@ sealed interface GlassScope {
         mergeRadius: Dp = 0.dp,
         customPath: ((Size) -> Path)?,
     ): Modifier = glass(corners, tint, group, scale, appearance, mergeRadius)
+
+    /**
+     * Same as the [customPath] overload, with an optional [customPathKey]
+     * supplier so the generated SDF hits the LRU cache across morph frames.
+     */
+    fun Modifier.glass(
+        corners: GlassCorners,
+        tint: Color = Color.Transparent,
+        group: GlassGroup? = null,
+        scale: Float = 1f,
+        appearance: GlassAppearance? = null,
+        mergeRadius: Dp = 0.dp,
+        customPath: ((Size) -> Path)?,
+        customPathKey: (() -> String)?,
+    ): Modifier = glass(corners, tint, group, scale, appearance, mergeRadius, customPath)
 
     /** [glass] with the same [cornerRadius] on every corner. */
     fun Modifier.glass(
@@ -193,16 +209,19 @@ class GlassGroup(mergeRadius: Dp = 24.dp) {
  * painted directly onto the screen. Set `false` for overlay hosts whose
  * backdrop only captures views underneath so areas outside glass shapes stay
  * transparent.
+ * @param clipToScope when `true`, clips the glass overlay to the scope's own
+ * layout bounds (e.g. scrolling horizontal filter chips).
  */
 @Composable
 fun GlassScope(
     modifier: Modifier = Modifier,
     appearance: GlassAppearance = GlassAppearance(),
     drawBackdropToScreen: Boolean = true,
+    clipToScope: Boolean = false,
     content: @Composable GlassScope.() -> Unit,
 ) {
     val scope = remember { GlassScopeImpl() }
-    Box(modifier = modifier.then(GlassScopeElement(scope, appearance, drawBackdropToScreen))) {
+    Box(modifier = modifier.then(GlassScopeElement(scope, appearance, drawBackdropToScreen, clipToScope))) {
         scope.content()
     }
 }
@@ -250,7 +269,19 @@ internal class GlassScopeImpl : GlassScope {
         mergeRadius: Dp,
         customPath: ((Size) -> Path)?,
     ): Modifier =
-        this then GlassElement(this@GlassScopeImpl, corners, tint, group, scale, appearance, mergeRadius, null, customPath)
+        this then GlassElement(this@GlassScopeImpl, corners, tint, group, scale, appearance, mergeRadius, null, customPath, null)
+
+    override fun Modifier.glass(
+        corners: GlassCorners,
+        tint: Color,
+        group: GlassGroup?,
+        scale: Float,
+        appearance: GlassAppearance?,
+        mergeRadius: Dp,
+        customPath: ((Size) -> Path)?,
+        customPathKey: (() -> String)?,
+    ): Modifier =
+        this then GlassElement(this@GlassScopeImpl, corners, tint, group, scale, appearance, mergeRadius, null, customPath, customPathKey)
 
     override fun Modifier.glass(
         group: GlassGroup?,

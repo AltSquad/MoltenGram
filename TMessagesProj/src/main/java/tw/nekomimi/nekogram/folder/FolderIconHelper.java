@@ -122,11 +122,7 @@ public class FolderIconHelper {
     }
 
     public static float getTabInternalPadding() {
-        float padding = FilterTabsView.TAB_INTERNAL_PADDING;
-        if (NekoConfig.tabsTitleType.Int() != NekoXConfig.TITLE_TYPE_ICON) {
-            return padding;
-        }
-        return padding/2;
+        return getTabPadding() / 2f;
     }
 
     public static int getTotalIconWidth() {

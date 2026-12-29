@@ -766,7 +766,11 @@ public class ActionBarPopupWindow extends PopupWindow {
                         AndroidUtilities.lerp(rect, AndroidUtilities.rectTmp2, reactionsEnterProgress, AndroidUtilities.rectTmp2);
                     }
                     backgroundDrawable.setBounds(AndroidUtilities.rectTmp2);
-                    if (materialGlassSurface != null && materialGlassSurfaceAttached && materialGlassSurface.isAttached() && materialGlassSurface.hasPositiveSize()) {
+                    final boolean drawMaterialGlass = materialGlassSurface != null
+                            && materialGlassSurfaceAttached
+                            && materialGlassSurface.isAttached()
+                            && materialGlassSurface.hasPositiveSize();
+                    if (drawMaterialGlass) {
                         syncMaterialGlassTransform();
                     } else {
                         backgroundDrawable.draw(canvas);
@@ -774,8 +778,15 @@ public class ActionBarPopupWindow extends PopupWindow {
                     if (clipChildren) {
                         AndroidUtilities.rectTmp2.left += bgPaddings.left;
                         AndroidUtilities.rectTmp2.top += bgPaddings.top;
-                        AndroidUtilities.rectTmp2.right -= bgPaddings.right;
-                        AndroidUtilities.rectTmp2.bottom -= bgPaddings.bottom;
+                        if (drawMaterialGlass) {
+                            final int scaledGuardRight = bgPaddings.left + Math.round(Math.max(0, getMeasuredWidth() - bgPaddings.left - bgPaddings.right) * backScaleX);
+                            final int scaledGuardBottom = bgPaddings.top + Math.round(Math.max(0, getMeasuredHeight() - bgPaddings.top - bgPaddings.bottom - Math.max(0, subtractBackgroundHeight)) * backScaleY);
+                            AndroidUtilities.rectTmp2.right = Math.max(AndroidUtilities.rectTmp2.right - bgPaddings.right, scaledGuardRight);
+                            AndroidUtilities.rectTmp2.bottom = Math.max(AndroidUtilities.rectTmp2.bottom - bgPaddings.bottom, scaledGuardBottom);
+                        } else {
+                            AndroidUtilities.rectTmp2.right -= bgPaddings.right;
+                            AndroidUtilities.rectTmp2.bottom -= bgPaddings.bottom;
+                        }
                         canvas.clipRect(AndroidUtilities.rectTmp2);
                     }
                     if (hasGap) {
