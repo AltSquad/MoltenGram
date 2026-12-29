@@ -192,6 +192,7 @@ public class StickersAlert extends BottomSheet implements NotificationCenter.Not
     private StickersAlertCustomButtonDelegate customButtonDelegate;
 
     private int scrollOffsetY;
+    private boolean sheetFullHeight;
     private int reqId;
     private boolean ignoreLayout;
     private boolean showEmoji;
@@ -799,6 +800,7 @@ public class StickersAlert extends BottomSheet implements NotificationCenter.Not
                     ignoreLayout = false;
                 }
                 fullHeight = contentSize >= height;
+                sheetFullHeight = fullHeight;
                 super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(Math.min(contentSize, height), MeasureSpec.EXACTLY));
             }
 
@@ -1969,7 +1971,7 @@ public class StickersAlert extends BottomSheet implements NotificationCenter.Not
     @Override
     protected int getMaterialGlassSheetTopInset() {
         int top = scrollOffsetY - backgroundPaddingTop - AndroidUtilities.dp(13) + AndroidUtilities.statusBarHeight;
-        if (fullHeight && top + backgroundPaddingTop < AndroidUtilities.statusBarHeight * 2) {
+        if (sheetFullHeight && top + backgroundPaddingTop < AndroidUtilities.statusBarHeight * 2) {
             int diff = Math.min(AndroidUtilities.statusBarHeight, AndroidUtilities.statusBarHeight * 2 - top - backgroundPaddingTop);
             top -= diff;
         }
@@ -1978,7 +1980,7 @@ public class StickersAlert extends BottomSheet implements NotificationCenter.Not
 
     @Override
     protected float getMaterialGlassSheetTopCornerDp() {
-        if (!fullHeight) {
+        if (!sheetFullHeight) {
             return 28f;
         }
         int top = scrollOffsetY - backgroundPaddingTop - AndroidUtilities.dp(13) + AndroidUtilities.statusBarHeight;

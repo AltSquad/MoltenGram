@@ -18857,9 +18857,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private int miniPlayerPadding;
     private app.exteraless.player.PlayerMiniView miniPlayer;
     private final RectF miniPlayerCaptureRect = new RectF();
-    private final app.exteraless.glass.LiquidGlassConfig.Listener miniPlayerGlassConfigListener = this::onLiquidGlassConfigChanged;
+    private final app.exteraless.glass.LiquidGlassConfig.Listener miniPlayerGlassConfigListener = this::onMiniPlayerGlassConfigChanged;
 
-    private void onLiquidGlassConfigChanged() {
+    private void onMiniPlayerGlassConfigChanged() {
         if (miniPlayer == null) {
             return;
         }
