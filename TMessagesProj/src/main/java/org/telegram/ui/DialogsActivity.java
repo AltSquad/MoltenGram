@@ -991,6 +991,23 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         private float headerFeatherStart = -1f;
         private float headerFeatherEnd = -1f;
 
+        private void applyHeaderFeather(Canvas canvas, Rect rectTmp, float featherH) {
+            final float fStart = rectTmp.bottom - featherH;
+            final float fEnd = rectTmp.bottom;
+            if (headerFeatherPaint == null) {
+                headerFeatherPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                headerFeatherPaint.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN));
+            }
+            if (headerFeatherStart != fStart || headerFeatherEnd != fEnd) {
+                headerFeatherStart = fStart;
+                headerFeatherEnd = fEnd;
+                headerFeatherPaint.setShader(com.exteragram.messenger.utils.ui.GlassUiHelper.createHeaderFadeShader(
+                        fStart, fEnd, 0xFFFFFFFF
+                ));
+            }
+            canvas.drawRect(rectTmp.left, fStart, rectTmp.right, fEnd, headerFeatherPaint);
+        }
+
         public void drawBlurRect(Canvas canvas, float y, Rect rectTmp, Paint blurScrimPaint) {
             drawBlurRect(canvas, y, rectTmp, blurScrimPaint, true);
         }
@@ -1012,14 +1029,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
             final int oldScrimColor = blurScrimPaint.getColor();
             final int oldScrimAlpha = blurScrimPaint.getAlpha();
+            final float coverProgress = Math.max(searchAnimationProgress, progressToActionMode);
+            final float featherH = top && glassActive && coverProgress < 0.92f && rectTmp.height() > dp(24)
+                    ? AndroidUtilities.lerp(Math.min(dp(28), rectTmp.height() / 2.2f), 0f, coverProgress)
+                    : 0f;
 
             if (useLiquidHeader) {
-                final float coverProgress = Math.max(searchAnimationProgress, progressToActionMode);
                 final float restAlpha = Math.max(0.16f, Math.min(0.55f, app.exteraless.glass.SolegramGlass.alpha(true) * 0.42f));
                 final int blurAlpha = Math.round(255f * AndroidUtilities.lerp(restAlpha, isThemeLight ? 0.85f : 0.9f, coverProgress));
-                final float featherH = top && coverProgress < 0.85f && rectTmp.height() > dp(24)
-                        ? AndroidUtilities.lerp(Math.min(dp(18), rectTmp.height() / 3f), 0f, coverProgress)
-                        : 0f;
 
                 int layerCount = -1;
                 if (featherH > 1f) {
@@ -1038,21 +1055,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 blurScrimPaint.setAlpha(oldScrimAlpha);
 
                 if (layerCount != -1) {
-                    final float fStart = rectTmp.bottom - featherH;
-                    final float fEnd = rectTmp.bottom;
-                    if (headerFeatherPaint == null) {
-                        headerFeatherPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                        headerFeatherPaint.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN));
-                    }
-                    if (headerFeatherStart != fStart || headerFeatherEnd != fEnd) {
-                        headerFeatherStart = fStart;
-                        headerFeatherEnd = fEnd;
-                        headerFeatherPaint.setShader(new android.graphics.LinearGradient(
-                                0, fStart, 0, fEnd,
-                                0xFFFFFFFF, 0x00FFFFFF, android.graphics.Shader.TileMode.CLAMP
-                        ));
-                    }
-                    canvas.drawRect(rectTmp.left, fStart, rectTmp.right, fEnd, headerFeatherPaint);
+                    applyHeaderFeather(canvas, rectTmp, featherH);
                     canvas.restoreToCount(layerCount);
                 }
                 return;
@@ -1061,6 +1064,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             int blurAlpha = isThemeLight ? 216 : ChatActivity.ACTION_BAR_BLUR_ALPHA;
             if (glassActive && top) {
                 blurAlpha = app.exteraless.glass.SolegramGlass.headerScrimAlpha(blurAlpha);
+            }
+            int layerCount = -1;
+            if (featherH > 1f) {
+                layerCount = canvas.saveLayer(rectTmp.left, rectTmp.top, rectTmp.right, rectTmp.bottom, null);
             }
             canvas.save();
             canvas.translate(0, -y);
@@ -1074,6 +1081,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             canvas.drawRect(rectTmp, blurScrimPaint);
             blurScrimPaint.setColor(oldScrimColor);
             blurScrimPaint.setAlpha(oldScrimAlpha);
+            if (layerCount != -1) {
+                applyHeaderFeather(canvas, rectTmp, featherH);
+                canvas.restoreToCount(layerCount);
+            }
         }
 
         @Override

@@ -1,9 +1,11 @@
 package com.exteragram.messenger.utils.ui;
 
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
+import android.graphics.Shader;
 
 import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.GlassOutlineStyle;
@@ -53,5 +55,22 @@ public final class GlassUiHelper {
             c.restore();
         }
         return true;
+    }
+
+    public static int[] createHeaderFadeColors(int baseColor) {
+        final int[] colors = new int[HEADER_FADE_ALPHAS.length];
+        for (int i = 0; i < HEADER_FADE_ALPHAS.length; i++) {
+            colors[i] = Theme.multAlpha(baseColor, HEADER_FADE_ALPHAS[i]);
+        }
+        return colors;
+    }
+
+    public static LinearGradient createHeaderFadeShader(float startY, float endY, int baseColor) {
+        return new LinearGradient(
+                0f, startY, 0f, endY,
+                createHeaderFadeColors(baseColor),
+                HEADER_FADE_POSITIONS,
+                Shader.TileMode.CLAMP
+        );
     }
 }

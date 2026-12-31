@@ -80,9 +80,17 @@ public final class ChatHeaderUiHelper {
     }
 
     public static void setupChatTopFade(ChatActivityFadeView fadeView, ActionBar actionBar, int fadeColor, int actionBarHeight) {
+        if (fadeView == null || actionBar == null) {
+            return;
+        }
         fadeView.setFadeTopAlpha(actionBar.getVisibility() == ActionBar.VISIBLE ? 255 : 0);
         final int zone = getChatTopFadeZone(actionBarHeight);
-        if (isMaterial3ChatHeaderStyle()) {
+        final boolean pureGlassHeader = app.exteraless.glass.LiquidGlassConfig.glassMainHeader
+                && !app.exteraless.glass.LiquidGlassConfig.frostedHeaders;
+        if (pureGlassHeader) {
+            fadeView.setFadeZoneTop(zone);
+            fadeView.setTopFadeColor(0);
+        } else if (isMaterial3ChatHeaderStyle()) {
             fadeView.setFadeZoneTop(getScaledChatTopFadeZone(actionBar, zone));
             fadeView.setTopFadeColor(fadeColor);
         } else {

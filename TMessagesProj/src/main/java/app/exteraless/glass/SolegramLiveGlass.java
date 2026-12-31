@@ -944,7 +944,7 @@ public final class SolegramLiveGlass implements GlassSource, org.telegram.ui.Com
             drawFallback(canvas, left, top, right, bottom);
             return;
         }
-        final float margin = radius * 1.5f + scale;
+        final float margin = (float) Math.ceil(radius * 2.5f) + scale;
         // snapped to the downscale grid, so the picture doesn't shimmer as the glass moves
         final int rl = Math.max(ul, (int) Math.floor((left - margin) / scale) * scale);
         final int rt = Math.max(ut, (int) Math.floor((top - margin) / scale) * scale);
@@ -991,7 +991,10 @@ public final class SolegramLiveGlass implements GlassSource, org.telegram.ui.Com
         } finally {
             activeBlurRecordingDepth--;
             recordingBlur = false;
-            blurNode.endRecording();
+            try {
+                blurNode.endRecording();
+            } catch (Throwable ignored) {
+            }
         }
         canvas.save();
         canvas.clipRect(left, top, right, bottom);

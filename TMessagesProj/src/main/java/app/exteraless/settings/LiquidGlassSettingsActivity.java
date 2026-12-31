@@ -515,6 +515,8 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
                 case TAB_SURFACES:
                     items.add(UItem.asCheck(ID_GLASS_MAIN_HEADER, getString(R.string.SG_SurfaceHeader))
                             .setChecked(LiquidGlassConfig.glassMainHeader));
+                    items.add(UItem.asCheck(ID_FROSTED_HEADERS, getString(R.string.SG_FrostedHeaders))
+                            .setChecked(LiquidGlassConfig.frostedHeaders));
                     items.add(UItem.asCheck(ID_HEADER_BUTTONS, getString(R.string.SG_HeaderButtons))
                             .setChecked(LiquidGlassConfig.glassHeaderButtons));
                     items.add(UItem.asCheck(ID_GLASS_FOLDERS, getString(R.string.SG_SurfaceFolders))
@@ -589,6 +591,11 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
             }
             case ID_GLASS_MAIN_HEADER:
                 LiquidGlassConfig.putBoolean("glassMainHeader", !LiquidGlassConfig.glassMainHeader);
+                refreshList();
+                break;
+            case ID_FROSTED_HEADERS:
+                LiquidGlassConfig.putBoolean("frostedHeaders", !LiquidGlassConfig.frostedHeaders);
+                UiStylePresetHelper.dispatchLiveStyleRefresh(this);
                 refreshList();
                 break;
             case ID_HEADER_BUTTONS:
