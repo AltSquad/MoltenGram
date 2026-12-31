@@ -19,12 +19,14 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
     name: Gradle Build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     outputs:
       build_timestamp: ${{ steps.staging_build_step.outputs.build_timestamp }}
     env:
@@ -120,8 +122,8 @@ jobs:
         id: staging_build_step
         env:
           COMMIT_ID: ${{ github.event.head_commit.id }}
+          LOCAL_PROPERTIES: ${{ secrets.LOCAL_PROPERTIES }}
         run: |
-          export LOCAL_PROPERTIES="${{ secrets.LOCAL_PROPERTIES }}"
           export BUILD_TIMESTAMP=$(date +%s)
           echo "build_timestamp=$BUILD_TIMESTAMP" >> "$GITHUB_OUTPUT"
           export NATIVE_TARGET=arm64-v8a
@@ -170,7 +172,7 @@ jobs:
 
       - name: Send APK to Telegram
         continue-on-error: true
-        if: ${{ (github.event_name != 'workflow_dispatch' || inputs.publish) && !contains(github.event.head_commit.message, '[skip publish]') }}
+        if: ${{ (github.event_name != 'workflow_dispatch' || inputs.upload != 'y') && !contains(github.event.head_commit.message, '[skip publish]') }}
         env:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_API_ID: ${{ secrets.TG_API_ID }}
