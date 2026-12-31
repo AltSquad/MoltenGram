@@ -147,11 +147,11 @@ internal val GlassShaderSource = """
         return mix(b, a, h) + k * h * (1.0 - h);
     }
 
-    // Merged distance field across every active shape.
+    // Merged distance field across every active shape with smooth surfaceMerge
+    // blending so FAB/pill merge seams never jump discontinuously.
     float sceneSDF(float2 point) {
         float d = -1.0e5;
-        float nearest = -1.0e5;
-        float nearestMerge = 0.0;
+        float surfaceMerge = 0.0;
         for (int i = 0; i < MAX_GLASS; i++) {
             if (i >= count) break;
             float di;
@@ -161,11 +161,12 @@ internal val GlassShaderSource = """
                 di = sdRoundedRect(point - centers[i], halfSizes[i], cornerRadii[i]);
             }
             float merge = mergeRadii[i];
-            d = smoothUnion(d, di, max(merge, nearestMerge));
-            if (di > nearest) {
-                nearest = di;
-                nearestMerge = merge;
-            }
+            float k = max(merge, surfaceMerge);
+            float h = k <= 0.0
+                ? (d > di ? 1.0 : 0.0)
+                : clamp(0.5 + 0.5 * (d - di) / max(k, 1.0e-4), 0.0, 1.0);
+            d = smoothUnion(d, di, k);
+            surfaceMerge = (i == 0) ? merge : mix(merge, surfaceMerge, h);
         }
         return d;
     }
@@ -174,8 +175,7 @@ internal val GlassShaderSource = """
     // per-pair weight smoothUnion uses to blend distances.
     float sceneSDFTint(float2 point, out float4 tint) {
         float d = -1.0e5;
-        float nearest = -1.0e5;
-        float nearestMerge = 0.0;
+        float surfaceMerge = 0.0;
         tint = float4(0.0);
         for (int i = 0; i < MAX_GLASS; i++) {
             if (i >= count) break;
@@ -186,16 +186,13 @@ internal val GlassShaderSource = """
                 di = sdRoundedRect(point - centers[i], halfSizes[i], cornerRadii[i]);
             }
             float merge = mergeRadii[i];
-            float k = max(merge, nearestMerge);
+            float k = max(merge, surfaceMerge);
             float h = k <= 0.0
                 ? (d > di ? 1.0 : 0.0)
                 : clamp(0.5 + 0.5 * (d - di) / max(k, 1.0e-4), 0.0, 1.0);
-            tint = mix(tints[i], tint, h);
+            tint = (i == 0) ? tints[i] : mix(tints[i], tint, h);
             d = smoothUnion(d, di, k);
-            if (di > nearest) {
-                nearest = di;
-                nearestMerge = merge;
-            }
+            surfaceMerge = (i == 0) ? merge : mix(merge, surfaceMerge, h);
         }
         return d;
     }

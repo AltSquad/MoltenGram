@@ -27,14 +27,14 @@ internal class GlassSdfData(
 
 /**
  * Exact Signed Distance Field generator using the 2-pass Felzenszwalb-Huttenlocher
- * 1D squared Euclidean Distance Transform over a padded 72x72 canvas.
+ * 1D squared Euclidean Distance Transform over a padded 96x96 canvas.
  *
  * Positive values lie inside the shape, negative values lie outside, normalized
  * to [0, 1] (0.5 = boundary) and encoded as opaque ARGB_8888 grayscale so Adreno
  * and Mali drivers never hit ALPHA_8 RuntimeShader quirks.
  */
 internal object GlassSdf {
-    const val TEX_SIZE = 72
+    const val TEX_SIZE = 96
     const val PAD_FRAC = 0.30f
     private const val INF = 1.0e20f
     private const val INF_THRESHOLD = INF * 0.5f

@@ -933,8 +933,8 @@ object MaterialGlassFabHost {
                                         backdropTick.intValue
                                     },
                                     fallbackColorProvider = windowBackgroundFallback,
-                                    captureScale = 0.5f,
-                                    maxDimensionPx = 1024,
+                                    captureScale = 0.75f,
+                                    maxDimensionPx = 1280,
                                     eraseColor = AndroidColor.TRANSPARENT,
                                     glassSource = glassSourceState.value,
                                     glassSourceRoot = glassSourceRootState.value,
@@ -1033,11 +1033,11 @@ object MaterialGlassFabHost {
         )
     }
 
-    private fun cornerRadiusFor(sizeDp: Int, shape: Int): Int {
+    private fun cornerRadiusFor(sizeDp: Int, shape: Int): Float {
         return if (shape == 0) {
-            sizeDp / 2
+            sizeDp * 0.5f
         } else {
-            Math.ceil((sizeDp * 16) / 56.0).toInt()
+            (sizeDp * 16f) / 56f
         }
     }
 
