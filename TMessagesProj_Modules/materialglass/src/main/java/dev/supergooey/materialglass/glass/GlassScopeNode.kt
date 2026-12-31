@@ -310,6 +310,15 @@ private fun GlassElementNode.memberIn(root: LayoutCoordinates, density: Density)
  */
 private class GlassBatchRenderer(private val surface: GlassBackdrop.Surface) {
     private val shader = RuntimeShader(GlassShaderSource)
+    private val uniformBuffers = GlassUniformBuffers()
+    private var cachedEffect: android.graphics.RenderEffect? = null
+    private var cachedBlurRadiusPx: Float = -1f
+    private var cachedBounds: IntRect? = null
+    private var cachedAppearance: GlassAppearance? = null
+    private var cachedShapes: List<GlassBounds>? = null
+    private var cachedCustomIdx: Int = -1
+    private var cachedCustomSdf: GlassSdfData? = null
+    private var effectDirty: Boolean = true
 
     fun DrawScope.draw(batch: GlassBatch, appearance: GlassAppearance, scopeBounds: IntRect) {
         // The group's radius is every member's floor.
@@ -329,19 +338,43 @@ private class GlassBatchRenderer(private val surface: GlassBackdrop.Surface) {
             .intersect(scopeBounds)
         if (bounds.isEmpty) return
 
-        shader.setGlassAppearanceUniforms(this, appearance)
-        shader.setGlassGeometryUniforms(
-            shapes = shapes,
-            origin = Offset(bounds.left.toFloat(), bounds.top.toFloat()),
-            surfaceWidth = bounds.width.toFloat(),
-            surfaceHeight = bounds.height.toFloat(),
-            customIdx = customIdx,
-            customSdf = customSdf,
-        )
-        with(surface) { draw(bounds, glassRenderEffect(shader, blurRadiusPx)) }
+        val needsEffectUpdate = effectDirty ||
+            cachedEffect == null ||
+            cachedBlurRadiusPx != blurRadiusPx ||
+            cachedBounds != bounds ||
+            cachedAppearance != appearance ||
+            cachedShapes != shapes ||
+            cachedCustomIdx != customIdx ||
+            cachedCustomSdf !== customSdf
+        if (needsEffectUpdate) {
+            shader.setGlassAppearanceUniforms(this, appearance)
+            shader.setGlassGeometryUniforms(
+                shapes = shapes,
+                origin = Offset(bounds.left.toFloat(), bounds.top.toFloat()),
+                surfaceWidth = bounds.width.toFloat(),
+                surfaceHeight = bounds.height.toFloat(),
+                customIdx = customIdx,
+                customSdf = customSdf,
+                buffers = uniformBuffers,
+            )
+            cachedEffect = glassRenderEffect(shader, blurRadiusPx)
+            cachedBlurRadiusPx = blurRadiusPx
+            cachedBounds = bounds
+            cachedAppearance = appearance
+            cachedShapes = shapes
+            cachedCustomIdx = customIdx
+            cachedCustomSdf = customSdf
+            effectDirty = false
+        }
+        val effect = cachedEffect ?: return
+        with(surface) { draw(bounds, effect) }
     }
 
-    fun release() = surface.release()
+    fun release() {
+        cachedEffect = null
+        effectDirty = true
+        surface.release()
+    }
 }
 
 private fun Rect.union(other: Rect) = Rect(
