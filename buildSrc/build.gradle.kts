@@ -33,3 +33,13 @@ dependencies {
     implementation("com.squareup:kotlinpoet:1.15.0")
     implementation("com.google.code.gson:gson:2.14.0")
 }
+// Dev entry point for the TL code generator, runs without configuring the Android build:
+// ./gradlew -p buildSrc tlgenDev -PtlgenArgs="analyze"
+tasks.register<JavaExec>("tlgenDev") {
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("org.telegram.tlgen.TlgenCliKt")
+    workingDir = rootDir.parentFile
+    args = (project.findProperty("tlgenArgs") as String? ?: "").split(" ").filter { it.isNotBlank() }
+    maxHeapSize = "4g"
+}
+

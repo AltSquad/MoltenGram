@@ -6,8 +6,8 @@ import android.util.LruCache;
 import androidx.media3.common.util.Consumer;
 
 import org.telegram.tgnet.ConnectionsManager;
-import org.telegram.tgnet.TLObject;
-import org.telegram.tgnet.TLRPC;
+import org.telegram.tgnet.TLMethod;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.LaunchActivity;
@@ -59,16 +59,15 @@ public class UserNameResolver {
         resolvingConsumers.put(username, consumers);
 
 
-        TLObject req;
+        TLMethod<?> req;
         if (AndroidUtilities.isNumeric(username)) {
-            TLRPC.TL_contacts_resolvePhone resolvePhone = new TLRPC.TL_contacts_resolvePhone();
+            TLMethod_contacts_resolvePhone resolvePhone = new TLMethod_contacts_resolvePhone();
             resolvePhone.phone = username;
             req = resolvePhone;
         } else {
-            TLRPC.TL_contacts_resolveUsername resolveUsername = new TLRPC.TL_contacts_resolveUsername();
+            TLMethod_contacts_resolveUsername resolveUsername = new TLMethod_contacts_resolveUsername();
             resolveUsername.username = username;
             if (!TextUtils.isEmpty(referrer)) {
-                resolveUsername.flags |= 1;
                 resolveUsername.referer = referrer;
             }
             req = resolveUsername;
@@ -97,7 +96,7 @@ public class UserNameResolver {
                 }
                 return;
             }
-            TLRPC.TL_contacts_resolvedPeer res = (TLRPC.TL_contacts_resolvedPeer) response;
+            TLGen_contacts_ResolvedPeer res = (TLGen_contacts_ResolvedPeer) response;
 
             MessagesController.getInstance(currentAccount).putUsers(res.users, false);
             MessagesController.getInstance(currentAccount).putChats(res.chats, false);
@@ -115,7 +114,7 @@ public class UserNameResolver {
         };
     };
 
-    public void update(TLRPC.User oldUser, TLRPC.User user) {
+    public void update(TLGen_User oldUser, TLGen_User user) {
         if (oldUser == null || user == null || oldUser.username == null || TextUtils.equals(oldUser.username, user.username)) {
             return;
         }
@@ -125,7 +124,7 @@ public class UserNameResolver {
         }
     }
 
-    public void update(TLRPC.Chat oldChat, TLRPC.Chat chat) {
+    public void update(TLGen_Chat oldChat, TLGen_Chat chat) {
         if (oldChat == null || chat == null || oldChat.username == null || TextUtils.equals(oldChat.username, chat.username)) {
             return;
         }

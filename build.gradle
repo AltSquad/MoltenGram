@@ -18,6 +18,9 @@ plugins {
     id 'com.chaquo.python' version '17.0.0' apply false
 }
 
+// TL scheme code generation: ./gradlew tlgenAnalyze classifies the hand-written classes (see TMessagesProj/src/main/tlgen/README.md)
+apply plugin: 'org.telegram.tlgen'
+
 subprojects {
     tasks.matching { it.name.contains("AarMetadata") }.configureEach {
         enabled = false

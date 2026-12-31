@@ -1,14 +1,11 @@
 #include <jni.h>
-#include <array>
-#include <mutex>
 #include "tgnet/ApiScheme.h"
 #include "tgnet/BuffersStorage.h"
 #include "tgnet/NativeByteBuffer.h"
 #include "tgnet/ConnectionsManager.h"
 #include "tgnet/MTProtoScheme.h"
-#include "tgnet/ConnectionSocket.h"
 #include "tgnet/FileLog.h"
-#include "tgnet/Handshake.h"
+#include "tgnet/DhPrime.h"
 #include <openssl/rand.h>
 #include <openssl/sha.h>
 #include <openssl/bn.h>
@@ -35,30 +32,13 @@ jmethodID jclass_ConnectionsManager_onUpdateConfig;
 jmethodID jclass_ConnectionsManager_onBytesSent;
 jmethodID jclass_ConnectionsManager_onBytesReceived;
 jmethodID jclass_ConnectionsManager_onRequestNewServerIpAndPort;
-jmethodID jclass_ConnectionsManager_onProxyError;
-jmethodID jclass_ConnectionsManager_getHostByName;
 jmethodID jclass_ConnectionsManager_getInitFlags;
 jmethodID jclass_ConnectionsManager_onPremiumFloodWait;
 jmethodID jclass_ConnectionsManager_onIntegrityCheckClassic;
 jmethodID jclass_ConnectionsManager_onCaptchaCheck;
+jmethodID jclass_ConnectionsManager_onRequestServerError;
 
 bool check_utf8(const char *data, size_t len);
-
-static bool checkAccountIndex(JNIEnv *env, jint instanceNum) {
-    if (instanceNum >= 0 && instanceNum < MAX_ACCOUNT_COUNT) {
-        return true;
-    }
-    jclass exception = env->FindClass("java/lang/IllegalArgumentException");
-    if (exception != nullptr) {
-        env->ThrowNew(exception, "Account index is outside native capacity");
-        env->DeleteLocalRef(exception);
-    }
-    return false;
-}
-
-jint getAccountCapacity(JNIEnv *env, jclass c) {
-    return MAX_ACCOUNT_COUNT;
-}
 
 jlong getFreeBuffer(JNIEnv *env, jclass c, jint length) {
     return (jlong) (intptr_t) BuffersStorage::getInstance().getFreeBuffer((uint32_t) length);
@@ -97,42 +77,34 @@ static JNINativeMethod NativeByteBufferMethods[] = {
 };
 
 jlong getCurrentTimeMillis(JNIEnv *env, jclass c, jint instanceNum) {
-    if (!checkAccountIndex(env, instanceNum)) return 0;
     return ConnectionsManager::getInstance(instanceNum).getCurrentTimeMillis() + ((jlong) ConnectionsManager::getInstance(instanceNum).getTimeDifference()) * 1000;
 }
 
 jint getCurrentTime(JNIEnv *env, jclass c, jint instanceNum) {
-    if (!checkAccountIndex(env, instanceNum)) return 0;
     return ConnectionsManager::getInstance(instanceNum).getCurrentTime();
 }
 
 jint getCurrentPingTime(JNIEnv *env, jclass c, jint instanceNum) {
-    if (!checkAccountIndex(env, instanceNum)) return 0;
     return ConnectionsManager::getInstance(instanceNum).getCurrentPingTime();
 }
 
 jint getCurrentDatacenterId(JNIEnv *env, jclass c, jint instanceNum) {
-    if (!checkAccountIndex(env, instanceNum)) return 0;
     return ConnectionsManager::getInstance(instanceNum).getCurrentDatacenterId();
 }
 
 jlong getCurrentAuthKeyId(JNIEnv *env, jclass c, jint instanceNum) {
-    if (!checkAccountIndex(env, instanceNum)) return 0;
     return ConnectionsManager::getInstance(instanceNum).getCurrentAuthKeyId();
 }
 
 jint isTestBackend(JNIEnv *env, jclass c, jint instanceNum) {
-    if (!checkAccountIndex(env, instanceNum)) return 0;
     return ConnectionsManager::getInstance(instanceNum).isTestBackend() ? 1 : 0;
 }
 
 jint getTimeDifference(JNIEnv *env, jclass c, jint instanceNum) {
-    if (!checkAccountIndex(env, instanceNum)) return 0;
     return ConnectionsManager::getInstance(instanceNum).getTimeDifference();
 }
 
 void sendRequest(JNIEnv *env, jclass c, jint instanceNum, jlong object, jint flags, jint datacenterId, jint connectionType, jboolean immediate, jint token, jint downloadSize) {
-    if (!checkAccountIndex(env, instanceNum)) return;
     TL_api_request *request = new TL_api_request();
     request->request = (NativeByteBuffer *) (intptr_t) object;
     request->downloadSize = downloadSize > 0 ? (uint32_t) downloadSize : 0;
@@ -167,19 +139,16 @@ void sendRequest(JNIEnv *env, jclass c, jint instanceNum, jlong object, jint fla
 }
 
 void cancelRequest(JNIEnv *env, jclass c, jint instanceNum, jint token, jboolean notifyServer) {
-    if (!checkAccountIndex(env, instanceNum)) return;
     return ConnectionsManager::getInstance(instanceNum).cancelRequest(token, notifyServer, ([instanceNum, token]() -> void {
         jniEnv[instanceNum]->CallStaticVoidMethod(jclass_ConnectionsManager, jclass_ConnectionsManager_onRequestClear, instanceNum, token, true);
     }));
 }
 
 void failNotRunningRequest(JNIEnv *env, jclass c, jint instanceNum, jint token) {
-    if (!checkAccountIndex(env, instanceNum)) return;
     return ConnectionsManager::getInstance(instanceNum).failNotRunningRequest(token);
 }
 
 void receivedIntegrityCheckClassic(JNIEnv *env, jclass c, jint instanceNum, jint requestToken, jstring nonce, jstring token) {
-    if (!checkAccountIndex(env, instanceNum)) return;
     const char* nonceStr = env->GetStringUTFChars(nonce, 0);
     const char* tokenStr = env->GetStringUTFChars(token, 0);
     std::string nonceString = nonceStr;
@@ -194,7 +163,6 @@ void receivedIntegrityCheckClassic(JNIEnv *env, jclass c, jint instanceNum, jint
 }
 
 void receivedCaptchaResult(JNIEnv *env, jclass c, jint instanceNum, jint requestToken, jint generation, jstring token) {
-    if (!checkAccountIndex(env, instanceNum)) return;
     // Always resume the request: a missing token is sent as a failure marker,
     // otherwise the request would stay in awaitingCaptchaCheck forever.
     std::string tokenString = "RECAPTCHA_FAILED_TOKEN_NULL";
@@ -222,29 +190,25 @@ jboolean isGoodPrime(JNIEnv *env, jclass c, jbyteArray prime, jint g) {
         DEBUG_E("isGoodPrime: failed to convert byte array into BIGNUM");
         return false;
     }
-    bool result = Handshake::isGoodPrime(bn, g);
+    bool result = isGoodDhPrime(bn, g);
     BN_free(bn);
     env->ReleaseByteArrayElements(prime, bytes, 0);
     return result;
 }
 
 void cleanUp(JNIEnv *env, jclass c, jint instanceNum, jboolean resetKeys) {
-    if (!checkAccountIndex(env, instanceNum)) return;
     return ConnectionsManager::getInstance(instanceNum).cleanUp(resetKeys, -1);
 }
 
 void cancelRequestsForGuid(JNIEnv *env, jclass c, jint instanceNum, jint guid) {
-    if (!checkAccountIndex(env, instanceNum)) return;
     return ConnectionsManager::getInstance(instanceNum).cancelRequestsForGuid(guid);
 }
 
 void bindRequestToGuid(JNIEnv *env, jclass c, jint instanceNum, jint requestToken, jint guid) {
-    if (!checkAccountIndex(env, instanceNum)) return;
     return ConnectionsManager::getInstance(instanceNum).bindRequestToGuid(requestToken, guid);
 }
 
 void applyDatacenterAddress(JNIEnv *env, jclass c, jint instanceNum, jint datacenterId, jstring ipAddress, jint port) {
-    if (!checkAccountIndex(env, instanceNum)) return;
     const char *valueStr = env->GetStringUTFChars(ipAddress, 0);
 
     ConnectionsManager::getInstance(instanceNum).applyDatacenterAddress((uint32_t) datacenterId, std::string(valueStr), (uint32_t) port);
@@ -254,13 +218,7 @@ void applyDatacenterAddress(JNIEnv *env, jclass c, jint instanceNum, jint datace
     }
 }
 
-void moveToDatacenter(JNIEnv *env, jclass c, jint instanceNum, jint datacenterId) {
-    if (!checkAccountIndex(env, instanceNum)) return;
-    ConnectionsManager::getInstance(instanceNum).moveToDatacenter((uint32_t) datacenterId);
-}
-
 void setProxySettings(JNIEnv *env, jclass c, jint instanceNum, jstring address, jint port, jstring username, jstring password, jstring secret) {
-    if (!checkAccountIndex(env, instanceNum)) return;
     const char *addressStr = env->GetStringUTFChars(address, 0);
     const char *usernameStr = env->GetStringUTFChars(username, 0);
     const char *passwordStr = env->GetStringUTFChars(password, 0);
@@ -283,67 +241,58 @@ void setProxySettings(JNIEnv *env, jclass c, jint instanceNum, jstring address, 
 }
 
 jint getConnectionState(JNIEnv *env, jclass c, jint instanceNum) {
-    if (!checkAccountIndex(env, instanceNum)) return 0;
     return ConnectionsManager::getInstance(instanceNum).getConnectionState();
 }
 
 void setUserId(JNIEnv *env, jclass c, jint instanceNum, int64_t id) {
-    if (!checkAccountIndex(env, instanceNum)) return;
     ConnectionsManager::getInstance(instanceNum).setUserId(id);
 }
 
 void setUserPremium(JNIEnv *env, jclass c, jint instanceNum, bool premium) {
-    if (!checkAccountIndex(env, instanceNum)) return;
     ConnectionsManager::getInstance(instanceNum).setUserPremium(premium);
 }
 
 void setDownloadSpeedBoost(JNIEnv *env, jclass c, jint instanceNum, jint boost) {
-    if (!checkAccountIndex(env, instanceNum)) return;
     ConnectionsManager::getInstance(instanceNum).setDownloadSpeedBoost(boost);
 }
 
+void setSimBindFrozen(JNIEnv *env, jclass c, jint instanceNum, jboolean frozen) {
+    ConnectionsManager::getInstance(instanceNum).setSimBindFrozen(frozen);
+}
+
 void switchBackend(JNIEnv *env, jclass c, jint instanceNum, jboolean restart) {
-    if (!checkAccountIndex(env, instanceNum)) return;
     ConnectionsManager::getInstance(instanceNum).switchBackend(restart);
 }
 
 void pauseNetwork(JNIEnv *env, jclass c, jint instanceNum) {
-    if (!checkAccountIndex(env, instanceNum)) return;
     ConnectionsManager::getInstance(instanceNum).pauseNetwork();
 }
 
 void resumeNetwork(JNIEnv *env, jclass c, jint instanceNum, jboolean partial) {
-    if (!checkAccountIndex(env, instanceNum)) return;
     ConnectionsManager::getInstance(instanceNum).resumeNetwork(partial);
 }
 
 void updateDcSettings(JNIEnv *env, jclass c, jint instanceNum) {
-    if (!checkAccountIndex(env, instanceNum)) return;
     ConnectionsManager::getInstance(instanceNum).updateDcSettings(0, false, false);
 }
 
 void moveDatacenter(JNIEnv *env, jclass c, jint instanceNum, jint datacenterId) {
-    if (!checkAccountIndex(env, instanceNum)) return;
     ConnectionsManager::getInstance(instanceNum).moveToDatacenter(datacenterId);
 }
 
 void setIpStrategy(JNIEnv *env, jclass c, jint instanceNum, jbyte value) {
-    if (!checkAccountIndex(env, instanceNum)) return;
     ConnectionsManager::getInstance(instanceNum).setIpStrategy((uint8_t) value);
 }
 
 void setNetworkAvailable(JNIEnv *env, jclass c, jint instanceNum, jboolean value, jint networkType, jboolean slow) {
-    if (!checkAccountIndex(env, instanceNum)) return;
     ConnectionsManager::getInstance(instanceNum).setNetworkAvailable(value, networkType, slow);
 }
 
 void setPushConnectionEnabled(JNIEnv *env, jclass c, jint instanceNum, jboolean value) {
-    if (!checkAccountIndex(env, instanceNum)) return;
     ConnectionsManager::getInstance(instanceNum).setPushConnectionEnabled(value);
 }
 
 void applyDnsConfig(JNIEnv *env, jclass c, jint instanceNum, jlong address, jstring phone, jint date) {
-    if (!checkAccountIndex(env, instanceNum)) return;
     const char *phoneStr = env->GetStringUTFChars(phone, 0);
 
     ConnectionsManager::getInstance(instanceNum).applyDnsConfig((NativeByteBuffer *) (intptr_t) address, phoneStr, date);
@@ -353,7 +302,6 @@ void applyDnsConfig(JNIEnv *env, jclass c, jint instanceNum, jlong address, jstr
 }
 
 jlong checkProxy(JNIEnv *env, jclass c, jint instanceNum, jstring address, jint port, jstring username, jstring password, jstring secret, jobject requestTimeFunc) {
-    if (!checkAccountIndex(env, instanceNum)) return 0;
     const char *addressStr = env->GetStringUTFChars(address, 0);
     const char *usernameStr = env->GetStringUTFChars(username, 0);
     const char *passwordStr = env->GetStringUTFChars(password, 0);
@@ -434,16 +382,6 @@ class Delegate : public ConnectiosManagerDelegate {
         jniEnv[instanceNum]->CallStaticVoidMethod(jclass_ConnectionsManager, jclass_ConnectionsManager_onRequestNewServerIpAndPort, second, instanceNum);
     }
 
-    void onProxyError(int32_t instanceNum) {
-        jniEnv[instanceNum]->CallStaticVoidMethod(jclass_ConnectionsManager, jclass_ConnectionsManager_onProxyError, instanceNum);
-    }
-
-    void getHostByName(std::string domain, int32_t instanceNum, ConnectionSocket *socket) {
-        jstring domainName = jniEnv[instanceNum]->NewStringUTF(domain.c_str());
-        jniEnv[instanceNum]->CallStaticVoidMethod(jclass_ConnectionsManager, jclass_ConnectionsManager_getHostByName, domainName, (jlong) (intptr_t) socket);
-        jniEnv[instanceNum]->DeleteLocalRef(domainName);
-    }
-
     int32_t getInitFlags(int32_t instanceNum) {
         return (int32_t) jniEnv[instanceNum]->CallStaticIntMethod(jclass_ConnectionsManager, jclass_ConnectionsManager_getInitFlags);
     }
@@ -468,35 +406,15 @@ class Delegate : public ConnectiosManagerDelegate {
         jniEnv[instanceNum]->DeleteLocalRef(keyIdStr);
     }
 
+    void onRequestServerError(int32_t instanceNum, int32_t requestToken, int32_t code, std::string text, int64_t messageId) {
+        jstring textStr = jniEnv[instanceNum]->NewStringUTF(text.c_str());
+        jniEnv[instanceNum]->CallStaticVoidMethod(jclass_ConnectionsManager, jclass_ConnectionsManager_onRequestServerError, instanceNum, requestToken, code, textStr, (jlong) messageId);
+        jniEnv[instanceNum]->DeleteLocalRef(textStr);
+    }
+
 };
 
-void onHostNameResolved(JNIEnv *env, jclass c, jstring host, jlong address, jstring ip, jboolean ipv6) {
-    const char *ipStr = env->GetStringUTFChars(ip, 0);
-    const char *hostStr = env->GetStringUTFChars(host, 0);
-    std::string i = std::string(ipStr);
-    std::string h = std::string(hostStr);
-    if (ipStr != 0) {
-        env->ReleaseStringUTFChars(ip, ipStr);
-    }
-    if (hostStr != 0) {
-        env->ReleaseStringUTFChars(host, hostStr);
-    }
-    ConnectionSocket *socket = (ConnectionSocket *) (intptr_t) address;
-    socket->onHostNameResolved(h, i, ipv6);
-}
-
-void discardConnection(JNIEnv *env, jclass c,  jint instanceNum, jint datacenerId, jint connectionType) {
-    if (!checkAccountIndex(env, instanceNum)) return;
-    ConnectionsManager::getInstance(instanceNum).reconnect(datacenerId, connectionType);
-}
-
-void setAppId(JNIEnv *env, jclass c, jint instanceNum, jint appId) {
-    if (!checkAccountIndex(env, instanceNum)) return;
-    ConnectionsManager::getInstance(instanceNum).setAppId(appId);
-}
-
 void setLangCode(JNIEnv *env, jclass c, jint instanceNum, jstring langCode) {
-    if (!checkAccountIndex(env, instanceNum)) return;
     const char *langCodeStr = env->GetStringUTFChars(langCode, 0);
 
     ConnectionsManager::getInstance(instanceNum).setLangCode(std::string(langCodeStr));
@@ -507,7 +425,6 @@ void setLangCode(JNIEnv *env, jclass c, jint instanceNum, jstring langCode) {
 }
 
 void setRegId(JNIEnv *env, jclass c, jint instanceNum, jstring regId) {
-    if (!checkAccountIndex(env, instanceNum)) return;
     const char *regIdStr = env->GetStringUTFChars(regId, 0);
 
     ConnectionsManager::getInstance(instanceNum).setRegId(std::string(regIdStr));
@@ -518,7 +435,6 @@ void setRegId(JNIEnv *env, jclass c, jint instanceNum, jstring regId) {
 }
 
 void setSystemLangCode(JNIEnv *env, jclass c, jint instanceNum, jstring langCode) {
-    if (!checkAccountIndex(env, instanceNum)) return;
     const char *langCodeStr = env->GetStringUTFChars(langCode, 0);
 
     ConnectionsManager::getInstance(instanceNum).setSystemLangCode(std::string(langCodeStr));
@@ -528,26 +444,7 @@ void setSystemLangCode(JNIEnv *env, jclass c, jint instanceNum, jstring langCode
     }
 }
 
-void setDeviceInfo(JNIEnv *env, jclass c, jint instanceNum, jstring deviceModel, jstring systemVersion) {
-    if (!checkAccountIndex(env, instanceNum)) return;
-    const char *deviceModelStr = deviceModel != nullptr ? env->GetStringUTFChars(deviceModel, 0) : nullptr;
-    const char *systemVersionStr = systemVersion != nullptr ? env->GetStringUTFChars(systemVersion, 0) : nullptr;
-
-    ConnectionsManager::getInstance(instanceNum).setDeviceInfo(
-        deviceModelStr != nullptr ? std::string(deviceModelStr) : std::string(),
-        systemVersionStr != nullptr ? std::string(systemVersionStr) : std::string()
-    );
-
-    if (deviceModelStr != nullptr) {
-        env->ReleaseStringUTFChars(deviceModel, deviceModelStr);
-    }
-    if (systemVersionStr != nullptr) {
-        env->ReleaseStringUTFChars(systemVersion, systemVersionStr);
-    }
-}
-
 void init(JNIEnv *env, jclass c, jint instanceNum, jint version, jint layer, jint apiId, jstring deviceModel, jstring systemVersion, jstring appVersion, jstring langCode, jstring systemLangCode, jstring configPath, jstring logPath, jstring regId, jstring cFingerprint, jstring installerId, jstring packageId, jint timezoneOffset, jlong userId, jboolean userPremium, jboolean enablePushConnection, jboolean hasNetwork, jint networkType, jint performanceClass) {
-    if (!checkAccountIndex(env, instanceNum)) return;
     const char *deviceModelStr = env->GetStringUTFChars(deviceModel, 0);
     const char *systemVersionStr = env->GetStringUTFChars(systemVersion, 0);
     const char *appVersionStr = env->GetStringUTFChars(appVersion, 0);
@@ -560,28 +457,7 @@ void init(JNIEnv *env, jclass c, jint instanceNum, jint version, jint layer, jin
     const char *installerIdStr = env->GetStringUTFChars(installerId, 0);
     const char *packageIdStr = env->GetStringUTFChars(packageId, 0);
 
-    static std::array<std::mutex, MAX_ACCOUNT_COUNT> initMutexes;
-    static std::array<bool, MAX_ACCOUNT_COUNT> initialized{};
-    {
-        // Separate from factory publication: loadConfig re-enters getInstance.
-        std::lock_guard<std::mutex> lock(initMutexes[instanceNum]);
-        if (!initialized[instanceNum]) {
-            // The delegate is stateless and is installed before the network thread
-            // starts. Registering the VM must not construct unused account slots.
-            static Delegate delegate;
-            auto &manager = ConnectionsManager::getInstance(instanceNum);
-            manager.setDelegate(&delegate);
-            manager.init((uint32_t) version, layer, apiId, std::string(deviceModelStr), std::string(systemVersionStr), std::string(appVersionStr), std::string(langCodeStr), std::string(systemLangCodeStr), std::string(configPathStr), std::string(logPathStr), std::string(regIdStr), std::string(cFingerprintStr), std::string(installerIdStr), std::string(packageIdStr), timezoneOffset, userId, userPremium, true, enablePushConnection, hasNetwork, networkType, performanceClass);
-            initialized[instanceNum] = true;
-            if (!initialized[instanceNum]) {
-                jclass exception = env->FindClass("java/lang/IllegalStateException");
-                if (exception != nullptr) {
-                    env->ThrowNew(exception, "Unable to start account network thread");
-                    env->DeleteLocalRef(exception);
-                }
-            }
-        }
-    }
+    ConnectionsManager::getInstance(instanceNum).init((uint32_t) version, layer, apiId, std::string(deviceModelStr), std::string(systemVersionStr), std::string(appVersionStr), std::string(langCodeStr), std::string(systemLangCodeStr), std::string(configPathStr), std::string(logPathStr), std::string(regIdStr), std::string(cFingerprintStr), std::string(installerIdStr), std::string(packageIdStr), timezoneOffset, userId, userPremium, true, enablePushConnection, hasNetwork, networkType, performanceClass);
 
     if (deviceModelStr != 0) {
         env->ReleaseStringUTFChars(deviceModel, deviceModelStr);
@@ -618,17 +494,15 @@ void init(JNIEnv *env, jclass c, jint instanceNum, jint version, jint layer, jin
     }
 }
 
-void setRustEngine(JNIEnv *env, jclass c, jint instanceNum, jboolean value) {
-    ConnectionsManager::getInstance(instanceNum).setRustEngineRequested(value);
-}
-
 void setJava(JNIEnv *env, jclass c, jboolean useJavaByteBuffers) {
     ConnectionsManager::useJavaVM(java, useJavaByteBuffers);
+    for (int a = 0; a < MAX_ACCOUNT_COUNT; a++) {
+        ConnectionsManager::getInstance(a).setDelegate(new Delegate());
+    }
 }
 
 static const char *ConnectionsManagerClassPathName = "org/telegram/tgnet/ConnectionsManager";
 static JNINativeMethod ConnectionsManagerMethods[] = {
-        {"native_getAccountCapacity", "()I", (void *) getAccountCapacity},
         {"native_getCurrentTimeMillis", "(I)J", (void *) getCurrentTimeMillis},
         {"native_getCurrentTime", "(I)I", (void *) getCurrentTime},
         {"native_getCurrentPingTime", "(I)I", (void *) getCurrentPingTime},
@@ -642,17 +516,15 @@ static JNINativeMethod ConnectionsManagerMethods[] = {
         {"native_cancelRequestsForGuid", "(II)V", (void *) cancelRequestsForGuid},
         {"native_bindRequestToGuid", "(III)V", (void *) bindRequestToGuid},
         {"native_applyDatacenterAddress", "(IILjava/lang/String;I)V", (void *) applyDatacenterAddress},
-        {"native_moveToDatacenter", "(II)V", (void *) moveToDatacenter},
         {"native_setProxySettings", "(ILjava/lang/String;ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V", (void *) setProxySettings},
         {"native_getConnectionState", "(I)I", (void *) getConnectionState},
         {"native_setUserId", "(IJ)V", (void *) setUserId},
         {"native_setDownloadSpeedBoost", "(II)V", (void *) setDownloadSpeedBoost},
+        {"native_setSimBindFrozen", "(IZ)V", (void *) setSimBindFrozen},
         {"native_init", "(IIIILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IJZZZII)V", (void *) init},
-        {"native_setAppId", "(II)V", (void *) setAppId},
         {"native_setLangCode", "(ILjava/lang/String;)V", (void *) setLangCode},
         {"native_setRegId", "(ILjava/lang/String;)V", (void *) setRegId},
         {"native_setSystemLangCode", "(ILjava/lang/String;)V", (void *) setSystemLangCode},
-        {"native_setDeviceInfo", "(ILjava/lang/String;Ljava/lang/String;)V", (void *) setDeviceInfo},
         {"native_switchBackend", "(IZ)V", (void *) switchBackend},
         {"native_pauseNetwork", "(I)V", (void *) pauseNetwork},
         {"native_resumeNetwork", "(IZ)V", (void *) resumeNetwork},
@@ -662,28 +534,13 @@ static JNINativeMethod ConnectionsManagerMethods[] = {
         {"native_setNetworkAvailable", "(IZIZ)V", (void *) setNetworkAvailable},
         {"native_setPushConnectionEnabled", "(IZ)V", (void *) setPushConnectionEnabled},
         {"native_setJava", "(Z)V", (void *) setJava},
-        {"native_setRustEngine", "(IZ)V", (void *) setRustEngine},
         {"native_applyDnsConfig", "(IJLjava/lang/String;I)V", (void *) applyDnsConfig},
         {"native_checkProxy", "(ILjava/lang/String;ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Lorg/telegram/tgnet/RequestTimeDelegate;)J", (void *) checkProxy},
-        {"native_onHostNameResolved", "(Ljava/lang/String;JLjava/lang/String;Z)V", (void *) onHostNameResolved},
-        {"native_discardConnection", "(III)V", (void *) discardConnection},
         {"native_failNotRunningRequest", "(II)V", (void *) failNotRunningRequest},
         {"native_receivedIntegrityCheckClassic", "(IILjava/lang/String;Ljava/lang/String;)V", (void *) receivedIntegrityCheckClassic},
         {"native_receivedCaptchaResult", "(IIILjava/lang/String;)V", (void *) receivedCaptchaResult},
         {"native_isGoodPrime", "([BI)Z", (void *) isGoodPrime},
 };
-
-
-extern "C"
-JNIEXPORT jboolean JNICALL
-Java_org_telegram_tgnet_ConnectionsManager_native_1test_1AuthAuthorization(JNIEnv *env, jclass clazz, jlong address) {
-    auto *buffer = (NativeByteBuffer *) (intptr_t) address;
-    bool error = false;
-
-    int constructorId = buffer->readInt32(&error);
-    auth_Authorization::TLdeserialize(buffer, constructorId, 0, error);
-    return !error;
-}
 
 inline int registerNativeMethods(JNIEnv *env, const char *className, JNINativeMethod *methods, int methodsCount) {
     jclass clazz;
@@ -779,14 +636,6 @@ extern "C" int registerNativeTgNetFunctions(JavaVM *vm, JNIEnv *env) {
     if (jclass_ConnectionsManager_onRequestNewServerIpAndPort == 0) {
         return JNI_FALSE;
     }
-    jclass_ConnectionsManager_onProxyError = env->GetStaticMethodID(jclass_ConnectionsManager, "onProxyError", "(I)V");
-    if (jclass_ConnectionsManager_onProxyError == 0) {
-        return JNI_FALSE;
-    }
-    jclass_ConnectionsManager_getHostByName = env->GetStaticMethodID(jclass_ConnectionsManager, "getHostByName", "(Ljava/lang/String;J)V");
-    if (jclass_ConnectionsManager_getHostByName == 0) {
-        return JNI_FALSE;
-    }
     jclass_ConnectionsManager_getInitFlags = env->GetStaticMethodID(jclass_ConnectionsManager, "getInitFlags", "()I");
     if (jclass_ConnectionsManager_getInitFlags == 0) {
         return JNI_FALSE;
@@ -801,6 +650,10 @@ extern "C" int registerNativeTgNetFunctions(JavaVM *vm, JNIEnv *env) {
     }
     jclass_ConnectionsManager_onCaptchaCheck = env->GetStaticMethodID(jclass_ConnectionsManager, "onCaptchaCheck", "(IIILjava/lang/String;Ljava/lang/String;)V");
     if (jclass_ConnectionsManager_onCaptchaCheck == 0) {
+        return JNI_FALSE;
+    }
+    jclass_ConnectionsManager_onRequestServerError = env->GetStaticMethodID(jclass_ConnectionsManager, "onRequestServerError", "(IIILjava/lang/String;J)V");
+    if (jclass_ConnectionsManager_onRequestServerError == 0) {
         return JNI_FALSE;
     }
 
