@@ -1993,7 +1993,7 @@ object MaterialGlassMediaControlsHost {
         ringColor: Color,
         trackColor: Color,
     ) {
-        val phase = if (playing && wavy) {
+        val phaseState = if (playing && wavy) {
             val transition = rememberInfiniteTransition(label = "miniRingWave")
             transition.animateFloat(
                 initialValue = 0f,
@@ -2003,9 +2003,9 @@ object MaterialGlassMediaControlsHost {
                     repeatMode = RepeatMode.Restart,
                 ),
                 label = "miniRingPhase",
-            ).value
+            )
         } else {
-            0f
+            null
         }
         val wavePath = remember { Path() }
         val strokePx = with(LocalDensity.current) { 2.4.dp.toPx() }
@@ -2032,6 +2032,7 @@ object MaterialGlassMediaControlsHost {
                     0f
                 }
                 if (effectiveAmp > 0.05f) {
+                    val phase = phaseState?.value ?: 0f
                     wavePath.rewind()
                     val waves = 10
                     val taperDeg = if (sweep < 358f) minOf(12f, sweep * 0.25f) else 0f

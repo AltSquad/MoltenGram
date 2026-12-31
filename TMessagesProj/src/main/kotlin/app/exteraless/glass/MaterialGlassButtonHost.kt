@@ -270,7 +270,7 @@ object MaterialGlassButtonHost {
                 || !host.isAttachedToWindow
                 || !compose.isAttachedToWindow
                 || compose.windowToken == null
-                || !compose.rootView.isAttachedToWindow
+                || compose.rootView?.isAttachedToWindow != true
                 || !ensureComposeOwners(compose)
             ) {
                 if (!host.isLayoutRequested) {

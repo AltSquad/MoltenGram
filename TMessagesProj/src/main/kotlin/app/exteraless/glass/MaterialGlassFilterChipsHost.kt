@@ -482,9 +482,20 @@ object MaterialGlassFilterChipsHost {
             }
             return false
         }
+        if (!host.isAttachedToWindow || host.windowToken == null) {
+            if (existing != null) {
+                hideWrapper(host, existing)
+            }
+            return false
+        }
         val ownersReady = ensureComposeOwners(host)
+        if (!ownersReady) {
+            if (existing != null) {
+                hideWrapper(host, existing)
+            }
+            return false
+        }
         val wrapper = existing ?: run {
-            if (!ownersReady) return false
             try {
                 createHost(host)
             } catch (t: Throwable) {
@@ -540,6 +551,9 @@ object MaterialGlassFilterChipsHost {
             changed = true
         }
         val compose = (wrapper as? ViewGroup)?.getChildAt(0)
+        if (changed) {
+            state.backdropTick.intValue = if (state.backdropTick.intValue == Int.MAX_VALUE) 0 else state.backdropTick.intValue + 1
+        }
         if (compose != null) {
             if (changed) {
                 GlassBackdropCapture.invalidate(compose)
@@ -554,7 +568,7 @@ object MaterialGlassFilterChipsHost {
         if (wrapper.visibility != View.VISIBLE || !wrapper.isAttachedToWindow || !wrapper.isShown) return
         val state = stateOf(wrapper) ?: return
         val now = SystemClock.uptimeMillis()
-        if (now - state.lastTickMs < 16L) return
+        if (now >= state.lastTickMs && now - state.lastTickMs < 16L) return
         state.lastTickMs = now
         val root = state.backdropRoot.value
         val scrolled = root != null &&
@@ -595,7 +609,7 @@ object MaterialGlassFilterChipsHost {
                 || !wrapper.isAttachedToWindow
                 || !compose.isAttachedToWindow
                 || compose.windowToken == null
-                || !compose.rootView.isAttachedToWindow
+                || compose.rootView?.isAttachedToWindow != true
                 || (!ensureComposeOwners(compose) && compose.findViewTreeLifecycleOwner() == null)
             ) {
                 if (!wrapper.isLayoutRequested) {

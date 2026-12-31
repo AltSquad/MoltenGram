@@ -206,7 +206,7 @@ object MaterialGlassSliderHost {
                 || !wrapper.isAttachedToWindow
                 || !compose.isAttachedToWindow
                 || compose.windowToken == null
-                || !compose.rootView.isAttachedToWindow
+                || compose.rootView?.isAttachedToWindow != true
                 || !ensureComposeOwners(compose)
             ) {
                 if (!wrapper.isLayoutRequested) {

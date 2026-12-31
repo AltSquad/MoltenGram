@@ -163,6 +163,7 @@ object MaterialGlassSearchHost {
             changed = true
         }
         if (changed) {
+            state.backdropTick.intValue = if (state.backdropTick.intValue == Int.MAX_VALUE) 0 else state.backdropTick.intValue + 1
             val compose = (target as? ViewGroup)?.getChildAt(0)
             if (compose != null) {
                 GlassBackdropCapture.invalidate(compose)
@@ -192,7 +193,7 @@ object MaterialGlassSearchHost {
         if (host.visibility != View.VISIBLE || !host.isAttachedToWindow || host.alpha <= 0.001f) return
         val state = stateOf(host) ?: return
         val now = SystemClock.uptimeMillis()
-        if (now - state.lastTickMs < 16L) return
+        if (now >= state.lastTickMs && now - state.lastTickMs < 16L) return
         state.lastTickMs = now
         state.backdropTick.intValue = if (state.backdropTick.intValue == Int.MAX_VALUE) 0 else state.backdropTick.intValue + 1
         val compose = (host as? ViewGroup)?.getChildAt(0)

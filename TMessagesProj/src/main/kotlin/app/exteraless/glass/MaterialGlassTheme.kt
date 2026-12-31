@@ -9,6 +9,8 @@ import android.os.Build
 import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
+import android.view.SurfaceView
+import android.view.TextureView
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
@@ -389,6 +391,10 @@ object GlassBackdropCapture {
     }
 }
 
+private val backdropTransformScratch = object : ThreadLocal<FloatArray>() {
+    override fun initialValue(): FloatArray = FloatArray(4)
+}
+
 private val windowBoundContentScanScratch = object : ThreadLocal<IntArray>() {
     override fun initialValue(): IntArray = IntArray(1)
 }
@@ -401,7 +407,7 @@ private fun scanWindowBoundContent(
     visited: IntArray,
 ): Boolean {
     if (visited[0]++ >= maxNodes || view.visibility != View.VISIBLE) return false
-    if (view is WebView) return true
+    if (view is WebView || view is SurfaceView || view is TextureView) return true
     if (depth >= maxDepth || view !is ViewGroup) return false
     val childCount = view.childCount
     for (i in 0 until childCount) {
@@ -630,7 +636,7 @@ fun captureBackdropRegionBitmap(
         || root.windowVisibility != View.VISIBLE
         || hostView.windowVisibility != View.VISIBLE
         || hostView.rootView == null
-        || !hostView.rootView.isAttachedToWindow
+        || hostView.rootView?.isAttachedToWindow != true
         || root.width <= 0
         || root.height <= 0
         || regionWidthPx <= 0
@@ -676,7 +682,7 @@ fun captureBackdropRegionBitmap(
     var saveCount = 0
     var saved = false
     return try {
-        val transform = FloatArray(4)
+        val transform = backdropTransformScratch.get() ?: FloatArray(4)
         computeBackdropTransform(
             hostView = hostView,
             root = root,

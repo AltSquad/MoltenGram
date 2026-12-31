@@ -178,7 +178,7 @@ object MaterialGlassSegmentedHost {
         if (wrapper.visibility != View.VISIBLE || !wrapper.isAttachedToWindow) return
         val state = stateOf(wrapper) ?: return
         val now = SystemClock.uptimeMillis()
-        if (now - state.lastTickMs < 16L) return
+        if (now >= state.lastTickMs && now - state.lastTickMs < 16L) return
         state.lastTickMs = now
         state.backdropTick.intValue = if (state.backdropTick.intValue == Int.MAX_VALUE) 0 else state.backdropTick.intValue + 1
         val compose = (wrapper as? ViewGroup)?.getChildAt(0)
@@ -347,7 +347,7 @@ object MaterialGlassSegmentedHost {
                 || !wrapper.isAttachedToWindow
                 || !compose.isAttachedToWindow
                 || compose.windowToken == null
-                || !compose.rootView.isAttachedToWindow
+                || compose.rootView?.isAttachedToWindow != true
                 || !ensureComposeOwners(compose)
             ) {
                 if (!wrapper.isLayoutRequested) {

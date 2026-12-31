@@ -298,7 +298,7 @@ object MaterialGlassTabsHost {
         }
 
         fun invalidateBackdrop() {
-            if (renderState.disposed) return
+            if (renderState.disposed || !view.isAttachedToWindow) return
             val ready = isBackdropReady(backdropRoot)
             if (backdropReadyState.value != ready) {
                 backdropReadyState.value = ready
@@ -310,7 +310,7 @@ object MaterialGlassTabsHost {
         }
 
         fun invalidateBackdropSoft() {
-            if (renderState.disposed) return
+            if (renderState.disposed || !view.isAttachedToWindow) return
             val ready = isBackdropReady(backdropRoot)
             var needsInvalidate = false
             if (backdropReadyState.value != ready) {

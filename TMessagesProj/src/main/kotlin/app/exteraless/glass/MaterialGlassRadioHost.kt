@@ -72,7 +72,7 @@ object MaterialGlassRadioHost {
         if (!compose.isAttachedToWindow || compose.windowToken == null) {
             return false
         }
-        if (!compose.rootView.isAttachedToWindow) {
+        if (compose.rootView?.isAttachedToWindow != true) {
             return false
         }
         if (compose.width <= 0 || compose.height <= 0) {
@@ -379,7 +379,7 @@ object MaterialGlassRadioHost {
             || !host.isAttachedToWindow
             || !compose.isAttachedToWindow
             || compose.windowToken == null
-            || !compose.rootView.isAttachedToWindow
+            || compose.rootView?.isAttachedToWindow != true
             || (!ensureComposeOwners(compose) && compose.findViewTreeLifecycleOwner() == null)
         ) {
             if (!host.isLayoutRequested) {
