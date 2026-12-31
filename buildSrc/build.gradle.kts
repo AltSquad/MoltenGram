@@ -12,6 +12,14 @@ gradlePlugin {
             id = "org.telegram.scheme-tests"
             implementationClass = "org.telegram.schemetests.SchemeTestsPlugin"
         }
+        register("tlgen") {
+            id = "org.telegram.tlgen"
+            implementationClass = "org.telegram.tlgen.TlgenPlugin"
+        }
+        register("tlMethods") {
+            id = "org.telegram.tl-methods"
+            implementationClass = "org.telegram.tlgen.TlMethodsPlugin"
+        }
     }
 }
 
