@@ -482,8 +482,10 @@ object MonetUtils {
     }
 
     private class OverlayChangeReceiver : BroadcastReceiver() {
+        @Volatile
         private var isRegistered = false
 
+        @Synchronized
         fun register(context: Context) {
             if (isRegistered) return
             val packageFilter = IntentFilter(ACTION_OVERLAY_CHANGED)
@@ -493,6 +495,7 @@ object MonetUtils {
             isRegistered = true
         }
 
+        @Synchronized
         fun unregister(context: Context) {
             if (!isRegistered) return
             context.unregisterReceiver(this)

@@ -104,6 +104,11 @@
     <string name="OEAppearanceCustomBubbleBgSet">Installed</string>
     <string name="OEAppearanceGlassMessageMenuInfo">The message menu and the reactions bar become frosted glass.</string>
     <string name="OEAppearanceGlassMessageMenuBlurOff">Glass menus need blur, which is currently off.</string>
+    <string name="OEAppearanceGlassMessageMenuBlur">Message Menu Blur</string>
+    <string name="OEAppearanceGlassMessageMenuActionRow">Action Row Placement</string>
+    <string name="OEAppearanceGlassMessageMenuActionRowBottom">Bottom</string>
+    <string name="OEAppearanceGlassMessageMenuActionRowTop">Top</string>
+    <string name="OEAppearanceGlassMessageMenuActionRowHidden">Hidden</string>
     <string name="OEAppearanceChat3dScroll">3D Scroll</string>
     <string name="OEAppearanceChat3dScrollInfo">Cylindrical roller 3D tilt effect across all scrollable lists and chats</string>
     <string name="OEAppearanceChat3dScrollAngle">3D Tilt Angle</string>

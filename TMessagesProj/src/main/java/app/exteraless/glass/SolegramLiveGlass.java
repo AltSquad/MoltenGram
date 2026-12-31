@@ -792,6 +792,10 @@ public final class SolegramLiveGlass implements GlassSource, org.telegram.ui.Com
     }
 
     @Override
+    private long lastOrderCheckFrame = -1;
+    private final android.graphics.Rect tmpGlassBounds = new android.graphics.Rect();
+    private final android.graphics.Rect tmpHostBounds = new android.graphics.Rect();
+
     public boolean onPreDraw() {
         if (!active) {
             return true;
@@ -800,7 +804,9 @@ public final class SolegramLiveGlass implements GlassSource, org.telegram.ui.Com
             resolve();
         }
         updateOffset();
-        if (live && partHost == null && Build.VERSION.SDK_INT >= 33) {
+        final long frame = AnimationUtils.currentAnimationTimeMillis();
+        if (live && partHost == null && Build.VERSION.SDK_INT >= 33 && lastOrderCheckFrame != frame) {
+            lastOrderCheckFrame = frame;
             // If window Z-order changed without attaching/detaching a Host, re-resolve so we never sample a window above us.
             try {
                 final View root = owner.getRootView();
@@ -830,11 +836,13 @@ public final class SolegramLiveGlass implements GlassSource, org.telegram.ui.Com
             // Keeps every window's damage right. A node is synced (and its changes count as damage) by the first
             // window that draws it in a frame: if this window draws before a screen whose views changed, that
             // screen redraws whole, so it doesn't miss the change.
-            final long frame = AnimationUtils.currentAnimationTimeMillis();
+            final boolean hasGlassBounds = owner.getGlobalVisibleRect(tmpGlassBounds);
             for (int i = 0; i < layers.size(); i++) {
                 final Host host = layers.get(i);
                 if (host != null && host.drawnFrame != frame && host.view.isDirty()) {
-                    host.view.invalidate();
+                    if (!hasGlassBounds || (host.view.getGlobalVisibleRect(tmpHostBounds) && android.graphics.Rect.intersects(tmpGlassBounds, tmpHostBounds))) {
+                        host.view.invalidate();
+                    }
                 }
             }
         }
@@ -916,8 +924,11 @@ public final class SolegramLiveGlass implements GlassSource, org.telegram.ui.Com
             drawFallback(canvas, left, top, right, bottom);
             return;
         }
-        final int scale = recipe == FROSTED ? 6 : 2; // finer downscale on live liquid glass to prevent edge pixelation
-        final float radius = (recipe == FROSTED ? dpf2(40 - 1.66f) : dpf2(6)) * SolegramGlass.blurScale();
+        final float blurScale = SolegramGlass.blurScale();
+        final float radius = (recipe == FROSTED ? dpf2(40 - 1.66f) : dpf2(6f)) * blurScale;
+        final int scale = recipe == FROSTED
+                ? (blurScale < 0.5f ? 4 : 6)
+                : (radius <= dpf2(4f) ? 1 : 2);
         final boolean dark = Theme.isCurrentThemeDark();
         updateEffect(scale, radius, dark);
 

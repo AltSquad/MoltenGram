@@ -172,9 +172,9 @@ object MaterialGlassMediaControlsHost {
     private fun currentPlayerTintAlpha(isBackdropDark: Boolean): Float {
         val t = LiquidGlassConfig.glassClarity.coerceIn(0, 100) / 100f
         return if (isBackdropDark) {
-            (0.24f + t * 0.48f).coerceIn(0.22f, 0.74f)
+            (0.18f + t * 0.42f).coerceIn(0.16f, 0.60f)
         } else {
-            (0.28f + t * 0.46f).coerceIn(0.26f, 0.76f)
+            (0.22f + t * 0.40f).coerceIn(0.20f, 0.62f)
         }
     }
 
@@ -184,7 +184,7 @@ object MaterialGlassMediaControlsHost {
      */
     private fun currentMiniGlassTintAlpha(): Float {
         val t = LiquidGlassConfig.glassClarity.coerceIn(0, 100) / 100f
-        return (0.68f + t * 0.18f).coerceIn(0.68f, 0.86f)
+        return (0.28f + t * 0.34f).coerceIn(0.24f, 0.62f)
     }
 
     /**
@@ -194,26 +194,26 @@ object MaterialGlassMediaControlsHost {
      */
     private fun currentMiniGlassAppearance(height: Dp): GlassAppearance {
         val base = currentGlassAppearance(height)
-        val rim = if (LiquidGlassConfig.materialGlassRim <= 0) 0f else base.rimStrength.coerceAtMost(0.65f)
+        val rim = if (LiquidGlassConfig.materialGlassRim <= 0) 0f else base.rimStrength.coerceAtMost(0.55f)
         return base.copy(
-            blurRadius = maxOf(base.blurRadius, 10.dp).coerceAtMost(14.dp),
-            strength = base.strength.coerceAtMost(24f),
-            aberration = base.aberration.coerceAtMost(4f),
+            blurRadius = base.blurRadius.coerceIn(2.dp, 6.dp),
+            strength = base.strength.coerceIn(18f, 44f),
+            aberration = base.aberration.coerceAtMost(6f),
             rimStrength = rim,
-            rimFloor = if (rim > 0.001f) base.rimFloor.coerceAtMost(0.10f) else 0f,
-            shadeStrength = if (rim > 0.001f) base.shadeStrength.coerceAtMost(0.22f) else 0f,
+            rimFloor = if (rim > 0.001f) base.rimFloor.coerceAtMost(0.08f) else 0f,
+            shadeStrength = if (rim > 0.001f) base.shadeStrength.coerceAtMost(0.14f) else 0f,
         )
     }
 
     private fun currentOpticalGlassAppearance(height: Dp): GlassAppearance {
         val base = currentGlassAppearance(height)
         if (LiquidGlassConfig.materialGlassRim <= 0) {
-            return base
+            return base.copy(rimStrength = 0f, rimFloor = 0f, shadeStrength = 0f)
         }
         return base.copy(
-            rimStrength = maxOf(base.rimStrength, 0.95f),
-            rimFloor = maxOf(base.rimFloor, 0.16f),
-            shadeStrength = maxOf(base.shadeStrength, 0.45f),
+            rimStrength = base.rimStrength.coerceIn(0.32f, 0.62f),
+            rimFloor = base.rimFloor.coerceIn(0.04f, 0.10f),
+            shadeStrength = base.shadeStrength.coerceIn(0.08f, 0.18f),
         )
     }
 
@@ -1755,16 +1755,16 @@ object MaterialGlassMediaControlsHost {
                     }
                     val secondaryAppearance = remember(appearance) {
                         appearance.copy(
-                            rimStrength = appearance.rimStrength * 0.55f,
-                            rimFloor = appearance.rimFloor * 0.5f,
-                            shadeStrength = appearance.shadeStrength * 0.5f,
+                            rimStrength = appearance.rimStrength * 0.35f,
+                            rimFloor = 0f,
+                            shadeStrength = 0f,
                         )
                     }
                     val tintAlpha = remember(version) {
                         currentMiniGlassTintAlpha()
                     }
                     val secondaryTintAlpha = remember(tintAlpha) {
-                        (tintAlpha * 0.42f).coerceIn(0.28f, 0.40f)
+                        (tintAlpha * 0.25f).coerceIn(0.08f, 0.18f)
                     }
                     val pillSurface = remember(version, dark, scheme, palette) {
                         if (palette != null) {
@@ -1805,10 +1805,10 @@ object MaterialGlassMediaControlsHost {
                         (if (showPrevState.value && onPrev != null) 1 else 0) +
                         (if (showNextState.value) 1 else 0) +
                         (if (showCloseState.value) 1 else 0)
-                    val slotDp = if (compactState.value) 38.dp else 44.dp
+                    val slotDp = if (compactState.value) 40.dp else 46.dp
                     val gapDp = 4.dp
-                    val rowWidth = slotDp * count + gapDp * (count - 1) + 12.dp
-                    val rowHeight = if (compactState.value) 46.dp else 52.dp
+                    val rowWidth = slotDp * count + gapDp * (count - 1) + 14.dp
+                    val rowHeight = if (compactState.value) 50.dp else 56.dp
                     val boxModifier = Modifier
                         .width(rowWidth)
                         .height(rowHeight)
@@ -1897,7 +1897,7 @@ object MaterialGlassMediaControlsHost {
         onNext: TransportAction,
         onClose: TransportAction,
     ) {
-        val ringBoxSize = btnSize.height + 6.dp
+        val ringBoxSize = btnSize.height + 10.dp
         val iconSize = if (btnSize == GlassButtonSize.ExtraSmall) 18.dp else 21.dp
         Row(
             modifier = modifier,
@@ -1939,7 +1939,7 @@ object MaterialGlassMediaControlsHost {
                     size = btnSize,
                     containerColor = primaryContainer,
                     contentColor = primaryContent,
-                    tintAlpha = tintAlpha,
+                    tintAlpha = (tintAlpha + 0.18f).coerceIn(0.42f, 0.78f),
                     appearance = appearance,
                 ) {
                     Icon(
@@ -2008,12 +2008,14 @@ object MaterialGlassMediaControlsHost {
             null
         }
         val wavePath = remember { Path() }
-        val strokePx = with(LocalDensity.current) { 2.4.dp.toPx() }
+        val density = LocalDensity.current
+        val strokePx = with(density) { 2.4.dp.toPx() }
+        val waveAmpPx = with(density) { 1.0.dp.toPx() }
         val stroke = remember(strokePx) {
             Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
         }
         Canvas(modifier = modifier) {
-            val inset = strokePx / 2f + 0.5.dp.toPx()
+            val inset = strokePx / 2f + waveAmpPx + 0.5.dp.toPx()
             val radius = (minOf(size.width, size.height) / 2f - inset).coerceAtLeast(1f)
             val cx = size.width / 2f
             val cy = size.height / 2f
@@ -2027,7 +2029,7 @@ object MaterialGlassMediaControlsHost {
             )
             if (sweep > 1.5f) {
                 val effectiveAmp = if (playing && wavy && sweep > 12f) {
-                    1.0.dp.toPx() * ((sweep - 12f) / 28f).coerceAtMost(1f)
+                    waveAmpPx * ((sweep - 12f) / 28f).coerceAtMost(1f)
                 } else {
                     0f
                 }

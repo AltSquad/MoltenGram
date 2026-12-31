@@ -268,5 +268,12 @@
     <string name="OpenExteraOtherSystem">Система</string>
     <string name="OpenExteraOtherBackup">Бэкап и облако</string>
     <string name="OEGeneralAllowScreenshots">Разрешить скриншоты везде</string>
+    <string name="OEChatsInlineConverters">Встроенные конвертеры (единицы, время, валюты)</string>
+    <string name="OEConverterTypeUnit">Конвертация единиц</string>
+    <string name="OEConverterTypeTime">Конвертация времени</string>
+    <string name="OEConverterTypeCurrency">Конвертация валюты</string>
+    <string name="OEConverterLocalTime">Местное время</string>
+    <string name="OEConverterOfflineRatesNote">Ориентировочные офлайн-курсы (%1$s)</string>
+    <string name="OEConverterCopied">Скопировано</string>
 </resources>
 

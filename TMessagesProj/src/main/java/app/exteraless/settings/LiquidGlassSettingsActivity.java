@@ -83,6 +83,8 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
     public static final int ID_STYLE_PRESET = 19;
     public static final int ID_MATERIAL_GLASS_DEMO = 20;
     public static final int ID_MATERIAL_GLASS_COMPOSE = 21;
+    public static final int ID_GLASS_MESSAGE_MENU_BLUR = 22;
+    public static final int ID_GLASS_MESSAGE_MENU_ACTION_ROW = 23;
 
     private static final int ID_SLIDER_CLARITY = 110;
     private static final int ID_SLIDER_BLUR = 107;
@@ -530,6 +532,11 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
                     if (SolegramLiveGlass.available() || Build.VERSION.SDK_INT >= 33) {
                         items.add(UItem.asCheck(ID_GLASS_MENUS, getString(R.string.SG_SurfaceMenus))
                                 .setChecked(LiquidGlassConfig.glassMenus));
+                        items.add(UItem.asCheck(ID_GLASS_MESSAGE_MENU_BLUR, getString(R.string.OEAppearanceGlassMessageMenuBlur))
+                                .setChecked(AppearanceConfig.glassMessageMenuBlur()));
+                        items.add(UItem.asButton(ID_GLASS_MESSAGE_MENU_ACTION_ROW,
+                                getString(R.string.OEAppearanceGlassMessageMenuActionRow),
+                                messageMenuActionRowLabel(AppearanceConfig.glassMessageMenuActionRow())));
                         items.add(UItem.asCheck(ID_GLASS_DIALOGS, getString(R.string.SG_SurfaceDialogs))
                                 .setChecked(LiquidGlassConfig.glassDialogs));
                         items.add(UItem.asCheck(ID_GLASS_SHEETS, getString(R.string.SG_SurfaceSheets))
@@ -630,6 +637,14 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
                 LiquidGlassConfig.putBoolean("glassMenus", !LiquidGlassConfig.glassMenus);
                 refreshList();
                 break;
+            case ID_GLASS_MESSAGE_MENU_BLUR:
+                AppearanceConfig.init();
+                AppearanceConfig.glassMessageMenuBlur.toggleConfigBool();
+                refreshList();
+                break;
+            case ID_GLASS_MESSAGE_MENU_ACTION_ROW:
+                showMessageMenuActionRowSelector();
+                break;
             case ID_GLASS_DIALOGS:
                 LiquidGlassConfig.putBoolean("glassDialogs", !LiquidGlassConfig.glassDialogs);
                 refreshList();
@@ -704,6 +719,8 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
             case ID_GLASS_MINI_PLAYER:
             case ID_GLASS_MESSAGES:
             case ID_GLASS_MENUS:
+            case ID_GLASS_MESSAGE_MENU_BLUR:
+            case ID_GLASS_MESSAGE_MENU_ACTION_ROW:
             case ID_GLASS_DIALOGS:
             case ID_GLASS_SHEETS:
                 targetTab = TAB_SURFACES;
@@ -763,6 +780,40 @@ public class LiquidGlassSettingsActivity extends BaseFragment {
                     UiStylePresetHelper.applyPreset(which, LiquidGlassSettingsActivity.this);
                     refreshList();
                 }));
+    }
+
+    private void showMessageMenuActionRowSelector() {
+        if (getParentActivity() == null) {
+            return;
+        }
+        AppearanceConfig.init();
+        final String[] options = {
+                getString(R.string.OEAppearanceGlassMessageMenuActionRowBottom),
+                getString(R.string.OEAppearanceGlassMessageMenuActionRowTop),
+                getString(R.string.OEAppearanceGlassMessageMenuActionRowHidden)
+        };
+        final int current = AppearanceConfig.glassMessageMenuActionRow();
+        showDialog(AlertsCreator.createSingleChoiceDialog(
+                getParentActivity(),
+                options,
+                getString(R.string.OEAppearanceGlassMessageMenuActionRow),
+                current,
+                (d, which) -> {
+                    AppearanceConfig.glassMessageMenuActionRow.setConfigInt(which);
+                    refreshList();
+                }));
+    }
+
+    private static String messageMenuActionRowLabel(int placement) {
+        switch (placement) {
+            case AppearanceConfig.ACTION_ROW_TOP:
+                return getString(R.string.OEAppearanceGlassMessageMenuActionRowTop);
+            case AppearanceConfig.ACTION_ROW_HIDDEN:
+                return getString(R.string.OEAppearanceGlassMessageMenuActionRowHidden);
+            case AppearanceConfig.ACTION_ROW_BOTTOM:
+            default:
+                return getString(R.string.OEAppearanceGlassMessageMenuActionRowBottom);
+        }
     }
 
     public static String glassTintName(int index) {

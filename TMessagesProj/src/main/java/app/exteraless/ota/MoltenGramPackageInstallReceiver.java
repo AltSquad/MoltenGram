@@ -2,8 +2,12 @@ package app.exteraless.ota;
 
 import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.app.ActivityOptions;
 import android.content.Intent;
 import android.content.pm.PackageInstaller;
+import android.os.Build;
+
+import androidx.core.content.IntentCompat;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
@@ -29,18 +33,15 @@ public class MoltenGramPackageInstallReceiver extends BroadcastReceiver {
 
             switch (status) {
                 case PackageInstaller.STATUS_PENDING_USER_ACTION:
-                    Intent confirmIntent = intent.getParcelableExtra(Intent.EXTRA_INTENT);
+                    Intent confirmIntent = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent.class);
                     if (confirmIntent != null) {
                         confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                         try {
-                            if (android.os.Build.VERSION.SDK_INT >= 34) {
-                                try {
-                                    android.app.ActivityOptions opts = android.app.ActivityOptions.makeBasic();
-                                    opts.getClass().getMethod("setPendingIntentBackgroundActivityStartMode", int.class).invoke(opts, 1);
-                                    context.startActivity(confirmIntent, opts.toBundle());
-                                } catch (Throwable optError) {
-                                    context.startActivity(confirmIntent);
-                                }
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                                ActivityOptions opts = ActivityOptions.makeBasic();
+                                opts.setPendingIntentBackgroundActivityStartMode(
+                                        ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
+                                context.startActivity(confirmIntent, opts.toBundle());
                             } else {
                                 context.startActivity(confirmIntent);
                             }

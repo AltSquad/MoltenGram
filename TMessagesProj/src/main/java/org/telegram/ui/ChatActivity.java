@@ -9,6 +9,7 @@
 package org.telegram.ui;
 
 import app.exteraless.chats.DeletedReplyQuote;
+import app.exteraless.chats.InlineConvertersHelper;
 import app.exteraless.chats.LinkedCustomEmoji;
 import app.exteraless.OpenExteraConfig;
 import app.exteraless.feed.FeedChannelAvatarMenu;
@@ -544,6 +545,7 @@ public class ChatActivity extends BaseFragment implements
     private final static int nkbtn_bookmarks_manager = 2040;
     private final static int nkbtn_report = 2041;
     private final static int nkbtn_chat_ai_summary = 2042;
+    private final static int nkbtn_savemessage_noquote = 2043;
     private final static int nkbtn_clearDeleted = 2100;
     private final static int nkbtn_viewDeleted = 2101;
     private final static int nkbtn_removeDeletedQuote = 2102;
@@ -4121,6 +4123,9 @@ public class ChatActivity extends BaseFragment implements
         }
         org.telegram.messenger.FeedReports.closeChat(currentAccount, this);
         if (chatActivityEnterView != null) {
+            if (chatActivityEnterView.getAdjustPanLayoutHelper() != null) {
+                chatActivityEnterView.getAdjustPanLayoutHelper().cancelInteractiveImeDismiss();
+            }
             chatActivityEnterView.onDestroy();
         }
         if (swipeActionsHelper != null) {
@@ -8072,10 +8077,19 @@ public class ChatActivity extends BaseFragment implements
             private float totalDy = 0;
             private boolean scrollUp;
             private final int scrollValue = AndroidUtilities.dp(100);
+            private boolean interactiveImeStartedForDrag = false;
+            private int interactiveImeAccumulatedDy = 0;
 
             @Override
             public void onScrollStateChanged(RecyclerView recyclerView, int newState) {
                 if (newState == RecyclerView.SCROLL_STATE_IDLE) {
+                    if (interactiveImeStartedForDrag) {
+                        interactiveImeStartedForDrag = false;
+                        interactiveImeAccumulatedDy = 0;
+                        if (chatActivityEnterView != null && chatActivityEnterView.getAdjustPanLayoutHelper() != null) {
+                            chatActivityEnterView.getAdjustPanLayoutHelper().finishInteractiveImeByDragState(0.35f);
+                        }
+                    }
                     if (pollHintCell != null) {
                         showPollHintForCell(pollHintCell, -1, pollHintX, pollHintY);
                         pollHintCell = null;
@@ -8104,12 +8118,27 @@ public class ChatActivity extends BaseFragment implements
                     }
                     releaseNewsAnchor();
                     if (newState == RecyclerView.SCROLL_STATE_SETTLING) {
+                        if (interactiveImeStartedForDrag) {
+                            interactiveImeStartedForDrag = false;
+                            interactiveImeAccumulatedDy = 0;
+                            if (chatActivityEnterView != null && chatActivityEnterView.getAdjustPanLayoutHelper() != null) {
+                                chatActivityEnterView.getAdjustPanLayoutHelper().finishInteractiveImeByDragState(0.35f);
+                            }
+                        }
                         wasManualScroll = true;
                         scrollingChatListView = true;
                     } else if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
                         if (NekoConfig.hideKeyboardOnChatScroll.Bool()) {
                             if (isKeyboardVisible()) {
-                                AndroidUtilities.hideKeyboard(getParentActivity().getCurrentFocus());
+                                AdjustPanLayoutHelper panHelper = chatActivityEnterView != null ? chatActivityEnterView.getAdjustPanLayoutHelper() : null;
+                                if (panHelper != null && panHelper.isTransientZeroImeSuppressed()) {
+                                    // Suppress stale IME transitions briefly after an interactive dismiss finish
+                                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && panHelper != null && panHelper.startInteractiveImeDismiss(chatListView)) {
+                                    interactiveImeStartedForDrag = true;
+                                    interactiveImeAccumulatedDy = 0;
+                                } else {
+                                    AndroidUtilities.hideKeyboard(getParentActivity().getCurrentFocus());
+                                }
                             } else if (chatActivityEnterView != null) {
                                 chatActivityEnterView.hidePopup(true);
                             }
@@ -8172,6 +8201,14 @@ public class ChatActivity extends BaseFragment implements
                     }
                 }
                 if (recyclerView.getScrollState() == RecyclerView.SCROLL_STATE_DRAGGING) {
+                    if (interactiveImeStartedForDrag && dy != 0 && chatActivityEnterView != null && chatActivityEnterView.getAdjustPanLayoutHelper() != null) {
+                        int deltaDown = -dy;
+                        if (deltaDown > 0 || interactiveImeAccumulatedDy > 0) {
+                            if (chatActivityEnterView.getAdjustPanLayoutHelper().updateInteractiveImeDrag(deltaDown)) {
+                                interactiveImeAccumulatedDy = Math.max(0, interactiveImeAccumulatedDy + deltaDown);
+                            }
+                        }
+                    }
                     forceScrollToFirst = false;
                     if (!wasManualScroll && dy != 0) {
                         wasManualScroll = true;
@@ -34565,6 +34602,9 @@ public class ChatActivity extends BaseFragment implements
         if (channelMembershipMenu != null) channelMembershipMenu.dismissImmediately();
         org.telegram.messenger.FeedReports.pendingLink.left(); // a link cancelled here sends nothing later
         super.onPause();
+        if (chatActivityEnterView != null && chatActivityEnterView.getAdjustPanLayoutHelper() != null) {
+            chatActivityEnterView.getAdjustPanLayoutHelper().cancelInteractiveImeDismiss();
+        }
         ChatScreenshotExportBridge.onChatPaused(this);
         if (quickTilesMenu != null) quickTilesMenu.dismiss(false);
         scrolling = false;
@@ -35792,21 +35832,27 @@ public class ChatActivity extends BaseFragment implements
             shadowDrawable.getPadding(backgroundPaddings);
             ThemeBind.backgroundColor(popupLayout, Theme.key_actionBarDefaultSubmenuBackground, getResourceProvider());
             popupLayout.setCascadeEnabled(true);
-            // openExtera: матовое стекло под меню сообщения.
-            // Гейт тот же, что в exteraGram: настройка + доступный блюр.
-            // Флаг выключен или блюр недоступен -> ниже ничего не меняется, popup остаётся прежним.
             final boolean glassMenu = GlassMenuHelper.isEnabled(currentAccount, themeDelegate);
-            if (glassMenu) {
-                GlassMenuHelper.applyToPopup(scrimBlur3Factory, themeDelegate, popupLayout);
-            }
+            final boolean glassMenuBlur = glassMenu && GlassMenuHelper.isBlurEnabled(currentAccount, themeDelegate);
+            final boolean externalLiveGlassMenu = glassMenu && GlassMenuHelper.usesExternalLiveGlass(currentAccount, themeDelegate);
             MessageSeenView messageSeenView = null;
 
             updateScrimSourceBitmap();
 
-            popupLayout.setBackground(scrimBlur3Factory.create(popupLayout, true)
-                .setColorProvider(BlurredBackgroundProviderImpl.messageMenuBackground(resourceProvider))
-                .setRadius(dp(12))
-                .setPadding(dp(8)));
+            if (glassMenu) {
+                if (externalLiveGlassMenu) {
+                    // Keep the default 9-patch background so ActionBarPopupWindowLayout.solegramUseGlass
+                    // can attach SolegramLiveGlass or MaterialGlassSurfaceHost without being overridden.
+                    popupLayout.setGlassBackgroundFactory(scrimBlur3Factory);
+                } else {
+                    GlassMenuHelper.applyToPopup(scrimBlur3Factory, themeDelegate, popupLayout, glassMenuBlur);
+                }
+            } else {
+                popupLayout.setBackground(scrimBlur3Factory.create(popupLayout, true)
+                    .setColorProvider(BlurredBackgroundProviderImpl.messageMenuBackground(resourceProvider))
+                    .setRadius(dp(12))
+                    .setPadding(dp(8)));
+            }
 
             boolean addGap = false;
 
@@ -36565,7 +36611,18 @@ public class ChatActivity extends BaseFragment implements
                     }
                 }
                 scrimPopupWindowItems = new ActionBarMenuSubItem[items.size()];
-                final boolean hasGroupedIcons = GroupedIconsView.useGroupedIcons();
+                final int actionRowPlacement = AppearanceConfig.glassMessageMenuActionRow();
+                final boolean hasGroupedIcons = GroupedIconsView.useGroupedIcons()
+                        && actionRowPlacement != AppearanceConfig.ACTION_ROW_HIDDEN;
+                final boolean actionRowAtTop = hasGroupedIcons && actionRowPlacement == AppearanceConfig.ACTION_ROW_TOP;
+                final boolean actionRowAtBottom = hasGroupedIcons && actionRowPlacement == AppearanceConfig.ACTION_ROW_BOTTOM;
+                if (actionRowAtTop) {
+                    var groupedIconsView = new GroupedIconsView(getContext(), ChatActivity.this, selectedObject, this.lastMessageMenuStatus.allowReply, this.lastMessageMenuStatus.allowReplyPm, this.lastMessageMenuStatus.allowEdit, this.lastMessageMenuStatus.allowDelete, this.lastMessageMenuStatus.allowForward, this.lastMessageMenuStatus.allowCopy, this.lastMessageMenuStatus.allowCopyPhoto, this.lastMessageMenuStatus.allowCopyLink, this.lastMessageMenuStatus.allowCopyLinkPm);
+                    popupLayout.addView(groupedIconsView.linearLayout);
+                    if (!items.isEmpty()) {
+                        popupLayout.addView(new ActionBarPopupWindow.GapView(contentView.getContext(), themeDelegate), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 8));
+                    }
+                }
                 scrimPopupRedItem = null;
                 for (int a = 0, N = items.size(); a < N; a++) {
                     final Integer option = options.get(a);
@@ -36573,7 +36630,7 @@ public class ChatActivity extends BaseFragment implements
                         continue;
                     }
 
-                    ActionBarMenuSubItem cell = new ActionBarMenuSubItem(getParentActivity(), a == 0, a == N - 1 && !hasGroupedIcons, themeDelegate);
+                    ActionBarMenuSubItem cell = new ActionBarMenuSubItem(getParentActivity(), a == 0 && !actionRowAtTop, a == N - 1 && !actionRowAtBottom, themeDelegate);
                     cell.setMinimumWidth(AndroidUtilities.dp(200));
                     cell.setTextAndIcon(items.get(a), icons.get(a));
 
@@ -36901,7 +36958,8 @@ public class ChatActivity extends BaseFragment implements
                     popupLayout.addView(layout);
                 }
 
-                if (GroupedIconsView.useGroupedIcons()) {
+                if (GroupedIconsView.useGroupedIcons()
+                        && AppearanceConfig.glassMessageMenuActionRow() == AppearanceConfig.ACTION_ROW_BOTTOM) {
                     if (popupLayout.getItemsCount() > 0) {
                         popupLayout.addView(new ActionBarPopupWindow.GapView(contentView.getContext(), themeDelegate), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 8));
                     }
@@ -37234,6 +37292,7 @@ public class ChatActivity extends BaseFragment implements
                     }
                 }
             };
+            scrimPopupWindow.solegramAllowGlass = externalLiveGlassMenu;
             scrimPopupWindow.setPauseNotifications(true);
             scrimPopupWindow.setDismissAnimationDuration(220);
             scrimPopupWindow.setOutsideTouchable(true);
@@ -37327,7 +37386,7 @@ public class ChatActivity extends BaseFragment implements
             chatLayoutManager.setCanScrollVertically(false);
             // openExtera: снимок экрана как источник блюра для меню
             // dimBehindView(v, true) идёт без блюра, поэтому scrimBlur3SourceBitmap иначе остался бы пустым.
-            if (glassMenu) {
+            if (glassMenuBlur && !externalLiveGlassMenu) {
                 GlassMenuHelper.captureBlur(scrimBlur3SourceBitmap, scrimBlur3Factory, fragmentView);
             }
             dimBehindView(v, true);
@@ -42738,6 +42797,13 @@ public class ChatActivity extends BaseFragment implements
         } else if (url instanceof FormattedDateSpan) {
             FormattedDateSpan formattedDateSpan = (FormattedDateSpan) url;
             didLongPressFormattedDate(cell, url, formattedDateSpan.originalText, formattedDateSpan.entity);
+            if (cell != null) {
+                cell.resetPressedLink(-1);
+            }
+        } else if (url instanceof InlineConvertersHelper.ConverterSpan) {
+            InlineConvertersHelper.ConverterSpan span = (InlineConvertersHelper.ConverterSpan) url;
+            int msgDate = messageObject != null && messageObject.messageOwner != null ? messageObject.messageOwner.date : 0;
+            InlineConvertersHelper.showConversionSheet(getParentActivity(), span.rawText, span.payload, msgDate, themeDelegate);
             if (cell != null) {
                 cell.resetPressedLink(-1);
             }
@@ -51126,14 +51192,16 @@ public class ChatActivity extends BaseFragment implements
                 });
                 break;
             }
-            case nkbtn_savemessage: {
+            case nkbtn_savemessage:
+            case nkbtn_savemessage_noquote: {
                 ArrayList<MessageObject> messages = new ArrayList<>();
                 if (selectedObjectGroup != null) {
                     messages.addAll(selectedObjectGroup.messages);
                 } else {
                     messages.add(selectedObject);
                 }
-                forwardMessages(messages, false, false, true, 0, getUserConfig().getClientUserId(), 0);
+                boolean fromMyName = id == nkbtn_savemessage_noquote;
+                forwardMessages(messages, fromMyName, false, true, 0, getUserConfig().getClientUserId(), 0);
                 undoView.showWithAction(getUserConfig().getClientUserId(), UndoView.ACTION_FWD_MESSAGES, messages.size());
                 break;
             }
@@ -53650,6 +53718,9 @@ public class ChatActivity extends BaseFragment implements
                         items.add(getString(R.string.AddToSavedMessages));
                         options.add(nkbtn_savemessage);
                         icons.add(R.drawable.msg_saved);
+                        items.add(LocaleController.getString(R.string.SaveWithoutAuthor));
+                        options.add(nkbtn_savemessage_noquote);
+                        icons.add(R.drawable.msg_forward_noquote);
                     }
                     if (NaConfig.INSTANCE.getShowAddToBookmark().Bool() && selectedObject != null && !selectedObject.isAnyKindOfSticker()) {
                         boolean bookmarked;

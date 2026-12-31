@@ -144,6 +144,7 @@ import xyz.nextalone.nagram.NaConfig;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
 import tw.nekomimi.nekogram.syntaxhighlight.SyntaxHighlight;
 
+import app.exteraless.chats.InlineConvertersHelper;
 import app.exteraless.chats.LinkedCustomEmoji;
 import app.exteraless.general.GeneralConfig;
 
@@ -8183,6 +8184,7 @@ public class MessageObject {
 
             addEntitiesToText(caption, useManualParse);
             caption = FormattedDateSpan.applyFormatedDateEntities(caption);
+            InlineConvertersHelper.apply(caption);
             if (isVideo()) {
                 addUrlsByPattern(isOutOwner(), caption, true, 3, (int) getDuration(), false);
             } else if (isMusic() || isVoice()) {
@@ -9285,6 +9287,7 @@ public class MessageObject {
         hasSingleQuote = false;
         hasSingleCode = false;
         messageText = FormattedDateSpan.applyFormatedDateEntities(messageText);
+        InlineConvertersHelper.apply(messageText);
 
         if (messageText instanceof Spanned) {
             Spanned spanned = (Spanned) messageText;

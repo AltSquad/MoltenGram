@@ -181,10 +181,12 @@ public class PluginsWatchdog {
     private final Thread mainThread = android.os.Looper.getMainLooper().getThread();
 
     /** Файл-маркер и его текущее содержимое (чтобы не писать одно и то же). */
+    private final Object markerLock = new Object();
     private volatile RandomAccessFile markerFile;
     private volatile String persistedMarker;
     private volatile ScheduledFuture<?> pendingMarkerClear;
     private volatile boolean dying;
+    private volatile String lastCrashMarker;
 
     PluginsWatchdog(SharedPreferences preferences) {
         this.preferences = preferences;
@@ -559,33 +561,45 @@ public class PluginsWatchdog {
      * пережить смерть процесса, а не отключение питания, и страничный кэш ядра
      * это обеспечивает.
      */
+    private void closeMarkerQuietly(RandomAccessFile file) {
+        if (file != null) {
+            try {
+                file.close();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
     private void noteMarker(String pluginId) {
         ScheduledFuture<?> pending = pendingMarkerClear;
         if (pending != null) {
             pending.cancel(false);
             pendingMarkerClear = null;
         }
-        if (pluginId.equals(persistedMarker)) {
-            return;
-        }
-        try {
-            RandomAccessFile file = markerFile;
-            if (file == null) {
-                File path = markerPath();
-                if (path == null) {
-                    return;
-                }
-                file = new RandomAccessFile(path, "rw");
-                markerFile = file;
+        synchronized (markerLock) {
+            if (pluginId.equals(persistedMarker)) {
+                return;
             }
-            byte[] bytes = pluginId.getBytes(StandardCharsets.UTF_8);
-            file.seek(0);
-            file.write(bytes);
-            file.setLength(bytes.length);
-            persistedMarker = pluginId;
-        } catch (Throwable t) {
-            FileLog.e("PluginsWatchdog: cannot write crash marker", t);
-            markerFile = null;
+            RandomAccessFile file = markerFile;
+            try {
+                if (file == null) {
+                    File path = markerPath();
+                    if (path == null) {
+                        return;
+                    }
+                    file = new RandomAccessFile(path, "rw");
+                    markerFile = file;
+                }
+                byte[] bytes = pluginId.getBytes(StandardCharsets.UTF_8);
+                file.seek(0);
+                file.write(bytes);
+                file.setLength(bytes.length);
+                persistedMarker = pluginId;
+            } catch (Throwable t) {
+                FileLog.e("PluginsWatchdog: cannot write crash marker", t);
+                closeMarkerQuietly(file);
+                markerFile = null;
+            }
         }
     }
 
@@ -615,17 +629,21 @@ public class PluginsWatchdog {
     }
 
     private void clearMarkerNow() {
-        if (persistedMarker == null || dying) {
-            return;
-        }
-        try {
-            RandomAccessFile file = markerFile;
-            if (file != null) {
-                file.setLength(0);
+        synchronized (markerLock) {
+            if (persistedMarker == null || dying) {
+                return;
             }
-            persistedMarker = null;
-        } catch (Throwable t) {
-            FileLog.e("PluginsWatchdog: cannot clear crash marker", t);
+            RandomAccessFile file = markerFile;
+            try {
+                if (file != null) {
+                    file.setLength(0);
+                }
+                persistedMarker = null;
+            } catch (Throwable t) {
+                FileLog.e("PluginsWatchdog: cannot clear crash marker", t);
+                closeMarkerQuietly(file);
+                markerFile = null;
+            }
         }
     }
 
@@ -664,6 +682,7 @@ public class PluginsWatchdog {
         if (crashed == null || crashed.isEmpty()) {
             return null;
         }
+        lastCrashMarker = crashed;
         String strikeKey = PluginsConstants.KEY_WATCHDOG_STRIKES_PREFIX + crashed;
         int strikes = preferences.getInt(strikeKey, 0) + 1;
         if (strikes < CRASH_STRIKES_BEFORE_DISABLE) {
@@ -706,7 +725,7 @@ public class PluginsWatchdog {
     private void disablePluginPref(String pluginId) {
         preferences.edit()
                 .putBoolean(PluginsConstants.KEY_PLUGIN_ENABLED_PREFIX + pluginId, false)
-                .apply();
+                .commit();
     }
 
     /** Отключить зависший плагин и перезапустить приложение (пункт диалога). */
@@ -760,13 +779,72 @@ public class PluginsWatchdog {
         }
     }
 
+    public String getDisplayName(String pluginId) {
+        return displayNameOf(pluginId);
+    }
+
     private String displayNameOf(String pluginId) {
+        if (pluginId == null) {
+            return "";
+        }
         for (Plugin plugin : PluginsController.getInstance().getPluginsSnapshot()) {
             if (pluginId.equals(plugin.id)) {
                 return plugin.getDisplayName();
             }
         }
         return pluginId;
+    }
+
+    public String getLastCrashMarker() {
+        return lastCrashMarker;
+    }
+
+    public String getSuspectedCulprit() {
+        String culprit = preferences.getString(PluginsConstants.KEY_SAFE_MODE_CULPRIT, null);
+        if (culprit != null && !culprit.isEmpty()) {
+            return culprit;
+        }
+        String crashed = preferences.getString(PluginsConstants.KEY_WATCHDOG_CRASHED, null);
+        return (crashed != null && !crashed.isEmpty()) ? crashed : null;
+    }
+
+    public void setSuspectedCulprit(String pluginId) {
+        if (pluginId == null || pluginId.isEmpty()) {
+            return;
+        }
+        preferences.edit().putString(PluginsConstants.KEY_SAFE_MODE_CULPRIT, pluginId).apply();
+    }
+
+    public void clearSuspectedCulprit() {
+        preferences.edit()
+                .remove(PluginsConstants.KEY_SAFE_MODE_CULPRIT)
+                .remove(PluginsConstants.KEY_SAFE_MODE_PROMPT)
+                .apply();
+    }
+
+    public boolean consumeSafeModePrompt() {
+        if (!preferences.getBoolean(PluginsConstants.KEY_SAFE_MODE_PROMPT, false)) {
+            return false;
+        }
+        preferences.edit().remove(PluginsConstants.KEY_SAFE_MODE_PROMPT).apply();
+        return true;
+    }
+
+    private String resolveActivePluginId() {
+        String marker = persistedMarker;
+        if (marker != null && !marker.isEmpty()) {
+            return marker;
+        }
+        ThreadState mainState = activeThreads.get(mainThread);
+        if (mainState != null && mainState.active && mainState.info.pluginId != null) {
+            return mainState.info.pluginId;
+        }
+        for (ThreadState state : activeThreads.values()) {
+            if (state.active && state.info.pluginId != null) {
+                return state.info.pluginId;
+            }
+        }
+        return null;
     }
 
     /** Диалог «плагин не отвечает» с предложением его отключить. */
@@ -843,20 +921,26 @@ public class PluginsWatchdog {
     }
 
     private void recordUncaught(Throwable error, PluginsController controller) {
-        String culprit = findPluginInTrace(error, controller.plugins.keySet());
-        if (culprit != null) {
+        final String traceCulprit = findPluginInTrace(error, controller.plugins.keySet());
+        final boolean isEarlyCrash = SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime() < EARLY_CRASH_WINDOW_MS;
+        if (traceCulprit != null) {
             dying = true;
             persistedMarker = null;
-            noteMarker(culprit);
-            FileLog.e("PluginsWatchdog: uncaught exception thrown through plugin " + culprit);
-            return;
+            noteMarker(traceCulprit);
+            FileLog.e("PluginsWatchdog: uncaught exception thrown through plugin " + traceCulprit);
         }
         if (!controller.isEngineEnabled() || controller.isSafeMode()) {
             return;
         }
-        if (SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime() < EARLY_CRASH_WINDOW_MS) {
+        if (isEarlyCrash) {
+            String suspected = traceCulprit != null ? traceCulprit : resolveActivePluginId();
             int crashes = preferences.getInt(PluginsConstants.KEY_WATCHDOG_EARLY_CRASHES, 0) + 1;
-            preferences.edit().putInt(PluginsConstants.KEY_WATCHDOG_EARLY_CRASHES, crashes).commit();
+            SharedPreferences.Editor editor = preferences.edit()
+                    .putInt(PluginsConstants.KEY_WATCHDOG_EARLY_CRASHES, crashes);
+            if (suspected != null && !suspected.isEmpty()) {
+                editor.putString(PluginsConstants.KEY_SAFE_MODE_CULPRIT, suspected);
+            }
+            editor.commit();
         }
     }
 
@@ -937,6 +1021,13 @@ public class PluginsWatchdog {
             return null;
         }
         if (watchdog.consumeAutoSafeMode()) {
+            String culprit = watchdog.getSuspectedCulprit();
+            if (culprit != null && !culprit.isEmpty()) {
+                return LocaleController.formatString(
+                        R.string.PluginsAutoSafeModeCulprit,
+                        watchdog.getDisplayName(culprit),
+                        culprit);
+            }
             return LocaleController.getString(R.string.PluginsAutoSafeMode);
         }
         String crashed = watchdog.consumeCrashedPlugin();

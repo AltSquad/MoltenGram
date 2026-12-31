@@ -223,7 +223,13 @@ Source:
     <string name="PluginOverlayOpen">Open settings</string>
     <string name="PluginsSafeModeEnabledNow">Safe mode is on, all plugins are turned off.</string>
     <string name="PluginsSafeModeDisabledNow">Safe mode is off, plugins are loading.</string>
-    <string name="PluginsSafeModeBannerSub">Plugins paused · Tap to disable</string>
+    <string name="PluginsSafeModeBannerSub">Plugins paused · Tap to manage</string>
+    <string name="PluginsAutoSafeModeCulprit">Repeated startup crashes detected. Safe mode is active. Suspected plugin: %1$s (%2$s).</string>
+    <string name="PluginsSafeModeCulprit">Suspected culprit: %1$s (%2$s)</string>
+    <string name="PluginsSafeModeCulpritBadge">Suspected</string>
+    <string name="PluginsSafeModePluginsHeader">Plugins</string>
+    <string name="PluginsSafeModeDisableCulprit">Disable culprit &amp; restart</string>
+    <string name="PluginsSafeModeExitAndRestart">Exit safe mode &amp; restart</string>
 <string name="PluginsStoreTitle">Plugin Store</string>
 <string name="PluginsStoreSubtitle">Verified community plugins &amp; channels</string>
 <string name="PluginsStoreSearch">Search plugins…</string>

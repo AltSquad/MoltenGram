@@ -62,6 +62,10 @@ public final class PluginsConstants {
     public static final String KEY_WATCHDOG_EARLY_CRASHES = "watchdog_early_crashes";
     public static final String KEY_SAFE_MODE_AUTO = "pluginsSafeModeAuto";
     public static final String KEY_SAFE_MODE_STAMP = "pluginsSafeModeStamp";
+    /** Watchdog: suspected culprit plugin ID captured during startup crash loops. */
+    public static final String KEY_SAFE_MODE_CULPRIT = "pluginsSafeModeCulprit";
+    /** Watchdog: one-shot flag to open SafeModeBottomSheet on next PluginsActivity visit. */
+    public static final String KEY_SAFE_MODE_PROMPT = "pluginsSafeModePrompt";
 
     /** Per-plugin настройки: отдельный prefs-файл plugin_settings_<id>, значения — JSON. */
     public static final String SETTINGS_PREFS_PREFIX = "plugin_settings_";

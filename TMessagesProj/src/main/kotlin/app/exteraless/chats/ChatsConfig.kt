@@ -37,6 +37,66 @@ object ChatsConfig {
     @JvmField
     val stickerShape = addConfig("OEChatsStickerShape", ConfigItem.configTypeInt, 1)
 
+    // ---- Масштаб панели эмодзи, стикеров и GIF (щипок, %) ----
+
+    const val PANEL_SCALE_MIN = 65
+    const val PANEL_SCALE_MAX = 170
+    const val PANEL_SCALE_DEFAULT = 100
+
+    @JvmField
+    val emojiPanelScale = addConfig("OEChatsEmojiPanelScale", ConfigItem.configTypeInt, PANEL_SCALE_DEFAULT)
+
+    @JvmField
+    val stickerPanelScale = addConfig("OEChatsStickerPanelScale", ConfigItem.configTypeInt, PANEL_SCALE_DEFAULT)
+
+    @JvmField
+    val gifPanelScale = addConfig("OEChatsGifPanelScale", ConfigItem.configTypeInt, PANEL_SCALE_DEFAULT)
+
+    @JvmStatic
+    fun emojiPanelScalePercent(): Int {
+        ensureLoaded()
+        return emojiPanelScale.Int().coerceIn(PANEL_SCALE_MIN, PANEL_SCALE_MAX)
+    }
+
+    @JvmStatic
+    fun emojiPanelScale(): Float = emojiPanelScalePercent() / 100f
+
+    @JvmStatic
+    fun setEmojiPanelScalePercent(percent: Int) {
+        ensureLoaded()
+        emojiPanelScale.setConfigInt(percent.coerceIn(PANEL_SCALE_MIN, PANEL_SCALE_MAX))
+    }
+
+    @JvmStatic
+    fun stickerPanelScalePercent(): Int {
+        ensureLoaded()
+        return stickerPanelScale.Int().coerceIn(PANEL_SCALE_MIN, PANEL_SCALE_MAX)
+    }
+
+    @JvmStatic
+    fun stickerPanelScale(): Float = stickerPanelScalePercent() / 100f
+
+    @JvmStatic
+    fun setStickerPanelScalePercent(percent: Int) {
+        ensureLoaded()
+        stickerPanelScale.setConfigInt(percent.coerceIn(PANEL_SCALE_MIN, PANEL_SCALE_MAX))
+    }
+
+    @JvmStatic
+    fun gifPanelScalePercent(): Int {
+        ensureLoaded()
+        return gifPanelScale.Int().coerceIn(PANEL_SCALE_MIN, PANEL_SCALE_MAX)
+    }
+
+    @JvmStatic
+    fun gifPanelScale(): Float = gifPanelScalePercent() / 100f
+
+    @JvmStatic
+    fun setGifPanelScalePercent(percent: Int) {
+        ensureLoaded()
+        gifPanelScale.setConfigInt(percent.coerceIn(PANEL_SCALE_MIN, PANEL_SCALE_MAX))
+    }
+
     // ---- Material 3 Поле ввода ----
 
 
@@ -225,6 +285,15 @@ object ChatsConfig {
     /** Скрыть плитку камеры в шторке вложений. */
     @JvmField
     val hideCameraTile = addConfig("OEChatsHideCameraTile", ConfigItem.configTypeBool, false)
+
+    @JvmField
+    val inlineConverters = addConfig("OEChatsInlineConverters", ConfigItem.configTypeBool, true)
+
+    @JvmStatic
+    fun inlineConverters(): Boolean {
+        ensureLoaded()
+        return inlineConverters.Bool()
+    }
 
     @JvmField
     val inlineMathResult = addConfig("OEChatsInlineMathResult", ConfigItem.configTypeBool, true)

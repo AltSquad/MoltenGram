@@ -1,5 +1,6 @@
 package dev.supergooey.materialglass.glass
 
+import android.content.ComponentCallbacks2
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
@@ -80,8 +81,21 @@ internal object GlassSdf {
         override fun initialValue(): Scratch = Scratch()
     }
 
+    private const val SIZE_QUANT_PX = 8f
+
+    private fun quantizePx(value: Float): Int =
+        (((value / SIZE_QUANT_PX).roundToInt()).coerceAtLeast(1) * SIZE_QUANT_PX.toInt())
+
     private fun cacheKey(key: String, widthPx: Float, heightPx: Float): String =
-        "$key|${widthPx.roundToInt()}x${heightPx.roundToInt()}"
+        "$key|${quantizePx(widthPx)}x${quantizePx(heightPx)}"
+
+    fun onTrimMemory(level: Int) {
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
+            cache.evictAll()
+        } else if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            cache.trimToSize(CACHE_SIZE / 4)
+        }
+    }
 
     fun get(key: String, widthPx: Float, heightPx: Float): GlassSdfData? {
         if (widthPx <= 0.5f || heightPx <= 0.5f) return null

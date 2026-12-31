@@ -174,6 +174,15 @@ public class DownscaleScrollableNoiseSuppressor {
         return computeSharpCoverageRatio(left, top, right, bottom) >= 0.95f;
     }
 
+    private float[] scratchPL = new float[0];
+    private float[] scratchPT = new float[0];
+    private float[] scratchPR = new float[0];
+    private float[] scratchPB = new float[0];
+    private float[] scratchYs = new float[0];
+    private float[] scratchXL = new float[0];
+    private float[] scratchXR = new float[0];
+    private int[] scratchOrder = new int[0];
+
     private float computeSharpCoverageRatio(float left, float top, float right, float bottom) {
         final double targetArea = (double) (right - left) * (double) (bottom - top);
         if (targetArea <= 0.0) {
@@ -199,11 +208,21 @@ public class DownscaleScrollableNoiseSuppressor {
             return 0f;
         }
         // Exact Y-slab sweep over clipped intersecting parts to compute union coverage without double counting.
-        final float[] pL = new float[partCount];
-        final float[] pT = new float[partCount];
-        final float[] pR = new float[partCount];
-        final float[] pB = new float[partCount];
-        final float[] ys = new float[partCount * 2];
+        if (scratchPL.length < partCount) {
+            scratchPL = new float[partCount];
+            scratchPT = new float[partCount];
+            scratchPR = new float[partCount];
+            scratchPB = new float[partCount];
+            scratchYs = new float[partCount * 2];
+            scratchXL = new float[partCount];
+            scratchXR = new float[partCount];
+            scratchOrder = new int[partCount];
+        }
+        final float[] pL = scratchPL;
+        final float[] pT = scratchPT;
+        final float[] pR = scratchPR;
+        final float[] pB = scratchPB;
+        final float[] ys = scratchYs;
         int idxPart = 0;
         int yCount = 0;
         for (int b = 0; b < rectRenderNodesCount; b++) {
@@ -227,9 +246,9 @@ public class DownscaleScrollableNoiseSuppressor {
             ys[yCount++] = cb;
         }
         java.util.Arrays.sort(ys, 0, yCount);
-        final float[] xL = new float[idxPart];
-        final float[] xR = new float[idxPart];
-        final int[] order = new int[idxPart];
+        final float[] xL = scratchXL;
+        final float[] xR = scratchXR;
+        final int[] order = scratchOrder;
         double coveredArea = 0.0;
         for (int yi = 0; yi < yCount - 1; yi++) {
             final float y0 = ys[yi];
@@ -463,12 +482,6 @@ public class DownscaleScrollableNoiseSuppressor {
             canvas = renderNodeOriginalWithOffset.beginRecording(originalWidth, originalHeight);
             canvas.drawRenderNode(renderNode);
             renderNodeOriginalWithOffset.endRecording();
-
-            renderNodeDownsampled[0].setPosition(0, 0, downsampledWidth, downsampledHeight);
-            canvas = renderNodeDownsampled[0].beginRecording(downsampledWidth, downsampledHeight);
-            canvas.scale(scaleX, scaleY);
-            canvas.drawRenderNode(renderNodeOriginalWithOffset);
-            renderNodeDownsampled[0].endRecording();
 
             for (int a = 0; a < renderNodeDownsampled.length; a++) {
                 renderNodeDownsampled[a].setPosition(0, 0, downsampledWidth, downsampledHeight);
@@ -705,28 +718,30 @@ public class DownscaleScrollableNoiseSuppressor {
             configuredVibrancy = vibrancy;
 
             if (liquid) {
-                final int glassScale = blurScale < 0.7f ? 1 : 2;
+                final int glassScale = clearGlassDownsample(blurScale);
+                final int frostedScale = frostedDownsample(blurScale);
+                final float clearBlurPx = dpf2(6f) * blurScale;
                 if (simpleMode) {
                     if (renderNodesForGlass == null) {
                         renderNodesForGlass = new DownscaledRenderNode("glass", 0, true);
                     }
                     renderNodesForGlass.setScale(glassScale, glassScale);
                     if (vibrancy) {
-                        renderNodesForGlass.setPrimaryEffectBlur(dpf2(11f) * blurScale, RenderNodeEffects.getSaturationX3RenderEffect());
+                        renderNodesForGlass.setPrimaryEffectBlur(clearBlurPx, RenderNodeEffects.getSaturationX3RenderEffect());
                     } else {
-                        renderNodesForGlass.setPrimaryEffectBlur(dpf2(11f) * blurScale);
+                        renderNodesForGlass.setPrimaryEffectBlur(clearBlurPx);
                     }
                 } else {
                     if (renderNodesForGlass == null) {
                         renderNodesForGlass = new DownscaledRenderNode("glass", 1, true);
                     }
                     renderNodesForGlass.setScale(glassScale, glassScale);
-                    renderNodesForGlass.setPrimaryEffectBlur(dpf2(11f) * blurScale);
+                    renderNodesForGlass.setPrimaryEffectBlur(clearBlurPx);
                     renderNodesForGlass.setSecondaryEffect(0, vibrancy ? RenderNodeEffects.getSaturationX3RenderEffect() : null);
                 }
                 renderNodesForBlur = new DownscaledRenderNode("blur", 0);
-                renderNodesForBlur.setScale(8, 8);
-                renderNodesForBlur.setPrimaryEffectBlur(dpf2(40 - 1.66f) * Math.max(0.85f, blurScale));
+                renderNodesForBlur.setScale(frostedScale, frostedScale);
+                renderNodesForBlur.setPrimaryEffectBlur(dpf2(40 - 1.66f) * blurScale);
             } else if (simpleMode) {
                 renderNodesForBlur = new DownscaledRenderNode("blur", 0);
                 renderNodesForBlur.setScale(8, 8);
@@ -762,6 +777,18 @@ public class DownscaleScrollableNoiseSuppressor {
 
     private static int roundDown(float value, int N) {
         return (int) Math.floor((double) value / N) * N;
+    }
+
+    private static int smoothDownsample(int scale) {
+        return Math.max(1, scale);
+    }
+
+    private static int clearGlassDownsample(float blurScale) {
+        return smoothDownsample(blurScale <= 0.75f ? 1 : 2);
+    }
+
+    private static int frostedDownsample(float blurScale) {
+        return smoothDownsample(blurScale < 0.5f ? 4 : 8);
     }
 
     public static int roundUp(float value, int N) {

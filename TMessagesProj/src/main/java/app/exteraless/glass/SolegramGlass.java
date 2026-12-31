@@ -119,16 +119,10 @@ public final class SolegramGlass {
         if (tint == 0 || LiquidGlassConfig.glassTintAmount <= 0) {
             return color;
         }
-        // Map the 0..60 tint slider to a vivid, unmistakable tint over both dark and light translucent glass
-        final float norm = Math.min(1f, LiquidGlassConfig.glassTintAmount / 60f);
-        final float amount = 0.20f + 0.70f * norm;
+        // Clean linear tint mixing without muddy minAlpha clamping
+        final float amount = Math.min(1f, LiquidGlassConfig.glassTintAmount / 100f);
         final int mixed = ColorUtils.blendARGB(color | 0xFF000000, tint, amount);
-        final int origAlpha = Color.alpha(color);
-        if (origAlpha == 0 || origAlpha == 255) {
-            return ColorUtils.setAlphaComponent(mixed, origAlpha);
-        }
-        final int minAlpha = Math.round(255f * (0.22f + 0.38f * norm));
-        return ColorUtils.setAlphaComponent(mixed, Math.max(origAlpha, minAlpha));
+        return ColorUtils.setAlphaComponent(mixed, Color.alpha(color));
     }
 
     public static int tintColor() {

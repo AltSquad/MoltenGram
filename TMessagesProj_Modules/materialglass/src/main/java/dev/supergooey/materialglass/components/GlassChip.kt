@@ -469,7 +469,7 @@ private fun GlassScope.ChipCore(
                     val endPad = when {
                         onRemove != null -> d.RemoveWidth.roundToPx()
                         hasBadge -> 8.dp.roundToPx()
-                        hasIcon -> 12.dp.roundToPx()
+                        hasIcon -> 8.dp.roundToPx()
                         else -> d.LabelPadding.roundToPx()
                     }
                     val badgeReserve = if (hasBadge) badgeGap + badgePlaceable.width else 0

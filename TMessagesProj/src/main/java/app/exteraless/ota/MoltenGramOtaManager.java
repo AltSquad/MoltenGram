@@ -1434,7 +1434,7 @@ public class MoltenGramOtaManager {
                         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.appUpdateAvailable);
                         if (listener != null) {
                             listener.onError(error);
-                        } else if (activity != null) {
+                        } else if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
                             Toast.makeText(activity, String.format(LocaleController.getString("ShizukuInstallFailed", R.string.ShizukuInstallFailed), error), Toast.LENGTH_LONG).show();
                             installApkStandard(activity, apkFile);
                         } else if (ApplicationLoader.mainInterfacePaused) {

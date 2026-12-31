@@ -195,7 +195,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import android.graphics.drawable.GradientDrawable;
 import app.exteraless.chats.ChatsConfig;
+import app.exteraless.glass.LiquidGlassConfig;
+import app.exteraless.haptics.MoltenHaptics;
 import kotlin.Unit;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.helpers.ChatsHelper;
@@ -237,6 +240,11 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private static final int ANIMATOR_ID_TOGGLE_CAPTION_SUPPORTED = 4;
     private static final int ANIMATOR_ID_EPHEMERAL_MESSAGE_VISIBILITY = 5;
     private static final int ANIMATOR_ID_HALF_SHOWN = 6;
+
+    private static final int BUTTONS_PANEL_HEIGHT_DP = 70;
+    private static final int BUTTONS_PANEL_INSET_DP = 7;
+    private static final float M3_PILL_SPRING_DAMPING = 0.78f;
+    private static final float M3_PILL_SPRING_STIFFNESS = 460f;
 
     private final BoolAnimator animatorCaptionAbove = new BoolAnimator(ANIMATOR_ID_CAPTION_ABOVE, this,
         CubicBezierInterpolator.EASE_OUT_QUINT, 380L);
@@ -1531,6 +1539,17 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
 
     protected FrameLayout buttonsRecyclerViewWrapper;
+    private BlurredBackgroundDrawable tabsViewBackground;
+    private GradientDrawable m3ButtonsBarBackground;
+    private final Paint m3TabPillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF m3TabPillRect = new RectF();
+    private final FloatValueHolder m3TabPillLeftHolder = new FloatValueHolder(0f);
+    private final FloatValueHolder m3TabPillWidthHolder = new FloatValueHolder(0f);
+    private SpringAnimation m3TabPillLeftSpring;
+    private SpringAnimation m3TabPillWidthSpring;
+    private float m3TabPillLeft = -1f;
+    private float m3TabPillWidth = 0f;
+    private boolean m3TabPillInitialized = false;
 
     // exteraGram 12.9.0, ChatAttachAlert.java:238 — при hideCameraTile плитки камеры в сетке нет,
     // и снимок делать неоткуда; exteraGram вешает вместо неё плавающую кнопку поверх шторки.
@@ -1634,9 +1653,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         }
 
         public void setTextAndIcon(int id, CharSequence text, GlassTabView.TabAnimation tabAnimation) {
+            currentId = id;
+            updateCheckedState(false);
             glassTabView.setText(text);
             glassTabView.setTabAnimation(tabAnimation);
-            currentId = id;
         }
 
         @Override
@@ -2630,6 +2650,19 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             @Override
             protected void dispatchDraw(@NonNull Canvas canvas) {
                 mHasFadeLeft = mHasFadeRight = false;
+                if (m3TabPillInitialized && m3TabPillWidth > 0f) {
+                    final float pillTop = getPaddingTop() + dp(2);
+                    final float pillBottom = getMeasuredHeight() - getPaddingBottom() - dp(2);
+                    if (pillBottom > pillTop) {
+                        final float radius = (pillBottom - pillTop) / 2f;
+                        m3TabPillPaint.setColor(getM3ActivePillColor());
+                        m3TabPillRect.set(m3TabPillLeft, pillTop, m3TabPillLeft + m3TabPillWidth, pillBottom);
+                        canvas.save();
+                        canvas.clipRect(getPaddingLeft(), 0, getMeasuredWidth() - getPaddingRight(), getMeasuredHeight());
+                        canvas.drawRoundRect(m3TabPillRect, radius, radius, m3TabPillPaint);
+                        canvas.restore();
+                    }
+                }
                 super.dispatchDraw(canvas);
                 hasFadeLeft.setValue(mHasFadeLeft, true);
                 hasFadeRight.setValue(mHasFadeRight, true);
@@ -2718,17 +2751,34 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         topFadeDrawable.setAlpha(0);
         bottomFadeDrawable.setAlpha(0);
 
-        BlurredBackgroundDrawable tabsViewBackground = iBlur3FactoryLiquidGlass.create(buttonsRecyclerViewWrapper, BlurredBackgroundProviderImpl.mainTabs(resourcesProvider));
-        tabsViewBackground.setRadius(dp(56 / 2f));
-        tabsViewBackground.setPadding(dp(7));
-        buttonsRecyclerViewWrapper.setBackground(tabsViewBackground);
+        final float barRadius = dp((BUTTONS_PANEL_HEIGHT_DP - BUTTONS_PANEL_INSET_DP * 2) / 2f);
+        tabsViewBackground = iBlur3FactoryLiquidGlass.create(buttonsRecyclerViewWrapper, BlurredBackgroundProviderImpl.mainTabs(resourcesProvider));
+        tabsViewBackground.setRadius(barRadius);
+        tabsViewBackground.setPadding(dp(BUTTONS_PANEL_INSET_DP));
+        m3ButtonsBarBackground = new GradientDrawable();
+        m3ButtonsBarBackground.setShape(GradientDrawable.RECTANGLE);
+        m3ButtonsBarBackground.setCornerRadius(barRadius);
+        applyButtonsBarBackground();
         buttonsRecyclerView.setPadding(dp(11), dp(11), dp(11), dp(11));
         buttonsRecyclerView.setClipToOutline(true);
-        buttonsRecyclerView.setOutlineProvider(ViewOutlineProviderImpl.boundsWithPaddingRoundRect(dp(11), dp(56 / 2f)));
+        buttonsRecyclerView.setOutlineProvider(ViewOutlineProviderImpl.boundsWithPaddingRoundRect(dp(11), barRadius));
+        buttonsRecyclerView.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override
+            public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
+                if (m3TabPillInitialized && dx != 0) {
+                    m3TabPillLeft -= dx;
+                    m3TabPillLeftHolder.setValue(m3TabPillLeft);
+                    recyclerView.invalidate();
+                }
+            }
+        });
+        buttonsRecyclerView.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            updateM3TabPill(false);
+        });
 
         buttonsRecyclerView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
         buttonsRecyclerViewWrapper.addView(buttonsRecyclerView, LayoutHelper.createFrameMatchParent());
-        containerView.addView(buttonsRecyclerViewWrapper, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 70, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
+        containerView.addView(buttonsRecyclerViewWrapper, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, BUTTONS_PANEL_HEIGHT_DP, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
         buttonsRecyclerView.setOnItemClickListener((view, position) -> {
             BaseFragment lastFragment = baseFragment;
             if (lastFragment == null) {
@@ -4721,6 +4771,114 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 ((AttachBotButton) child).updateCheckedState(true);
             }
         }
+        updateM3TabPill(true);
+    }
+
+    private boolean isAttachGlassActive() {
+        return LiquidGlassConfig.isLiquidGlassEnabled()
+                || LiquidGlassConfig.isMaterialGlassComposeEnabled()
+                || (LiquidGlassConfig.glassSheets && SharedConfig.chatBlurEnabled());
+    }
+
+    private int getM3SheetSurfaceColor(int baseColor) {
+        if (isAttachGlassActive() || Color.alpha(baseColor) < 255) {
+            return baseColor;
+        }
+        final boolean isDark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
+        final int accent = getThemedColor(Theme.key_featuredStickers_addButton);
+        return ColorUtils.blendARGB(baseColor, accent, isDark ? 0.04f : 0.025f);
+    }
+
+    private int getM3ActivePillColor() {
+        final boolean isDark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
+        final int accent = getThemedColor(Theme.key_featuredStickers_addButton);
+        if (isAttachGlassActive()) {
+            return isDark ? 0x26FFFFFF : ColorUtils.setAlphaComponent(accent, 34);
+        }
+        final int surface = getThemedColor(Theme.key_windowBackgroundWhite);
+        return ColorUtils.blendARGB(surface, accent, isDark ? 0.24f : 0.14f);
+    }
+
+    private void applyButtonsBarBackground() {
+        if (buttonsRecyclerViewWrapper == null) {
+            return;
+        }
+        if (isAttachGlassActive() && tabsViewBackground != null) {
+            buttonsRecyclerViewWrapper.setBackground(tabsViewBackground);
+            return;
+        }
+        if (m3ButtonsBarBackground != null) {
+            final boolean isDark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
+            final int base = getThemedColor(Theme.key_windowBackgroundWhite);
+            final int accent = getThemedColor(Theme.key_featuredStickers_addButton);
+            final int containerColor = ColorUtils.blendARGB(base, accent, isDark ? 0.09f : 0.05f);
+            m3ButtonsBarBackground.setColor(containerColor);
+            m3ButtonsBarBackground.setStroke(Math.max(1, dp(0.5f)), isDark ? 0x1FFFFFFF : 0x14000000);
+            buttonsRecyclerViewWrapper.setBackground(m3ButtonsBarBackground);
+        }
+    }
+
+    private void updateM3TabPill(boolean animate) {
+        if (buttonsRecyclerView == null) {
+            return;
+        }
+        View selectedChild = null;
+        final int count = buttonsRecyclerView.getChildCount();
+        for (int a = 0; a < count; a++) {
+            final View child = buttonsRecyclerView.getChildAt(a);
+            if (child instanceof AttachButton && ((AttachButton) child).currentId == selectedId) {
+                selectedChild = child;
+                break;
+            } else if (child instanceof AttachBotButton) {
+                final AttachBotButton botButton = (AttachBotButton) child;
+                if (botButton.attachMenuBot != null && botButton.currentUser != null && -botButton.currentUser.id == selectedId) {
+                    selectedChild = child;
+                    break;
+                }
+            }
+        }
+        if (selectedChild == null || selectedChild.getWidth() <= 0) {
+            return;
+        }
+        final float targetLeft = selectedChild.getX() + dp(2);
+        final float targetWidth = Math.max(0f, selectedChild.getWidth() - dp(4));
+        if (!animate || !m3TabPillInitialized) {
+            if (m3TabPillLeftSpring != null) {
+                m3TabPillLeftSpring.cancel();
+            }
+            if (m3TabPillWidthSpring != null) {
+                m3TabPillWidthSpring.cancel();
+            }
+            m3TabPillLeft = targetLeft;
+            m3TabPillWidth = targetWidth;
+            m3TabPillLeftHolder.setValue(targetLeft);
+            m3TabPillWidthHolder.setValue(targetWidth);
+            m3TabPillInitialized = true;
+            buttonsRecyclerView.invalidate();
+            return;
+        }
+        if (m3TabPillLeftSpring == null) {
+            m3TabPillLeftSpring = new SpringAnimation(m3TabPillLeftHolder);
+            m3TabPillLeftSpring.setSpring(new SpringForce(targetLeft)
+                    .setDampingRatio(M3_PILL_SPRING_DAMPING)
+                    .setStiffness(M3_PILL_SPRING_STIFFNESS));
+            m3TabPillLeftSpring.addUpdateListener((animation, value, velocity) -> {
+                m3TabPillLeft = value;
+                buttonsRecyclerView.invalidate();
+            });
+        }
+        if (m3TabPillWidthSpring == null) {
+            m3TabPillWidthSpring = new SpringAnimation(m3TabPillWidthHolder);
+            m3TabPillWidthSpring.setSpring(new SpringForce(targetWidth)
+                    .setDampingRatio(M3_PILL_SPRING_DAMPING)
+                    .setStiffness(M3_PILL_SPRING_STIFFNESS));
+            m3TabPillWidthSpring.addUpdateListener((animation, value, velocity) -> {
+                m3TabPillWidth = value;
+                buttonsRecyclerView.invalidate();
+            });
+        }
+        m3TabPillLeftSpring.animateToFinalPosition(targetLeft);
+        m3TabPillWidthSpring.animateToFinalPosition(targetWidth);
     }
 
     private void showLayout(AttachAlertLayout layout, long newId, boolean animated) {
@@ -4756,6 +4914,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
         selectedId = newId;
         updateButtonsCheckedState();
+        if (animated && buttonsRecyclerView != null) {
+            MoltenHaptics.tick(buttonsRecyclerView);
+        }
         nextAttachLayout = layout;
         if (simpleActionBar != null) {
             simpleActionBar.closeMenuOverlay(false);
@@ -5066,7 +5227,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (applyActionBar && header != null && header.isAvailable()) {
             isGray *= (1f - header.getAlpha());
         }
-        return ColorUtils.blendARGB(getThemedColor(Theme.key_dialogBackground), getThemedColor(isDark ? Theme.key_windowBackgroundGray : Theme.key_dialogBackgroundGray), isGray);
+        return getM3SheetSurfaceColor(ColorUtils.blendARGB(getThemedColor(Theme.key_dialogBackground), getThemedColor(isDark ? Theme.key_windowBackgroundGray : Theme.key_dialogBackgroundGray), isGray));
     }
 
     private int getActionBarDrawableColor() {
@@ -6845,6 +7006,10 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         // actionBarShadow.setBackgroundColor(getThemedColor(Theme.key_dialogShadowLine));
 
         ThemeBind.listGlowColor(buttonsRecyclerView, Theme.key_dialogScrollGlow, resourcesProvider);
+        applyButtonsBarBackground();
+        if (buttonsRecyclerView != null) {
+            buttonsRecyclerView.invalidate();
+        }
 
         // captionContainer.setBackgroundColor(getThemedColor(forceDarkTheme ? Theme.key_voipgroup_listViewBackground : Theme.key_dialogBackground));
         // topCommentContainer.setBackgroundColor(getThemedColor(Theme.key_dialogBackground));
@@ -9050,6 +9215,59 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             return;
         }
         super.onBackPressed();
+    }
+
+    private int attachBackDirection = 0;
+
+    @Override
+    protected boolean onCustomBackStarted(int swipeDirection) {
+        boolean hasInnerState = (actionBar != null && actionBar.isSearchFieldVisible())
+                || (getCommentView() != null && getCommentView().isPopupShowing());
+        if (hasInnerState) {
+            attachBackDirection = swipeDirection;
+            return true;
+        }
+        return false;
+    }
+
+    @Override
+    protected void onCustomBackProgressed(float progress) {
+        if (containerView == null) {
+            return;
+        }
+        float eased = CubicBezierInterpolator.EASE_OUT.getInterpolation(Math.max(0f, Math.min(1f, progress)));
+        float shift = AndroidUtilities.dp(10) * eased * (attachBackDirection != 0 ? attachBackDirection : 1);
+        containerView.setTranslationX(shift);
+    }
+
+    @Override
+    protected void onCustomBackCancelled() {
+        if (containerView == null) {
+            return;
+        }
+        containerView.animate()
+                .translationX(0f)
+                .setDuration(180L)
+                .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
+                .start();
+        attachBackDirection = 0;
+    }
+
+    @Override
+    protected boolean onCustomBackInvoked() {
+        if (containerView != null) {
+            containerView.setTranslationX(0f);
+        }
+        attachBackDirection = 0;
+        if (actionBar != null && actionBar.isSearchFieldVisible()) {
+            actionBar.closeSearchField();
+            return true;
+        }
+        if (getCommentView() != null && getCommentView().isPopupShowing()) {
+            getCommentView().hidePopup(true);
+            return true;
+        }
+        return false;
     }
 
     public EditTextEmoji getCommentView() {

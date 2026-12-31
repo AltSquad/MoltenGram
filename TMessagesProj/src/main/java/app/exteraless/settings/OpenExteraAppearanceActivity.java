@@ -44,6 +44,7 @@ import org.telegram.ui.MainTabsLayout;
 import app.exteraless.appearance.AppearanceConfig;
 import app.exteraless.appearance.Md3AvatarShapes;
 import app.exteraless.appearance.Md3AvatarShapesActivity;
+import app.exteraless.appearance.RoundVideoShapeHelper;
 import app.exteraless.appearance.AvatarCornersPreviewCell;
 import app.exteraless.appearance.AvatarCornersSeekBar;
 import app.exteraless.appearance.ChatListPreviewCell;
@@ -135,6 +136,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
     private int avatarCornersPreviewRow;
     private int singleCornerRadiusRow;
     private int md3AvatarShapesRow;
+    private int roundVideoShapeRow;
     private int avatarsDividerRow;
 
     // Chat list
@@ -253,6 +255,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         avatarCornersPreviewRow = addRow("avatarCorners");
         singleCornerRadiusRow = addRow("singleCornerRadius");
         md3AvatarShapesRow = addRow("md3AvatarShapes");
+        roundVideoShapeRow = addRow("roundVideoShape");
         avatarsDividerRow = addRow();
 
         // 2. Chat List
@@ -859,6 +862,26 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         if (position == md3AvatarShapesRow) {
             presentFragment(new app.exteraless.appearance.Md3AvatarShapesActivity());
             return;
+        } else if (position == roundVideoShapeRow) {
+            AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+            builder.setTitle(getString(R.string.RoundVideoShape));
+            builder.setSingleChoiceItems(
+                    RoundVideoShapeHelper.getShapeLabels(),
+                    RoundVideoShapeHelper.getActiveShape(),
+                    (dialog, which) -> {
+                        AppearanceConfig.roundVideoShape.setConfigInt(RoundVideoShapeHelper.normalizeShape(which));
+                        if (listAdapter != null) {
+                            listAdapter.notifyItemChanged(roundVideoShapeRow);
+                        }
+                        if (parentLayout != null) {
+                            parentLayout.rebuildFragments(0);
+                        }
+                        dialog.dismiss();
+                    }
+            );
+            builder.setNegativeButton(getString(R.string.Cancel), null);
+            showDialog(builder.create());
+            return;
         } else if (position == iconPacksRow) {
             presentFragment(new IconPacksActivity());
             return;
@@ -1355,22 +1378,6 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
             rebuildAll();
             return;
         } else if (position == glassMessageMenuRow) {
-            if (!SharedConfig.chatBlurEnabled()) {
-                AndroidUtilities.shakeViewSpring(view, -4f);
-                if (getParentActivity() != null) {
-                    BulletinFactory.of(this)
-                            .createSimpleBulletin(R.raw.info,
-                                    getString(R.string.OEAppearanceGlassMessageMenuBlurOff),
-                                    getString(R.string.Enable),
-                                    () -> {
-                                        SharedConfig.toggleChatBlur();
-                                        rebuildRowsAndNotify();
-                                        rebuildAll();
-                                    })
-                            .show();
-                }
-                return;
-            }
             boolean enabled = AppearanceConfig.glassMessageMenu.toggleConfigBool();
             if (view instanceof TextCheckCell) {
                 ((TextCheckCell) view).setChecked(enabled);
@@ -1726,7 +1733,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                     // иначе строка, побывавшая заблокированной, останется полупрозрачной.
                     cell.setEnabled(position != separateHeadersRow
                             || AppearanceConfig.dividerStyle.Int() != AppearanceConfig.DIVIDER_SEGMENTS, null);
-                    cell.setCheckBoxIcon((position == glassMessagesRow || position == glassMessageMenuRow) && !SharedConfig.chatBlurEnabled()
+                    cell.setCheckBoxIcon(position == glassMessagesRow && !SharedConfig.chatBlurEnabled()
                             ? R.drawable.permission_locked : 0);
                     if (position == centerTitleRow) {
                         cell.setTextAndCheck(getString(R.string.OEAppearanceCenterTitle),
@@ -1744,7 +1751,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                     } else if (position == separateHeadersRow) {
                         cell.setTextAndCheck(getString(R.string.OEAppearanceSeparateHeaders), AppearanceConfig.separateHeaders.Bool(), true);
                     } else if (position == glassMessageMenuRow) {
-                        cell.setTextAndCheck(getString(R.string.OEAppearanceGlassMessageMenu), SharedConfig.chatBlurEnabled() && AppearanceConfig.glassMessageMenu.Bool(), true);
+                        cell.setTextAndCheck(getString(R.string.OEAppearanceGlassMessageMenu), AppearanceConfig.glassMessageMenu.Bool(), true);
                     } else if (position == glassMessagesRow) {
                         boolean gm = AppearanceConfig.glassMessages.Bool() || app.exteraless.glass.LiquidGlassConfig.glassMessages;
                         cell.setTextAndCheck(getString(R.string.OEAppearanceGlassMessages), SharedConfig.chatBlurEnabled() && gm, true);
@@ -1898,7 +1905,13 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                         String v = AppearanceConfig.hasAnyCustomAvatarShape()
                                 ? getString(R.string.md3_avatar_shape_custom)
                                 : getString(R.string.md3_avatar_shape_circle);
-                        cell.setTextAndValue(getString(R.string.md3_avatar_shapes), v, false);
+                        cell.setTextAndValue(getString(R.string.md3_avatar_shapes), v, true);
+                    } else if (position == roundVideoShapeRow) {
+                        cell.setTextAndValue(
+                                getString(R.string.RoundVideoShape),
+                                RoundVideoShapeHelper.getShapeName(RoundVideoShapeHelper.getActiveShape()),
+                                false
+                        );
                     } else if (position == dividerStyleRow) {
                         String[] v = {getString(R.string.OEAppearanceDividerHidden), getString(R.string.OEAppearanceDividerLine), getString(R.string.OEAppearanceDividerSegments)};
                         cell.setTextAndValue(getString(R.string.OEAppearanceDividerStyle), v[clamp(AppearanceConfig.dividerStyle.Int(), v.length)], false);
@@ -2134,7 +2147,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                     || position == customBubbleBgRow
                     || position == tabTitleStyleRow || position == startupFolderRow || position == hideStoriesRow
                     || position == tabCounterRow || position == titleTextRow
-                    || position == chipFoldersRow || position == md3AvatarShapesRow
+                    || position == chipFoldersRow || position == md3AvatarShapesRow || position == roundVideoShapeRow
                     || position == md3SwitchRow || position == stylePresetRow || position == navBarStyleRow || position == monetContrastRow) {
                 return TYPE_SETTINGS;
             }

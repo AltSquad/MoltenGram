@@ -16,11 +16,11 @@ data class GlassAppearance(
     val bevelWidth: Dp = 20.dp,
     val extrusion: Dp = 6.dp,
     val strength: Float = 100f,
-    val aberration: Float = 32f,
+    val aberration: Float = 24f,
     val blurRadius: Dp = 2.dp,
-    val rimStrength: Float = 1f,
-    val rimFloor: Float = 0.15f,
-    val shadeStrength: Float = 0.45f,
+    val rimStrength: Float = 0.55f,
+    val rimFloor: Float = 0.08f,
+    val shadeStrength: Float = 0.16f,
     val ior: Float = 1.5f,
 )
 

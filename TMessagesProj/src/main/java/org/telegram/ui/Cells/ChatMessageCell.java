@@ -221,6 +221,7 @@ import org.telegram.ui.Components.Reactions.ReactionsLayoutInBubble;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.ReplyMessageLine;
 import org.telegram.ui.Components.RichWidgetBlock;
+import app.exteraless.appearance.RoundVideoShapeHelper;
 import org.telegram.ui.Components.RoundVideoPlayingDrawable;
 import org.telegram.ui.Components.SeekBar;
 import org.telegram.ui.Components.SeekBarAccessibilityDelegate;
@@ -1479,6 +1480,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     private boolean currentNameBotVerificationIsBadge;
 
     private RoundVideoPlayingDrawable roundVideoPlayingDrawable;
+    private Path roundVideoShapePath;
 
     StaticLayout docTitleLayout;
     int docTitleWidth;
@@ -11531,6 +11533,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     boolean hadLongPress = false;
 
     static boolean spanSupportsLongPress(CharacterStyle span) {
+        if (span instanceof app.exteraless.chats.InlineConvertersHelper.ConverterSpan) {
+            return false;
+        }
         return span instanceof URLSpanMono || span instanceof URLSpan;
     }
 
@@ -14030,7 +14035,14 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 }
                 drillHolePaint.setColor(getThemedColor(currentMessageObject.isOutOwner() ? Theme.key_chat_outLoader : Theme.key_chat_inLoader));
                 drillHolePaint.setAlpha((int) (drillHolePaint.getAlpha() * getVideoTranscriptionProgress()));
-                canvas.drawCircle(photoImage.getCenterX(), photoImage.getCenterY(), photoImage.getImageWidth() / 2f, drillHolePaint);
+                if (isRoundVideo && RoundVideoShapeHelper.isCustomShape()) {
+                    if (roundVideoShapePath == null) {
+                        roundVideoShapePath = new Path();
+                    }
+                    RoundVideoShapeHelper.drawActiveShape(canvas, photoImage.getCenterX(), photoImage.getCenterY(), photoImage.getImageWidth() / 2f, drillHolePaint, roundVideoShapePath);
+                } else {
+                    canvas.drawCircle(photoImage.getCenterX(), photoImage.getCenterY(), photoImage.getImageWidth() / 2f, drillHolePaint);
+                }
             }
             if (isRoundVideo && (
                 MediaController.getInstance().isPlayingMessage(currentMessageObject) &&
@@ -14052,7 +14064,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
                     if (!photoImage.hasBitmapImage() || photoImage.getCurrentAlpha() != 1) {
                         Theme.chat_docBackPaint.setColor(getThemedColor(currentMessageObject.isOutOwner() ? Theme.key_chat_outBubble : Theme.key_chat_inBubble));
-                        canvas.drawCircle(photoImage.getCenterX(), photoImage.getCenterY(), photoImage.getImageWidth() / 2, Theme.chat_docBackPaint);
+                        if (roundVideoShapePath == null) {
+                            roundVideoShapePath = new Path();
+                        }
+                        RoundVideoShapeHelper.drawActiveShape(canvas, photoImage.getCenterX(), photoImage.getCenterY(), photoImage.getImageWidth() / 2f, Theme.chat_docBackPaint, roundVideoShapePath);
                     }
                 }
                 drawMediaCheckBox = mediaCheckBox != null && (checkBoxVisible || mediaCheckBox.getProgress() != 0 || checkBoxAnimationInProgress) && currentMessagesGroup != null && !isMediaCarouselMessage();
@@ -14085,8 +14100,29 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     } else {
                         drillHolePath.rewind();
                     }
-                    drillHolePath.addCircle(photoImage.getCenterX(), photoImage.getCenterY(), photoImage.getImageWidth() / 2f * (1f - pipFloat), Path.Direction.CW);
+                    float drillRadius = photoImage.getImageWidth() / 2f * (1f - pipFloat);
+                    if (RoundVideoShapeHelper.isCustomShape()) {
+                        float cx = photoImage.getCenterX();
+                        float cy = photoImage.getCenterY();
+                        RoundVideoShapeHelper.buildActivePath(drillHolePath, cx - drillRadius, cy - drillRadius, cx + drillRadius, cy + drillRadius);
+                    } else {
+                        drillHolePath.addCircle(photoImage.getCenterX(), photoImage.getCenterY(), drillRadius, Path.Direction.CW);
+                    }
                     canvas.clipPath(drillHolePath);
+                }
+                boolean roundShapeClipped = false;
+                if (isRoundVideo && RoundVideoShapeHelper.isCustomShape()) {
+                    if (roundVideoShapePath == null) {
+                        roundVideoShapePath = new Path();
+                    }
+                    roundShapeClipped = RoundVideoShapeHelper.clipCanvasIfCustom(
+                            canvas,
+                            photoImage.getImageX(),
+                            photoImage.getImageY(),
+                            photoImage.getImageX2(),
+                            photoImage.getImageY2(),
+                            roundVideoShapePath
+                    );
                 }
                 final boolean pinchToZoomDrawing = delegate != null && delegate.getPinchToZoomHelper() != null && delegate.getPinchToZoomHelper().isInOverlayModeFor(this);
                 if (!pinchToZoomDrawing || fitPhotoImage) {
@@ -14145,6 +14181,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                         }
                         photoImage.setSkipUpdateFrame(skipFrameUpdate);
                     }
+                }
+                if (roundShapeClipped) {
+                    canvas.restore();
                 }
                 if (isRoundVideo && currentMessageObject.isVoiceTranscriptionOpen() && pipFloat > 0) {
                     canvas.restore();

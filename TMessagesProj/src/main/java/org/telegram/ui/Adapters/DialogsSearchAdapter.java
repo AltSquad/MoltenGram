@@ -29,6 +29,8 @@ import androidx.recyclerview.widget.DefaultItemAnimator;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import app.exteraless.search.DirectSearchTarget;
+
 import org.telegram.PhoneFormat.PhoneFormat;
 import org.telegram.SQLite.SQLiteCursor;
 import org.telegram.SQLite.SQLitePreparedStatement;
@@ -95,6 +97,7 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
     public final static int VIEW_TYPE_INVITE_CONTACT_CELL = 8;
     public final static int VIEW_TYPE_PUBLIC_POST = 9;
     public final static int VIEW_TYPE_EMPTY_RESULT = 10;
+    public final static int VIEW_TYPE_DIRECT_TARGET = 11;
 
     public static enum Filter {
         All(0, R.string.SearchMessagesFilterAll, R.string.SearchMessagesFilterAllFrom),
@@ -129,6 +132,7 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
     public int publicPostsLastRate;
     public ArrayList<MessageObject> publicPosts = new ArrayList<>();
     public String publicPostsHashtag;
+    private DirectSearchTarget directSearchTarget;
     private final ArrayList<ContactsController.Contact> searchContacts = new ArrayList<>();
     private final ArrayList<TLRPC.TL_forumTopic> searchTopics = new ArrayList<>();
     private ArrayList<CharSequence> searchResultNames = new ArrayList<>();
@@ -1140,6 +1144,7 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
         } else {
             query = null;
         }
+        directSearchTarget = DirectSearchTarget.parse(query);
         filterRecent(query);
         if (!TextUtils.equals(sponsoredQuery, query)) {
             sponsoredQuery = query;
@@ -1377,6 +1382,9 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
             return 0;
         }
         int count = 0;
+        if (directSearchTarget != null) {
+            count++;
+        }
         if (!publicPosts.isEmpty()) {
             count += publicPosts.size() + 1;
         }
@@ -1445,6 +1453,12 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
     }
 
     public Object getItem(int i) {
+        if (directSearchTarget != null) {
+            if (i == 0) {
+                return directSearchTarget;
+            }
+            i--;
+        }
         if (!publicPosts.isEmpty()) {
             if (i > 0 && i - 1 < publicPosts.size()) {
                 return publicPosts.get(i - 1);
@@ -1551,6 +1565,12 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
     public boolean isGlobalSearch(int i) {
         if (!searchWas) {
             return false;
+        }
+        if (directSearchTarget != null) {
+            if (i == 0) {
+                return false;
+            }
+            i--;
         }
         if (!searchResultHashtags.isEmpty()) {
             return false;
@@ -1726,6 +1746,7 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
                 });
                 messagesEmptyLayout.setQuery(lastMessagesSearchString);
                 break;
+            case VIEW_TYPE_DIRECT_TARGET:
             case VIEW_TYPE_ADD_BY_PHONE:
             default:
                 view = new TextCell(mContext, 16, false);
@@ -1797,6 +1818,9 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
                     user = MessagesController.getInstance(currentAccount).getUser(encryptedChat.user_id);
                 }
 
+                if (directSearchTarget != null) {
+                    position--;
+                }
                 if (!publicPosts.isEmpty()) {
                     position -= publicPosts.size() + 1;
                 }
@@ -1971,6 +1995,9 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
                     });
                 } else {
                     int rawPosition = position;
+                    if (directSearchTarget != null) {
+                        position--;
+                    }
                     if (!publicPosts.isEmpty()) {
                         if (position == 0) {
                             cell.setText(LocaleController.getString(R.string.PublicPostsTabs), AndroidUtilities.replaceArrows(LocaleController.getString(R.string.PublicPostsMore), false, dp(-2), dp(1)), v -> {
@@ -2201,6 +2228,17 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
                 ((CategoryAdapterRecycler) recyclerListView.getAdapter()).setIndex(position / 2);
                 break;
             }
+            case VIEW_TYPE_DIRECT_TARGET: {
+                DirectSearchTarget target = (DirectSearchTarget) getItem(position);
+                TextCell cell = (TextCell) holder.itemView;
+                cell.setColors(Theme.key_windowBackgroundWhiteBlueIcon, Theme.key_windowBackgroundWhiteBlueText2);
+                if (target != null && target.isLink()) {
+                    cell.setTextAndIcon(LocaleController.formatString("DirectSearchOpenLink", R.string.DirectSearchOpenLink, target.rawQuery), R.drawable.msg_link2, true);
+                } else if (target != null) {
+                    cell.setTextAndIcon(LocaleController.formatString("DirectSearchOpenById", R.string.DirectSearchOpenById, target.rawQuery), R.drawable.msg_contacts, true);
+                }
+                break;
+            }
             case VIEW_TYPE_ADD_BY_PHONE: {
                 String str = (String) getItem(position);
                 TextCell cell = (TextCell) holder.itemView;
@@ -2233,6 +2271,12 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
 
     @Override
     public int getItemViewType(int i) {
+        if (directSearchTarget != null) {
+            if (i == 0) {
+                return VIEW_TYPE_DIRECT_TARGET;
+            }
+            i--;
+        }
         if (!searchResultHashtags.isEmpty()) {
             return i == 0 ? VIEW_TYPE_GRAY_SECTION : VIEW_TYPE_HASHTAG_CELL;
         }
@@ -2496,6 +2540,9 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
             return 0;
         }
         int count = 0;
+        if (directSearchTarget != null) {
+            count++;
+        }
         if (!publicPosts.isEmpty()) {
             count += publicPosts.size() + 1;
         }

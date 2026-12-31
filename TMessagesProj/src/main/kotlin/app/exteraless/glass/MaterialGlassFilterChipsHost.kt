@@ -679,7 +679,8 @@ object MaterialGlassFilterChipsHost {
                     val animSpeed = AppearanceConfig.chipFoldersAnimSpeed.Int()
                     val scrollDividerEnabled = AppearanceConfig.chipFoldersScrollDivider.Bool()
                     val chipHeightDp = remember(version, cfgTick, chipSize, customHeight) {
-                        Md3ChipTabHelper.getChipHeightDp().dp
+                        val barHeightDp = Md3ChipTabHelper.getBarHeightDp()
+                        Md3ChipTabHelper.getChipHeightDp().coerceAtMost(barHeightDp).dp
                     }
                     val spacingDp = remember(version, cfgTick, chipSpacing, customSpacing) {
                         Md3ChipTabHelper.getSpacingDp().dp
@@ -820,11 +821,11 @@ object MaterialGlassFilterChipsHost {
                         }
                     }
                     val chipRow: @Composable GlassScope.() -> Unit = {
-                        Box(modifier = Modifier.fillMaxSize()) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             LazyRow(
                                 state = listState,
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(horizontal = 12.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp),
                                 horizontalArrangement = Arrangement.spacedBy(spacingDp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {

@@ -1690,7 +1690,9 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
             titleTextView.setVisibility(stock);
             closeButton.setVisibility(stock);
             if (playbackSpeedButton != null) {
-                playbackSpeedButton.setVisibility(stock);
+                boolean showSpeed = !value && playbackSpeedButton.getTag() != null
+                        && (lastMessageObject == null || lastMessageObject.isVoice() || lastMessageObject.isRoundVideo() || lastMessageObject.getDuration() >= 10 * 60);
+                playbackSpeedButton.setVisibility(showSpeed ? VISIBLE : INVISIBLE);
             }
         }
         if (changed) {

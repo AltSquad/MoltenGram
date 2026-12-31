@@ -622,10 +622,24 @@ object AppearanceConfig {
             }
         })
 
-    /** Стеклянное меню сообщения. Дефолт true, как в exteraGram (BooleanPref(1)). */
+    const val ACTION_ROW_BOTTOM = 0
+    const val ACTION_ROW_TOP = 1
+    const val ACTION_ROW_HIDDEN = 2
+
+    /** Elevated Glass style for message context menus. */
     @JvmField
     val glassMessageMenu =
         addConfig("OEAppearanceGlassMessageMenu", ConfigItem.configTypeBool, true)
+
+    /** Toggleable blur layer behind the elevated glass message context menu. */
+    @JvmField
+    val glassMessageMenuBlur =
+        addConfig("OEAppearanceGlassMessageMenuBlur", ConfigItem.configTypeBool, true)
+
+    /** Quick action row placement inside the message context menu: 0 = Bottom, 1 = Top, 2 = Hidden. */
+    @JvmField
+    val glassMessageMenuActionRow =
+        addConfig("OEAppearanceGlassMessageMenuActionRow", ConfigItem.configTypeInt, ACTION_ROW_BOTTOM)
 
     @JvmField
     val liquidGlassNavBar =
@@ -651,6 +665,19 @@ object AppearanceConfig {
     fun glassMessageMenu(): Boolean {
         ensureLoaded()
         return glassMessageMenu.Bool()
+    }
+
+    @JvmStatic
+    fun glassMessageMenuBlur(): Boolean {
+        ensureLoaded()
+        return glassMessageMenuBlur.Bool()
+    }
+
+    @JvmStatic
+    fun glassMessageMenuActionRow(): Int {
+        ensureLoaded()
+        val v = glassMessageMenuActionRow.Int()
+        return if (v in ACTION_ROW_BOTTOM..ACTION_ROW_HIDDEN) v else ACTION_ROW_BOTTOM
     }
 
     @JvmStatic
@@ -2591,6 +2618,23 @@ object AppearanceConfig {
 
     @JvmStatic
     fun getFabAnimDurationMultiplier(): Float = 100f / getFabAnimSpeedPercent()
+
+    // ---- Форма кружочков (video messages) ----
+
+    const val ROUND_VIDEO_SHAPE_CIRCLE = 0
+    const val ROUND_VIDEO_SHAPE_SQUIRCLE = 1
+    const val ROUND_VIDEO_SHAPE_HEXAGON = 2
+    const val ROUND_VIDEO_SHAPE_HEART = 3
+
+    @JvmField
+    val roundVideoShape =
+        addConfig("OEAppearanceRoundVideoShape", ConfigItem.configTypeInt, ROUND_VIDEO_SHAPE_CIRCLE)
+
+    @JvmStatic
+    fun getRoundVideoShape(): Int {
+        val value = roundVideoShape.Int()
+        return if (value in ROUND_VIDEO_SHAPE_CIRCLE..ROUND_VIDEO_SHAPE_HEART) value else ROUND_VIDEO_SHAPE_CIRCLE
+    }
 
     /** Сбрасывает настройки экрана Appearance к значениям по умолчанию. */
     @JvmStatic

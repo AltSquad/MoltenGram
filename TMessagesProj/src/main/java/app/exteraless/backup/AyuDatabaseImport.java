@@ -117,7 +117,13 @@ public final class AyuDatabaseImport {
             }
             final int result = added;
             AndroidUtilities.runOnUIThread(() -> {
-                progressDialog.dismiss();
+                if (activity.isFinishing() || activity.isDestroyed()) {
+                    return;
+                }
+                try {
+                    progressDialog.dismiss();
+                } catch (Exception ignored) {
+                }
                 if (result < 0) {
                     BulletinFactory.of(fragment).createSimpleBulletin(R.raw.error, getString(R.string.OEAyuDatabaseImportFailed)).show();
                 } else {

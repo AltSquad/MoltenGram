@@ -83,7 +83,7 @@ public final class MoltenHaptics {
     private static volatile Boolean cachedHasVibrator;
     private static volatile Boolean cachedHasAmplitudeControl;
     private static volatile Boolean cachedPrimitivesSupported;
-    private static long lastTickAt;
+    private static volatile long lastTickAt;
     private static long touchCheckedAt;
     private static boolean touchOn = true;
 
@@ -575,9 +575,14 @@ public final class MoltenHaptics {
         long now = android.os.SystemClock.uptimeMillis();
         if (now - touchCheckedAt > 1000L) {
             touchCheckedAt = now;
+            Context context = ApplicationLoader.applicationContext;
+            if (context == null) {
+                touchOn = true;
+                return touchOn;
+            }
             try {
                 touchOn = android.provider.Settings.System.getInt(
-                        ApplicationLoader.applicationContext.getContentResolver(),
+                        context.getContentResolver(),
                         android.provider.Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) != 0;
             } catch (Throwable ignore) {
                 touchOn = true;

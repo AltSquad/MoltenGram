@@ -62,7 +62,7 @@ public class ExtendedGridLayoutManager extends GridLayoutManager {
             return;
         }
 
-        final int preferredRowSize = AndroidUtilities.dp(100);
+        final int preferredRowSize = getPreferredRowSize();
         final int spanCount = getSpanCount();
 
         int spanLeft = spanCount;
@@ -188,6 +188,18 @@ public class ExtendedGridLayoutManager extends GridLayoutManager {
     public boolean isFirstRow(int i) {
         checkLayout();
         return i <= firstRowMax;
+    }
+
+    protected int getPreferredRowSize() {
+        return AndroidUtilities.dp(100);
+    }
+
+    public void invalidateLayout() {
+        itemSpans.clear();
+        itemsToRow.clear();
+        rowsCount = 0;
+        firstRowMax = 0;
+        calculatedWidth = -1;
     }
 
     protected int getFlowItemCount() {

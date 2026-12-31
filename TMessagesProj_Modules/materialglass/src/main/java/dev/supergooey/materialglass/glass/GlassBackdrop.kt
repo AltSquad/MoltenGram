@@ -1,5 +1,7 @@
 package dev.supergooey.materialglass.glass
 
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.RenderEffect
 import androidx.compose.ui.graphics.GraphicsContext
 import androidx.compose.ui.graphics.asComposeRenderEffect
@@ -59,6 +61,11 @@ private class CapturedGlassBackdrop(
     private val graphicsContext: GraphicsContext,
 ) : GlassBackdrop {
     private val contentLayer = graphicsContext.createGraphicsLayer()
+    private val vibrancyEffect: RenderEffect = RenderEffect.createColorFilterEffect(
+        ColorMatrixColorFilter(
+            ColorMatrix().apply { setSaturation(1.30f) },
+        ),
+    )
 
     override fun ContentDrawScope.drawScopeContent(drawToScreen: Boolean) {
         contentLayer.record { this@drawScopeContent.drawContent() }
@@ -85,7 +92,7 @@ private class CapturedGlassBackdrop(
             }
             if (cachedEffect !== effect) {
                 cachedEffect = effect
-                cachedComposeEffect = effect.asComposeRenderEffect()
+                cachedComposeEffect = RenderEffect.createChainEffect(effect, vibrancyEffect).asComposeRenderEffect()
             }
             layer.renderEffect = cachedComposeEffect
             translate(left, top) { drawLayer(layer) }

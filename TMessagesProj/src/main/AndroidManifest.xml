@@ -1225,7 +1225,7 @@
 
         <receiver
             android:name="app.exteraless.ota.MoltenGramPackageInstallReceiver"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
                 <action android:name="app.exteraless.ota.INSTALL_STATUS" />
             </intent-filter>

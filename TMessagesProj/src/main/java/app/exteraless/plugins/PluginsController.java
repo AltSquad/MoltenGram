@@ -154,6 +154,8 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
                         .remove(PluginsConstants.KEY_SAFE_MODE)
                         .remove(PluginsConstants.KEY_SAFE_MODE_AUTO)
                         .remove(PluginsConstants.KEY_SAFE_MODE_STAMP)
+                        .remove(PluginsConstants.KEY_SAFE_MODE_CULPRIT)
+                        .remove(PluginsConstants.KEY_SAFE_MODE_PROMPT)
                         .apply();
                 FileLog.w("PluginsController: app was updated, clearing auto safe mode");
             }
@@ -163,11 +165,15 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
             FileLog.e("PluginsController: disabled crashed plugin " + crashed);
         }
         if (watchdog.consumeEarlyCrashLoop() && !isSafeMode()) {
-            preferences.edit()
+            SharedPreferences.Editor editor = preferences.edit()
                     .putBoolean(PluginsConstants.KEY_SAFE_MODE, true)
                     .putBoolean(PluginsConstants.KEY_SAFE_MODE_AUTO, true)
-                    .putLong(PluginsConstants.KEY_SAFE_MODE_STAMP, installStamp())
-                    .apply();
+                    .putBoolean(PluginsConstants.KEY_SAFE_MODE_PROMPT, true)
+                    .putLong(PluginsConstants.KEY_SAFE_MODE_STAMP, installStamp());
+            if (watchdog.getSuspectedCulprit() == null && watchdog.getLastCrashMarker() != null) {
+                editor.putString(PluginsConstants.KEY_SAFE_MODE_CULPRIT, watchdog.getLastCrashMarker());
+            }
+            editor.apply();
             FileLog.e("PluginsController: repeated crashes right after launch, starting in safe mode");
         }
         watchdog.scheduleEarlyCrashReset();
@@ -254,11 +260,37 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
         if (PluginSinkGate.refuseFromPlugin("setSafeMode", false)) {
             return;
         }
-        preferences.edit()
+        SharedPreferences.Editor editor = preferences.edit()
                 .putBoolean(PluginsConstants.KEY_SAFE_MODE, safeMode)
                 .remove(PluginsConstants.KEY_SAFE_MODE_AUTO)
-                .remove(PluginsConstants.KEY_SAFE_MODE_STAMP)
+                .remove(PluginsConstants.KEY_SAFE_MODE_STAMP);
+        if (!safeMode) {
+            editor.remove(PluginsConstants.KEY_SAFE_MODE_CULPRIT)
+                    .remove(PluginsConstants.KEY_SAFE_MODE_PROMPT);
+        }
+        editor.apply();
+    }
+
+    public boolean isPluginEnabledInPrefs(String id) {
+        return preferences != null
+                && id != null
+                && preferences.getBoolean(PluginsConstants.KEY_PLUGIN_ENABLED_PREFIX + id, false);
+    }
+
+    public void setPluginEnabledInPrefs(String id, boolean enabled) {
+        if (PluginSinkGate.refuseFromPlugin("setPluginEnabledInPrefs", false)) {
+            return;
+        }
+        if (preferences == null || id == null || id.isEmpty()) {
+            return;
+        }
+        preferences.edit()
+                .putBoolean(PluginsConstants.KEY_PLUGIN_ENABLED_PREFIX + id, enabled)
                 .apply();
+        Plugin p = getPlugin(id);
+        if (p != null) {
+            p.enabled = enabled;
+        }
     }
 
     private long installStamp() {
@@ -310,7 +342,12 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
     }
 
     public void setDeveloperMode(boolean developerMode) {
-        preferences.edit().putBoolean(PluginsConstants.KEY_DEVELOPER_MODE, developerMode).apply();
+        if (PluginSinkGate.refuseFromPlugin("setDeveloperMode", false)) {
+            return;
+        }
+        if (preferences != null) {
+            preferences.edit().putBoolean(PluginsConstants.KEY_DEVELOPER_MODE, developerMode).apply();
+        }
     }
 
     // ---------- реестр плагинов ----------
@@ -320,7 +357,12 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
     }
 
     public void setCompactView(boolean value) {
-        preferences.edit().putBoolean(PluginsConstants.KEY_COMPACT_VIEW, value).apply();
+        if (PluginSinkGate.refuseFromPlugin("setCompactView", false)) {
+            return;
+        }
+        if (preferences != null) {
+            preferences.edit().putBoolean(PluginsConstants.KEY_COMPACT_VIEW, value).apply();
+        }
     }
 
     /**
@@ -335,7 +377,12 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
     }
 
     public void setCompatibilityMode(boolean value) {
-        preferences.edit().putBoolean(PluginsConstants.KEY_COMPATIBILITY_MODE, value).apply();
+        if (PluginSinkGate.refuseFromPlugin("setCompatibilityMode", false)) {
+            return;
+        }
+        if (preferences != null) {
+            preferences.edit().putBoolean(PluginsConstants.KEY_COMPATIBILITY_MODE, value).apply();
+        }
     }
 
     /**
@@ -383,6 +430,9 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
     }
 
     public void setStaticAnalysisEnabled(boolean enabled) {
+        if (PluginSinkGate.refuseFromPlugin("setStaticAnalysisEnabled", false)) {
+            return;
+        }
         if (preferences != null) {
             preferences.edit().putBoolean(PluginsConstants.KEY_STATIC_ANALYSIS, enabled).apply();
         }
@@ -393,6 +443,9 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
     }
 
     public void setConfirmSensitiveActionsEnabled(boolean enabled) {
+        if (PluginSinkGate.refuseFromPlugin("setConfirmSensitiveActionsEnabled", false)) {
+            return;
+        }
         if (preferences != null) {
             preferences.edit().putBoolean(PluginsConstants.KEY_CONFIRM_SENSITIVE, enabled).apply();
         }
@@ -403,6 +456,9 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
     }
 
     public void setSdkAutoUpdateEnabled(boolean enabled) {
+        if (PluginSinkGate.refuseFromPlugin("setSdkAutoUpdateEnabled", false)) {
+            return;
+        }
         if (preferences != null) {
             preferences.edit().putBoolean(PluginsConstants.KEY_SDK_AUTO_UPDATE, enabled).apply();
         }
@@ -413,6 +469,9 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
     }
 
     public void setBetaImportPyEnabled(boolean enabled) {
+        if (PluginSinkGate.refuseFromPlugin("setBetaImportPyEnabled", false)) {
+            return;
+        }
         if (preferences != null) {
             preferences.edit().putBoolean(PluginsConstants.KEY_BETA_IMPORT_PY, enabled).apply();
         }
@@ -1356,27 +1415,7 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
                 // Если он этого не сделал (установка другим плагином, dev-сервер), плагин
                 // не получает ничего, а пользователю показывается, что он появился.
                 if (!PluginPermissions.hasRecord(id)) {
-                    String sourceName = source.getName();
-                    String baseName = sourceName.replaceAll("\\.[^.]+$", "");
-                    String prefixName = baseName.contains("_") ? baseName.substring(0, baseName.indexOf('_')) : baseName;
-                    if (PluginPermissions.hasRecord(sourceName)) {
-                        PluginPermissions.setGranted(id, PluginPermissions.getStored(sourceName));
-                        PluginTrustLevel.setLevel(id, PluginTrustLevel.getLevel(sourceName));
-                        PluginPermissions.clear(sourceName);
-                        PluginTrustLevel.clear(sourceName);
-                    } else if (PluginPermissions.hasRecord(baseName)) {
-                        PluginPermissions.setGranted(id, PluginPermissions.getStored(baseName));
-                        PluginTrustLevel.setLevel(id, PluginTrustLevel.getLevel(baseName));
-                        PluginPermissions.clear(baseName);
-                        PluginTrustLevel.clear(baseName);
-                    } else if (PluginPermissions.hasRecord(prefixName)) {
-                        PluginPermissions.setGranted(id, PluginPermissions.getStored(prefixName));
-                        PluginTrustLevel.setLevel(id, PluginTrustLevel.getLevel(prefixName));
-                        PluginPermissions.clear(prefixName);
-                        PluginTrustLevel.clear(prefixName);
-                    } else {
-                        markUnconsented(id);
-                    }
+                    markUnconsented(id);
                 }
                 synchronized (this) {
                     knownPaths.put(id, dest.getAbsolutePath());

@@ -282,7 +282,7 @@ internal val GlassShaderSource = """
         float2 rimDir = safeNormalize2(n.xy, float2(1.0, 0.0));
         float axis = dot(rimDir, lightDir);
         float directional = pow(max(abs(axis), 1.0e-4), max(rimSharpness, 1.0e-4));
-        float rim = clamp(fresnel * (rimFloor + (1.0 - rimFloor) * directional) * rimStrength, 0.0, 0.85);
+        float rim = clamp(fresnel * (rimFloor + (1.0 - rimFloor) * directional) * rimStrength, 0.0, 0.55);
         color = srcOver(float4(rim, rim, rim, rim), color);
 
         color.a = clamp(color.a, 0.0, 1.0);
@@ -303,8 +303,8 @@ internal fun RuntimeShader.setGlassAppearanceUniforms(
     setFloatUniform("aberration", appearance.aberration)
     setFloatUniform("ior", appearance.ior.coerceIn(1.01f, 3.0f))
     setFloatUniform("lightAngle", Math.toRadians(45.0).toFloat())
-    setFloatUniform("fresnelPower", 2f)
-    setFloatUniform("rimSharpness", 3f)
+    setFloatUniform("fresnelPower", 2.8f)
+    setFloatUniform("rimSharpness", 4.0f)
     setFloatUniform("rimStrength", appearance.rimStrength.coerceAtLeast(0f))
     setFloatUniform("rimFloor", appearance.rimFloor.coerceIn(0f, 1f))
 }

@@ -92,7 +92,8 @@ public final class PluginDenialNotice {
     private static void showOverlay(String pluginId) {
         BaseFragment fragment = LaunchActivity.getSafeLastFragment();
         Activity activity = fragment != null ? fragment.getParentActivity() : null;
-        if (activity == null || Settings.canDrawOverlays(activity) || !OVERLAY_SHOWN.add(pluginId)) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()
+                || Settings.canDrawOverlays(activity) || !OVERLAY_SHOWN.add(pluginId)) {
             return;
         }
         Plugin plugin = PluginsController.getInstance().getPlugin(pluginId);

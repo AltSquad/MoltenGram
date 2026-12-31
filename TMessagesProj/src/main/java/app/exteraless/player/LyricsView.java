@@ -1043,6 +1043,9 @@ public class LyricsView extends FrameLayout {
         private final TextPaint glyphCheckPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Matrix fillMatrix = new Matrix();
+        private LinearGradient cachedHorizFill;
+        private int cachedFilledColor;
+        private int cachedUnfilledColor;
         private final Spring opacity = new Spring(OPACITY_FUTURE, 260f, 1f, 0.004f);
         private final Spring scale = new Spring(1f, 320f, 0.75f, 0.0005f);
         private int index = -1;
@@ -1909,7 +1912,12 @@ public class LyricsView extends FrameLayout {
                 }
                 float targetX = progress * totalWidth;
                 float accumulated = 0f;
-                LinearGradient horizFill = new LinearGradient(0, 0, 1, 0, filled, unfilled, Shader.TileMode.CLAMP);
+                if (cachedHorizFill == null || cachedFilledColor != filled || cachedUnfilledColor != unfilled) {
+                    cachedHorizFill = new LinearGradient(0, 0, 1, 0, filled, unfilled, Shader.TileMode.CLAMP);
+                    cachedFilledColor = filled;
+                    cachedUnfilledColor = unfilled;
+                }
+                LinearGradient horizFill = cachedHorizFill;
                 for (int li = 0; li < lineCount; li++) {
                     float lineLeft = layout.getLineLeft(li);
                     float lineW = Math.max(1f, layout.getLineWidth(li));

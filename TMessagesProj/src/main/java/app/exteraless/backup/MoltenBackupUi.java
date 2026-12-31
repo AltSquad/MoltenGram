@@ -218,10 +218,18 @@ public final class MoltenBackupUi {
             Utilities.globalQueue.postRunnable(() -> {
                 try {
                     File out = MoltenBackup.exportExteraless(includePersonal);
-                    AndroidUtilities.runOnUIThread(() -> ShareUtil.shareFile(activity, out));
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (!activity.isFinishing() && !activity.isDestroyed()) {
+                            ShareUtil.shareFile(activity, out);
+                        }
+                    });
                 } catch (Throwable e) {
                     FileLog.e(e);
-                    AndroidUtilities.runOnUIThread(() -> AlertUtil.showSimpleAlert(activity, e));
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (!activity.isFinishing() && !activity.isDestroyed()) {
+                            AlertUtil.showSimpleAlert(activity, e);
+                        }
+                    });
                 }
             });
         });

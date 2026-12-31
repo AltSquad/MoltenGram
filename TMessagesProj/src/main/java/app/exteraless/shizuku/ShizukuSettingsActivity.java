@@ -49,8 +49,17 @@ public class ShizukuSettingsActivity extends BaseNekoSettingsActivity implements
     private final ShizukuController shizuku = ShizukuController.getInstance();
     private final ShizukuConfig config = ShizukuConfig.getInstance();
 
+    private boolean isUiActive() {
+        android.app.Activity activity = getParentActivity();
+        return !isFinished && fragmentView != null && activity != null
+                && !activity.isFinishing() && !activity.isDestroyed();
+    }
+
     private final Shizuku.OnRequestPermissionResultListener permissionListener = (requestCode, grantResult) -> {
         AndroidUtilities.runOnUIThread(() -> {
+            if (!isUiActive()) {
+                return;
+            }
             if (grantResult == PackageManager.PERMISSION_GRANTED) {
                 shizuku.setUnrestrictedBackground();
                 BulletinFactory.of(this).createSimpleBulletin(R.raw.done, getString(R.string.ShizukuOptimizationsApplied)).show();
@@ -191,17 +200,30 @@ public class ShizukuSettingsActivity extends BaseNekoSettingsActivity implements
                     String mgr = shizuku.getRootManagerName();
                     Utilities.globalQueue.postRunnable(() -> {
                         shizuku.setUnrestrictedBackground();
-                        AndroidUtilities.runOnUIThread(() -> BulletinFactory.of(this).createSimpleBulletin(R.raw.done,
-                                ru ? (mgr + ": доступ получен, оптимизации применены") : (mgr + ": access granted, optimizations applied")).show());
+                        AndroidUtilities.runOnUIThread(() -> {
+                            if (isUiActive()) {
+                                BulletinFactory.of(this).createSimpleBulletin(R.raw.done,
+                                        ru ? (mgr + ": доступ получен, оптимизации применены") : (mgr + ": access granted, optimizations applied")).show();
+                            }
+                        });
                     });
                 } else {
-                    BulletinFactory.of(this).createErrorBulletin(
-                            ru ? "Root-доступ не предоставлен (Magisk / KernelSU / SukiSU / APatch)" : "Root access not granted (Magisk / KernelSU / SukiSU / APatch)").show();
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (isUiActive()) {
+                            BulletinFactory.of(this).createErrorBulletin(
+                                    ru ? "Root-доступ не предоставлен (Magisk / KernelSU / SukiSU / APatch)" : "Root access not granted (Magisk / KernelSU / SukiSU / APatch)").show();
+                        }
+                    });
                 }
-                updateRows();
-                if (listAdapter != null) {
-                    listAdapter.notifyDataSetChanged();
-                }
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (!isUiActive()) {
+                        return;
+                    }
+                    updateRows();
+                    if (listAdapter != null) {
+                        listAdapter.notifyDataSetChanged();
+                    }
+                });
             });
         } else if (position == silentUpdatesRow) {
             boolean next = !config.isSilentUpdatesEnabled();
@@ -224,7 +246,11 @@ public class ShizukuSettingsActivity extends BaseNekoSettingsActivity implements
             if (next && shizuku.hasPermission()) {
                 Utilities.globalQueue.postRunnable(() -> {
                     shizuku.setUnrestrictedBackground();
-                    AndroidUtilities.runOnUIThread(() -> BulletinFactory.of(this).createSimpleBulletin(R.raw.done, getString(R.string.ShizukuOptimizationsApplied)).show());
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (isUiActive()) {
+                            BulletinFactory.of(this).createSimpleBulletin(R.raw.done, getString(R.string.ShizukuOptimizationsApplied)).show();
+                        }
+                    });
                 });
             }
         } else if (position == notificationBoostRow) {
@@ -236,7 +262,11 @@ public class ShizukuSettingsActivity extends BaseNekoSettingsActivity implements
             if (next && shizuku.hasPermission()) {
                 Utilities.globalQueue.postRunnable(() -> {
                     shizuku.boostNotificationPerformance();
-                    AndroidUtilities.runOnUIThread(() -> BulletinFactory.of(this).createSimpleBulletin(R.raw.done, getString(R.string.OEGeneralShizukuNotificationBoostApplied)).show());
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (isUiActive()) {
+                            BulletinFactory.of(this).createSimpleBulletin(R.raw.done, getString(R.string.OEGeneralShizukuNotificationBoostApplied)).show();
+                        }
+                    });
                 });
             }
         } else if (position == silentPluginsRow) {
@@ -252,7 +282,11 @@ public class ShizukuSettingsActivity extends BaseNekoSettingsActivity implements
             }
             Utilities.globalQueue.postRunnable(() -> {
                 shizuku.trimCaches();
-                AndroidUtilities.runOnUIThread(() -> BulletinFactory.of(this).createSimpleBulletin(R.raw.done, getString(R.string.ShizukuTrimCachesDone)).show());
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (isUiActive()) {
+                        BulletinFactory.of(this).createSimpleBulletin(R.raw.done, getString(R.string.ShizukuTrimCachesDone)).show();
+                    }
+                });
             });
         } else if (position == optimizeDexRow) {
             if (!shizuku.hasPermission()) {
@@ -261,7 +295,11 @@ public class ShizukuSettingsActivity extends BaseNekoSettingsActivity implements
             }
             Utilities.globalQueue.postRunnable(() -> {
                 shizuku.optimizeDex();
-                AndroidUtilities.runOnUIThread(() -> BulletinFactory.of(this).createSimpleBulletin(R.raw.done, getString(R.string.ShizukuOptimizationsApplied)).show());
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (isUiActive()) {
+                        BulletinFactory.of(this).createSimpleBulletin(R.raw.done, getString(R.string.ShizukuOptimizationsApplied)).show();
+                    }
+                });
             });
         }
     }

@@ -215,7 +215,13 @@
     <string name="PluginOverlayOpen">Открыть настройки</string>
     <string name="PluginsSafeModeEnabledNow">Безопасный режим включён, все плагины выключены.</string>
     <string name="PluginsSafeModeDisabledNow">Безопасный режим выключен, плагины загружаются.</string>
-    <string name="PluginsSafeModeBannerSub">Плагины остановлены · Нажмите для выхода</string>
+    <string name="PluginsSafeModeBannerSub">Плагины остановлены · Нажмите для управления</string>
+    <string name="PluginsAutoSafeModeCulprit">Обнаружены повторяющиеся сбои при запуске. Безопасный режим включён. Подозреваемый плагин: %1$s (%2$s).</string>
+    <string name="PluginsSafeModeCulprit">Подозреваемый: %1$s (%2$s)</string>
+    <string name="PluginsSafeModeCulpritBadge">Подозревается</string>
+    <string name="PluginsSafeModePluginsHeader">Плагины</string>
+    <string name="PluginsSafeModeDisableCulprit">Отключить и перезапустить</string>
+    <string name="PluginsSafeModeExitAndRestart">Выйти и перезапустить</string>
 <string name="PluginsStoreTitle">Магазин плагинов</string>
 <string name="PluginsStoreSubtitle">Проверенные плагины и доверенные каналы</string>
 <string name="PluginsStoreSearch">Поиск плагинов…</string>

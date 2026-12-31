@@ -41,11 +41,12 @@ import org.telegram.utils.recorder.round.RoundVideoSession;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.lang.ref.SoftReference;
 
 public final class RoundVideoUiHelper {
 
-    private static Bitmap frontCameraThumb;
-    private static Bitmap backCameraThumb;
+    private static SoftReference<Bitmap> frontCameraThumb;
+    private static SoftReference<Bitmap> backCameraThumb;
 
     private RoundVideoUiHelper() {
     }
@@ -72,25 +73,27 @@ public final class RoundVideoUiHelper {
     @Nullable
     public static Bitmap getCameraThumb(@NonNull RoundVideoSession.CameraFacing facing) {
         boolean front = facing == RoundVideoSession.CameraFacing.FRONT;
-        Bitmap thumb = front ? frontCameraThumb : backCameraThumb;
-        if (thumb != null) return thumb;
+        SoftReference<Bitmap> ref = front ? frontCameraThumb : backCameraThumb;
+        Bitmap thumb = ref != null ? ref.get() : null;
+        if (thumb != null && !thumb.isRecycled()) return thumb;
+        thumb = null;
         try {
             thumb = BitmapFactory.decodeFile(getCameraThumbFile(facing).getAbsolutePath());
         } catch (Throwable ignore) {
         }
         if (front) {
-            frontCameraThumb = thumb;
+            frontCameraThumb = thumb != null ? new SoftReference<>(thumb) : null;
         } else {
-            backCameraThumb = thumb;
+            backCameraThumb = thumb != null ? new SoftReference<>(thumb) : null;
         }
         return thumb;
     }
 
     public static void storeCameraThumb(@NonNull RoundVideoSession.CameraFacing facing, @NonNull Bitmap thumb) {
         if (facing == RoundVideoSession.CameraFacing.FRONT) {
-            frontCameraThumb = thumb;
+            frontCameraThumb = new SoftReference<>(thumb);
         } else {
-            backCameraThumb = thumb;
+            backCameraThumb = new SoftReference<>(thumb);
         }
         File file = getCameraThumbFile(facing);
         Utilities.globalQueue.postRunnable(() -> {

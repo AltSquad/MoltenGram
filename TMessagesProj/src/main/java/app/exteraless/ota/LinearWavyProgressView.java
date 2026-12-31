@@ -178,7 +178,7 @@ public class LinearWavyProgressView extends View {
             canvas.drawCircle(stopX, cy, capRadius, stopDotPaint);
         }
 
-        if (isAnimating && getVisibility() == VISIBLE) {
+        if (isAnimating && isShown() && getWindowVisibility() == VISIBLE) {
             postInvalidateOnAnimation();
         }
     }

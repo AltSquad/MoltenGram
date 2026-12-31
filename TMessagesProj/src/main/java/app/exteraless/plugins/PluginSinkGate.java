@@ -397,8 +397,10 @@ public final class PluginSinkGate {
                 }
             }
         };
-        return hookExact(Class.class, "forName", hook,
+        int count = hookExact(Class.class, "forName", hook,
                 String.class, boolean.class, ClassLoader.class);
+        count += hookExact(ClassLoader.class, "loadClass", hook, String.class);
+        return count;
     }
 
     /**
@@ -468,29 +470,36 @@ public final class PluginSinkGate {
      * Собственная загрузка плагина под них не подходит: его классы приходят
      * из своего загрузчика, а вызов идёт из обычного метода.
      */
+    private static boolean isPlatformClassName(String name) {
+        return name != null && (name.startsWith("android.")
+                || name.startsWith("com.android.")
+                || name.startsWith("java.")
+                || name.startsWith("javax.")
+                || name.startsWith("sun.")
+                || name.startsWith("libcore.")
+                || name.startsWith("dalvik.")
+                || name.startsWith("vendor."));
+    }
+
     private static String allowNativeLoadReason(XC_MethodHook.MethodHookParam param) {
         final Object[] args = param.args;
-        final Class<?>[] types = param.method instanceof Method
-                ? ((Method) param.method).getParameterTypes() : null;
         if (args != null) {
-            for (int i = 0; i < args.length; i++) {
-                if (args[i] instanceof Class) {
-                    if (((Class<?>) args[i]).getClassLoader() == null) {
-                        return "platform class " + ((Class<?>) args[i]).getName();
+            for (Object arg : args) {
+                if (arg instanceof Class) {
+                    Class<?> caller = (Class<?>) arg;
+                    if (caller.getClassLoader() == null && isPlatformClassName(caller.getName())) {
+                        return "platform class " + caller.getName();
                     }
                     break;
                 }
-                if (args[i] instanceof ClassLoader) {
+                if (arg instanceof ClassLoader) {
                     break;
-                }
-                if (args[i] == null && types != null && i < types.length
-                        && ClassLoader.class.isAssignableFrom(types[i])) {
-                    return "boot class loader";
                 }
             }
         }
         for (StackTraceElement element : Thread.currentThread().getStackTrace()) {
-            if ("<clinit>".equals(element.getMethodName())) {
+            if ("<clinit>".equals(element.getMethodName())
+                    && isPlatformClassName(element.getClassName())) {
                 return "static initializer of " + element.getClassName();
             }
         }
@@ -756,16 +765,24 @@ public final class PluginSinkGate {
                     return;
                 }
                 try {
-                    final String url = param.args == null || param.args.length == 0
+                    final String method = param.method == null ? "" : param.method.getName();
+                    final String url = param.args == null || param.args.length == 0 || param.args[0] == null
                             ? "" : String.valueOf(param.args[0]);
-                    if (!isRemoteUrl(url)) {
+                    final String historyUrl = "loadDataWithBaseURL".equals(method)
+                            && param.args != null && param.args.length > 4 && param.args[4] != null
+                            ? String.valueOf(param.args[4]) : "";
+                    final boolean isJs = url.trim().toLowerCase(java.util.Locale.ROOT).startsWith("javascript:");
+                    final boolean hasDataPayload = "loadDataWithBaseURL".equals(method)
+                            && param.args != null && param.args.length > 1 && param.args[1] != null;
+                    if (!isRemoteUrl(url) && !isRemoteUrl(historyUrl) && !isJs && !hasDataPayload) {
                         return;  // about:blank, data:, file:// — сети тут нет
                     }
                     if (PluginPermissions.check(pluginId, PluginPermissions.NETWORK)) {
                         PluginAuditJournal.record(pluginId, "WebView.load", "network", url, true);
                         return;
                     }
-                    denySilently(pluginId, "WebView.load", "network", url,
+                    denySilently(pluginId, "WebView.load", "network",
+                            isRemoteUrl(historyUrl) ? historyUrl : url,
                             "missing the 'network' permission", param);
                 } finally {
                     leaveCheck();
@@ -1244,18 +1261,11 @@ public final class PluginSinkGate {
         StackTraceElement[] stack = Thread.currentThread().getStackTrace();
         for (StackTraceElement element : stack) {
             String cls = element.getClassName();
-            if (isInfrastructureFrame(element) || cls.startsWith("java.io.")
-                    || cls.startsWith("java.util.zip.") || cls.startsWith("java.nio.")
-                    || cls.startsWith("libcore.") || cls.startsWith("sun.nio.")
-                    || cls.startsWith("android.database.sqlite.") || cls.startsWith("org.telegram.SQLite.")
-                    || cls.startsWith("android.app.ContextImpl") || cls.startsWith("android.content.ContextWrapper")
-                    || cls.startsWith("android.app.SharedPreferencesImpl")
-                    || cls.startsWith("android.content.ContentResolver")) {
-                continue;
+            if (cls.startsWith("com.chaquo.python.")) {
+                return true;
             }
-            return cls.startsWith("com.chaquo.python.");
         }
-        return true;
+        return false;
     }
 
     private static void reportCallbackError(XC_MethodHook.MethodHookParam param, Throwable error) {

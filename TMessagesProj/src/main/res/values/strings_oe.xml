@@ -295,5 +295,12 @@
     <string name="OpenExteraOtherSystem">System</string>
     <string name="OpenExteraOtherBackup">Backup &amp; Cloud</string>
     <string name="OEGeneralAllowScreenshots">Allow screenshots everywhere</string>
+    <string name="OEChatsInlineConverters">Inline converters (units, time, currency)</string>
+    <string name="OEConverterTypeUnit">Unit conversion</string>
+    <string name="OEConverterTypeTime">Time conversion</string>
+    <string name="OEConverterTypeCurrency">Currency conversion</string>
+    <string name="OEConverterLocalTime">Local time</string>
+    <string name="OEConverterOfflineRatesNote">Approximate offline reference rates (%1$s)</string>
+    <string name="OEConverterCopied">Copied</string>
 </resources>
 

@@ -102,6 +102,8 @@ import org.telegram.messenger.AccountInstance;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.BuildVars;
+import androidx.collection.LongSparseArray;
+
 import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.ContactsController;
 import org.telegram.messenger.DialogObject;
@@ -127,6 +129,7 @@ import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.SerializedData;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.TLGen_GroupCallParticipant;
 import org.telegram.tgnet.Vector;
 import org.telegram.tgnet.tl.TL_account;
 import org.telegram.tgnet.tl.TL_phone;
@@ -161,6 +164,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -243,7 +247,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 	private boolean isProximityNear;
 	private boolean isHeadsetPlugged;
 	private int previousAudioOutput = -1;
-	private ArrayList<StateListener> stateListeners = new ArrayList<>();
+	private CopyOnWriteArrayList<StateListener> stateListeners = new CopyOnWriteArrayList<>();
 	private MediaPlayer ringtonePlayer;
 	private Vibrator vibrator;
 	private SoundPool soundPool;
@@ -278,6 +282,9 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 	private boolean switchingAccount;
 
 	public TL_phone.PhoneCall privateCall;
+	public static final int MAX_PARTICIPANT_VOLUME = 20000;
+	public static final int MAX_LOCAL_PARTICIPANT_VOLUME = 40000;
+	private final LongSparseArray<Integer> localParticipantVolumes = new LongSparseArray<>();
 	public ChatObject.Call groupCall;
 
     public TL_phone.PhoneCall getPrivateCall() {
@@ -329,7 +336,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 	}
 
 	@Override
-	public ArrayList<TLRPC.GroupCallParticipant> getGroupParticipants() {
+	public ArrayList<TLGen_GroupCallParticipant> getGroupParticipants() {
 		return groupCall != null ? groupCall.sortedParticipants : null;
 	}
 
@@ -413,7 +420,10 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 				vam.setSpeakerphoneOn(false);
 			}
 
-			Utilities.globalQueue.postRunnable(() -> soundPool.release());
+			final SoundPool poolToRelease = soundPool;
+			if (poolToRelease != null) {
+				Utilities.globalQueue.postRunnable(poolToRelease::release);
+			}
 			Utilities.globalQueue.postRunnable(setModeRunnable = () -> {
 				synchronized (sync) {
 					if (setModeRunnable == null) {
@@ -452,9 +462,10 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 					}
 				}
 				BluetoothAdapter.getDefaultAdapter().closeProfileProxy(profile, proxy);
-				fetchingBluetoothDeviceName = false;
 			} catch (Throwable e) {
 				FileLog.e(e);
+			} finally {
+				fetchingBluetoothDeviceName = false;
 			}
 		}
 	};
@@ -567,7 +578,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		micMute = mute;
 		if (groupCall != null) {
 			if (!send) {
-				TLRPC.GroupCallParticipant self = groupCall.participants.get(getSelfId());
+				TLGen_GroupCallParticipant self = groupCall.participants.get(getSelfId());
 				if (self != null && self.muted && !self.can_self_unmute) {
 					send = true;
 				}
@@ -604,7 +615,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		ChatObject.Call call = groupCall;
 		if (call != null) {
 			long selfId = getSelfId();
-			TLRPC.GroupCallParticipant participant = call.participants.get(selfId);
+			TLGen_GroupCallParticipant participant = call.participants.get(selfId);
 			if (participant != null && !participant.can_self_unmute && participant.muted && !ChatObject.canManageCalls(chat)) {
 				return true;
 			}
@@ -612,7 +623,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		return false;
 	}
 
-	private final HashMap<String, TLRPC.GroupCallParticipant> waitingFrameParticipant = new HashMap<>();
+	private final HashMap<String, TLGen_GroupCallParticipant> waitingFrameParticipant = new HashMap<>();
 	private final LruCache<String, ProxyVideoSink> proxyVideoSinkLruCache = new LruCache<String, ProxyVideoSink>(6) {
 		@Override
 		protected void entryRemoved(boolean evicted, String key, ProxyVideoSink oldValue, ProxyVideoSink newValue) {
@@ -625,7 +636,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		return captureDevice[CAPTURE_DEVICE_CAMERA] != 0;
 	}
 
-	public void checkVideoFrame(TLRPC.GroupCallParticipant participant, boolean screencast) {
+	public void checkVideoFrame(TLGen_GroupCallParticipant participant, boolean screencast) {
 		String endpointId = screencast ? participant.presentationEndpoint : participant.videoEndpoint;
 		if (endpointId == null) {
 			return;
@@ -663,7 +674,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 				VideoSink thisSink = this;
 				if (frame != null && frame.getBuffer().getHeight() != 0 && frame.getBuffer().getWidth() != 0) {
 					AndroidUtilities.runOnUIThread(() -> {
-						final TLRPC.GroupCallParticipant currentParticipant = waitingFrameParticipant.remove(endpointId);
+						final TLGen_GroupCallParticipant currentParticipant = waitingFrameParticipant.remove(endpointId);
 						final ProxyVideoSink proxyVideoSink = remoteSinks.get(endpointId);
 						if (proxyVideoSink != null && proxyVideoSink.target == thisSink && proxyVideoSink.hasExtras()) {
 							proxyVideoSink.setTarget(null);
@@ -1491,7 +1502,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		remoteSink[screencast ? CAPTURE_DEVICE_SCREEN : CAPTURE_DEVICE_CAMERA].setTarget(remote);
 	}
 
-	public ProxyVideoSink addRemoteSink(TLRPC.GroupCallParticipant participant, boolean screencast, VideoSink remote, VideoSink background) {
+	public ProxyVideoSink addRemoteSink(TLGen_GroupCallParticipant participant, boolean screencast, VideoSink remote, VideoSink background) {
 		if (tgVoip[CAPTURE_DEVICE_CAMERA] == null && !isRtmpStreamCall()) {
 			return null;
 		}
@@ -1545,7 +1556,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		return result;
 	}
 
-	public void requestFullScreen(TLRPC.GroupCallParticipant participant, boolean full, boolean screencast) {
+	public void requestFullScreen(TLGen_GroupCallParticipant participant, boolean full, boolean screencast) {
 		String endpointId = screencast ? participant.presentationEndpoint : participant.videoEndpoint;
 		if (endpointId == null) {
 			return;
@@ -1562,7 +1573,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		}
 	}
 
-	public void removeRemoteSink(TLRPC.GroupCallParticipant participant, boolean presentation) {
+	public void removeRemoteSink(TLGen_GroupCallParticipant participant, boolean presentation) {
 		final String endpointId = presentation ? participant.presentationEndpoint : participant.videoEndpoint;
 		final ProxyVideoSink sink = remoteSinks.get(endpointId);
 		if (sink == null) {
@@ -1582,7 +1593,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 	 * Adds a receiver of the participant's video that lives independently of the call UI
 	 * (addRemoteSink / removeRemoteSink of the grid do not affect it).
 	 */
-	public boolean addExtraRemoteSink(TLRPC.GroupCallParticipant participant, boolean presentation, VideoSink sink) {
+	public boolean addExtraRemoteSink(TLGen_GroupCallParticipant participant, boolean presentation, VideoSink sink) {
 		final String endpointId = presentation ? participant.presentationEndpoint : participant.videoEndpoint;
 		if (endpointId == null || tgVoip[CAPTURE_DEVICE_CAMERA] == null && !isRtmpStreamCall()) {
 			return false;
@@ -1613,7 +1624,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		}
 	}
 
-	public void removeExtraRemoteSink(TLRPC.GroupCallParticipant participant, boolean presentation, VideoSink sink) {
+	public void removeExtraRemoteSink(TLGen_GroupCallParticipant participant, boolean presentation, VideoSink sink) {
 		final String endpointId = presentation ? participant.presentationEndpoint : participant.videoEndpoint;
 		final ProxyVideoSink proxy = remoteSinks.get(endpointId);
 		if (proxy == null) {
@@ -1626,7 +1637,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		}
 	}
 
-	public boolean isFullscreen(TLRPC.GroupCallParticipant participant, boolean screencast) {
+	public boolean isFullscreen(TLGen_GroupCallParticipant participant, boolean screencast) {
 		return currentBackgroundSink[screencast ? CAPTURE_DEVICE_SCREEN : CAPTURE_DEVICE_CAMERA] != null && TextUtils.equals(currentBackgroundEndpointId[screencast ? CAPTURE_DEVICE_SCREEN : CAPTURE_DEVICE_CAMERA], screencast ? participant.presentationEndpoint : participant.videoEndpoint);
 	}
 
@@ -1683,13 +1694,13 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		}
 		final long selfId = getSelfId();
 		for (int a = 0, N = update.participants.size(); a < N; a++) {
-			TLRPC.GroupCallParticipant participant = update.participants.get(a);
+			TLGen_GroupCallParticipant participant = update.participants.get(a);
 			if (participant.left) {
 				if (participant.source != 0) {
 					if (participant.source == mySource[CAPTURE_DEVICE_CAMERA]) {
 						int selfCount = 0;
 						for (int b = 0; b < N; b++) {
-							TLRPC.GroupCallParticipant p = update.participants.get(b);
+							TLGen_GroupCallParticipant p = update.participants.get(b);
 							if (p.self || p.source == mySource[CAPTURE_DEVICE_CAMERA]) {
 								selfCount++;
 							}
@@ -2344,7 +2355,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 						if (update instanceof TL_update.TL_updateGroupCallParticipants) {
 							TL_update.TL_updateGroupCallParticipants updateGroupCallParticipants = (TL_update.TL_updateGroupCallParticipants) update;
 							for (int b = 0, N2 = updateGroupCallParticipants.participants.size(); b < N2; b++) {
-								TLRPC.GroupCallParticipant participant = updateGroupCallParticipants.participants.get(b);
+								TLGen_GroupCallParticipant participant = updateGroupCallParticipants.participants.get(b);
 								if (MessageObject.getPeerId(participant.peer) == selfId) {
 									AndroidUtilities.runOnUIThread(() -> mySource[CAPTURE_DEVICE_CAMERA] = participant.source);
 									if (BuildVars.LOGS_ENABLED) {
@@ -2654,7 +2665,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 
 						for (TL_update.TL_updateGroupCallParticipants upd : findUpdates(updates, TL_update.TL_updateGroupCallParticipants.class)) {
 							for (int b = 0, N2 = upd.participants.size(); b < N2; b++) {
-								TLRPC.GroupCallParticipant participant = upd.participants.get(b);
+								TLGen_GroupCallParticipant participant = upd.participants.get(b);
 								if (MessageObject.getPeerId(participant.peer) == selfId) {
 									AndroidUtilities.runOnUIThread(() -> mySource[CAPTURE_DEVICE_CAMERA] = participant.source);
 									if (BuildVars.LOGS_ENABLED) {
@@ -2990,7 +3001,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 							} else if (update instanceof TL_update.TL_updateGroupCallParticipants) {
 								TL_update.TL_updateGroupCallParticipants updateGroupCallParticipants = (TL_update.TL_updateGroupCallParticipants) update;
 								for (int b = 0, N2 = updateGroupCallParticipants.participants.size(); b < N2; b++) {
-									TLRPC.GroupCallParticipant participant = updateGroupCallParticipants.participants.get(b);
+									TLGen_GroupCallParticipant participant = updateGroupCallParticipants.participants.get(b);
 									if (MessageObject.getPeerId(participant.peer) == selfId) {
 										if (participant.presentation != null) {
 											if ((participant.presentation.flags & 2) != 0) {
@@ -3148,9 +3159,9 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 	public static class RequestedParticipant {
 		public int audioSsrc;
 		public long userId;
-		public TLRPC.GroupCallParticipant participant;
+		public TLGen_GroupCallParticipant participant;
 
-		public RequestedParticipant(TLRPC.GroupCallParticipant p, int ssrc) {
+		public RequestedParticipant(TLGen_GroupCallParticipant p, int ssrc) {
 			participant = p;
 			audioSsrc = ssrc;
 			userId = p == null ? 0 : DialogObject.getPeerDialogId(p.peer);
@@ -3164,7 +3175,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		long selfId = getSelfId();
 		ArrayList<RequestedParticipant> participants = null;
 		for (int a = 0, N = unknown.length; a < N; a++) {
-			TLRPC.GroupCallParticipant p = groupCall.participantsBySources.get(unknown[a]);
+			TLGen_GroupCallParticipant p = groupCall.participantsBySources.get(unknown[a]);
 			if (p == null) {
 				p = groupCall.participantsByVideoSources.get(unknown[a]);
 				if (p == null) {
@@ -3184,10 +3195,11 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 
 			for (int a = 0, N = participants.size(); a < N; a++) {
 				RequestedParticipant p = participants.get(a);
-				if (p.participant.muted_by_you) {
-					tgVoip[CAPTURE_DEVICE_CAMERA].setVolume(p.audioSsrc, 0);
-				} else {
-					tgVoip[CAPTURE_DEVICE_CAMERA].setVolume(p.audioSsrc, ChatObject.getParticipantVolume(p.participant) / 10000.0);
+				double targetVolume = p.participant.muted_by_you ? 0 : (getLocalParticipantVolume(p.participant) / 10000.0);
+				tgVoip[CAPTURE_DEVICE_CAMERA].setVolume(p.audioSsrc, targetVolume);
+				if (p.participant.presentation != null && p.participant.presentation.audio_source != 0
+						&& p.participant.presentation.audio_source != p.audioSsrc) {
+					tgVoip[CAPTURE_DEVICE_CAMERA].setVolume(p.participant.presentation.audio_source, targetVolume);
 				}
 			}
 		}
@@ -3569,20 +3581,58 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		NativeInstance instance = tgVoip[CAPTURE_DEVICE_CAMERA];
 		if (instance != null) {
 			for (int a = 0, N = groupCall.participants.size(); a < N; a++) {
-				TLRPC.GroupCallParticipant participant = groupCall.participants.valueAt(a);
-				if (participant.self || participant.source == 0 || !participant.can_self_unmute && participant.muted) {
+				TLGen_GroupCallParticipant participant = groupCall.participants.valueAt(a);
+				boolean hasPresentationAudio = participant.presentation != null && participant.presentation.audio_source != 0;
+				if (participant.self || (participant.source == 0 && !hasPresentationAudio) || (!participant.can_self_unmute && participant.muted && !hasPresentationAudio)) {
 					continue;
 				}
 				if (participant.muted_by_you) {
 					setParticipantVolume(participant, 0);
 				} else {
-					setParticipantVolume(participant, ChatObject.getParticipantVolume(participant));
+					setParticipantVolume(participant, getLocalParticipantVolume(participant));
 				}
 			}
 		}
 	}
 
-	public void setParticipantVolume(TLRPC.GroupCallParticipant participant, int volume) {
+	public int getLocalParticipantVolume(TLGen_GroupCallParticipant participant) {
+		if (participant == null) {
+			return 10000;
+		}
+		if (participant.peer != null) {
+			Integer localVolume = localParticipantVolumes.get(MessageObject.getPeerId(participant.peer));
+			if (localVolume != null) {
+				return Math.max(0, Math.min(MAX_LOCAL_PARTICIPANT_VOLUME, localVolume));
+			}
+		}
+		return ChatObject.getParticipantVolume(participant);
+	}
+
+	public boolean hasLocalParticipantVolumeBoost(TLGen_GroupCallParticipant participant) {
+		return getLocalParticipantVolume(participant) > MAX_PARTICIPANT_VOLUME;
+	}
+
+	public void setLocalParticipantVolume(TLGen_GroupCallParticipant participant, int volume) {
+		if (participant == null) {
+			return;
+		}
+		int clamped = Math.max(0, Math.min(MAX_LOCAL_PARTICIPANT_VOLUME, volume));
+		if (participant.peer != null) {
+			long peerId = MessageObject.getPeerId(participant.peer);
+			if (clamped > MAX_PARTICIPANT_VOLUME) {
+				localParticipantVolumes.put(peerId, clamped);
+			} else {
+				localParticipantVolumes.remove(peerId);
+			}
+		}
+		setParticipantVolume(participant, clamped);
+	}
+
+	public void clearLocalParticipantVolumes() {
+		localParticipantVolumes.clear();
+	}
+
+	public void setParticipantVolume(TLGen_GroupCallParticipant participant, int volume) {
 		if (tgVoip[CAPTURE_DEVICE_CAMERA] == null) {
 			// an engine-free RTMP stream: its one participant is the stream's player
 			if (rtmpStreamPlayer != null) {
@@ -3590,9 +3640,13 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 			}
 			return;
 		}
-		tgVoip[CAPTURE_DEVICE_CAMERA].setVolume(participant.source, volume / 10000.0);
-		if (participant.presentation != null && participant.presentation.audio_source != 0) {
-			tgVoip[CAPTURE_DEVICE_CAMERA].setVolume(participant.presentation.audio_source, volume / 10000.0);
+		double normalizedVolume = volume / 10000.0;
+		if (participant.source != 0) {
+			tgVoip[CAPTURE_DEVICE_CAMERA].setVolume(participant.source, normalizedVolume);
+		}
+		if (participant.presentation != null && participant.presentation.audio_source != 0
+				&& participant.presentation.audio_source != participant.source) {
+			tgVoip[CAPTURE_DEVICE_CAMERA].setVolume(participant.presentation.audio_source, normalizedVolume);
 		}
 	}
 
@@ -4317,7 +4371,9 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 				ringtonePlayer = new MediaPlayer();
 				ringtonePlayer.setOnPreparedListener(mediaPlayer -> {
 					try {
-						ringtonePlayer.start();
+						if (ringtonePlayer == mediaPlayer && mediaPlayer != null) {
+							mediaPlayer.start();
+						}
 					} catch (Throwable e) {
 						FileLog.e(e);
 					}
@@ -4388,6 +4444,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		}
 		stopForeground(true);
 		stopRinging();
+		clearLocalParticipantVolumes();
 		app.exteraless.glyph.GlyphController.getInstance().onIncomingCallStopped();
 		if (currentAccount >= 0) {
 			if (ApplicationLoader.mainInterfacePaused || !ApplicationLoader.isScreenOn) {

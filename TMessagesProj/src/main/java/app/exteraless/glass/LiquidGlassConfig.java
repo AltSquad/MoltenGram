@@ -166,7 +166,7 @@ public final class LiquidGlassConfig {
                                 .putBoolean(PREFIX + "glassSheets", true);
                     }
                 }
-                editor.putInt(KEY_DEFAULTS_VERSION, GLASS_DEFAULTS_VERSION).commit();
+                editor.putInt(KEY_DEFAULTS_VERSION, GLASS_DEFAULTS_VERSION).apply();
             }
             reload();
             if (!glassOn) {

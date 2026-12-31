@@ -18,6 +18,8 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ServiceInfo;
+import android.os.Build;
 import android.os.IBinder;
 import android.os.PowerManager;
 import android.os.SystemClock;
@@ -25,6 +27,7 @@ import android.os.SystemClock;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.app.ServiceCompat;
+import androidx.core.content.ContextCompat;
 
 import com.exteragram.messenger.export.ui.ExportUiHelper;
 
@@ -55,7 +58,7 @@ public class ExportService extends Service implements NotificationCenter.Notific
 
     public static void start() {
         try {
-            ApplicationLoader.applicationContext.startService(new Intent(ApplicationLoader.applicationContext, ExportService.class));
+            ContextCompat.startForegroundService(ApplicationLoader.applicationContext, new Intent(ApplicationLoader.applicationContext, ExportService.class));
         } catch (Throwable e) {
             FileLog.e(e);
         }
@@ -109,7 +112,12 @@ public class ExportService extends Service implements NotificationCenter.Notific
         setNotificationAccount(account);
         applyProgress(state);
         try {
-            startForeground(NOTIFICATION_ID, builder.build());
+            ServiceCompat.startForeground(
+                    this,
+                    NOTIFICATION_ID,
+                    builder.build(),
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ? ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC : 0
+            );
         } catch (Throwable e) {
             FileLog.e(e);
         }

@@ -25,10 +25,12 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SendMessagesHelper;
+import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.TextCell;
 import org.telegram.ui.Cells.TextCheckCell;
 import org.telegram.ui.Components.BulletinFactory;
+import org.telegram.ui.Components.EditTextBoldCursor;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.DocumentSelectActivity;
@@ -75,19 +77,25 @@ public class FontSettingsActivity extends BaseNekoSettingsActivity {
 
     private int headerSectionRow;
     private int customHeaderToggleRow;
+    private int customHeaderStyleRow;
     private int customHeaderPickRow;
+    private int customHeaderGoogleRow;
     private int customHeaderResetRow;
     private int headerDividerRow;
 
     private int bodySectionRow;
     private int customBodyToggleRow;
+    private int customBodyStyleRow;
     private int customBodyPickRow;
+    private int customBodyGoogleRow;
     private int customBodyResetRow;
     private int bodyDividerRow;
 
     private int monoSectionRow;
     private int customMonoToggleRow;
+    private int customMonoStyleRow;
     private int customMonoPickRow;
+    private int customMonoGoogleRow;
     private int customMonoResetRow;
     private int monoDividerRow;
 
@@ -117,8 +125,11 @@ public class FontSettingsActivity extends BaseNekoSettingsActivity {
         headerSectionRow = addRow("fontHeaderSec");
         customHeaderToggleRow = CustomFontManager.hasCustomFontFile(CustomFontManager.SLOT_HEADER)
                 ? addRow("customHeaderToggle") : -1;
+        customHeaderStyleRow = CustomFontManager.isCustomFontEnabled(CustomFontManager.SLOT_HEADER)
+                ? addRow("customHeaderStyle") : -1;
         addVariableAxisRows(CustomFontManager.SLOT_HEADER);
         customHeaderPickRow = addRow("customHeaderPick");
+        customHeaderGoogleRow = addRow("customHeaderGoogle");
         customHeaderResetRow = CustomFontManager.hasCustomFontFile(CustomFontManager.SLOT_HEADER)
                 ? addRow("customHeaderReset") : -1;
         headerDividerRow = addRow();
@@ -127,8 +138,11 @@ public class FontSettingsActivity extends BaseNekoSettingsActivity {
         bodySectionRow = addRow("fontBodySec");
         customBodyToggleRow = CustomFontManager.hasCustomFontFile(CustomFontManager.SLOT_BODY)
                 ? addRow("customBodyToggle") : -1;
+        customBodyStyleRow = CustomFontManager.isCustomFontEnabled(CustomFontManager.SLOT_BODY)
+                ? addRow("customBodyStyle") : -1;
         addVariableAxisRows(CustomFontManager.SLOT_BODY);
         customBodyPickRow = addRow("customBodyPick");
+        customBodyGoogleRow = addRow("customBodyGoogle");
         customBodyResetRow = CustomFontManager.hasCustomFontFile(CustomFontManager.SLOT_BODY)
                 ? addRow("customBodyReset") : -1;
         bodyDividerRow = addRow();
@@ -137,8 +151,11 @@ public class FontSettingsActivity extends BaseNekoSettingsActivity {
         monoSectionRow = addRow("fontMonoSec");
         customMonoToggleRow = CustomFontManager.hasCustomFontFile(CustomFontManager.SLOT_MONO)
                 ? addRow("customMonoToggle") : -1;
+        customMonoStyleRow = CustomFontManager.isCustomFontEnabled(CustomFontManager.SLOT_MONO)
+                ? addRow("customMonoStyle") : -1;
         addVariableAxisRows(CustomFontManager.SLOT_MONO);
         customMonoPickRow = addRow("customMonoPick");
+        customMonoGoogleRow = addRow("customMonoGoogle");
         customMonoResetRow = CustomFontManager.hasCustomFontFile(CustomFontManager.SLOT_MONO)
                 ? addRow("customMonoReset") : -1;
         monoDividerRow = addRow();
@@ -194,12 +211,24 @@ public class FontSettingsActivity extends BaseNekoSettingsActivity {
             CustomFontManager.setCustomFontEnabled(CustomFontManager.SLOT_MONO,
                     !CustomFontManager.isCustomFontEnabled(CustomFontManager.SLOT_MONO));
             onFontChanged(true);
+        } else if (position == customHeaderStyleRow) {
+            showWeightStyleDialog(CustomFontManager.SLOT_HEADER);
+        } else if (position == customBodyStyleRow) {
+            showWeightStyleDialog(CustomFontManager.SLOT_BODY);
+        } else if (position == customMonoStyleRow) {
+            showWeightStyleDialog(CustomFontManager.SLOT_MONO);
         } else if (position == customHeaderPickRow) {
             pickFontFile(CustomFontManager.SLOT_HEADER);
         } else if (position == customBodyPickRow) {
             pickFontFile(CustomFontManager.SLOT_BODY);
         } else if (position == customMonoPickRow) {
             pickFontFile(CustomFontManager.SLOT_MONO);
+        } else if (position == customHeaderGoogleRow) {
+            showGoogleFontsDialog(CustomFontManager.SLOT_HEADER);
+        } else if (position == customBodyGoogleRow) {
+            showGoogleFontsDialog(CustomFontManager.SLOT_BODY);
+        } else if (position == customMonoGoogleRow) {
+            showGoogleFontsDialog(CustomFontManager.SLOT_MONO);
         } else if (position == customHeaderResetRow) {
             CustomFontManager.clearCustomFont(CustomFontManager.SLOT_HEADER);
             onFontChanged(true);
@@ -243,9 +272,7 @@ public class FontSettingsActivity extends BaseNekoSettingsActivity {
                     BulletinFactory.of(FontSettingsActivity.this).createErrorBulletin(err).show();
                 } else {
                     onFontChanged(true);
-                    BulletinFactory.of(FontSettingsActivity.this)
-                            .createSimpleBulletin(R.raw.done, getString(R.string.CustomFontsApplied))
-                            .show();
+                    showFontAppliedOrCyrillicWarning(slot);
                 }
             }
 
@@ -256,6 +283,134 @@ public class FontSettingsActivity extends BaseNekoSettingsActivity {
             public void startDocumentSelectActivity() {}
         });
         presentFragment(fragment);
+    }
+
+    private void showWeightStyleDialog(int slot) {
+        Activity activity = getParentActivity();
+        if (activity == null) {
+            return;
+        }
+        int currentWeight = CustomFontManager.getBaseWeight(slot);
+        boolean currentItalic = CustomFontManager.isForceItalic(slot);
+        String[] labels = new String[CustomFontManager.SUPPORTED_WEIGHTS.length + 1];
+        for (int i = 0; i < CustomFontManager.SUPPORTED_WEIGHTS.length; i++) {
+            int w = CustomFontManager.SUPPORTED_WEIGHTS[i];
+            labels[i] = formatWeightLabel(w) + (w == currentWeight ? " ✓" : "");
+        }
+        labels[labels.length - 1] = getString(R.string.CustomFontsStyleItalic)
+                + ": " + getString(currentItalic ? R.string.CustomFontsStyleOn : R.string.CustomFontsStyleOff);
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity);
+        builder.setTitle(getString(R.string.CustomFontsWeightStyle));
+        builder.setItems(labels, (dialog, which) -> {
+            if (which == labels.length - 1) {
+                CustomFontManager.setForceItalic(slot, !currentItalic);
+            } else {
+                CustomFontManager.setBaseWeight(slot, CustomFontManager.SUPPORTED_WEIGHTS[which]);
+            }
+            onFontChanged(true);
+        });
+        showDialog(builder.create());
+    }
+
+    private void showGoogleFontsDialog(int slot) {
+        Activity activity = getParentActivity();
+        if (activity == null) {
+            return;
+        }
+        LinearLayout container = new LinearLayout(activity);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setPadding(dp(24), dp(8), dp(24), dp(8));
+
+        EditTextBoldCursor input = new EditTextBoldCursor(activity);
+        input.setHint(getString(R.string.CustomFontsGoogleFontsHint));
+        input.setSingleLine(true);
+        input.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+        input.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
+        input.setHintTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteHintText));
+        input.setCursorColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText));
+        input.setText(slot == CustomFontManager.SLOT_MONO ? "JetBrains Mono" : "Inter");
+        input.setSelection(input.getText().length());
+        container.addView(input, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 8));
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity);
+        builder.setTitle(getString(R.string.CustomFontsGoogleFonts));
+        builder.setView(container);
+        builder.setNeutralButton(getString(R.string.CustomFontsGoogleFontsPresets), (d, w) -> showGoogleFontPresetsDialog(slot));
+        builder.setNegativeButton(getString(R.string.Cancel), null);
+        builder.setPositiveButton(getString(R.string.CustomFontsDownload), (d, w) -> {
+            String family = input.getText() != null ? input.getText().toString().trim() : "";
+            startGoogleFontDownload(slot, family);
+        });
+        showDialog(builder.create());
+    }
+
+    private void showGoogleFontPresetsDialog(int slot) {
+        Activity activity = getParentActivity();
+        if (activity == null) {
+            return;
+        }
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity);
+        builder.setTitle(getString(R.string.CustomFontsGoogleFontsPresets));
+        builder.setItems(CustomFontManager.GOOGLE_FONT_PRESETS, (d, which) ->
+                startGoogleFontDownload(slot, CustomFontManager.GOOGLE_FONT_PRESETS[which]));
+        showDialog(builder.create());
+    }
+
+    private void showFontAppliedOrCyrillicWarning(int slot) {
+        if ((slot == CustomFontManager.SLOT_BODY || slot == CustomFontManager.SLOT_HEADER)
+                && !CustomFontManager.hasCyrillicCoverage(slot)) {
+            BulletinFactory.of(FontSettingsActivity.this)
+                    .createSimpleBulletin(R.raw.info, getString(R.string.CustomFontsNoCyrillicWarning))
+                    .show();
+        } else {
+            BulletinFactory.of(FontSettingsActivity.this)
+                    .createSimpleBulletin(R.raw.done, getString(R.string.CustomFontsApplied))
+                    .show();
+        }
+    }
+
+    private void startGoogleFontDownload(int slot, String familyName) {
+        Activity activity = getParentActivity();
+        if (activity == null || TextUtils.isEmpty(familyName)) {
+            return;
+        }
+        BulletinFactory.of(FontSettingsActivity.this)
+                .createSimpleBulletin(R.raw.ic_download, getString(R.string.CustomFontsDownloading))
+                .show();
+        CustomFontManager.downloadGoogleFontAsync(activity, familyName, CustomFontManager.getBaseWeight(slot), slot,
+                new CustomFontManager.DownloadCallback() {
+                    @Override
+                    public void onSuccess(@NonNull String fontDisplayName) {
+                        if (getParentActivity() == null) {
+                            return;
+                        }
+                        onFontChanged(true);
+                        showFontAppliedOrCyrillicWarning(slot);
+                    }
+
+                    @Override
+                    public void onError(@NonNull String errorMessage) {
+                        if (getParentActivity() == null) {
+                            return;
+                        }
+                        BulletinFactory.of(FontSettingsActivity.this)
+                                .createErrorBulletin(errorMessage)
+                                .show();
+                    }
+                });
+    }
+
+    private static String formatWeightLabel(int weight) {
+        switch (weight) {
+            case 300: return "Light (300)";
+            case 400: return "Regular (400)";
+            case 500: return "Medium (500)";
+            case 600: return "SemiBold (600)";
+            case 700: return "Bold (700)";
+            case 800: return "ExtraBold (800)";
+            default: return String.valueOf(weight);
+        }
     }
 
     private void onFontChanged(boolean rebuildRows) {
@@ -504,12 +659,24 @@ public class FontSettingsActivity extends BaseNekoSettingsActivity {
                 }
                 case TYPE_TEXT: {
                     TextCell cell = (TextCell) holder.itemView;
-                    if (position == customHeaderPickRow) {
-                        bindPickRow(cell, CustomFontManager.SLOT_HEADER, customHeaderResetRow != -1);
+                    if (position == customHeaderStyleRow) {
+                        bindStyleRow(cell, CustomFontManager.SLOT_HEADER);
+                    } else if (position == customBodyStyleRow) {
+                        bindStyleRow(cell, CustomFontManager.SLOT_BODY);
+                    } else if (position == customMonoStyleRow) {
+                        bindStyleRow(cell, CustomFontManager.SLOT_MONO);
+                    } else if (position == customHeaderPickRow) {
+                        bindPickRow(cell, CustomFontManager.SLOT_HEADER, true);
                     } else if (position == customBodyPickRow) {
-                        bindPickRow(cell, CustomFontManager.SLOT_BODY, customBodyResetRow != -1);
+                        bindPickRow(cell, CustomFontManager.SLOT_BODY, true);
                     } else if (position == customMonoPickRow) {
-                        bindPickRow(cell, CustomFontManager.SLOT_MONO, customMonoResetRow != -1);
+                        bindPickRow(cell, CustomFontManager.SLOT_MONO, true);
+                    } else if (position == customHeaderGoogleRow) {
+                        bindGoogleRow(cell, customHeaderResetRow != -1);
+                    } else if (position == customBodyGoogleRow) {
+                        bindGoogleRow(cell, customBodyResetRow != -1);
+                    } else if (position == customMonoGoogleRow) {
+                        bindGoogleRow(cell, customMonoResetRow != -1);
                     } else if (position == customHeaderResetRow || position == customBodyResetRow || position == customMonoResetRow) {
                         cell.setTextAndIcon(getString(R.string.CustomFontsResetSlot), R.drawable.msg_delete, false);
                         cell.setColors(Theme.key_text_RedRegular, Theme.key_text_RedRegular);
@@ -528,11 +695,26 @@ public class FontSettingsActivity extends BaseNekoSettingsActivity {
             cell.setTextAndCheck(label, CustomFontManager.isCustomFontEnabled(slot), true);
         }
 
+        private void bindStyleRow(TextCell cell, int slot) {
+            String value = formatWeightLabel(CustomFontManager.getBaseWeight(slot))
+                    + (CustomFontManager.isForceItalic(slot) ? " · " + getString(R.string.CustomFontsStyleItalic) : "");
+            cell.setTextAndValueAndIcon(getString(R.string.CustomFontsWeightStyle), value, R.drawable.msg_photo_text_regular, true);
+            cell.setColors(Theme.key_windowBackgroundWhiteBlueIcon, Theme.key_windowBackgroundWhiteBlackText);
+        }
+
         private void bindPickRow(TextCell cell, int slot, boolean divider) {
             boolean hasFile = CustomFontManager.hasCustomFontFile(slot);
             String name = CustomFontManager.getCustomFontName(slot);
-            String val = hasFile && !TextUtils.isEmpty(name) ? name : getString(R.string.Default);
+            String err = CustomFontManager.getLastError(slot);
+            String val = !TextUtils.isEmpty(err)
+                    ? getString(R.string.CustomFontsFallbackActive)
+                    : (hasFile && !TextUtils.isEmpty(name) ? name : getString(R.string.Default));
             cell.setTextAndValueAndIcon(getString(R.string.CustomFontsPickFile), val, R.drawable.msg_view_file, divider);
+            cell.setColors(Theme.key_windowBackgroundWhiteBlueIcon, Theme.key_windowBackgroundWhiteBlackText);
+        }
+
+        private void bindGoogleRow(TextCell cell, boolean divider) {
+            cell.setTextAndIcon(getString(R.string.CustomFontsGoogleFonts), R.drawable.msg_download, divider);
             cell.setColors(Theme.key_windowBackgroundWhiteBlueIcon, Theme.key_windowBackgroundWhiteBlackText);
         }
 
@@ -551,9 +733,12 @@ public class FontSettingsActivity extends BaseNekoSettingsActivity {
             if (position == useSystemFontsRow || position == ndotFontHeadersRow
                     || position == customHeaderToggleRow || position == customBodyToggleRow
                     || position == customMonoToggleRow) return TYPE_CHECK;
-            if (position == customHeaderPickRow || position == customHeaderResetRow
-                    || position == customBodyPickRow || position == customBodyResetRow
-                    || position == customMonoPickRow || position == customMonoResetRow
+            if (position == customHeaderStyleRow || position == customHeaderPickRow
+                    || position == customHeaderGoogleRow || position == customHeaderResetRow
+                    || position == customBodyStyleRow || position == customBodyPickRow
+                    || position == customBodyGoogleRow || position == customBodyResetRow
+                    || position == customMonoStyleRow || position == customMonoPickRow
+                    || position == customMonoGoogleRow || position == customMonoResetRow
                     || position == resetAllRow) return TYPE_TEXT;
             return TYPE_SHADOW;
         }

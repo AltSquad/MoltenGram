@@ -134,6 +134,11 @@
     <string name="OEAppearanceTitleTextCustom">Свой текст</string>
     <string name="OEAppearanceGlassMessageMenuInfo">Меню сообщения и панель реакций становятся матовым стеклом.</string>
     <string name="OEAppearanceGlassMessageMenuBlurOff">Стеклянным меню нужно размытие, а оно сейчас выключено.</string>
+    <string name="OEAppearanceGlassMessageMenuBlur">Размытие меню сообщения</string>
+    <string name="OEAppearanceGlassMessageMenuActionRow">Расположение ряда действий</string>
+    <string name="OEAppearanceGlassMessageMenuActionRowBottom">Снизу</string>
+    <string name="OEAppearanceGlassMessageMenuActionRowTop">Сверху</string>
+    <string name="OEAppearanceGlassMessageMenuActionRowHidden">Скрыть</string>
     <string name="OEBottomNavigationBarMode">Нижняя панель навигации</string>
     <string name="OEBottomNavigationModeShow">Показывать</string>
     <string name="OEBottomNavigationModeHide">Скрывать</string>
@@ -494,4 +499,20 @@
     <string name="CustomFontsAxisItalic">Курсив (ital)</string>
     <string name="CustomFontsAxisCasual">Неформальность (CASL)</string>
     <string name="CustomFontsAxisMono">Моноширинность (MONO)</string>
+    <string name="CustomFontsGoogleFonts">Скачать из Google Fonts</string>
+    <string name="CustomFontsGoogleFontsHint">Семейство (например, Inter, Manrope)</string>
+    <string name="CustomFontsGoogleFontsPresets">Пресеты</string>
+    <string name="CustomFontsDownload">Скачать</string>
+    <string name="CustomFontsDownloading">Загрузка шрифта...</string>
+    <string name="CustomFontsWeightStyle">Начертание и стиль</string>
+    <string name="CustomFontsStyleItalic">Курсив</string>
+    <string name="CustomFontsStyleOn">Вкл</string>
+    <string name="CustomFontsStyleOff">Выкл</string>
+    <string name="CustomFontsFallbackActive">Откат</string>
+    <string name="CustomFontsNoCyrillicWarning">Шрифт применён, но глифы кириллицы отсутствуют или неполные</string>
+    <string name="RoundVideoShape">Форма видеосообщений</string>
+    <string name="RoundVideoShapeCircle">Круг</string>
+    <string name="RoundVideoShapeSquircle">Сквиркл</string>
+    <string name="RoundVideoShapeHexagon">Шестиугольник</string>
+    <string name="RoundVideoShapeHeart">Сердце</string>
 </resources>

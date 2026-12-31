@@ -57,6 +57,7 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.R;
+import org.telegram.messenger.utils.ViewOutlineProviderImpl;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.BackupImageView;
@@ -167,6 +168,8 @@ public class PhotoAttachPhotoCell extends FrameLayout implements GridZoomCell {
                 return super.drawChild(canvas, child, drawingTime);
             }
         };
+        container.setClipToOutline(true);
+        container.setOutlineProvider(ViewOutlineProviderImpl.boundsWithRoundRect(dp(12)));
         addView(container, LayoutHelper.createFrame(80, 80));
         imageView = new BackupImageView(context) {
             private Paint crossfadePaint = new Paint(Paint.ANTI_ALIAS_FLAG);

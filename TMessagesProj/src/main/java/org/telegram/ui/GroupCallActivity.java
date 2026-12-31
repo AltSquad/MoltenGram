@@ -741,7 +741,9 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             super(context);
             setWillNotDraw(false);
             currentParticipant = participant;
-            currentProgress = ChatObject.getParticipantVolume(participant) / 20000.0f;
+            VoIPService voIPService = VoIPService.getSharedInstance();
+            int initialVolume = voIPService != null ? voIPService.getLocalParticipantVolume(participant) : ChatObject.getParticipantVolume(participant);
+            currentProgress = initialVolume / (float) VoIPService.MAX_LOCAL_PARTICIPANT_VOLUME;
             colorChangeProgress = 1.0f;
 
             setPadding(dp(12), 0, dp(12), 0);
@@ -764,8 +766,9 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             textView.setEllipsize(TextUtils.TruncateAt.END);
             ThemeBind.textColor(textView, Theme.key_voipgroup_actionBarItems);
             textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-            double vol = ChatObject.getParticipantVolume(currentParticipant) / 100.0;
-            textView.setText(String.format(Locale.US, "%d%%", (int) (vol > 0 ? Math.max(vol, 1) : 0)));
+            double vol = initialVolume / 100.0;
+            int initialPercent = (int) (vol > 0 ? Math.max(vol, 1) : 0);
+            textView.setText(formatVolumeLabel(initialPercent));
             textView.setPadding(LocaleController.isRTL ? 0 : dp(43), 0, LocaleController.isRTL ? dp(43) : 0, 0);
             addView(textView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, (LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL));
 
@@ -774,7 +777,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             paint2.setStrokeCap(Paint.Cap.ROUND);
             paint2.setColor(0xffffffff);
 
-            int percent = (int) (ChatObject.getParticipantVolume(currentParticipant) / 100.0);
+            int percent = initialPercent;
             for (int a = 0; a < volumeAlphas.length; a++) {
                 int p;
                 if (a == 0) {
@@ -873,17 +876,29 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             return false;
         }
 
+        private String formatVolumeLabel(int percent) {
+            if (percent > 200) {
+                return String.format(Locale.US, "%d%% · Local", percent);
+            }
+            return String.format(Locale.US, "%d%%", percent);
+        }
+
         private void onSeekBarDrag(double progress, boolean finalMove) {
-            if (VoIPService.getSharedInstance() == null) {
+            VoIPService voIPService = VoIPService.getSharedInstance();
+            if (voIPService == null) {
                 return;
             }
-            currentProgress = progress;
-            currentParticipant.volume = (int) (progress * 20000);
-            currentParticipant.volume_by_admin = false;
-            currentParticipant.flags |= 128;
-            double vol = ChatObject.getParticipantVolume(currentParticipant) / 100.0;
-            textView.setText(String.format(Locale.US, "%d%%", (int) (vol > 0 ? Math.max(vol, 1) : 0)));
-            VoIPService.getSharedInstance().setParticipantVolume(currentParticipant, currentParticipant.volume);
+            currentProgress = Math.max(0.0, Math.min(1.0, progress));
+            int newVolume = (int) Math.round(currentProgress * VoIPService.MAX_LOCAL_PARTICIPANT_VOLUME);
+            double vol = newVolume / 100.0;
+            int percent = (int) (vol > 0 ? Math.max(vol, 1) : 0);
+            textView.setText(formatVolumeLabel(percent));
+            voIPService.setLocalParticipantVolume(currentParticipant, newVolume);
+            if (newVolume <= VoIPService.MAX_PARTICIPANT_VOLUME) {
+                currentParticipant.volume = newVolume;
+                currentParticipant.volume_by_admin = false;
+                currentParticipant.flags |= 128;
+            }
             if (finalMove) {
                 long id = MessageObject.getPeerId(currentParticipant.peer);
                 TLObject object;
@@ -892,15 +907,15 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                 } else {
                     object = accountInstance.getMessagesController().getChat(-id);
                 }
-                if (currentParticipant.volume == 0) {
+                if (newVolume == 0) {
                     if (scrimPopupWindow != null) {
                         scrimPopupWindow.dismiss();
                         scrimPopupWindow = null;
                     }
                     dismissAvatarPreview(true);
                     processSelectedOption(currentParticipant, id, canManageCall() ? 0 : 5);
-                } else {
-                    VoIPService.getSharedInstance().editCallMember(object, null, null, currentParticipant.volume, null, null);
+                } else if (newVolume <= VoIPService.MAX_PARTICIPANT_VOLUME) {
+                    voIPService.editCallMember(object, null, null, newVolume, null, null);
                 }
             }
             Integer newTag = currentProgress == 0 ? 1 : null;
@@ -915,14 +930,16 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
         @Override
         protected void onDraw(@NonNull Canvas canvas) {
             int prevColor = currentColor;
-            if (currentProgress < 0.25f) {
+            if (currentProgress < 0.125f) {
                 currentColor = 0xffCC5757;
-            } else if (currentProgress > 0.25f && currentProgress < 0.5f) {
+            } else if (currentProgress < 0.25f) {
                 currentColor = 0xffC9A53B;
-            } else if (currentProgress >= 0.5f && currentProgress <= 0.75f) {
+            } else if (currentProgress <= 0.375f) {
                 currentColor = 0xff57BC6B;
-            } else {
+            } else if (currentProgress <= 0.5f) {
                 currentColor = 0xff4DA6DF;
+            } else {
+                currentColor = 0xffE07A3B;
             }
             int color;
             if (prevColor == 0) {
@@ -959,7 +976,14 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
             path.close();
             canvas.drawPath(path, paint);
 
-            int percent = (int) (ChatObject.getParticipantVolume(currentParticipant) / 100.0);
+            // Subtle divider marking the 200% standard server limit vs local-only boost
+            float boostMarkerX = getMeasuredWidth() * 0.5f;
+            paint2.setAlpha(90);
+            canvas.drawLine(boostMarkerX, dp(10), boostMarkerX, getMeasuredHeight() - dp(10), paint2);
+
+            VoIPService voIPService = VoIPService.getSharedInstance();
+            int drawnVolume = voIPService != null ? voIPService.getLocalParticipantVolume(currentParticipant) : ChatObject.getParticipantVolume(currentParticipant);
+            int percent = (int) (drawnVolume / 100.0);
             int cx = imageView.getLeft() + imageView.getMeasuredWidth() / 2 + dp(5);
             int cy = imageView.getTop() + imageView.getMeasuredHeight() / 2;
             for (int a = 0; a < volumeAlphas.length; a++) {
@@ -1074,20 +1098,30 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
         }
         int w = (int) ((containerView.getMeasuredWidth() - backgroundPaddingLeft * 2) / 6.0f);
         int h = (int) ((containerView.getMeasuredHeight() - AndroidUtilities.statusBarHeight) / 6.0f);
+        if (w <= 0 || h <= 0) {
+            return;
+        }
         Bitmap bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
         canvas.scale(1.0f / 6.0f, 1.0f / 6.0f);
 
         canvas.save();
-        canvas.translate(0, -AndroidUtilities.statusBarHeight);
-        parentActivity.getActionBarLayout().getView().draw(canvas);
-        canvas.drawColor(ColorUtils.setAlphaComponent(Color.BLACK, (int) (255 * 0.3f)));
-        canvas.restore();
+        try {
+            canvas.translate(0, -AndroidUtilities.statusBarHeight);
+            parentActivity.getActionBarLayout().getView().draw(canvas);
+            canvas.drawColor(ColorUtils.setAlphaComponent(Color.BLACK, (int) (255 * 0.3f)));
+        } finally {
+            canvas.restore();
+        }
         canvas.save();
-        canvas.translate(containerView.getX(), -AndroidUtilities.statusBarHeight);
         drawingForBlur = true;
-        containerView.draw(canvas);
-        drawingForBlur = false;
+        try {
+            canvas.translate(containerView.getX(), -AndroidUtilities.statusBarHeight);
+            containerView.draw(canvas);
+        } finally {
+            drawingForBlur = false;
+            canvas.restore();
+        }
 
         Utilities.stackBlurBitmap(bitmap, Math.max(7, Math.max(w, h) / 180));
         blurredView.setBackground(new BitmapDrawable(bitmap));
@@ -2895,14 +2929,21 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
 
                     int rnW = Math.round(getMeasuredWidth() / renderNodeBlurScale);
                     int rnH = Math.round(getMeasuredHeight() / renderNodeBlurScale);
-
-                    isInDrawRenderNodeBlur = true;
-                    renderNodeBlur.setPosition(0, 0, rnW, rnH);
-                    Canvas c2 = renderNodeBlur.beginRecording();
-                    c2.scale(1f / renderNodeBlurScale, 1f / renderNodeBlurScale);
-                    dispatchDraw(c2);
-                    renderNodeBlur.endRecording();
-                    isInDrawRenderNodeBlur = false;
+                    if (rnW > 0 && rnH > 0) {
+                        isInDrawRenderNodeBlur = true;
+                        renderNodeBlur.setPosition(0, 0, rnW, rnH);
+                        try {
+                            Canvas c2 = renderNodeBlur.beginRecording();
+                            try {
+                                c2.scale(1f / renderNodeBlurScale, 1f / renderNodeBlurScale);
+                                dispatchDraw(c2);
+                            } finally {
+                                renderNodeBlur.endRecording();
+                            }
+                        } finally {
+                            isInDrawRenderNodeBlur = false;
+                        }
+                    }
                 }
 
                 for (int i = 0; i < listView.getChildCount(); i++) {

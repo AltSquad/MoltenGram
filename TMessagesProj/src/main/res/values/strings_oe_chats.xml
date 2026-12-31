@@ -337,4 +337,8 @@
 <string name="MessageExportStickerToSavedMessages">Sticker sent to **Saved Messages**.</string>
 <string name="MessageExportStickerToUser">Sticker sent to **%1$s**.</string>
 <string name="MessageExportStickerToChats">Sticker sent to **%1$s**.</string>
+<string name="SaveWithoutAuthor">Save without author</string>
+<string name="DirectSearchOpenLink">Open link %1$s</string>
+<string name="DirectSearchOpenById">Open by ID: %1$s</string>
+<string name="DirectSearchChatNotFound">Chat %1$s was not found in local cache.</string>
 </resources>

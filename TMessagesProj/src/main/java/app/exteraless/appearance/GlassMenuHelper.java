@@ -17,17 +17,20 @@ import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
 import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundProvider;
 import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundProviderBuilder;
 import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl;
-import org.telegram.utils.glass.source.GlassSourceBitmap;
 import org.telegram.ui.Components.blur3.utils.Blur3Utils;
+import org.telegram.utils.glass.source.GlassSourceBitmap;
+import org.telegram.utils.glass.source.GlassSourceColor;
+
+import app.exteraless.glass.LiquidGlassConfig;
+import app.exteraless.glass.SolegramGlass;
+import app.exteraless.glass.SolegramLiveGlass;
 
 /**
- * Матовое стекло под меню сообщения и панелью реакций.
+ * Elevated Glass helper for message context menus and the reactions bar.
  *
- * <p>Ключ — {@link AppearanceConfig#glassMessageMenu()} (дефолт true, как в exteraGram).
- * Стекло включается только когда блюр реально доступен: тот же гейт, что и в exteraGram —
- * {@code BlurredBackgroundProviderImpl.checkBlurEnabled} (SharedConfig.chatBlurEnabled плюс
- * серверные флаги disableBlurInLight/DarkTheme). Если блюр недоступен — вызывающий код
- * должен оставить обычный popup, поведение при этом ровно прежнее.
+ * <p>Uses MoltenGram's canonical {@link SolegramGlass} menu radius, translucent fill, rim outline,
+ * and elevation shadow. Blur can be toggled independently via
+ * {@link AppearanceConfig#glassMessageMenuBlur()} without sacrificing RenderNode cycle safety.
  */
 public abstract class GlassMenuHelper {
 
@@ -35,28 +38,41 @@ public abstract class GlassMenuHelper {
     }
 
     public static boolean isEnabled(int currentAccount, Theme.ResourcesProvider resourcesProvider) {
+        return AppearanceConfig.glassMessageMenu();
+    }
+
+    public static boolean isBlurEnabled(int currentAccount, Theme.ResourcesProvider resourcesProvider) {
         return AppearanceConfig.glassMessageMenu()
+            && AppearanceConfig.glassMessageMenuBlur()
             && BlurredBackgroundProviderImpl.checkBlurEnabled(currentAccount, resourcesProvider);
     }
 
-    /**
-     * Отличие от апстримного {@code BlurredBackgroundProviderImpl.scrimMenuBackground} —
-     * обводки нет совсем.
-     */
+    public static boolean usesExternalLiveGlass(int currentAccount, Theme.ResourcesProvider resourcesProvider) {
+        if (!isBlurEnabled(currentAccount, resourcesProvider)) {
+            return false;
+        }
+        return SolegramLiveGlass.menusOn()
+            || (LiquidGlassConfig.isMaterialGlassComposeEnabled() && LiquidGlassConfig.glassMenus);
+    }
+
     private static BlurredBackgroundProviderBuilder scrimMenuGlass(Theme.ResourcesProvider resourcesProvider) {
         return new BlurredBackgroundProviderBuilder(resourcesProvider)
-            .setBackgroundColor((r, isDark) -> Theme.multAlpha(
-                Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground), isDark ? 0.85f : 0.76f))
-            .setStrokeColorTop(0, 0)
-            .setStrokeColorBottom(0, 0)
-            .setStrokeColorFull(0, 0)
-            .setStrokeWidth(0.0f, 0.0f);
+            .setBackgroundColor((r, isDark) -> SolegramGlass.menuFill(
+                Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, r), isDark))
+            .setStrokeColorTop(SolegramGlass.MENU_RIM_TOP_LIGHT, SolegramGlass.MENU_RIM_TOP_DARK)
+            .setStrokeColorBottom(SolegramGlass.menuEdgeBottomRaw(false), SolegramGlass.menuEdgeBottomRaw(true))
+            .setStrokeWidth(
+                AndroidUtilities.dpf2(SolegramGlass.MENU_RIM_WIDTH_DP),
+                AndroidUtilities.dpf2(SolegramGlass.MENU_EDGE_BOTTOM_WIDTH_DP));
     }
 
     public static BlurredBackgroundProvider scrimMenuBackground(Theme.ResourcesProvider resourcesProvider) {
         return scrimMenuGlass(resourcesProvider)
-            .setShadowColor(0x26000000, 0)
-            .setShadowLayer(AndroidUtilities.dpf2(4.0f), 0.0f, 0.0f)
+            .setShadowColor(SolegramGlass.MENU_SHADOW_LIGHT, SolegramGlass.MENU_SHADOW_DARK)
+            .setShadowLayer(
+                AndroidUtilities.dpf2(SolegramGlass.MENU_SHADOW_RADIUS_DP),
+                0.0f,
+                AndroidUtilities.dpf2(SolegramGlass.MENU_SHADOW_DY_DP))
             .build();
     }
 
@@ -71,9 +87,45 @@ public abstract class GlassMenuHelper {
                                                                   View view) {
         return factory.create(view, true)
             .setColorProvider(scrimMenuBackground(resourcesProvider))
-            .setRadius(AndroidUtilities.dp(12.0f))
+            .setRadius(SolegramGlass.menuRadius())
             .setPadding(AndroidUtilities.dp(8.0f))
             .setHasPadding(true);
+    }
+
+    /**
+     * Elevated Glass surface without live blur sampling or RenderNode recording.
+     * Used when {@link AppearanceConfig#glassMessageMenuBlur()} is disabled or system blur is unavailable.
+     */
+    public static BlurredBackgroundDrawable createSolidElevatedBackground(Theme.ResourcesProvider resourcesProvider,
+                                                                        View view) {
+        final boolean isDark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
+        final int baseColor = Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, resourcesProvider);
+        final GlassSourceColor source = new GlassSourceColor();
+        source.setColor(baseColor | 0xFF000000);
+        final BlurredBackgroundProvider solidProvider = new BlurredBackgroundProviderBuilder(resourcesProvider)
+            .setBackgroundColor((r, dark) -> SolegramGlass.menuFill(
+                Theme.getColor(Theme.key_actionBarDefaultSubmenuBackground, r), dark) | 0xE6000000)
+            .setStrokeColorTop(SolegramGlass.MENU_RIM_TOP_LIGHT, SolegramGlass.MENU_RIM_TOP_DARK)
+            .setStrokeColorBottom(SolegramGlass.menuEdgeBottomRaw(false), SolegramGlass.menuEdgeBottomRaw(true))
+            .setShadowColor(SolegramGlass.MENU_SHADOW_LIGHT, SolegramGlass.MENU_SHADOW_DARK)
+            .setShadowLayer(
+                AndroidUtilities.dpf2(SolegramGlass.MENU_SHADOW_RADIUS_DP),
+                0.0f,
+                AndroidUtilities.dpf2(SolegramGlass.MENU_SHADOW_DY_DP))
+            .setStrokeWidth(
+                AndroidUtilities.dpf2(SolegramGlass.MENU_RIM_WIDTH_DP),
+                AndroidUtilities.dpf2(SolegramGlass.MENU_EDGE_BOTTOM_WIDTH_DP))
+            .build();
+        final BlurredBackgroundDrawable drawable = new BlurredBackgroundDrawableViewFactory(source)
+            .create(view, solidProvider, false);
+        drawable.setRadius(SolegramGlass.menuRadius());
+        drawable.setPadding(AndroidUtilities.dp(8.0f));
+        drawable.setHasPadding(true);
+        drawable.setColorProvider(solidProvider);
+        if (isDark) {
+            drawable.invalidateDisplayList();
+        }
+        return drawable;
     }
 
     public static BlurredBackgroundDrawable createFill(BlurredBackgroundDrawableViewFactory factory,
@@ -86,10 +138,6 @@ public abstract class GlassMenuHelper {
         draw(drawable, canvas, rect, radius, alpha, 0.0f, 0.0f);
     }
 
-    /**
-     * Смещение компенсируется сдвигом холста: сам drawable рисуется по целым
-     * координатам, поэтому его двигают вместе с канвасом.
-     */
     public static void draw(BlurredBackgroundDrawable drawable, Canvas canvas, RectF rect,
                             float radius, int alpha, float offsetX, float offsetY) {
         final boolean translate = offsetX != 0.0f || offsetY != 0.0f;
@@ -114,7 +162,6 @@ public abstract class GlassMenuHelper {
         applyToGaps(view, color, false);
     }
 
-    /** Рекурсивно по всем {@code GapView} внутри меню. */
     public static void applyToGaps(View view, int color, boolean dividerVisible) {
         if (view instanceof ActionBarPopupWindow.GapView) {
             final ActionBarPopupWindow.GapView gapView = (ActionBarPopupWindow.GapView) view;
@@ -131,10 +178,25 @@ public abstract class GlassMenuHelper {
     public static void applyToPopup(BlurredBackgroundDrawableViewFactory factory,
                                     Theme.ResourcesProvider resourcesProvider,
                                     ActionBarPopupWindow.ActionBarPopupWindowLayout popupLayout) {
-        popupLayout.setBackground(createPanelBackground(factory, resourcesProvider, popupLayout));
-        popupLayout.setGlassBackgroundFactory(factory);
-        if (popupLayout.getSwipeBack() != null) {
-            popupLayout.getSwipeBack().setForegroundDrawable(createFill(factory, resourcesProvider, popupLayout.getSwipeBack()));
+        applyToPopup(factory, resourcesProvider, popupLayout, true);
+    }
+
+    public static void applyToPopup(BlurredBackgroundDrawableViewFactory factory,
+                                    Theme.ResourcesProvider resourcesProvider,
+                                    ActionBarPopupWindow.ActionBarPopupWindowLayout popupLayout,
+                                    boolean withBlur) {
+        if (withBlur && factory != null) {
+            popupLayout.setBackground(createPanelBackground(factory, resourcesProvider, popupLayout));
+            popupLayout.setGlassBackgroundFactory(factory);
+            if (popupLayout.getSwipeBack() != null) {
+                popupLayout.getSwipeBack().setForegroundDrawable(createFill(factory, resourcesProvider, popupLayout.getSwipeBack()));
+            }
+        } else {
+            popupLayout.setGlassBackgroundFactory(null);
+            popupLayout.setBackground(createSolidElevatedBackground(resourcesProvider, popupLayout));
+            if (popupLayout.getSwipeBack() != null) {
+                popupLayout.getSwipeBack().setForegroundDrawable(null);
+            }
         }
     }
 
@@ -144,10 +206,6 @@ public abstract class GlassMenuHelper {
         reactionsContainerLayout.setGlassBackground(factory, scrimMenuBackgroundFill(resourcesProvider));
     }
 
-    /**
-     * Переиспользуемое меню переключают между стеклом
-     * и обычным popup'ом на лету.
-     */
     public static void applyToReusedMenu(BlurredBackgroundDrawableViewFactory factory,
                                          GlassSourceBitmap sourceBitmap,
                                          Theme.ResourcesProvider resourcesProvider,
@@ -155,7 +213,7 @@ public abstract class GlassMenuHelper {
                                          View rootView,
                                          boolean glass) {
         applyToReusedMenu(factory, resourcesProvider, popupLayout, glass);
-        if (popupLayout != null && glass) {
+        if (popupLayout != null && glass && AppearanceConfig.glassMessageMenuBlur()) {
             captureBlur(sourceBitmap, factory, rootView);
         }
     }
@@ -168,7 +226,7 @@ public abstract class GlassMenuHelper {
             return;
         }
         if (glass) {
-            applyToPopup(factory, resourcesProvider, popupLayout);
+            applyToPopup(factory, resourcesProvider, popupLayout, AppearanceConfig.glassMessageMenuBlur());
             applyToGaps(popupLayout, separatorColor(true, resourcesProvider));
         } else {
             popupLayout.setGlassBackgroundFactory(null);
@@ -182,10 +240,12 @@ public abstract class GlassMenuHelper {
         }
     }
 
-    /** Снимок экрана под меню для источника блюра. */
     public static void captureBlur(final GlassSourceBitmap sourceBitmap,
                                    final BlurredBackgroundDrawableViewFactory factory,
                                    final View view) {
+        if (!AppearanceConfig.glassMessageMenuBlur() || sourceBitmap == null || factory == null || view == null) {
+            return;
+        }
         ScrimOptions.makeGlobalBlurBitmaps((bitmapBg, bitmapOptions) -> {
             sourceBitmap.setBitmap(bitmapOptions);
             Blur3Utils.checkBitmapSourceMatrixScale(sourceBitmap, view);
@@ -193,16 +253,12 @@ public abstract class GlassMenuHelper {
         });
     }
 
-    /**
-     * Цвет «зазора» между группами пунктов.
-     * На стекле сплошной разделитель заменяется еле заметной подложкой цвета текста.
-     */
     public static int separatorColor(boolean glass, Theme.ResourcesProvider resourcesProvider) {
         if (!glass) {
             return Theme.getColor(Theme.key_actionBarDefaultSubmenuSeparator, resourcesProvider);
         }
         final boolean isDark = resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark();
         return Theme.multAlpha(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, resourcesProvider),
-            isDark ? 0.03f : 0.06f);
+            isDark ? 0.04f : 0.07f);
     }
 }

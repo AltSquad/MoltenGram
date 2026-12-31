@@ -200,6 +200,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
     private int freeProfileAppearanceRow;
     private int botProfileSyncRow;
     private int coloredTextRow;
+    private int inlineConvertersRow;
     private int inlineMathRow;
     private int inlineMathSettingsRow;
     private int hideSendAsPeerRow;
@@ -507,6 +508,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         inputHeaderRow = addRow("inputHeader");
         addCommaRow = addRow("addCommaAfterMention");
         disableMarkdownRow = addRow("disableMarkdown");
+        inlineConvertersRow = addRow("inlineConverters");
         inlineMathRow = addRow("inlineMathResult");
         inlineMathSettingsRow = addRow("inlineMathSettings");
         tapToSwitchRecordRow = addRow("tapToSwitchRecord", "UseChatAttachEnterMenu");
@@ -2017,6 +2019,7 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
         if (position == freeProfileAppearanceRow) return OpenExteraConfig.freeProfileAppearance;
         if (position == botProfileSyncRow) return OpenExteraConfig.botProfileSync;
         if (position == coloredTextRow) return OpenExteraConfig.coloredText;
+        if (position == inlineConvertersRow) return ChatsConfig.inlineConverters;
         if (position == inlineMathRow) return ChatsConfig.inlineMathResult;
         if (position == hideSendAsPeerRow) return NekoConfig.hideSendAsChannel;
         if (position == keepAttachButtonRow) return ChatsConfig.keepAttachButton;
@@ -2712,6 +2715,9 @@ public class OpenExteraChatsActivity extends BaseNekoSettingsActivity {
             } else if (position == coloredTextRow) {
                 cell.setTextAndCheck(getString(R.string.OEColoredText),
                         OpenExteraConfig.coloredText.Bool(), true);
+            } else if (position == inlineConvertersRow) {
+                cell.setTextAndCheck(getString(R.string.OEChatsInlineConverters),
+                        ChatsConfig.inlineConverters.Bool(), true);
             } else if (position == inlineMathRow) {
                 cell.setTextAndCheck(getString(R.string.OEChatsInlineMath),
                         ChatsConfig.inlineMathResult.Bool(), true);

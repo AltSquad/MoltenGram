@@ -433,7 +433,7 @@ public class WavySeekBar extends View {
             fillPaint.setAlpha(savedAlpha);
         }
 
-        if (!frozen && (amplitude > 0f || targetAmp != amplitude)) {
+        if (!frozen && isShown() && getWindowVisibility() == VISIBLE && (amplitude > 0f || targetAmp != amplitude)) {
             postInvalidateOnAnimation();
         } else {
             lastFrame = 0;

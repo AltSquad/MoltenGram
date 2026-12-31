@@ -4032,6 +4032,60 @@ public class TopicsFragment extends BaseFragment implements NotificationCenter.N
         parentLayout.getOverlayContainerView().addView(blurredView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
     }
 
+    private boolean topicsBackProgressActive;
+    private int topicsBackDirection;
+
+    public void startBackProgress(int swipeDirection) {
+        if (!selectedTopics.isEmpty() || searching) {
+            topicsBackProgressActive = true;
+            topicsBackDirection = swipeDirection;
+        } else {
+            topicsBackProgressActive = false;
+            topicsBackDirection = 0;
+        }
+    }
+
+    public void updateBackProgress(float progress) {
+        if (!topicsBackProgressActive || actionBar == null) {
+            return;
+        }
+        float clamped = Math.max(0f, Math.min(1f, progress));
+        float eased = CubicBezierInterpolator.EASE_OUT.getInterpolation(clamped);
+        float shift = dp(12) * eased * (topicsBackDirection != 0 ? topicsBackDirection : 1);
+        actionBar.setTranslationX(shift);
+        actionBar.setAlpha(1f - 0.15f * eased);
+    }
+
+    public void cancelBackProgress() {
+        if (!topicsBackProgressActive) {
+            return;
+        }
+        topicsBackProgressActive = false;
+        topicsBackDirection = 0;
+        if (actionBar != null) {
+            actionBar.animate()
+                    .translationX(0f)
+                    .alpha(1f)
+                    .setDuration(180L)
+                    .setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT)
+                    .start();
+        }
+    }
+
+    public boolean handleBackInvoked() {
+        if (topicsBackProgressActive) {
+            topicsBackProgressActive = false;
+            topicsBackDirection = 0;
+            if (actionBar != null) {
+                actionBar.setTranslationX(0f);
+                actionBar.setAlpha(1f);
+            }
+            onBackPressed(true);
+            return true;
+        }
+        return onBackPressed(true);
+    }
+
     @Override
     public boolean onBackPressed(boolean invoked) {
         if (!selectedTopics.isEmpty()) {

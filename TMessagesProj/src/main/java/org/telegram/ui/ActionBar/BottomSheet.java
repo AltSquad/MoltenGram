@@ -2393,6 +2393,93 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
     }
 
+    protected boolean onCustomBackInvoked() {
+        return false;
+    }
+
+    public void startBackProgress(int swipeDirection) {
+        predictiveBackAnimationInProgress = true;
+        if (container != null) {
+            container.resetTouch();
+        }
+        customBackAnimation = !dismissed && onCustomBackStarted(swipeDirection);
+    }
+
+    public void updateBackProgress(float progress) {
+        if (dismissed || container == null || containerView == null) {
+            return;
+        }
+        final float clamped = Math.max(0f, Math.min(1f, progress));
+        if (customBackAnimation) {
+            onCustomBackProgressed(clamped);
+            return;
+        }
+        final float eased = CubicBezierInterpolator.EASE_OUT.getInterpolation(clamped);
+        containerView.setPivotX(containerView.getMeasuredWidth() * 0.5f);
+        containerView.setPivotY(containerView.getMeasuredHeight());
+        final float scale = 1.0f - 0.04f * eased;
+        containerView.setScaleX(scale);
+        containerView.setScaleY(scale);
+        containerView.setTranslationY(containerView.getMeasuredHeight() * 0.16f * eased);
+        onContainerViewTranslation();
+        if (backDrawable != null && dimBehind) {
+            backDrawable.setAlpha((int) (Math.max(0, dimBehindAlpha) * (1.0f - 0.65f * eased)));
+        }
+    }
+
+    public void cancelBackProgress() {
+        predictiveBackAnimationInProgress = false;
+        if (container == null || containerView == null) {
+            customBackAnimation = false;
+            return;
+        }
+        container.resetTouch();
+        if (customBackAnimation) {
+            customBackAnimation = false;
+            onCustomBackCancelled();
+            return;
+        }
+        container.cancelCurrentAnimation();
+        final AnimatorSet set = new AnimatorSet();
+        final ObjectAnimator ty = ObjectAnimator.ofFloat(containerView, View.TRANSLATION_Y, 0.0f);
+        ty.addUpdateListener(a -> onContainerViewTranslation());
+        set.playTogether(
+                ty,
+                ObjectAnimator.ofFloat(containerView, View.SCALE_X, 1.0f),
+                ObjectAnimator.ofFloat(containerView, View.SCALE_Y, 1.0f));
+        if (backDrawable != null) {
+            set.playTogether(ObjectAnimator.ofInt(backDrawable,
+                    AnimationProperties.COLOR_DRAWABLE_ALPHA, dimBehind ? dimBehindAlpha : 0));
+        }
+        set.setDuration(240L);
+        set.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        container.setCurrentAnimation(set);
+        set.start();
+    }
+
+    public void handleBackInvoked() {
+        if (customBackAnimation) {
+            predictiveBackAnimationInProgress = false;
+            customBackAnimation = false;
+            if (container != null) {
+                container.resetTouch();
+            }
+            if (onCustomBackInvoked()) {
+                return;
+            }
+        }
+        if (delegate != null && !delegate.canDismiss()) {
+            cancelBackProgress();
+            return;
+        }
+        predictiveBackAnimationInProgress = false;
+        customBackAnimation = false;
+        if (container != null) {
+            container.resetTouch();
+        }
+        dismiss();
+    }
+
     @android.annotation.TargetApi(34)
     private void registerBackCallback() {
         if (backAnimationCallback != null) {
@@ -2418,79 +2505,23 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         final android.window.OnBackAnimationCallback callback = new android.window.OnBackAnimationCallback() {
             @Override
             public void onBackStarted(android.window.BackEvent event) {
-                predictiveBackAnimationInProgress = true;
-                if (container != null) {
-                    container.resetTouch();
-                }
                 final int edge = event.getSwipeEdge();
-                customBackAnimation = !dismissed && onCustomBackStarted(edge == android.window.BackEvent.EDGE_LEFT ? 1 : edge == android.window.BackEvent.EDGE_RIGHT ? -1 : 0);
+                startBackProgress(edge == android.window.BackEvent.EDGE_LEFT ? 1 : edge == android.window.BackEvent.EDGE_RIGHT ? -1 : 0);
             }
 
             @Override
             public void onBackProgressed(android.window.BackEvent event) {
-                if (dismissed || container == null || containerView == null) {
-                    return;
-                }
-                final float progress = Math.max(0f, Math.min(1f, event.getProgress()));
-                if (customBackAnimation) {
-                    onCustomBackProgressed(progress);
-                    return;
-                }
-                final float eased = CubicBezierInterpolator.EASE_OUT.getInterpolation(progress);
-                containerView.setPivotX(containerView.getMeasuredWidth() * 0.5f);
-                containerView.setPivotY(containerView.getMeasuredHeight());
-                final float scale = 1.0f - 0.04f * eased;
-                containerView.setScaleX(scale);
-                containerView.setScaleY(scale);
-                containerView.setTranslationY(containerView.getMeasuredHeight() * 0.16f * eased);
-                onContainerViewTranslation();
-                if (backDrawable != null) {
-                    backDrawable.setAlpha((int) (dimBehindAlpha * (1.0f - 0.65f * eased)));
-                }
+                updateBackProgress(event.getProgress());
             }
 
             @Override
             public void onBackCancelled() {
-                predictiveBackAnimationInProgress = false;
-                if (container == null || containerView == null) {
-                    return;
-                }
-                container.resetTouch();
-                if (customBackAnimation) {
-                    customBackAnimation = false;
-                    onCustomBackCancelled();
-                    return;
-                }
-                container.cancelCurrentAnimation();
-                final AnimatorSet set = new AnimatorSet();
-                final ObjectAnimator ty = ObjectAnimator.ofFloat(containerView, View.TRANSLATION_Y, 0.0f);
-                ty.addUpdateListener(a -> onContainerViewTranslation());
-                set.playTogether(
-                        ty,
-                        ObjectAnimator.ofFloat(containerView, View.SCALE_X, 1.0f),
-                        ObjectAnimator.ofFloat(containerView, View.SCALE_Y, 1.0f));
-                if (backDrawable != null) {
-                    set.playTogether(ObjectAnimator.ofInt(backDrawable,
-                            AnimationProperties.COLOR_DRAWABLE_ALPHA, dimBehind ? dimBehindAlpha : 0));
-                }
-                set.setDuration(240L);
-                set.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-                container.setCurrentAnimation(set);
-                set.start();
+                cancelBackProgress();
             }
 
             @Override
             public void onBackInvoked() {
-                if (delegate != null && !delegate.canDismiss()) {
-                    onBackCancelled();
-                    return;
-                }
-                predictiveBackAnimationInProgress = false;
-                customBackAnimation = false;
-                if (container != null) {
-                    container.resetTouch();
-                }
-                dismiss();
+                handleBackInvoked();
             }
         };
 

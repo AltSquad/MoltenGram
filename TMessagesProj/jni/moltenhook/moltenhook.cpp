@@ -30,6 +30,7 @@ constexpr jint kTargetRefused = 1;
 constexpr jint kTargetUnavailable = 2;
 
 std::mutex g_init_mutex;
+std::mutex g_art_handle_mutex;
 std::atomic<bool> g_initialized{false};
 void *g_art_handle = nullptr;
 
@@ -41,6 +42,7 @@ std::mutex g_hook_map_mutex;
 std::unordered_map<void *, void *> g_hook_stubs;
 
 void *EnsureArtHandleLocked() {
+    std::lock_guard<std::mutex> handle_lock(g_art_handle_mutex);
     if (!g_art_handle) {
         g_art_handle = xdl_open("libart.so", XDL_TRY_FORCE_LOAD);
         if (!g_art_handle) {
@@ -51,7 +53,7 @@ void *EnsureArtHandleLocked() {
 }
 
 void *ResolveArtSymbol(std::string_view symbol) {
-    if (!g_art_handle || symbol.empty()) {
+    if (symbol.empty()) {
         return nullptr;
     }
     std::string name(symbol);
@@ -62,9 +64,16 @@ void *ResolveArtSymbol(std::string_view symbol) {
             return it->second;
         }
     }
-    void *addr = xdl_sym(g_art_handle, name.c_str(), nullptr);
-    if (!addr) {
-        addr = xdl_dsym(g_art_handle, name.c_str(), nullptr);
+    void *addr = nullptr;
+    {
+        std::lock_guard<std::mutex> handle_lock(g_art_handle_mutex);
+        if (!g_art_handle) {
+            return nullptr;
+        }
+        addr = xdl_sym(g_art_handle, name.c_str(), nullptr);
+        if (!addr) {
+            addr = xdl_dsym(g_art_handle, name.c_str(), nullptr);
+        }
     }
     {
         std::lock_guard<std::mutex> lock(g_sym_cache_mutex);
@@ -74,7 +83,7 @@ void *ResolveArtSymbol(std::string_view symbol) {
 }
 
 void *ResolveArtSymbolPrefix(std::string_view prefix) {
-    if (!g_art_handle || prefix.empty()) {
+    if (prefix.empty()) {
         return nullptr;
     }
     std::string name(prefix);
@@ -85,9 +94,16 @@ void *ResolveArtSymbolPrefix(std::string_view prefix) {
             return it->second;
         }
     }
-    void *addr = xdl_sym(g_art_handle, name.c_str(), nullptr);
-    if (!addr) {
-        addr = xdl_dsym_prefix(g_art_handle, name.c_str(), nullptr);
+    void *addr = nullptr;
+    {
+        std::lock_guard<std::mutex> handle_lock(g_art_handle_mutex);
+        if (!g_art_handle) {
+            return nullptr;
+        }
+        addr = xdl_sym(g_art_handle, name.c_str(), nullptr);
+        if (!addr) {
+            addr = xdl_dsym_prefix(g_art_handle, name.c_str(), nullptr);
+        }
     }
     {
         std::lock_guard<std::mutex> lock(g_sym_cache_mutex);
@@ -241,12 +257,14 @@ bool UnboxPrimitiveArg(JNIEnv *env, const std::string &type_name, jobject arg, j
                              const char *sig, jclass &cls_out, jmethodID &mid_out) -> bool {
         cls_out = env->FindClass(cls_name);
         if (!cls_out || env->ExceptionCheck()) {
+            if (env->ExceptionCheck()) env->ExceptionClear();
             if (cls_out) env->DeleteLocalRef(cls_out);
             cls_out = nullptr;
             return false;
         }
         mid_out = env->GetMethodID(cls_out, method_name, sig);
         if (!mid_out || env->ExceptionCheck()) {
+            if (env->ExceptionCheck()) env->ExceptionClear();
             env->DeleteLocalRef(cls_out);
             cls_out = nullptr;
             return false;
@@ -284,7 +302,11 @@ bool UnboxPrimitiveArg(JNIEnv *env, const std::string &type_name, jobject arg, j
         return false;
     }
     env->DeleteLocalRef(c);
-    return !env->ExceptionCheck();
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        return false;
+    }
+    return true;
 }
 
 jboolean NativeInvokeConstructor(JNIEnv *env, jclass, jobject instance, jobject constructor,
@@ -293,34 +315,46 @@ jboolean NativeInvokeConstructor(JNIEnv *env, jclass, jobject instance, jobject 
         return JNI_FALSE;
     }
 
+    auto clear_exc = [&]() {
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+        }
+    };
+
     jmethodID ctor_id = env->FromReflectedMethod(constructor);
     if (!ctor_id || env->ExceptionCheck()) {
+        clear_exc();
         return JNI_FALSE;
     }
 
     jclass ctor_cls = env->GetObjectClass(constructor);
     if (!ctor_cls || env->ExceptionCheck()) {
+        clear_exc();
         if (ctor_cls) env->DeleteLocalRef(ctor_cls);
         return JNI_FALSE;
     }
     jmethodID get_declaring = env->GetMethodID(ctor_cls, "getDeclaringClass", "()Ljava/lang/Class;");
     if (!get_declaring || env->ExceptionCheck()) {
+        clear_exc();
         env->DeleteLocalRef(ctor_cls);
         return JNI_FALSE;
     }
     jmethodID get_params = env->GetMethodID(ctor_cls, "getParameterTypes", "()[Ljava/lang/Class;");
     env->DeleteLocalRef(ctor_cls);
     if (!get_params || env->ExceptionCheck()) {
+        clear_exc();
         return JNI_FALSE;
     }
 
     auto declaring_cls = static_cast<jclass>(env->CallObjectMethod(constructor, get_declaring));
     if (!declaring_cls || env->ExceptionCheck()) {
+        clear_exc();
         if (declaring_cls) env->DeleteLocalRef(declaring_cls);
         return JNI_FALSE;
     }
     auto param_types = static_cast<jobjectArray>(env->CallObjectMethod(constructor, get_params));
     if (!param_types || env->ExceptionCheck()) {
+        clear_exc();
         env->DeleteLocalRef(declaring_cls);
         if (param_types) env->DeleteLocalRef(param_types);
         return JNI_FALSE;
@@ -420,8 +454,11 @@ jboolean NativeInvokeConstructor(JNIEnv *env, jclass, jobject instance, jobject 
         env->CallNonvirtualVoidMethodA(
             instance, declaring_cls, ctor_id, param_count > 0 ? jargs.data() : nullptr);
         if (env->ExceptionCheck()) {
+            clear_exc();
             ok = false;
         }
+    } else {
+        clear_exc();
     }
 
     for (jobject ref : local_refs) {
@@ -557,8 +594,11 @@ extern "C" void ExteraHookJniOnUnload(JavaVM *) {
         g_art_sym_cache.clear();
         g_art_prefix_cache.clear();
     }
-    if (g_art_handle) {
-        xdl_close(g_art_handle);
-        g_art_handle = nullptr;
+    {
+        std::lock_guard<std::mutex> handle_lock(g_art_handle_mutex);
+        if (g_art_handle) {
+            xdl_close(g_art_handle);
+            g_art_handle = nullptr;
+        }
     }
 }

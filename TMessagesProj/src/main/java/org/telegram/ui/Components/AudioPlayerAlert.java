@@ -207,9 +207,11 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                     && app.exteraless.glass.LiquidGlassConfig.isMaterialGlassComposeEnabled()
                     && (app.exteraless.glass.LiquidGlassConfig.glassMiniPlayer || app.exteraless.glass.LiquidGlassConfig.glassSheets);
             composeMediaControls.getView().setVisibility(showCompose ? View.VISIBLE : View.GONE);
-            if (prevButton != null) prevButton.setVisibility(showCompose ? View.GONE : View.VISIBLE);
+            MessageObject current = MediaController.getInstance().getPlayingMessageObject();
+            boolean showSkipButtons = current != null && !current.isVoice();
+            if (prevButton != null) prevButton.setVisibility(showCompose || !showSkipButtons ? View.GONE : View.VISIBLE);
             if (playButton != null) playButton.setVisibility(showCompose ? View.GONE : View.VISIBLE);
-            if (nextButton != null) nextButton.setVisibility(showCompose ? View.GONE : View.VISIBLE);
+            if (nextButton != null) nextButton.setVisibility(showCompose || !showSkipButtons ? View.GONE : View.VISIBLE);
             if (backwardButton != null) backwardButton.setVisibility(showCompose ? View.GONE : View.VISIBLE);
             if (forwardButton != null) forwardButton.setVisibility(showCompose ? View.GONE : View.VISIBLE);
             if (showCompose) {
@@ -1242,7 +1244,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
                 && (app.exteraless.glass.LiquidGlassConfig.glassMiniPlayer || app.exteraless.glass.LiquidGlassConfig.glassSheets)) {
             composeMediaControls = app.exteraless.glass.MaterialGlassMediaControlsHost.createSkipTransportController(
                     playerLayout,
-                    null,
+                    containerView,
                     play -> {
                         MessageObject mo = MediaController.getInstance().getPlayingMessageObject();
                         if (mo == null || MediaController.getInstance().isDownloadingCurrentMessage()) {

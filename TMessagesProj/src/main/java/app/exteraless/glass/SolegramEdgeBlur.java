@@ -95,61 +95,103 @@ public class SolegramEdgeBlur {
         return drawImpl(canvas, contents, root, width, top, height, fromTop, background, veilAlpha, alpha);
     }
 
-    private android.view.View host;
+    private java.lang.ref.WeakReference<View> host;
     private final java.util.WeakHashMap<View, Boolean> followed = new java.util.WeakHashMap<>();
+    private final Runnable redrawRunnable = () -> {
+        redrawPosted = false;
+        final View now = host != null ? host.get() : null;
+        if (now != null) {
+            now.invalidate();
+        }
+    };
+    private final View.OnAttachStateChangeListener hostAttachListener = new View.OnAttachStateChangeListener() {
+        @Override
+        public void onViewAttachedToWindow(@androidx.annotation.NonNull View v) {
+        }
+
+        @Override
+        public void onViewDetachedFromWindow(@androidx.annotation.NonNull View v) {
+            v.removeCallbacks(redrawRunnable);
+            redrawPosted = false;
+            v.removeOnAttachStateChangeListener(this);
+        }
+    };
 
     /** The view that draws the band: it is drawn again on every scroll of the blurred lists. */
     public void setHost(View host) {
-        this.host = host;
+        final View prev = this.host != null ? this.host.get() : null;
+        if (prev != null && prev != host) {
+            prev.removeCallbacks(redrawRunnable);
+            prev.removeOnAttachStateChangeListener(hostAttachListener);
+            redrawPosted = false;
+        }
+        this.host = host != null ? new java.lang.ref.WeakReference<>(host) : null;
+        if (host != null && host != prev) {
+            host.addOnAttachStateChangeListener(hostAttachListener);
+        }
     }
 
     private boolean redrawPosted;
 
     /** The band is drawn again on the next frame, and once more when the list's animations are over. */
     private void redrawHost() {
-        final View h = host;
+        final View h = host != null ? host.get() : null;
         if (h == null) {
             return;
         }
         h.invalidate();
         if (!redrawPosted) {
             redrawPosted = true;
-            h.postDelayed(() -> {
-                redrawPosted = false;
-                final View now = host;
-                if (now != null) {
-                    now.invalidate();
-                }
-            }, 420);
+            h.postDelayed(redrawRunnable, 420);
         }
     }
 
     private void follow(View v) {
-        if (host == null || !(v instanceof androidx.recyclerview.widget.RecyclerView) || followed.containsKey(v)) {
+        if ((host == null || host.get() == null) || !(v instanceof androidx.recyclerview.widget.RecyclerView) || followed.containsKey(v)) {
             return;
         }
         followed.put(v, Boolean.TRUE);
+        final androidx.recyclerview.widget.RecyclerView rv = (androidx.recyclerview.widget.RecyclerView) v;
         // rows that come and go (a chat unpinned, a row removed): the copy holds the rows it was made with, so a row
         // that left the list stayed in the blur under the header until the next scroll
-        ((androidx.recyclerview.widget.RecyclerView) v).addOnChildAttachStateChangeListener(new androidx.recyclerview.widget.RecyclerView.OnChildAttachStateChangeListener() {
+        final androidx.recyclerview.widget.RecyclerView.OnChildAttachStateChangeListener childListener =
+                new androidx.recyclerview.widget.RecyclerView.OnChildAttachStateChangeListener() {
+                    @Override
+                    public void onChildViewAttachedToWindow(@androidx.annotation.NonNull View view) {
+                        redrawHost();
+                    }
+
+                    @Override
+                    public void onChildViewDetachedFromWindow(@androidx.annotation.NonNull View view) {
+                        redrawHost();
+                    }
+                };
+        final View.OnLayoutChangeListener layoutListener = (view, l, t, r, b, ol, ot, or, ob) -> redrawHost();
+        final androidx.recyclerview.widget.RecyclerView.OnScrollListener scrollListener =
+                new androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
+                    @Override
+                    public void onScrolled(@androidx.annotation.NonNull androidx.recyclerview.widget.RecyclerView recyclerView, int dx, int dy) {
+                        final View h = host != null ? host.get() : null;
+                        if (h != null) {
+                            h.invalidate();
+                        }
+                    }
+                };
+        rv.addOnChildAttachStateChangeListener(childListener);
+        rv.addOnLayoutChangeListener(layoutListener);
+        rv.addOnScrollListener(scrollListener);
+        rv.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override
-            public void onChildViewAttachedToWindow(@androidx.annotation.NonNull View view) {
-                redrawHost();
+            public void onViewAttachedToWindow(@androidx.annotation.NonNull View view) {
             }
 
             @Override
-            public void onChildViewDetachedFromWindow(@androidx.annotation.NonNull View view) {
-                redrawHost();
-            }
-        });
-        v.addOnLayoutChangeListener((view, l, t, r, b, ol, ot, or, ob) -> redrawHost());
-        ((androidx.recyclerview.widget.RecyclerView) v).addOnScrollListener(new androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
-            @Override
-            public void onScrolled(@androidx.annotation.NonNull androidx.recyclerview.widget.RecyclerView recyclerView, int dx, int dy) {
-                final View h = host;
-                if (h != null) {
-                    h.invalidate();
-                }
+            public void onViewDetachedFromWindow(@androidx.annotation.NonNull View view) {
+                rv.removeOnChildAttachStateChangeListener(childListener);
+                rv.removeOnLayoutChangeListener(layoutListener);
+                rv.removeOnScrollListener(scrollListener);
+                rv.removeOnAttachStateChangeListener(this);
+                followed.remove(rv);
             }
         });
     }

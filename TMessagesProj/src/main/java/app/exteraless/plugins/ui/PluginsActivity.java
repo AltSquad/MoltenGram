@@ -61,6 +61,7 @@ import app.exteraless.plugins.ui.components.PluginCell;
 import app.exteraless.plugins.ui.components.PluginCellDelegate;
 import app.exteraless.plugins.ui.components.PluginPermissionsDelegate;
 import app.exteraless.plugins.ui.components.PluginSettingsLinkDelegate;
+import app.exteraless.plugins.ui.components.SafeModeBottomSheet;
 
 /**
  * Экран «Plugins». Порт
@@ -529,9 +530,17 @@ public class PluginsActivity extends BaseFragment {
             return;
         }
         if (controller.isSafeMode()) {
+            PluginsWatchdog wd = controller.getWatchdog();
+            String culprit = wd != null ? wd.getSuspectedCulprit() : null;
+            String bannerSub = !TextUtils.isEmpty(culprit)
+                    ? LocaleController.formatString(
+                            R.string.PluginsSafeModeCulprit,
+                            wd.getDisplayName(culprit),
+                            culprit)
+                    : getString(R.string.PluginsSafeModeBannerSub);
             items.add(UItem.asButtonWithSubtext(ID_SAFE_MODE_BANNER, R.drawable.msg_info,
                     getString(R.string.PluginsSafeMode),
-                    getString(R.string.PluginsSafeModeBannerSub), 64, 60).red());
+                    bannerSub, 64, 60).red());
         }
         items.add(UItem.asSpace(dp(8)));
 
@@ -782,27 +791,9 @@ public class PluginsActivity extends BaseFragment {
             return;
         }
         if (item.id == ID_SAFE_MODE_BANNER) {
-            controller.setSafeMode(false);
-            updateRows();
-            PythonPluginsEngine engine = PythonPluginsEngine.getInstance();
-            engine.ensureStarted(
-                    org.telegram.messenger.ApplicationLoader.applicationContext,
-                    ok -> engine.runOnEngine(() -> {
-                        if (ok) {
-                            controller.rescanAndLoadEnabled();
-                            controller.executeOnAppEvent(app.exteraless.plugins.PluginsConstants.EVENT_APP_START);
-                        }
-                        AndroidUtilities.runOnUIThread(() -> {
-                            if (getParentActivity() != null) {
-                                refreshPlugins(false);
-                                updateRows();
-                                BulletinFactory.of(this)
-                                        .createSimpleBulletin(R.raw.contact_check,
-                                                getString(R.string.PluginsSafeModeDisabledNow))
-                                        .show();
-                            }
-                        });
-                    }));
+            if (getParentActivity() != null) {
+                new SafeModeBottomSheet(this).show();
+            }
             return;
         }
         // По карточке кликов не ждём: у неё свои кнопки и свой тумблер.
@@ -1059,6 +1050,16 @@ public class PluginsActivity extends BaseFragment {
     @Override
     public void onResume() {
         super.onResume();
+        if (controller.isSafeMode()) {
+            PluginsWatchdog wd = controller.getWatchdog();
+            if (wd != null && wd.consumeSafeModePrompt() && getParentActivity() != null) {
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (getParentActivity() != null && controller.isSafeMode()) {
+                        new SafeModeBottomSheet(this).show();
+                    }
+                });
+            }
+        }
         // Однократное уведомление о плагине, отключённом watchdog'ом после падений.
         PluginsWatchdog watchdog = PluginsController.getInstance().getWatchdog();
         if (watchdog != null && getParentActivity() != null && watchdog.consumeAutoSafeMode()) {

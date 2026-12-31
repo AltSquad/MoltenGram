@@ -78,7 +78,16 @@ public class StickerEmojiCell extends FrameLayout implements NotificationCenter.
     private int editModeIconColor;
 
     private final static int STICKER_SIZE = 66;
+    private float stickerScale = 1f;
     private boolean drawInParentView;
+
+    public void setStickerScale(float scale) {
+        float clamped = Math.max(0.5f, Math.min(2.0f, scale));
+        if (Math.abs(this.stickerScale - clamped) > 0.001f) {
+            this.stickerScale = clamped;
+            invalidate();
+        }
+    }
     private final Theme.ResourcesProvider resourceProvider;
 
     public StickerEmojiCell(Context context, boolean isEmojiPanel, Theme.ResourcesProvider resourcesProvider) {
@@ -466,7 +475,7 @@ public class StickerEmojiCell extends FrameLayout implements NotificationCenter.
             }
             view.invalidate();
         }
-        int size = Math.min(AndroidUtilities.dp(STICKER_SIZE), Math.min(getMeasuredHeight(), getMeasuredWidth()));
+        int size = Math.min(AndroidUtilities.dp(STICKER_SIZE * stickerScale), Math.min(getMeasuredHeight(), getMeasuredWidth()));
         int cX = getMeasuredWidth() >> 1;
         int cY = getMeasuredHeight() >> 1;
         imageView.setImageCoords(cX - size / 2f, cY - size / 2f, size, size);

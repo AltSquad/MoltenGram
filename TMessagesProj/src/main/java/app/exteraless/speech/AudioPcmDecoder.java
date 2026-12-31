@@ -95,6 +95,7 @@ public final class AudioPcmDecoder {
                             && outputFormat.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
                         pcmEncoding = outputFormat.getInteger(MediaFormat.KEY_PCM_ENCODING);
                     }
+                    resampler.flush(sink);
                     resampler = new Resampler(sourceRate, channels);
                 } else if (index >= 0) {
                     if (info.size > 0) {

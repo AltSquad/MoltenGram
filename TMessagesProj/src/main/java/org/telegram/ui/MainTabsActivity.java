@@ -682,8 +682,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 if (tabsView != null) {
                     tabsView.setVisibility(factor > 0f ? View.VISIBLE : View.GONE);
                     tabsView.setAlpha(factor);
-                    tabsView.setClickable(factor > 1);
-                    tabsView.setEnabled(factor > 1);
+                    tabsView.setClickable(factor > 0f);
+                    tabsView.setEnabled(factor > 0f);
                 }
                 final String logMsg = "syncMaterialGlassTabs hidden=" + hidden + " enabled=true created=false deferred=true"
                     + " factor=" + factor + " tabsCount=" + (tabs != null ? tabs.length : 0)
@@ -745,8 +745,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 if (tabsView != null) {
                     tabsView.setVisibility(factor > 0f ? View.VISIBLE : View.GONE);
                     tabsView.setAlpha(factor);
-                    tabsView.setClickable(factor > 1);
-                    tabsView.setEnabled(factor > 1);
+                    tabsView.setClickable(factor > 0f);
+                    tabsView.setEnabled(factor > 0f);
                 }
             }
             final String logMsg = "syncMaterialGlassTabs hidden=" + hidden + " enabled=true created=true"
@@ -762,8 +762,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             if (tabsView != null) {
                 tabsView.setVisibility(factor > 0f ? View.VISIBLE : View.GONE);
                 tabsView.setAlpha(factor);
-                tabsView.setClickable(factor > 1);
-                tabsView.setEnabled(factor > 1);
+                tabsView.setClickable(factor > 0f);
+                tabsView.setEnabled(factor > 0f);
             }
             final String logMsg = "syncMaterialGlassTabs hidden=" + hidden + " enabled=true created=false"
                 + " factor=" + factor + " tabsCount=" + (tabs != null ? tabs.length : 0)
@@ -2079,8 +2079,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             tabsView.setVisibility(View.INVISIBLE);
         } else {
             tabsViewWrapper.setClickable(!MainTabsUiHelper.isExpressiveToolbar());
-            tabsView.setClickable(factor > 1);
-            tabsView.setEnabled(factor > 1);
+            tabsView.setClickable(factor > 0f);
+            tabsView.setEnabled(factor > 0f);
             tabsView.setAlpha(factor);
             tabsView.setVisibility(factor > 0f ? View.VISIBLE : View.GONE);
         }

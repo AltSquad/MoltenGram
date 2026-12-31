@@ -24,9 +24,9 @@ import org.telegram.ui.Cells.RadioColorCell;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.LayoutHelper;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 public class SleepTimer {
 
@@ -49,7 +49,8 @@ public class SleepTimer {
     }
 
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final List<Listener> listeners = new ArrayList<>();
+    private final List<Listener> listeners = new CopyOnWriteArrayList<>();
+    private final Runnable cancelRunnable = this::cancel;
     private long targetTimeMs = 0;
     private boolean endOfTrack = false;
     private boolean running = false;
@@ -143,6 +144,7 @@ public class SleepTimer {
         targetTimeMs = 0;
         chosenMinutes = 0;
         handler.removeCallbacks(tickRunnable);
+        AndroidUtilities.cancelRunOnUIThread(cancelRunnable);
         MediaController.getInstance().setSleepFadeVolume(1f);
         if (wasRunning) {
             for (Listener l : listeners) {
@@ -200,7 +202,8 @@ public class SleepTimer {
         if (!mc.isMessagePaused() && mc.getPlayingMessageObject() != null) {
             mc.pauseMessage(mc.getPlayingMessageObject());
         }
-        AndroidUtilities.runOnUIThread(this::cancel, 400);
+        AndroidUtilities.cancelRunOnUIThread(cancelRunnable);
+        AndroidUtilities.runOnUIThread(cancelRunnable, 400);
     }
 
     public static void showDialog(Context context, Theme.ResourcesProvider resourcesProvider) {

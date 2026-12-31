@@ -453,45 +453,31 @@ public class PythonPluginsEngine extends com.exteragram.messenger.plugins.Python
         // on_plugin_unload / cleanup can detach Android views (e.g. removeView),
         // which throws CalledFromWrongThreadException off the main thread and
         // leaves parent ViewGroups corrupted during display list traversal.
+        final Runnable finishUnload = () -> {
+            plugin.loaded = false;
+            pluginInstances.remove(targetId);
+            // Пункты меню плагина сняты вместе с ним — подменю надо пересобрать.
+            PluginsController.getInstance().notifyMenuItemsUpdated();
+        };
         if (Looper.myLooper() == Looper.getMainLooper()) {
-            runUnload.run();
+            try {
+                runUnload.run();
+            } finally {
+                finishUnload.run();
+            }
         } else {
-            final CountDownLatch done = new CountDownLatch(1);
-            final AtomicBoolean claimed = new AtomicBoolean(false);
             final Handler mainHandler = new Handler(Looper.getMainLooper());
             final boolean posted = mainHandler.post(() -> {
-                if (!claimed.compareAndSet(false, true)) {
-                    done.countDown();
-                    return;
-                }
                 try {
                     runUnload.run();
                 } finally {
-                    done.countDown();
+                    finishUnload.run();
                 }
             });
-            if (posted) {
-                boolean finished = false;
-                try {
-                    finished = done.await(UNLOAD_UI_TIMEOUT_MS, TimeUnit.MILLISECONDS);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
-                if (!finished) {
-                    if (claimed.compareAndSet(false, true)) {
-                        FileLog.w("PluginsEngine: cancelled UI-thread unload for " + targetId + " after timeout");
-                    } else {
-                        FileLog.w("PluginsEngine: timed out waiting for running UI-thread unload of " + targetId);
-                    }
-                }
-            } else {
+            if (!posted) {
                 FileLog.w("PluginsEngine: failed to post UI-thread unload for " + targetId);
             }
         }
-        plugin.loaded = false;
-        pluginInstances.remove(targetId);
-        // Пункты меню плагина сняты вместе с ним — подменю надо пересобрать.
-        PluginsController.getInstance().notifyMenuItemsUpdated();
     }
 
     /** Полная деинсталляция на Python-стороне: pip-зависимости (refcount),

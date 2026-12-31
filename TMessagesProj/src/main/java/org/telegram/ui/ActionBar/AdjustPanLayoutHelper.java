@@ -13,9 +13,15 @@ import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.view.ViewTreeObserver;
 import android.view.Window;
+import android.graphics.Insets;
+import android.os.CancellationSignal;
 import android.view.WindowInsets;
 import android.view.WindowInsetsAnimation;
+import android.view.WindowInsetsAnimationControlListener;
+import android.view.WindowInsetsAnimationController;
+import android.view.WindowInsetsController;
 import android.view.animation.Interpolator;
+import android.view.animation.LinearInterpolator;
 import android.widget.FrameLayout;
 
 import androidx.annotation.NonNull;
@@ -49,6 +55,17 @@ public class AdjustPanLayoutHelper {
     private View resizableView;
     private boolean usingInsetAnimator = false;
     private boolean animationInProgress;
+    private Object interactiveImeController;
+    private CancellationSignal interactiveImeCancelSignal;
+    private boolean interactiveImeRequested;
+    private boolean interactiveImeActive;
+    private int interactiveImeShownBottom;
+    private int interactiveImeHiddenBottom;
+    private int interactiveImeCurrentBottom;
+    private static final long TRANSIENT_ZERO_IME_SUPPRESS_MS = 200L;
+    private int interactiveImeLastDy;
+    private int controlSessionId;
+    private long suppressZeroImeUntilMs;
     private boolean needDelay;
     private Runnable delayedAnimationRunnable = new Runnable() {
         @Override
@@ -89,6 +106,9 @@ public class AdjustPanLayoutHelper {
     ViewTreeObserver.OnPreDrawListener onPreDrawListener = new ViewTreeObserver.OnPreDrawListener() {
         @Override
         public boolean onPreDraw() {
+            if (interactiveImeActive) {
+                return true;
+            }
             int contentHeight = parent.getHeight();
             if (contentHeight - startOffset() == previousHeight - previousStartOffset || contentHeight == previousHeight || animator != null) {
                 if (animator == null) {
@@ -329,6 +349,7 @@ public class AdjustPanLayoutHelper {
     }
 
     public void onDetach() {
+        cancelInteractiveImeDismiss();
         if (animator != null) {
             animator.cancel();
         }
@@ -405,6 +426,176 @@ public class AdjustPanLayoutHelper {
         delayedAnimationRunnable.run();
     }
 
+    public boolean isInteractiveImeActive() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            return false;
+        }
+        return interactiveImeActive && interactiveImeController instanceof WindowInsetsAnimationController;
+    }
+
+    public boolean isTransientZeroImeSuppressed() {
+        return SystemClock.elapsedRealtime() < suppressZeroImeUntilMs;
+    }
+
+    public boolean startInteractiveImeDismiss(@NonNull View targetView) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !enabled || parent == null || !parent.isAttachedToWindow()) {
+            return false;
+        }
+        if (interactiveImeRequested || isInteractiveImeActive()) {
+            return true;
+        }
+        WindowInsets rootInsets = targetView.getRootWindowInsets();
+        if (rootInsets == null) {
+            rootInsets = parent.getRootWindowInsets();
+        }
+        if (rootInsets == null || !rootInsets.isVisible(WindowInsets.Type.ime())) {
+            return false;
+        }
+        WindowInsetsController insetsController = targetView.getWindowInsetsController();
+        if (insetsController == null) {
+            insetsController = parent.getWindowInsetsController();
+        }
+        if (insetsController == null) {
+            return false;
+        }
+        final int sessionId = ++controlSessionId;
+        final CancellationSignal signal = new CancellationSignal();
+        interactiveImeCancelSignal = signal;
+        interactiveImeRequested = true;
+        interactiveImeLastDy = 0;
+        try {
+            insetsController.controlWindowInsetsAnimation(
+                WindowInsets.Type.ime(),
+                -1L,
+                new LinearInterpolator(),
+                signal,
+                new WindowInsetsAnimationControlListener() {
+                    @Override
+                    public void onReady(@NonNull WindowInsetsAnimationController controller, int types) {
+                        if (sessionId != controlSessionId || signal.isCancelled() || interactiveImeCancelSignal != signal || !controller.isReady()) {
+                            try {
+                                controller.finish(true);
+                            } catch (IllegalStateException ignored) {
+                            }
+                            return;
+                        }
+                        int shown = controller.getShownStateInsets().bottom;
+                        int hidden = controller.getHiddenStateInsets().bottom;
+                        if (shown <= hidden) {
+                            clearInteractiveImeState();
+                            try {
+                                controller.finish(false);
+                            } catch (IllegalStateException ignored) {
+                            }
+                            return;
+                        }
+                        interactiveImeController = controller;
+                        interactiveImeShownBottom = shown;
+                        interactiveImeHiddenBottom = hidden;
+                        interactiveImeCurrentBottom = controller.getCurrentInsets().bottom;
+                        interactiveImeActive = true;
+                    }
+
+                    @Override
+                    public void onFinished(@NonNull WindowInsetsAnimationController controller) {
+                        if (sessionId == controlSessionId && interactiveImeController == controller) {
+                            clearInteractiveImeState();
+                        }
+                    }
+
+                    @Override
+                    public void onCancelled(WindowInsetsAnimationController controller) {
+                        if (sessionId == controlSessionId && (controller == null || interactiveImeController == controller || interactiveImeCancelSignal == signal)) {
+                            clearInteractiveImeState();
+                        }
+                    }
+                }
+            );
+            return true;
+        } catch (IllegalStateException | SecurityException ignored) {
+            clearInteractiveImeState();
+            return false;
+        }
+    }
+
+    public boolean updateInteractiveImeDrag(int deltaDownPx) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !isInteractiveImeActive()) {
+            return false;
+        }
+        WindowInsetsAnimationController controller = (WindowInsetsAnimationController) interactiveImeController;
+        if (!controller.isReady() || controller.isFinished() || controller.isCancelled()) {
+            clearInteractiveImeState();
+            return false;
+        }
+        int nextBottom = Math.max(interactiveImeHiddenBottom, Math.min(interactiveImeShownBottom, interactiveImeCurrentBottom - deltaDownPx));
+        if (nextBottom == interactiveImeCurrentBottom) {
+            return true;
+        }
+        int range = interactiveImeShownBottom - interactiveImeHiddenBottom;
+        float visibleFraction = range > 0 ? (float) (nextBottom - interactiveImeHiddenBottom) / range : 0f;
+        try {
+            controller.setInsetsAndAlpha(Insets.of(0, 0, 0, nextBottom), 1f, visibleFraction);
+            interactiveImeCurrentBottom = nextBottom;
+            interactiveImeLastDy = deltaDownPx;
+            return true;
+        } catch (IllegalStateException ignored) {
+            clearInteractiveImeState();
+            return false;
+        }
+    }
+
+    public boolean finishInteractiveImeByDragState(float dismissThresholdFraction) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            clearInteractiveImeState();
+            return false;
+        }
+        if (!(interactiveImeController instanceof WindowInsetsAnimationController)) {
+            cancelInteractiveImeDismiss();
+            return false;
+        }
+        int range = interactiveImeShownBottom - interactiveImeHiddenBottom;
+        float dismissedFraction = range > 0
+            ? (float) (interactiveImeShownBottom - interactiveImeCurrentBottom) / range
+            : 0f;
+        boolean shouldDismiss = dismissedFraction >= dismissThresholdFraction || interactiveImeLastDy > AndroidUtilities.dp(6);
+        finishInteractiveImeDismiss(shouldDismiss);
+        return shouldDismiss;
+    }
+
+    public void finishInteractiveImeDismiss(boolean dismiss) {
+        controlSessionId++;
+        if (dismiss) {
+            suppressZeroImeUntilMs = SystemClock.elapsedRealtime() + TRANSIENT_ZERO_IME_SUPPRESS_MS;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && interactiveImeController instanceof WindowInsetsAnimationController) {
+            WindowInsetsAnimationController controller = (WindowInsetsAnimationController) interactiveImeController;
+            try {
+                if (controller.isReady() && !controller.isFinished() && !controller.isCancelled()) {
+                    controller.finish(!dismiss);
+                }
+            } catch (IllegalStateException ignored) {
+            }
+        } else if (interactiveImeCancelSignal != null) {
+            interactiveImeCancelSignal.cancel();
+        }
+        clearInteractiveImeState();
+    }
+
+    public void cancelInteractiveImeDismiss() {
+        finishInteractiveImeDismiss(false);
+    }
+
+    private void clearInteractiveImeState() {
+        interactiveImeController = null;
+        interactiveImeCancelSignal = null;
+        interactiveImeRequested = false;
+        interactiveImeActive = false;
+        interactiveImeShownBottom = 0;
+        interactiveImeHiddenBottom = 0;
+        interactiveImeCurrentBottom = 0;
+        interactiveImeLastDy = 0;
+    }
+
     @RequiresApi(api = Build.VERSION_CODES.R)
     private void setupNewCallback() {
         if (resizableView == null) {
@@ -428,6 +619,9 @@ public class AdjustPanLayoutHelper {
                     }
 
                     if (imeAnimation != null && SystemClock.elapsedRealtime() >= startAfter) {
+                        if (isTransientZeroImeSuppressed() && insets.getInsets(WindowInsetsCompat.Type.ime()).bottom == 0) {
+                            return insets;
+                        }
                         usingInsetAnimator = true;
                         updateTransition((float) imeAnimation.getInterpolatedFraction());
                     }

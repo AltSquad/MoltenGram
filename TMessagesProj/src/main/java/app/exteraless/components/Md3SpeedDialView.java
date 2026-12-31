@@ -773,7 +773,7 @@ public class Md3SpeedDialView extends FrameLayout {
                         activity.presentFragment(new ChannelCreateActivity(args));
                     } else {
                         activity.presentFragment(new ActionIntroActivity(ActionIntroActivity.ACTION_TYPE_CHANNEL_CREATE));
-                        preferences.edit().putBoolean("channel_intro", true).commit();
+                        preferences.edit().putBoolean("channel_intro", true).apply();
                     }
                 }
                 break;
