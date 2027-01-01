@@ -262,7 +262,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
         default void needOpenUserProfile(long uid) {
         }
 
-        default void didPressBotButton(MessageObject messageObject, TLGen_KeyboardButton button) {
+        default void didPressBotButton(MessageObject messageObject, TL_keyboard.KeyboardButtonProto button) {
         }
 
         default void didPressReplyMessage(ChatActionCell cell, int id) {
@@ -1824,13 +1824,13 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                 }
             } else if (url.startsWith("game")) {
                 delegate.didPressReplyMessage(this, currentMessageObject.getReplyMsgId());
-                /*TLGen_KeyboardButton gameButton = null;
+                /*TL_keyboard.KeyboardButtonProto gameButton = null;
                 MessageObject messageObject = currentMessageObject.replyMessageObject;
                 if (messageObject != null && messageObject.messageOwner.reply_markup != null) {
                     for (int a = 0; a < messageObject.messageOwner.reply_markup.rows.size(); a++) {
-                        TLGen_KeyboardButtonRow row = messageObject.messageOwner.reply_markup.rows.get(a);
+                        TL_keyboard.KeyboardButtonProtoRow row = messageObject.messageOwner.reply_markup.rows.get(a);
                         for (int b = 0; b < row.buttons.size(); b++) {
-                            TLGen_KeyboardButton button = row.buttons.get(b);
+                            TL_keyboard.KeyboardButtonProto button = row.buttons.get(b);
                             if (button instanceof TLRPC.TL_keyboardButtonGame && button.game_id == currentMessageObject.messageOwner.action.game_id) {
                                 gameButton = button;
                                 break;

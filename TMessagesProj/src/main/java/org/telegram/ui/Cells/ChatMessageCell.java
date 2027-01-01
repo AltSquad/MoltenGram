@@ -772,10 +772,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         default void didPressTime(ChatMessageCell cell) {
         }
 
-        default void didPressBotButton(ChatMessageCell cell, TLGen_KeyboardButton button) {
+        default void didPressBotButton(ChatMessageCell cell, TL_keyboard.KeyboardButtonProto button) {
         }
 
-        default boolean didLongPressBotButton(ChatMessageCell cell, TLGen_KeyboardButton button) {
+        default boolean didLongPressBotButton(ChatMessageCell cell, TL_keyboard.KeyboardButtonProto button) {
             return false;
         }
 
@@ -14955,7 +14955,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         return !isCompactMode() && (currentMessagesGroup == null || (currentPosition.flags & MessageObject.POSITION_FLAG_TOP) != 0) && !hasLinkPreview && (currentMessageObject == null || !currentMessageObject.isRepostPreview && !currentMessageObject.isSponsored());
     }
 
-    public final boolean drawButtonProgress(TLGen_KeyboardButton button) {
+    public final boolean drawButtonProgress(TL_keyboard.KeyboardButtonProto button) {
         if (TLKeyboardHelper.isType(button, TL_keyboard.TL_inlineButtonTypeCallback.class) ||
                 TLKeyboardHelper.isType(button, TL_keyboard.TL_inlineButtonTypeGame.class) ||
                 TLKeyboardHelper.isType(button, TL_keyboard.TL_inlineButtonTypeBuy.class) ||
