@@ -62,6 +62,8 @@ import tw.nekomimi.nekogram.translate.TranslatorKt;
 import tw.nekomimi.nekogram.utils.AndroidUtil;
 
 public class TranscribeButton {
+    public void setBackgroundStrength(float strength) {}
+
 
     private final static int[] pressedState = new int[]{android.R.attr.state_enabled, android.R.attr.state_pressed};
 

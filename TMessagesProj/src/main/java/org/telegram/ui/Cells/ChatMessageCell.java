@@ -302,6 +302,42 @@ import static tw.nekomimi.nekogram.helpers.MessageHelper.showForwardDate;
 public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate, ImageReceiver.ImageReceiverDelegate,
         DownloadController.FileDownloadProgressListener, TextSelectionHelper.SelectableView,
         NotificationCenter.NotificationCenterDelegate, FactorAnimator.Target, IMessageCell, ItemOptions.ScrimView {
+    public static class StylePreview {
+        public final RectF replyPlate = new RectF();
+        public final RectF replyName = new RectF();
+        public StaticLayout replyNameLayout;
+        public final RectF replyText = new RectF();
+        public final RectF replyIcon = new RectF();
+        public final RectF time = new RectF();
+        public final RectF replyCurve = new RectF();
+        public int replyCurveColor;
+        public final android.graphics.PointF textOrigin = new android.graphics.PointF(Float.NaN, Float.NaN);
+    }
+    public StylePreview stylePreview;
+    public static final int MORPH_BUBBLE = 1;
+    public static final int MORPH_PLATE = 1 << 1;
+    public static final int MORPH_NAME = 1 << 2;
+    public static final int MORPH_REPLY_TEXT = 1 << 3;
+    public static final int MORPH_ICON = 1 << 4;
+    public static final int MORPH_TEXT = 1 << 5;
+    public static final int MORPH_TIME = 1 << 6;
+    public static final int MORPH_SHADOW = 1 << 7;
+    public static final int MORPH_SENDER = 1 << 8;
+    public static final int MORPH_ALL = 0xFFFFFFFF;
+    public int morphLayers = MORPH_ALL;
+    public boolean transcriptionPreview;
+    public static void setCompactCurvePath(Path path, float left, float top, float right, float bottom) {
+        if (path != null) { path.reset(); path.addRect(left, top, right, bottom, Path.Direction.CW); }
+    }
+    public int getCompactAvatarColumnDp() { return 0; }
+    public int getCompactAvatarColumnWidth() { return 0; }
+    public int getVoiceRowBackgroundWidth(int seekBarX) { return backgroundWidth; }
+    public void setServicePosition() {}
+    public void setServicePosition(int a, int b, int c, int d) {}
+    public Paint getServicePaint(org.telegram.ui.Components.ServiceFill.ServiceType type, float alpha) {
+        return getThemedPaint(Theme.key_paint_chatActionBackground);
+    }
+
 
     public void onRecycled() {
         if (photoImage != null) {

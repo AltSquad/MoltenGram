@@ -151,6 +151,7 @@ final class AudioCapture {
                 throw new IllegalStateException("Unable to initialize AudioRecord");
             }
             AudioEnhance.INSTANCE.initVoiceEnhance(audioRecord);
+            app.exteraless.voice.VoiceChangerController.getInstance().resetState();
             audioRecord.startRecording();
             if (audioRecord.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
                 throw new IllegalStateException("Unable to start AudioRecord");
@@ -180,6 +181,7 @@ final class AudioCapture {
                 throw new IllegalStateException("AudioRecord read failed: " + bytesRead);
             }
             chunk.limit(bytesRead);
+            app.exteraless.voice.VoiceChangerController.getInstance().process(chunk, bytesRead, SAMPLE_RATE);
             org.telegram.messenger.VoiceLiveTap.feed(chunk, bytesRead, SAMPLE_RATE, org.telegram.messenger.VoiceLiveTap.SOURCE_V2); // [VOICE-LIVE] live transcript tap (no-op without a sink)
             long sum = 0L;
             int sampleCount = bytesRead / 2;

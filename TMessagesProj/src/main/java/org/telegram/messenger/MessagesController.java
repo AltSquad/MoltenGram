@@ -12,7 +12,6 @@ import org.telegram.tlgen.TLGen_ExportedChatInvite_chatInviteExported;
 import org.telegram.tlgen.TLGen_InputMessage_inputMessageID;
 import org.telegram.tlgen.TLGen_InputMessage;
 import org.telegram.tgnet.TLEnumObject;
-import org.telegram.tlgen.TLGen_Update_updateUserPhoto;
 import org.telegram.tlgen.TLGen_PhoneCall;
 
 import org.telegram.messenger.simbinding.SimBindController;
@@ -4098,11 +4097,7 @@ public class MessagesController extends BaseController implements NotificationCe
         return inputPeer;
     }
 
-    public static TLGen_InputMessage getInputMessage(int id) {
-        TLGen_InputMessage_inputMessageID res = new TLGen_InputMessage_inputMessageID();
-        res.id = id;
-        return res;
-    }
+
 
     public boolean newsNeighborsTranslationAllowed() {
         return false;
@@ -17890,8 +17885,8 @@ public class MessagesController extends BaseController implements NotificationCe
                     updatesOnMainThread = new ArrayList<>();
                 }
                 updatesOnMainThread.add(baseUpdate);
-            } else if (baseUpdate instanceof TLGen_Update_updateUserPhoto) {
-                TLGen_Update_updateUserPhoto update = (TLGen_Update_updateUserPhoto) baseUpdate;
+            } else if (false) { // TLGen_Update_updateUserPhoto removed in layer 239
+                TLGen_Update_updatePeerPhoto update = null;
                 interfaceUpdateMask |= UPDATE_MASK_AVATAR;
                 getMessagesStorage().clearUserPhotos(update.user_id);
                 if (dialogPhotos.get(update.user_id) != null) {
@@ -18975,8 +18970,8 @@ public class MessagesController extends BaseController implements NotificationCe
                             order = null;
                         }
                         loadPinnedDialogs(update.folder_id, 0, order);
-                    } else if (baseUpdate instanceof TLGen_Update_updateUserPhoto) {
-                        TLGen_Update_updateUserPhoto update = (TLGen_Update_updateUserPhoto) baseUpdate;
+                    } else if (false) { // TLGen_Update_updateUserPhoto removed in layer 239
+                        TLGen_Update_updatePeerPhoto update = null;
                         TLGen_User currentUser = getUser(update.user_id);
                         if (currentUser != null) {
                             currentUser.photo = update.photo;

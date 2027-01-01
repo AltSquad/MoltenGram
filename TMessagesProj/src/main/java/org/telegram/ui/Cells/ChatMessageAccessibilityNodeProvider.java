@@ -352,7 +352,7 @@ class ChatMessageAccessibilityNodeProvider extends AccessibilityNodeProvider {
                     sb.append(formatPluralString("AccDescrNumberOfReplies", cell.getRepliesCount()));
                 }
                 if (cell.currentMessageObject.messageOwner.reactions != null && cell.currentMessageObject.messageOwner.reactions.results != null) {
-                    var visibleReactionCounts = cell.currentMessageObject.messageOwner.reactions instanceof org.telegram.tlgen.TLGen_MessageReactions_messageReactions ? ReactionFilter.getReactionCounts(cell.currentAccount, cell.currentMessageObject.getDialogId(), (org.telegram.tlgen.TLGen_MessageReactions_messageReactions) cell.currentMessageObject.messageOwner.reactions) : new java.util.ArrayList<>();
+                    var visibleReactionCounts = cell.currentMessageObject.messageOwner.reactions instanceof org.telegram.tlgen.TLGen_MessageReactions_messageReactions ? ReactionFilter.getReactionCounts(cell.currentAccount, cell.currentMessageObject.getDialogId(), (org.telegram.tlgen.TLGen_MessageReactions_messageReactions) cell.currentMessageObject.messageOwner.reactions) : new java.util.ArrayList<TLRPC.ReactionCount>();
                     if (visibleReactionCounts.size() == 1) {
                         TLRPC.ReactionCount reaction = visibleReactionCounts.get(0);
                         String emoticon = reaction.reaction instanceof TLRPC.TL_reactionEmoji ? ((TLRPC.TL_reactionEmoji) reaction.reaction).emoticon : "";

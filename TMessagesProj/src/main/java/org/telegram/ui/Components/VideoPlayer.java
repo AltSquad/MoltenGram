@@ -120,6 +120,9 @@ import xyz.nextalone.nagram.NaConfig;
 @SuppressLint("NewApi")
 @OptIn(markerClass = UnstableApi.class)
 public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsListener, NotificationCenter.NotificationCenterDelegate {
+    public long getShownFrameTimeMs() { return getCurrentPosition(); }
+    public void setVideoEffects(java.util.List<?> effects) {}
+
 
     /**
      * Since media3 1.11 the playback loop is scheduled dynamically and, for audio, runs only when

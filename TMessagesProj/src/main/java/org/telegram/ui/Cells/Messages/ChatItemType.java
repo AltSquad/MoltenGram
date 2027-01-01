@@ -80,7 +80,9 @@ public enum ChatItemType {
     /** The row of a message in a list: its content type, and for a service message the kind of its card. */
     @NonNull
     public static ChatItemType of(@NonNull MessageObject messageObject) {
-        return messageObject.contentType == ACTION ? actionCard(messageObject) : messageObject.contentType;
+        if (messageObject.contentType == 1) return actionCard(messageObject);
+        if (messageObject.contentType == -1) return HIDDEN;
+        return MESSAGE;
     }
 
     /**

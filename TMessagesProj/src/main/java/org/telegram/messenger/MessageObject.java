@@ -4266,6 +4266,12 @@ public class MessageObject {
     }
 
     
+    
+    public org.telegram.utils.roundvideo.RoundVideoTimeline getRoundVideoTimeline(int timebase) { return null; }
+    public boolean hasRoundVideoDisplay() { return false; }
+    public Object getVideoDisplayMetadata() { return null; }
+    public org.telegram.utils.roundvideo.RoundVideoTimeline compileRoundVideoTimeline(int timebase) { return null; }
+
     public static int getGiftPremiumMonths(TLGen_MessageAction action) {
         if (action == null) return 0;
         if (action.days > 0) return action.days / 30;

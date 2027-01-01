@@ -395,7 +395,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
 
     public PaymentFormActivity(TLGen_payments_PaymentReceipt receipt) {
         currentStep = STEP_RECEIPT;
-        paymentForm = new org.telegram.tlgen.TLGen_payments_PaymentForm_payments_paymentForm();
+        paymentForm = new org.telegram.tlgen.TLGen_payments_PaymentForm_paymentForm();
         paymentReceipt = receipt;
         paymentForm.bot_id = receipt.bot_id;
         paymentForm.invoice = receipt.invoice;

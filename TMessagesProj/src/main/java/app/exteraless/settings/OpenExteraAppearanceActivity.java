@@ -865,9 +865,8 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
         } else if (position == roundVideoShapeRow) {
             AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
             builder.setTitle(getString(R.string.RoundVideoShape));
-            builder.setSingleChoiceItems(
+            builder.setItems(
                     RoundVideoShapeHelper.getShapeLabels(),
-                    RoundVideoShapeHelper.getActiveShape(),
                     (dialog, which) -> {
                         AppearanceConfig.roundVideoShape.setConfigInt(RoundVideoShapeHelper.normalizeShape(which));
                         if (listAdapter != null) {

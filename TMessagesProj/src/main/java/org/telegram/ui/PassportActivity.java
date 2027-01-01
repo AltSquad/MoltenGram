@@ -2572,7 +2572,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
 
     private boolean hasNotValueForType(TLGen_SecureValueType type) {
         for (int a = 0, count = currentForm.values.size(); a < count; a++) {
-            if (currentForm.values.get(a).type.getClass() == type) {
+            if (currentForm.values.get(a).type == type) {
                 return false;
             }
         }
@@ -2662,7 +2662,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
             TLGen_SecureRequiredType_secureRequiredType documentRequiredType = null;
             try {
                 requiredType = new TLGen_SecureRequiredType_secureRequiredType();
-                requiredType.type = types.get(which).newInstance();
+                requiredType.type = types.get(which);
             } catch (Exception ignore) {
 
             }

@@ -810,7 +810,7 @@ public class MessageEntityView extends EntityView {
                         return false;
                     }
 
-                    @Override
+                    /* @Override */
                     public Paint getServicePaint(ServiceType type, float alpha) {
                         if (type == ServiceType.ACTION) {
                             usesBackgroundPaint = true;
@@ -819,7 +819,7 @@ public class MessageEntityView extends EntityView {
                                 return paint;
                             }
                         }
-                        return super.getServicePaint(type, alpha);
+                        return Theme.chat_actionBackgroundPaint;
                     }
 
                     private final float[] radii = new float[8];
@@ -1114,7 +1114,7 @@ public class MessageEntityView extends EntityView {
         setMeasuredDimension(container.getMeasuredWidth(), container.getMeasuredHeight());
         updatePosition();
         if (firstMeasure) {
-            final boolean isAction = messageObjects != null && messageObjects.size() == 1 && messageObjects.get(0).contentType == ChatItemType.ACTION;
+            final boolean isAction = messageObjects != null && messageObjects.size() == 1 && messageObjects.get(0).contentType == 1;
 
             final int maxWidth = MeasureSpec.getSize(widthMeasureSpec) - dp(isAction ? 0 : 22 * 2);
             final int maxHeight = MeasureSpec.getSize(heightMeasureSpec) - dp(isAction ? 0 : 96 * 2);

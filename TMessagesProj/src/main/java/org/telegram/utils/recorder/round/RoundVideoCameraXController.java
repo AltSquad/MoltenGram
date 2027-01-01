@@ -343,6 +343,7 @@ final class RoundVideoCameraXController extends RoundVideoCamera {
                     writer,
                     timelineOffsetUs,
                     outputSize,
+                    outputSize,
                     videoBitrate,
                     audioBitrate,
                     frameRate.getValue(),

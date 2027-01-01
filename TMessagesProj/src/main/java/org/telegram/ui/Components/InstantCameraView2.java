@@ -693,7 +693,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         updatePlainRound();
         upload = new TelegramRoundVideoUpload(currentAccount, secretChat);
         activeOutputResolution = SharedSettings.roundVideoOutputResolution.get();
-        session = new RoundVideoSession.Builder(getContext(), textureView)
+        RoundVideoSession.Builder builder = new RoundVideoSession.Builder(getContext(), textureView)
                 // the media cache: a sent file is moved from it to the document's place, and clearing the cache reaches what a crash left
                 .setOutputDirectory(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE))
                 .setInitialFacing(SharedSettings.roundVideoLastCamera.get())
@@ -1716,6 +1716,13 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     };
 
     private VideoMessageZoomDial zoomDial;
+    private static final float ZOOM_GESTURE_EFFORT = 1.5f;
+    private ValueAnimator zoomResetAnimator;
+    private float zoomProgress;
+    private boolean switchPlaceholderVisible;
+    private void hideCameraSwitchPlaceholder(boolean animate) {
+        switchPlaceholderVisible = false;
+    }
     private float zoomRatioShown = 1f;
     private ValueAnimator zoomDialAnimator;
 
@@ -2390,7 +2397,6 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             hideInitialPlaceholder();
         }
 
-        @Override
         public void onAudioAmplitude(double amplitude) {
             NotificationCenter.getInstance(currentAccount).postNotificationName(
                     NotificationCenter.recordProgressChanged,

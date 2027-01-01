@@ -2944,37 +2944,10 @@ public class AlertsCreator {
                     return;
                 }
                 if (ChatObject.isChannel(chat) && chat.creator && !deleteForAll[0]) {
-                    final AlertDialog dialog = builder.create();
-                    final Browser.Progress progress = dialog.makeButtonLoading(AlertDialog.BUTTON_POSITIVE);
-                    progress.init();
-                    final TLRPC.TL_channels_getFutureCreatorAfterLeave req = new TLRPC.TL_channels_getFutureCreatorAfterLeave();
-                    req.channel = MessagesController.getInputChannel(chat);
-                    ConnectionsManager.getInstance(account).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (futureCreatorAfterLeave, err) -> {
-                        progress.end();
-                        if (futureCreatorAfterLeave instanceof TLGen_User_userEmpty)
-                            futureCreatorAfterLeave = null;
-                        if (futureCreatorAfterLeave == null) {
-                            if (onProcessRunnable != null) {
-                                onProcessRunnable.run(second || deleteForAll[0]);
-                            }
-                            return;
-                        }
-                        final TLGen_User finalFutureCreator = futureCreatorAfterLeave;
-                        showLeaveGroupWithFutureOwner(fragment, chat, finalFutureCreator, () -> {
-                            new SelectChatUserSheet(context, chat, finalFutureCreator, () -> {
-                                NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.closeChats);
-                                AndroidUtilities.runOnUIThread(() -> {
-                                    if (onProcessRunnable != null) {
-                                        onProcessRunnable.run(false);
-                                    }
-                                }, 250);
-                            }, resourcesProvider).show();
-                        }, () -> {
-                            if (onProcessRunnable != null) {
-                                onProcessRunnable.run(false);
-                            }
-                        });
-                    });
+                    // TL_channels_getFutureCreatorAfterLeave removed in layer 239
+                    if (onProcessRunnable != null) {
+                        onProcessRunnable.run(second || deleteForAll[0]);
+                    }
                     return;
                 }
             }

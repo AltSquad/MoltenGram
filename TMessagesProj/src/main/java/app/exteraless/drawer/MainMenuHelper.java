@@ -514,7 +514,7 @@ public final class MainMenuHelper {
                     R.drawable.msg_bot,
                     bot.short_name,
                     bot,
-                    createAttachMenuBotClickAction(ctx, bot, launchActivity),
+                    bot instanceof org.telegram.tlgen.TLGen_AttachMenuBot_attachMenuBot ? createAttachMenuBotClickAction(ctx, (org.telegram.tlgen.TLGen_AttachMenuBot_attachMenuBot) bot, launchActivity) : null,
                     () -> BotWebViewSheet.deleteBot(ctx.currentAccount(), bot.bot_id, null)));
         }
         return result;

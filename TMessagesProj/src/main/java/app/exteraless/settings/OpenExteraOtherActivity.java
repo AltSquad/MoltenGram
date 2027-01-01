@@ -376,7 +376,7 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
                 } catch (Exception e) {
                     FileLog.e(e);
                 }
-                if (response == TLGen_Bool.boolTrue) {
+                if (response instanceof org.telegram.tgnet.TLEnumObject && ((org.telegram.tgnet.TLEnumObject<?>) response).value == TLGen_Bool.boolTrue) {
                     getMessagesController().performLogout(0);
                     return;
                 }

@@ -8092,9 +8092,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             } else {
                 return false;
             }
+            String link = null;
             if (userId == 0) {
                 TLGen_Chat chat = getMessagesController().getChat(chatId);
-                String link;
                 if (ChatObject.isPublic(chat)) {
                     link = "https://" + getMessagesController().linkPrefix + "/" + ChatObject.getPublicUsername(chat) + (topicId != 0 ? "/" + topicId : "");
                 } else {

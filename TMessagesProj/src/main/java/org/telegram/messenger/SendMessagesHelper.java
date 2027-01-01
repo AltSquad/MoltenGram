@@ -7864,13 +7864,13 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         }
         int now = getConnectionsManager().getCurrentTime();
         int freshDate = now + 12;
-        if (req instanceof TLMethod_messages_sendMessage) {
-            TLMethod_messages_sendMessage r = (TLMethod_messages_sendMessage) req;
+        if (req instanceof TLRPC.TL_messages_sendMessage) {
+            TLRPC.TL_messages_sendMessage r = (TLRPC.TL_messages_sendMessage) req;
             if (r.schedule_date > 0 && r.schedule_date <= now + 5) {
                 r.schedule_date = freshDate;
             }
-        } else if (req instanceof TLMethod_messages_sendMedia) {
-            TLMethod_messages_sendMedia r = (TLMethod_messages_sendMedia) req;
+        } else if (req instanceof TLRPC.TL_messages_sendMedia) {
+            TLRPC.TL_messages_sendMedia r = (TLRPC.TL_messages_sendMedia) req;
             if (r.schedule_date > 0 && r.schedule_date <= now + 5) {
                 r.schedule_date = freshDate;
             }

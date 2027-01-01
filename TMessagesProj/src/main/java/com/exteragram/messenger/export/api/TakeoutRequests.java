@@ -68,7 +68,7 @@ public final class TakeoutRequests {
         public long file_max_size;
 
         @Override
-        public TLObject deserializeResponse(InputSerializedData stream, int constructor, boolean exception) {
+        public TLObject deserializeResponseT(InputSerializedData stream, int constructor, boolean exception) {
             return TL_account_takeout.TLdeserialize(stream, constructor, exception);
         }
 
@@ -95,7 +95,7 @@ public final class TakeoutRequests {
         public boolean success;
 
         @Override
-        public TLObject deserializeResponse(InputSerializedData stream, int constructor, boolean exception) {
+        public TLObject deserializeResponseT(InputSerializedData stream, int constructor, boolean exception) {
             return new org.telegram.tgnet.TLEnumObject<>(TLGen_Bool.TLdeserialize(stream, constructor, exception));
         }
 
@@ -114,8 +114,8 @@ public final class TakeoutRequests {
         public TLObject query;
 
         @Override
-        public TLObject deserializeResponse(InputSerializedData stream, int constructor, boolean exception) {
-            return ((TLMethod<?>) query).deserializeResponse(stream, constructor, exception);
+        public TLObject deserializeResponseT(InputSerializedData stream, int constructor, boolean exception) {
+            return ((TLMethod<?>) query).deserializeResponseT(stream, constructor, exception);
         }
 
         @Override
@@ -133,8 +133,8 @@ public final class TakeoutRequests {
         public TLObject query;
 
         @Override
-        public TLObject deserializeResponse(InputSerializedData stream, int constructor, boolean exception) {
-            return ((TLMethod<?>) query).deserializeResponse(stream, constructor, exception);
+        public TLObject deserializeResponseT(InputSerializedData stream, int constructor, boolean exception) {
+            return ((TLMethod<?>) query).deserializeResponseT(stream, constructor, exception);
         }
 
         @Override
@@ -149,7 +149,7 @@ public final class TakeoutRequests {
         public static final int constructor = 0x1cff7e08;
 
         @Override
-        public TLObject deserializeResponse(InputSerializedData stream, int constructor, boolean exception) {
+        public TLObject deserializeResponseT(InputSerializedData stream, int constructor, boolean exception) {
             return Vector.TLDeserialize(stream, constructor, exception, TLGen_MessageRange::TLdeserialize);
         }
 
@@ -165,7 +165,7 @@ public final class TakeoutRequests {
         public int offset;
 
         @Override
-        public TLObject deserializeResponse(InputSerializedData stream, int constructor, boolean exception) {
+        public TLObject deserializeResponseT(InputSerializedData stream, int constructor, boolean exception) {
             return TLGen_messages_Chats.TLdeserialize(stream, constructor, exception);
         }
 
@@ -180,7 +180,7 @@ public final class TakeoutRequests {
         public static final int constructor = 0x82f1e39f;
 
         @Override
-        public TLObject deserializeResponse(InputSerializedData stream, int constructor, boolean exception) {
+        public TLObject deserializeResponseT(InputSerializedData stream, int constructor, boolean exception) {
             return Vector.TLDeserialize(stream, constructor, exception, TL_savedPhoneContact::TLdeserialize);
         }
 

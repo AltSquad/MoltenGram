@@ -248,6 +248,29 @@ public final class RoundVideoSession {
             return this;
         }
 
+        public @NonNull Builder setAudioBitrate(int audioBitrate) {
+            return this;
+        }
+
+        public @NonNull Builder setOutputSize(int size) {
+            OutputResolution best = OutputResolution.SIZE_384;
+            for (OutputResolution r : OutputResolution.values()) {
+                if (r.getSize() == size) {
+                    best = r;
+                    break;
+                }
+            }
+            return setOutputResolution(best);
+        }
+
+        public @NonNull Builder setDualCameraEnabled(boolean enabled) {
+            return setCompositionEnabled(enabled);
+        }
+
+        public @NonNull Builder setCameraXEnabled(boolean enabled) {
+            return this;
+        }
+
         /** Sets the required square encoder resolution. */
         public @NonNull Builder setOutputResolution(@NonNull OutputResolution resolution) {
             outputResolution = resolution;
@@ -463,6 +486,7 @@ public final class RoundVideoSession {
 
         /** Returns the configured camera, or null before Camera2 is ready. */
         public @Nullable CameraFacing getActiveFacing() { return activeFacing; }
+        public @Nullable String getActiveCameraId() { return activeFacing != null ? activeFacing.name() : null; }
 
         /** Returns the source resolution requested when the session was created. */
         public @NonNull CameraResolution getRequestedResolution() { return requestedResolution; }
@@ -913,6 +937,16 @@ public final class RoundVideoSession {
 
     /** Applies normalized camera zoom in the inclusive range from zero to one. */
     @MainThread
+    public boolean setZoomRatio(float ratio) {
+        float max = Math.max(1f, maximumZoomRatio);
+        if (max <= 1f) return false;
+        return setZoom(clamp((ratio - 1f) / (max - 1f), 0f, 1f));
+    }
+
+    public int getOutputSize() {
+        return outputResolution != null ? outputResolution.getSize() : OutputResolution.SIZE_384.getSize();
+    }
+
     public boolean setZoom(float progress) {
         requireMainThread();
         if (state != State.RECORDING || cameraSwitching) return false;

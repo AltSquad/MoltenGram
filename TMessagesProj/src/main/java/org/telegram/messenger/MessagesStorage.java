@@ -4264,11 +4264,11 @@ public class MessagesStorage extends BaseController {
                             changed = true;
                             filter.title_noanimate= newFilter.title_noanimate;
                         }
-                        String _fEm = filter instanceof org.telegram.tlgen.TLGen_DialogFilter_dialogFilter ? ((org.telegram.tlgen.TLGen_DialogFilter_dialogFilter) filter).emoticon : null;
-                String _nfEm = newFilter instanceof org.telegram.tlgen.TLGen_DialogFilter_dialogFilter ? ((org.telegram.tlgen.TLGen_DialogFilter_dialogFilter) newFilter).emoticon : null;
+                        String _fEm = ((Object) filter) instanceof org.telegram.tlgen.TLGen_DialogFilter_dialogFilter ? ((org.telegram.tlgen.TLGen_DialogFilter_dialogFilter) (Object) filter).emoticon : null;
+                String _nfEm = ((Object) newFilter) instanceof org.telegram.tlgen.TLGen_DialogFilter_dialogFilter ? ((org.telegram.tlgen.TLGen_DialogFilter_dialogFilter) (Object) newFilter).emoticon : null;
                 if (!TextUtils.equals(_fEm, _nfEm)) {
                             changed = true;
-                            if (newFilter instanceof org.telegram.tlgen.TLGen_DialogFilter_dialogFilter) filter.emoticon = ((org.telegram.tlgen.TLGen_DialogFilter_dialogFilter) newFilter).emoticon;
+                            if (((Object) newFilter) instanceof org.telegram.tlgen.TLGen_DialogFilter_dialogFilter) filter.emoticon = ((org.telegram.tlgen.TLGen_DialogFilter_dialogFilter) (Object) newFilter).emoticon;
                         }
                         final int remoteColor = (newFilter.flags & 134217728) != 0 ? newFilter.color : -1;
                         final int color;
@@ -4417,7 +4417,7 @@ public class MessagesStorage extends BaseController {
                         filter.id = newFilter.id;
                         filter.flags = newFlags;
                         filter.name = newFilter.title.text;
-                        if (newFilter instanceof org.telegram.tlgen.TLGen_DialogFilter_dialogFilter) filter.emoticon = ((org.telegram.tlgen.TLGen_DialogFilter_dialogFilter) newFilter).emoticon;
+                        if (((Object) newFilter) instanceof org.telegram.tlgen.TLGen_DialogFilter_dialogFilter) filter.emoticon = ((org.telegram.tlgen.TLGen_DialogFilter_dialogFilter) (Object) newFilter).emoticon;
                         filter.entities = newFilter.title.entities;
                         filter.title_noanimate = newFilter.title_noanimate;
                         int remoteColor = (newFilter.flags & 134217728) != 0 ? newFilter.color : -1;

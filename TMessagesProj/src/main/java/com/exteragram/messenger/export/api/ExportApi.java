@@ -478,7 +478,7 @@ public class ExportApi {
 
     private void requestProfileMusicCount() {
         mainRequest(savedMusicRequest(0, 0), response -> {
-            if (!(response instanceof org.telegram.tlgen.TLGen_users_SavedMusic_users_savedMusic music)) {
+            if (!(response instanceof org.telegram.tlgen.TLGen_users_SavedMusic_savedMusic music)) {
                 error("Unexpected profile music response.");
                 return;
             }
@@ -966,7 +966,7 @@ public class ExportApi {
         profileMusicProcess.handleSlice = slice;
         profileMusicProcess.finish = finish;
         mainRequest(savedMusicRequest(0, PROFILE_MUSIC_SLICE_LIMIT), response -> {
-            if (!profileMusicProcess.start.run(response instanceof org.telegram.tlgen.TLGen_users_SavedMusic_users_savedMusic music ? music.count : 0)) {
+            if (!profileMusicProcess.start.run(response instanceof org.telegram.tlgen.TLGen_users_SavedMusic_savedMusic music ? music.count : 0)) {
                 return;
             }
             handleProfileMusicSlice(response);
@@ -975,7 +975,7 @@ public class ExportApi {
 
     private void handleProfileMusicSlice(TLObject response) {
         ArrayList<ExportData.Message> slice = new ArrayList<>();
-        if (response instanceof org.telegram.tlgen.TLGen_users_SavedMusic_users_savedMusic music) {
+        if (response instanceof org.telegram.tlgen.TLGen_users_SavedMusic_savedMusic music) {
             if (music.documents.size() < PROFILE_MUSIC_SLICE_LIMIT) {
                 profileMusicProcess.lastSlice = true;
             }

@@ -89,6 +89,17 @@ import org.telegram.ui.Stories.recorder.HintView2;
 import org.telegram.utils.glass.source.GlassSourcePaint;
 
 public class ChatActionCell extends BaseCell implements NotificationCenter.NotificationCenterDelegate, IMessageCell {
+    public boolean isSideMenuEnabled;
+    public float sideMenuAlpha = 1f;
+    public float getWalletSlidingOffset() { return 0f; }
+    public void setWalletSlidingOffset(float offset) {}
+    public boolean canSwipeGramTransferReply(float x, float y) { return false; }
+    public void animateWalletActionHighlight() {}
+    public boolean playWalletReceiveAnimation(float startOffset, int color, Runnable onEnd) {
+        if (onEnd != null) onEnd.run();
+        return false;
+    }
+
     protected final ButtonBounce bounce = new ButtonBounce(this);
 
     @Override
@@ -227,7 +238,7 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
 
     /** Created before the parts that fill with it; the provider is set in the constructor. */
     private final ServiceFill serviceFill = new ServiceFill(null);
-    public final ReactionsLayoutInBubble reactionsLayoutInBubble = new ReactionsLayoutInBubble(this, serviceFill);
+    public final ReactionsLayoutInBubble reactionsLayoutInBubble = new ReactionsLayoutInBubble(this);
     private boolean alwaysVisibleToUser;
     @Nullable
     private PaintsOverride paintsOverride;
@@ -564,7 +575,7 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
             ScaleStateListAnimator.reset(this);
             overriddenMaxWidth = 0;
         }
-        final ChatItemType kind = messageObject.contentType == ChatItemType.ACTION ? ChatItemType.actionCard(messageObject) : ChatItemType.ACTION;
+        final ChatItemType kind = messageObject.contentType == 1 ? ChatItemType.actionCard(messageObject) : ChatItemType.ACTION;
         showsOwnKind = kind == getItemType();
         if (showsOwnKind) {
             rebindRequested = null;

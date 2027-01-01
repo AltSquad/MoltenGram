@@ -509,7 +509,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                         }
                         minEventId = Math.min(minEventId, event.id);
                         MessageObject messageObject = new MessageObject(currentAccount, event, messages, messagesByDays, currentChat, mid, false);
-                        if (messageObject.contentType == ChatItemType.HIDDEN || messageObject.currentEvent != null && messageObject.currentEvent.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionDeleteMessage) {
+                        if (messageObject.contentType == -1 || messageObject.currentEvent != null && messageObject.currentEvent.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionDeleteMessage) {
                             continue;
                         }
                         if (!messagesDict.containsKey(event.id)) {
@@ -590,7 +590,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                         minEventId = Math.min(minEventId, event.id);
                         added = true;
                         MessageObject messageObject = new MessageObject(currentAccount, event, messages, messagesByDays, currentChat, mid, false);
-                        if (messageObject.contentType == ChatItemType.HIDDEN) {
+                        if (messageObject.contentType == -1) {
                             continue;
                         }
                         messagesDict.put(event.id, messageObject);
@@ -600,7 +600,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                     ArrayList<MessageObject> missingReplies = new ArrayList<>();
                     for (int i = oldRowsCount; i < messages.size(); ++i) {
                         MessageObject msg = messages.get(i);
-                        if (msg != null && msg.contentType != ChatItemType.MESSAGE && msg.getRealId() >= 0) {
+                        if (msg != null && msg.contentType != 0 && msg.getRealId() >= 0) {
                             realMessagesDict.put(msg.getRealId(), msg);
                         }
                         if (msg == null || msg.messageOwner == null || msg.messageOwner.reply_to == null) {
@@ -612,7 +612,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                             for (int j = 0; j < messages.size(); ++j) {
                                 if (i == j) continue;
                                 MessageObject msg2 = messages.get(j);
-                                if (msg2.contentType != ChatItemType.ACTION && msg2.getRealId() == replyTo.reply_to_msg_id) {
+                                if (msg2.contentType != 1 && msg2.getRealId() == replyTo.reply_to_msg_id) {
                                     replyMessage = msg2;
                                     break;
                                 }
@@ -680,7 +680,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                 int index = newFilteredMessages.size();
                 ArrayList<MessageObject> separatedFirstActions = new ArrayList<>();
                 for (int j = currentDeleteGroup.size() - 1; j >= 0; j--) {
-                    if (currentDeleteGroup.get(j).contentType == ChatItemType.ACTION) {
+                    if (currentDeleteGroup.get(j).contentType == 1) {
                         separatedFirstActions.add(currentDeleteGroup.remove(j));
                     } else {
                         break;
@@ -722,7 +722,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
         MessageObject messageObject = null;
         for (int i = 0; i < filteredMessages.size(); ++i) {
             MessageObject messageObject1 = filteredMessages.get(i);
-            if (messageObject1 != null && messageObject1.contentType == ChatItemType.ACTION && messageObject1.actionDeleteGroupEventId == eventId) {
+            if (messageObject1 != null && messageObject1.contentType == 1 && messageObject1.actionDeleteGroupEventId == eventId) {
                 messageObject = messageObject1;
                 break;
             }
@@ -739,7 +739,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
             messageObject = new MessageObject(currentAccount, msg, false, false);
         }
         TLGen_User user = getMessagesController().getUser(user_id);
-        messageObject.contentType = ChatItemType.ACTION;
+        messageObject.contentType = 1;
         if (expandable && messages.size() > 1) {
             messageObject.actionDeleteGroupEventId = eventId;
         } else {
@@ -3176,7 +3176,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                         if (reply.getDialogId() == -currentChat.id) {
                             for (int i = 0; i < filteredMessages.size(); ++i) {
                                 MessageObject msg = filteredMessages.get(i);
-                                if (msg != null && msg.contentType != ChatItemType.ACTION && msg.getRealId() == reply.getRealId()) {
+                                if (msg != null && msg.contentType != 1 && msg.getRealId() == reply.getRealId()) {
                                     scrollToMessage(msg, true);
                                     return;
                                 }
@@ -3679,7 +3679,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                 event.date = (int) (System.currentTimeMillis() / 1000L);
                 event.user_id = getAccountInstance().getUserConfig().clientUserId;
                 MessageObject messageObject = new MessageObject(currentAccount, event, messages, messagesByDays, currentChat, mid, true);
-                if (messageObject.contentType == ChatItemType.HIDDEN) {
+                if (messageObject.contentType == -1) {
                     return;
                 }
                 filterDeletedMessages();
@@ -3703,7 +3703,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                 event.date = (int) (System.currentTimeMillis() / 1000L);
                 event.user_id = getAccountInstance().getUserConfig().clientUserId;
                 MessageObject messageObject = new MessageObject(currentAccount, event, messages, messagesByDays, currentChat, mid, true);
-                if (messageObject.contentType == ChatItemType.HIDDEN) {
+                if (messageObject.contentType == -1) {
                     return;
                 }
                 filterDeletedMessages();
@@ -3727,7 +3727,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
                 event.date = (int) (System.currentTimeMillis() / 1000L);
                 event.user_id = getAccountInstance().getUserConfig().clientUserId;
                 MessageObject messageObject = new MessageObject(currentAccount, event, messages, messagesByDays, currentChat, mid, true);
-                if (messageObject.contentType == ChatItemType.HIDDEN) {
+                if (messageObject.contentType == -1) {
                     return;
                 }
                 filterDeletedMessages();
@@ -3786,7 +3786,7 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
             for (int i = chatLayoutManager.findFirstVisibleItemPosition(); i <= end; i++) {
                 if (i >= chatAdapter.messagesStartRow && i < chatAdapter.messagesEndRow) {
                     MessageObject messageObject = filteredMessages.get(i - chatAdapter.messagesStartRow);
-                    if (messageObject.contentType == ChatItemType.ACTION || messageObject.getRealId() == 0 || messageObject.isSponsored()) {
+                    if (messageObject.contentType == 1 || messageObject.getRealId() == 0 || messageObject.isSponsored()) {
                         continue;
                     }
                     scrollFromIndex = i - chatAdapter.messagesStartRow;

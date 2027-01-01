@@ -23430,7 +23430,8 @@ public class TLRPC {
         }
     }
 
-    public static class TL_auth_importBotAuthorization extends TLObject {
+    public static class TL_auth_importBotAuthorization extends TLMethod<TLObject> {
+        @Override public TLObject deserializeResponseT(InputSerializedData stream, int constructor, boolean exception) { return TLGen_auth_Authorization.TLdeserialize(stream, constructor, exception); }
         public static final int constructor = 0x67a3ff2c;
 
         public int flags;

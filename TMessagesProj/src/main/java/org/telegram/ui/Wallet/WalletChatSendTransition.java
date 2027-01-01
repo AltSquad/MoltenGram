@@ -128,7 +128,8 @@ public final class WalletChatSendTransition {
         if (finished || started) return;
         updateSourceBounds();
         position(from.centerX(), from.centerY(), from.width());
-        ChatWalletActionCell cell = chat.findWalletSendLanding(transaction);
+        org.telegram.ui.Cells.ChatActionCell _c = chat.findWalletSendLanding(transaction);
+        ChatWalletActionCell cell = _c instanceof ChatWalletActionCell ? (ChatWalletActionCell) _c : null;
         if (cell != null && cell.getWidth() > 0) {
             if (landing != cell) {
                 if (landing != null) landing.walletActionLayout.holdDiamondForFlight(false);
@@ -172,7 +173,8 @@ public final class WalletChatSendTransition {
         else outgoing.setTranslationY(outgoing.getHeight() * exitProgress);
         if (landing == null || to.isEmpty()) return;
         // RecyclerView can replace a cell while the transfer changes from pending to sent.
-        ChatWalletActionCell cell = chat.findWalletSendLanding(transaction);
+        org.telegram.ui.Cells.ChatActionCell _c = chat.findWalletSendLanding(transaction);
+        ChatWalletActionCell cell = _c instanceof ChatWalletActionCell ? (ChatWalletActionCell) _c : null;
         if (cell != landing) {
             landing.walletActionLayout.holdDiamondForFlight(false);
             landing = cell;

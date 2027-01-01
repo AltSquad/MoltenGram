@@ -529,8 +529,8 @@ public class PluginsActivity extends BaseFragment {
         if (!engineEnabled) {
             return;
         }
-        if (controller.isSafeMode()) {
-            PluginsWatchdog wd = controller.getWatchdog();
+        if (app.exteraless.plugins.PluginsController.getInstance(currentAccount).isSafeMode()) {
+            PluginsWatchdog wd = app.exteraless.plugins.PluginsController.getInstance(currentAccount).getWatchdog();
             String culprit = wd != null ? wd.getSuspectedCulprit() : null;
             String bannerSub = !TextUtils.isEmpty(culprit)
                     ? LocaleController.formatString(
@@ -1050,11 +1050,11 @@ public class PluginsActivity extends BaseFragment {
     @Override
     public void onResume() {
         super.onResume();
-        if (controller.isSafeMode()) {
-            PluginsWatchdog wd = controller.getWatchdog();
+        if (app.exteraless.plugins.PluginsController.getInstance(currentAccount).isSafeMode()) {
+            PluginsWatchdog wd = app.exteraless.plugins.PluginsController.getInstance(currentAccount).getWatchdog();
             if (wd != null && wd.consumeSafeModePrompt() && getParentActivity() != null) {
                 AndroidUtilities.runOnUIThread(() -> {
-                    if (getParentActivity() != null && controller.isSafeMode()) {
+                    if (getParentActivity() != null && app.exteraless.plugins.PluginsController.getInstance(currentAccount).isSafeMode()) {
                         new SafeModeBottomSheet(this).show();
                     }
                 });

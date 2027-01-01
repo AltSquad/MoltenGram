@@ -478,6 +478,9 @@ public class ChatActivity extends BaseFragment implements
         InstantCameraViewBase.Delegate,
         FactorAnimator.Target
 {
+    public void showAgentMenu(org.telegram.ui.bots.AgentModelBar.Pill pill) {}
+    public void updateAgentMenus() {}
+
 
     private static final int MAX_SELECTED_MESSAGES = 1000;
 
