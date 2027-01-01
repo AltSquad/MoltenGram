@@ -8199,13 +8199,14 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 return Unit.INSTANCE;
             });
 
+            final String finalLink = link;
             builder.addItem(getString(R.string.CopyLink), R.drawable.msg_link, __ -> {
-                AlertUtil.copyAndAlert(link, this);
+                AlertUtil.copyAndAlert(finalLink, this);
                 return Unit.INSTANCE;
             });
 
             builder.addItem(getString(R.string.ShareSendTo), R.drawable.msg_share, __ -> {
-                ShareAlert shareAlert = new ShareAlert(getParentActivity(), null, link, false, link, false) {
+                ShareAlert shareAlert = new ShareAlert(getParentActivity(), null, finalLink, false, finalLink, false) {
                     @Override
                     protected void onSend(LongSparseArray<TLGen_Dialog> dids, int count, TLRPC.TL_forumTopic topic, boolean showToast) {
                         AndroidUtilities.runOnUIThread(() -> {
