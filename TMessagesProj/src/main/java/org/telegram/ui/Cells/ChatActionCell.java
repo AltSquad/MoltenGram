@@ -981,7 +981,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                     }
                     if (set != null) {
                         parentObject = set;
-                        int months = messageObject.messageOwner.action.months;
+                        int months = messageObject.messageOwner.action.days / 30;
                         String monthsEmoticon;
                         if (messageObject.type == MessageObject.TYPE_GIFT_STARS) {
                             String emoji;
@@ -1163,7 +1163,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
         if (firstInChat && isAllChats && isSideMenued && (isForum || isMonoForum || isBotForum)) {
             topicSeparatorTopPadding = dp(33);
             if (topicSeparator == null) {
-                topicSeparator = new TopicSeparator(currentAccount, this, themeDelegate, true);
+                topicSeparator = new TopicSeparator(currentAccount, this, themeDelegate, new org.telegram.ui.ActionBar.ServiceFill(themeDelegate), true);
                 topicSeparator.setOnClickListener(() -> {
                     if (delegate != null) {
                         delegate.onTopicClick(this);
@@ -1383,7 +1383,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
             return true;
         }
 
-        if (birthdayLayout != null && birthdayLayout.onTouchEvent(event)) {
+        if (birthdayLayout != null && birthdayLayout.onTouchEvent((getWidth() - birthdayLayout.getWidth()) / 2f, dp(4), event)) {
             return true;
         }
 
@@ -1737,7 +1737,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
         final TLRPC.TL_premiumGiftOption giftOption = new TLRPC.TL_premiumGiftOption();
         final TLGen_MessageAction action = currentMessageObject.messageOwner.action;
         giftOption.amount = action.amount;
-        giftOption.months = action.months;
+        giftOption.months = Math.max(1, action.days / 30);
         giftOption.currency = action.currency;
         String slug;
         if (isGiftCode()) {
@@ -2018,7 +2018,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
             } else if (isButtonLayout(messageObject)) {
                 additionalHeight = giftRectSize + dp(12);
             } else if (hasWalletActionLayout()) {
-                additionalHeight = dp(8) + walletActionLayout.getHeight();
+                additionalHeight = dp(8) + (int) Math.ceil(walletActionLayout.getHeight());
             }
         }
 
@@ -2033,7 +2033,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                 exactlyHeight += reactionsLayoutInBubble.totalHeight;
             }
         } else if (birthdayLayout != null) {
-            exactlyHeight += birthdayLayout.height() + dp(12);
+            exactlyHeight += (int) Math.ceil(birthdayLayout.getHeight()) + dp(12);
             if (!reactionsLayoutInBubble.isEmpty) {
                 reactionsLayoutInBubble.totalHeight = reactionsLayoutInBubble.height + dp(8);
                 exactlyHeight += reactionsLayoutInBubble.totalHeight;
@@ -2755,8 +2755,8 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                     messageText = LocaleController.getString(R.string.ActionGiftPremiumText);
                 }
                 String actionName = getString(isGiftCode() && !isSelfGiftCode() ? R.string.GiftPremiumUseGiftBtn : R.string.ActionGiftPremiumView);
-                if (messageObject.messageOwner.action.months >= 1) {
-                    createGiftPremiumLayouts(formatPluralStringComma("ActionGiftPremiumTitle2", messageObject.messageOwner.action.months), null, null, messageText, true, actionName, 11, null, giftRectSize, false, false);
+                if (messageObject.messageOwner.action.days >= 30) {
+                    createGiftPremiumLayouts(formatPluralStringComma("ActionGiftPremiumTitle2", messageObject.messageOwner.action.days / 30), null, null, messageText, true, actionName, 11, null, giftRectSize, false, false);
                 } else {
                     createGiftPremiumLayouts(formatPluralStringComma("ActionGiftPremiumTitle2Days", messageObject.messageOwner.action.days), null, null, messageText, true, actionName, 11, null, giftRectSize, false, false);
                 }
@@ -2856,7 +2856,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
         giftTitlePaint.setTextSize(dp(14));
         giftTextPaint.setTextSize(dp(13));
         TLGen_MessageAction_messageActionGiftCode gifCodeAction = (TLGen_MessageAction_messageActionGiftCode) currentMessageObject.messageOwner.action;
-        int months = gifCodeAction.months;
+        int months = Math.max(1, gifCodeAction.days / 30);
         TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-DialogObject.getPeerDialogId(gifCodeAction.boost_peer));
         String from = chat == null ? null : chat.title;
         boolean isPrize = gifCodeAction.via_giveaway;
@@ -3987,8 +3987,8 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                 canvas.drawRoundRect(backgroundRect, dp(16), dp(16), darkenBackgroundPaint);
             }
         } else if (birthdayLayout != null) {
-            final float w = birthdayLayout.width();
-            final float h = birthdayLayout.height();
+            final float w = birthdayLayout.getWidth();
+            final float h = birthdayLayout.getHeight();
             final float x = (getWidth() - w) / 2f;
             if (backgroundRect == null) {
                 backgroundRect = new RectF();

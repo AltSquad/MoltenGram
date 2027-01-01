@@ -2349,7 +2349,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             FileLog.d("Dictation: captions: player video " + (source != null ? "heard from " + scheme : "can't be heard (" + (uri == null ? "no single file" : scheme) + ")"));
         }
         if (source == null && playerCaptions == null) return;
-        getPlayerCaptions().setVideo(currentAccount, source);
+        getPlayerCaptions().setVideo(currentAccount, source, currentMessageObject);
     }
 
     private void updateLiveCaptionsItem(boolean animated) {

@@ -320,6 +320,10 @@ public class SharedConfig {
     public static boolean pauseMusicOnRecord = false;
     public static boolean pauseMusicOnMedia = false;
     public static boolean compactMode = false;
+
+    public static boolean isCompactMode(int currentAccount, long dialogId) {
+        return compactMode;
+    }
     private static int bubblesForced;
     private static boolean bubblesForcedSaved;
 

@@ -6232,8 +6232,8 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
             }
 
             boolean hasJoinMessage = false;
-            if (response instanceof TLRPC.TL_chatInviteJoinResultOk) {
-                final TLGen_Updates updates = ((TLRPC.TL_chatInviteJoinResultOk) response).updates;
+            if (response instanceof TLGen_messages_ChatInviteJoinResult_chatInviteJoinResultOk) {
+                final TLGen_Updates updates = ((TLGen_messages_ChatInviteJoinResult_chatInviteJoinResultOk) response).updates;
                 for (int a = 0; a < updates.updates.size(); a++) {
                     TLGen_Update update = updates.updates.get(a);
                     if (update instanceof TLGen_Update_updateNewChannelMessage) {

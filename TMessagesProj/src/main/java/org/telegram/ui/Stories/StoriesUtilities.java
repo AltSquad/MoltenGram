@@ -466,10 +466,11 @@ public class StoriesUtilities {
         }
 
         params.globalState = globalState == StoriesController.STATE_READ ? STATE_READ : STATE_HAS_UNREAD;
-        TLGen_PeerStories userStories = storiesController.getStories(params.dialogId);
-        if (userStories == null) {
-            userStories = storiesController.getStoriesFromFullPeer(params.dialogId);
+        TLGen_stories_PeerStories userStoriesWrap = storiesController.getStories(params.dialogId);
+        if (userStoriesWrap == null) {
+            userStoriesWrap = storiesController.getStoriesFromFullPeer(params.dialogId);
         }
+        TLGen_PeerStories userStories = userStoriesWrap != null ? userStoriesWrap.stories : null;
         int storiesCount;
         if (params.drawHiddenStoriesAsSegments) {
             storiesCount = storiesController.getHiddenList().size();
@@ -533,7 +534,7 @@ public class StoriesUtilities {
             for (int i = 0; i < storiesCount; i++) {
                 Paint segmentPaint = params.isStoryCell ? storyCellGreyPaint[params.isArchive ? 1 : 0] : grayPaint;
                 if (params.drawHiddenStoriesAsSegments) {
-                    int userUnreadState = storiesController.getUnreadState(DialogObject.getPeerDialogId(storiesController.getHiddenList().get(storiesCount - 1 - i).peer));
+                    int userUnreadState = storiesController.getUnreadState(DialogObject.getPeerDialogId(storiesController.getHiddenList().get(storiesCount - 1 - i).stories.peer));
                     if (userUnreadState == StoriesController.STATE_UNREAD_CLOSE_FRIEND) {
                         segmentPaint = closeFriendsPaint;
                     } else if (userUnreadState == STATE_LIVE) {
@@ -1552,7 +1553,7 @@ public class StoriesUtilities {
                     MessagesController.getInstance(currentAccount).putChats(stories_userStories.chats, false);
                     TLGen_PeerStories stories = stories_userStories.stories;
                     if (!stories.stories.isEmpty()) {
-                        MessagesController.getInstance(currentAccount).getStoriesController().putStories(dialogId, stories);
+                        MessagesController.getInstance(currentAccount).getStoriesController().putStories(dialogId, stories_userStories);
                         finished = false;
                         ensureStoryFileLoaded(stories, () -> {
                             AndroidUtilities.runOnUIThread(() -> {

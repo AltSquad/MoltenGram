@@ -468,8 +468,8 @@ public class ExportApi {
         });
     }
 
-    private TLRPC.TL_getSavedMusic savedMusicRequest(int offset, int limit) {
-        TLRPC.TL_getSavedMusic request = new TLRPC.TL_getSavedMusic();
+    private TLMethod_users_getSavedMusic savedMusicRequest(int offset, int limit) {
+        TLMethod_users_getSavedMusic request = new TLMethod_users_getSavedMusic();
         request.id = new TLGen_InputUser_inputUserSelf();
         request.offset = offset;
         request.limit = limit;
@@ -478,7 +478,7 @@ public class ExportApi {
 
     private void requestProfileMusicCount() {
         mainRequest(savedMusicRequest(0, 0), response -> {
-            if (!(response instanceof TLRPC.TL_savedMusic music)) {
+            if (!(response instanceof TLGen_users_SavedMusic_users_savedMusic music)) {
                 error("Unexpected profile music response.");
                 return;
             }

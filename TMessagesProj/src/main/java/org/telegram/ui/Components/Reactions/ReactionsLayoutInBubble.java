@@ -189,8 +189,8 @@ public class ReactionsLayoutInBubble {
             }
 
             comparator.dialogId = messageObject.getDialogId();
-            if (messageObject.messageOwner.reactions != null && messageObject.messageOwner.reactions.results != null) {
-                var result = ReactionFilter.getReactionCountResult(currentAccount, messageObject.getDialogId(), messageObject.messageOwner.reactions);
+            if (messageObject.messageOwner.reactions instanceof TLGen_MessageReactions_messageReactions && messageObject.messageOwner.reactions.results != null) {
+                var result = ReactionFilter.getReactionCountResult(currentAccount, messageObject.getDialogId(), (TLGen_MessageReactions_messageReactions) messageObject.messageOwner.reactions);
                 var visibleReactionCounts = result.counts();
                 int totalCount = result.totalCount();
                 boolean includeEmptyStarButton = false;

@@ -3836,8 +3836,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
                     drawSectionBackground,
                     sectionTopPadding,
                     bitmapSectionsDrawBackground,
-                    bitmapSectionsDrawingMode,
-                    ownSectionsBackground
+                    bitmapSectionsDrawingMode
             );
             addItemDecoration(bitmapSectionsItemDecoration);
         } else {

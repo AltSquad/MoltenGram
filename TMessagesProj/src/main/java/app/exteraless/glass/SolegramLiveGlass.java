@@ -791,11 +791,11 @@ public final class SolegramLiveGlass implements GlassSource, org.telegram.ui.Com
         }
     }
 
-    @Override
     private long lastOrderCheckFrame = -1;
     private final android.graphics.Rect tmpGlassBounds = new android.graphics.Rect();
     private final android.graphics.Rect tmpHostBounds = new android.graphics.Rect();
 
+    @Override
     public boolean onPreDraw() {
         if (!active) {
             return true;

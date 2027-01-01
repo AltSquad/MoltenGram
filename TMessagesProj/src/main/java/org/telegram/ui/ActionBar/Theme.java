@@ -1952,6 +1952,10 @@ public class Theme {
             return Theme.getServiceBackground();
         }
 
+        default void applyServiceShaderMatrix(int w, int h, float translationX, float translationY) {
+            Theme.applyServiceShaderMatrix(w, h, translationX, translationY);
+        }
+
         default ColorFilter getAnimatedEmojiColorFilter() {
             return Theme.chat_animatedEmojiTextColorFilter;
         }
@@ -3349,7 +3353,9 @@ public class Theme {
     private static final HashMap<String, Integer> defaultChatDrawableColorKeys = new HashMap<>();
 
     public static final String key_paint_chatActionBackground = "paintChatActionBackground";
+    public static final String key_paint_chatActionBackgroundDarken = "paintChatActionBackgroundDarken";
     public static final String key_paint_chatActionBackgroundSelected = "paintChatActionBackgroundSelected";
+    public static final Paint chat_actionBackgroundGradientDarkenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     public static final String key_paint_chatMessageBackgroundSelected = "paintChatMessageBackgroundSelected";
     public static final String key_paint_chatActionText = "paintChatActionText";
     public static final String key_paint_chatActionText2 = "paintChatActionText2";
@@ -8631,7 +8637,7 @@ public class Theme {
         }
 
         if (chat_msgInDrawable != null && !fontsOnly) {
-            final boolean gradientService = serviceBitmapShader != null;
+            final boolean gradientService = hasGradientService();
             chat_gamePaint.setColor(getColor(key_chat_previewGameText));
             chat_durationPaint.setColor(getColor(key_chat_previewDurationText));
             chat_botButtonPaint.setColor(gradientService ? 0xffffffff : getColor(key_chat_botButtonText));
@@ -8784,6 +8790,13 @@ public class Theme {
 
     public static boolean hasGradientService() {
         return serviceBackground.hasGradient();
+    }
+
+    public static ResourcesProvider getWindowsProvider(ResourcesProvider resourcesProvider) {
+        return resourcesProvider;
+    }
+
+    public static void applyServiceShaderMatrix(int w, int h, float translationX, float translationY) {
     }
 
     public static ServiceBackground getServiceBackground() {

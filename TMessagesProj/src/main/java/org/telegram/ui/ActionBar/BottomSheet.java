@@ -98,6 +98,10 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     private int lastKeyboardHeight;
     protected int keyboardHeight;
     private WindowInsets lastInsets;
+
+    protected WindowInsets getLastInsets() {
+        return lastInsets;
+    }
     public boolean drawNavigationBar;
     public boolean doNotOverlayNavigationBar;
     public boolean drawDoubleNavigationBar;

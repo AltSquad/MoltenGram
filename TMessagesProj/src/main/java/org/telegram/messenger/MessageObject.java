@@ -440,7 +440,7 @@ public class MessageObject {
         if (message == null) {
             return false;
         }
-        return hasUnreadReactions(message.reactions);
+        return message.reactions instanceof TLGen_MessageReactions_messageReactions && hasUnreadReactions((TLGen_MessageReactions_messageReactions) message.reactions);
     }
 
     public static boolean hasUnreadReactions(TLGen_MessageReactions_messageReactions reactions) {
@@ -794,7 +794,7 @@ public class MessageObject {
         if (messageOwner.reactions == null || messageOwner.reactions.recent_reactions == null || messageOwner.reactions.recent_reactions.isEmpty()) {
             return null;
         }
-        return ReactionFilter.getFirstReaction(currentAccount, getDialogId(), messageOwner.reactions);
+        return messageOwner.reactions instanceof TLGen_MessageReactions_messageReactions ? ReactionFilter.getFirstReaction(currentAccount, getDialogId(), (TLGen_MessageReactions_messageReactions) messageOwner.reactions) : null;
     }
 
     public void markPollVotesAsRead() {
@@ -3572,10 +3572,6 @@ public class MessageObject {
                 "un1",
                 fromUser
             );
-        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeColor) {
-            boolean isChannel = ChatObject.isChannelAndNotMegaGroup(chat);
-            TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeColor action = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeColor) event.action;
-            messageText = replaceWithLink(formatString(isChannel ? R.string.EventLogChangedColor : R.string.EventLogChangedColorGroup, AvatarDrawable.colorName(action.prev_value).toLowerCase(), AvatarDrawable.colorName(action.new_value).toLowerCase()), "un1", fromUser);
         } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangePeerColor) {
             boolean isChannel = ChatObject.isChannelAndNotMegaGroup(chat);
             TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangePeerColor action = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangePeerColor) event.action;
@@ -3707,28 +3703,6 @@ public class MessageObject {
                 }
                 messageText = replaceWithLink(getString(isChannel ? R.string.EventLogChangedWallpaper : R.string.EventLogChangedWallpaperGroup), "un1", fromUser);
             }
-        } else if (event.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeBackgroundEmoji) {
-            boolean isChannel = ChatObject.isChannelAndNotMegaGroup(chat);
-            TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeBackgroundEmoji action = (TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeBackgroundEmoji) event.action;
-            messageText = replaceWithLink(getString(isChannel ? R.string.EventLogChangedEmoji : R.string.EventLogChangedEmojiGroup), "un1", fromUser);
-
-            SpannableString emoji1;
-            if (action.prev_value == 0) {
-                emoji1 = new SpannableString(getString(R.string.EventLogEmojiNone));
-            } else {
-                emoji1 = new SpannableString("e");
-                emoji1.setSpan(new AnimatedEmojiSpan(action.prev_value, Theme.chat_actionTextPaint.getFontMetricsInt()), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            }
-            messageText = AndroidUtilities.replaceCharSequence("%1$s", messageText, emoji1);
-
-            SpannableString emoji2;
-            if (action.new_value == 0) {
-                emoji2 = new SpannableString(getString(R.string.EventLogEmojiNone));
-            } else {
-                emoji2 = new SpannableString("e");
-                emoji2.setSpan(new AnimatedEmojiSpan(action.new_value, Theme.chat_actionTextPaint.getFontMetricsInt()), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            }
-            messageText = AndroidUtilities.replaceCharSequence("%2$s", messageText, emoji2);
         } else {
             messageText = "unsupported " + event.action;
         }
@@ -4327,7 +4301,7 @@ public class MessageObject {
         for (int i = 0; i < messageOwner.reactions.results.size(); ++i) {
             TLRPC.ReactionCount rc = messageOwner.reactions.results.get(i);
             if (reaction.isSame(rc.reaction)) {
-                return !ReactionFilter.shouldFilter(currentAccount, messageOwner) || ReactionFilter.getReactionCount(currentAccount, getDialogId(), messageOwner.reactions, rc) > 0;
+                return !ReactionFilter.shouldFilter(currentAccount, messageOwner) || (messageOwner.reactions instanceof TLGen_MessageReactions_messageReactions && ReactionFilter.getReactionCount(currentAccount, getDialogId(), (TLGen_MessageReactions_messageReactions) messageOwner.reactions, rc) > 0);
             }
         }
         return false;
@@ -5169,7 +5143,7 @@ public class MessageObject {
                         }
                     }
                 } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionCustomAction) {
-                    messageText = messageOwner.action.message;
+                    messageText = ((TLGen_MessageAction_messageActionCustomAction) messageOwner.action).message;
                 } else if (messageOwner.action instanceof TLGen_MessageAction_messageActionChatCreate) {
                     if (isOut()) {
                         messageText = getString(R.string.ActionYouCreateGroup);
@@ -10409,18 +10383,11 @@ public class MessageObject {
 
     public TLObject getFromPeerObject() {
         if (messageOwner != null) {
-            if (messageOwner.from_id instanceof TLRPC.TL_peerChannel_layer131 ||
-                messageOwner.from_id instanceof TLGen_Peer_peerChannel) {
+            if (messageOwner.from_id instanceof TLGen_Peer_peerChannel) {
                 return MessagesController.getInstance(currentAccount).getChat(messageOwner.from_id.channel_id);
-            } else if (
-                messageOwner.from_id instanceof TLRPC.TL_peerUser_layer131 ||
-                messageOwner.from_id instanceof TLGen_Peer_peerUser
-            ) {
+            } else if (messageOwner.from_id instanceof TLGen_Peer_peerUser) {
                 return MessagesController.getInstance(currentAccount).getUser(messageOwner.from_id.user_id);
-            } else if (
-                messageOwner.from_id instanceof TLRPC.TL_peerChat_layer131 ||
-                messageOwner.from_id instanceof TLGen_Peer_peerChat
-            ) {
+            } else if (messageOwner.from_id instanceof TLGen_Peer_peerChat) {
                 return MessagesController.getInstance(currentAccount).getChat(messageOwner.from_id.chat_id);
             }
         }
@@ -10429,18 +10396,11 @@ public class MessageObject {
 
     public TLObject getPeerObject() {
         if (messageOwner != null) {
-            if (messageOwner.peer_id instanceof TLRPC.TL_peerChannel_layer131 ||
-                messageOwner.peer_id instanceof TLGen_Peer_peerChannel) {
+            if (messageOwner.peer_id instanceof TLGen_Peer_peerChannel) {
                 return MessagesController.getInstance(currentAccount).getChat(messageOwner.peer_id.channel_id);
-            } else if (
-                messageOwner.peer_id instanceof TLRPC.TL_peerUser_layer131 ||
-                messageOwner.peer_id instanceof TLGen_Peer_peerUser
-            ) {
+            } else if (messageOwner.peer_id instanceof TLGen_Peer_peerUser) {
                 return MessagesController.getInstance(currentAccount).getUser(messageOwner.peer_id.user_id);
-            } else if (
-                messageOwner.peer_id instanceof TLRPC.TL_peerChat_layer131 ||
-                messageOwner.peer_id instanceof TLGen_Peer_peerChat
-            ) {
+            } else if (messageOwner.peer_id instanceof TLGen_Peer_peerChat) {
                 return MessagesController.getInstance(currentAccount).getChat(messageOwner.peer_id.chat_id);
             }
         }

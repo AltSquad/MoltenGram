@@ -544,7 +544,7 @@ public class WalletActionLayout implements ActionCardLayout {
         return dp(4) * landingPress;
     }
 
-    private void applyCardTransform(Canvas canvas, float x, float y) {
+    public void applyCardTransform(Canvas canvas, float x, float y) {
         canvas.translate(0, getCardOffsetY());
         canvas.scale(getCardScaleX(), getCardScaleY(), x + getWidth() / 2.0f, y + dp(70));
     }

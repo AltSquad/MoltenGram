@@ -472,7 +472,7 @@ public class AdjustPanLayoutHelper {
                 new WindowInsetsAnimationControlListener() {
                     @Override
                     public void onReady(@NonNull WindowInsetsAnimationController controller, int types) {
-                        if (sessionId != controlSessionId || signal.isCancelled() || interactiveImeCancelSignal != signal || !controller.isReady()) {
+                        if (sessionId != controlSessionId || signal.isCanceled() || interactiveImeCancelSignal != signal || !controller.isReady()) {
                             try {
                                 controller.finish(true);
                             } catch (IllegalStateException ignored) {
