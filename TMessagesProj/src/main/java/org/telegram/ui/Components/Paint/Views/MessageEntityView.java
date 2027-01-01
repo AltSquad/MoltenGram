@@ -819,7 +819,7 @@ public class MessageEntityView extends EntityView {
                                 return paint;
                             }
                         }
-                        return Theme.chat_actionBackgroundPaint;
+                        return Theme.getThemePaint(Theme.key_paint_chatActionBackground, resourcesProvider);
                     }
 
                     private final float[] radii = new float[8];

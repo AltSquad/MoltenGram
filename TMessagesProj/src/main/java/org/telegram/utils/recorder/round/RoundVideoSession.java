@@ -253,7 +253,7 @@ public final class RoundVideoSession {
         }
 
         public @NonNull Builder setOutputSize(int size) {
-            OutputResolution best = OutputResolution.SIZE_384;
+            OutputResolution best = OutputResolution.P360;
             for (OutputResolution r : OutputResolution.values()) {
                 if (r.getSize() == size) {
                     best = r;
@@ -937,6 +937,10 @@ public final class RoundVideoSession {
 
     /** Applies normalized camera zoom in the inclusive range from zero to one. */
     @MainThread
+    public boolean setFocusPoint(float x, float y) {
+        return false;
+    }
+
     public boolean setZoomRatio(float ratio) {
         float max = Math.max(1f, maximumZoomRatio);
         if (max <= 1f) return false;
@@ -944,7 +948,7 @@ public final class RoundVideoSession {
     }
 
     public int getOutputSize() {
-        return outputResolution != null ? outputResolution.getSize() : OutputResolution.SIZE_384.getSize();
+        return outputResolution != null ? outputResolution.getSize() : OutputResolution.P360.getSize();
     }
 
     public boolean setZoom(float progress) {

@@ -506,7 +506,11 @@ public final class MainMenuHelper {
             return Collections.emptyList();
         }
         final ArrayList<AttachMenuBotInfo> result = new ArrayList<>();
-        for (org.telegram.tlgen.TLGen_AttachMenuBot bot : attachMenuBots.bots) {
+        for (org.telegram.tlgen.TLGen_AttachMenuBot rawBot : attachMenuBots.bots) {
+            if (!(rawBot instanceof org.telegram.tlgen.TLGen_AttachMenuBot_attachMenuBot)) {
+                continue;
+            }
+            org.telegram.tlgen.TLGen_AttachMenuBot_attachMenuBot bot = (org.telegram.tlgen.TLGen_AttachMenuBot_attachMenuBot) rawBot;
             if (!bot.show_in_side_menu) {
                 continue;
             }
@@ -514,7 +518,7 @@ public final class MainMenuHelper {
                     R.drawable.msg_bot,
                     bot.short_name,
                     bot,
-                    bot instanceof org.telegram.tlgen.TLGen_AttachMenuBot_attachMenuBot ? createAttachMenuBotClickAction(ctx, (org.telegram.tlgen.TLGen_AttachMenuBot_attachMenuBot) bot, launchActivity) : null,
+                    createAttachMenuBotClickAction(ctx, bot, launchActivity),
                     () -> BotWebViewSheet.deleteBot(ctx.currentAccount(), bot.bot_id, null)));
         }
         return result;

@@ -349,7 +349,7 @@ final class RoundVideoCameraXController extends RoundVideoCamera {
                     frameRate.getValue(),
                     diagnostics,
                     this::reportError,
-                    callback::onAudioAmplitude,
+                    amplitude -> {},
                     callback::onSegmentInterrupted
             );
             recorder = codecRecorder;
@@ -521,7 +521,6 @@ final class RoundVideoCameraXController extends RoundVideoCamera {
                 : primaryStreamSize;
         callback.onConfigured(
                 new RoundVideoCameraController.CameraInfo(
-                        session.getActiveCameraId(),
                         activeFacing,
                         cameraResolution,
                         activeFrameRate,
