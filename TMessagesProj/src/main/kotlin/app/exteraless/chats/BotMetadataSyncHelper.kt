@@ -1,5 +1,6 @@
 package app.exteraless.chats
 
+import org.telegram.tlgen.*
 import app.exteraless.OpenExteraConfig
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.FileLog
@@ -12,7 +13,6 @@ import org.telegram.messenger.Utilities
 import org.telegram.tgnet.ConnectionsManager
 import org.telegram.tgnet.TLRPC
 import org.telegram.tgnet.Vector
-import org.telegram.tgnet.tl.TL_bots
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -22,7 +22,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * Схема адресации (требует @username, так как MTProto не позволяет получить Bio чужого бота только по bot_id без access_hash):
  * - Имя бота: mgs<base36(ownerUserId)>_<base36(seed)>_bot
  * - В фамилии пользователя хранится только короткий невидимый seed (10 символов V3_BOT_REF).
- * - Полные метаданные V3 хранятся в about (до 120 символов) и description (до 512 символов) этого бота через TL_bots.setBotInfo.
+ * - Полные метаданные V3 хранятся в about (до 120 символов) и description (до 512 символов) этого бота через TLMethod_bots_setBotInfo.
  */
 object BotMetadataSyncHelper {
 
@@ -41,7 +41,7 @@ object BotMetadataSyncHelper {
 
     data class BotSetupResult(
         val success: Boolean,
-        val botUser: TLRPC.User? = null,
+        val botUser: TLGen_User? = null,
         val botUsername: String = "",
         val seed: Int = 0,
         val errorType: ErrorType = ErrorType.NONE,
@@ -136,7 +136,7 @@ object BotMetadataSyncHelper {
         return OpenExteraConfig.getPreferences().getLong(PREF_BOT_ID_PREFIX + ownerUserId, 0L)
     }
 
-    private fun saveSelfBot(ownerUserId: Long, botUser: TLRPC.User, seed: Int) {
+    private fun saveSelfBot(ownerUserId: Long, botUser: TLGen_User, seed: Int) {
         val username = botUser.username ?: buildBotUsername(ownerUserId, seed)
         OpenExteraConfig.getPreferences().edit()
             .putLong(PREF_BOT_ID_PREFIX + ownerUserId, botUser.id)
@@ -227,7 +227,7 @@ object BotMetadataSyncHelper {
             return
         }
 
-        val resolveReq = TLRPC.TL_contacts_resolveUsername()
+        val resolveReq = TLMethod_contacts_resolveUsername()
         resolveReq.username = targetUsername
         ConnectionsManager.getInstance(account).sendRequest(resolveReq) { response, error ->
             if (error != null) {
@@ -235,7 +235,7 @@ object BotMetadataSyncHelper {
                 finish()
                 return@sendRequest
             }
-            val resolved = response as? TLRPC.TL_contacts_resolvedPeer
+            val resolved = response as? TLGen_contacts_ResolvedPeer
             val botUser = resolved?.users?.firstOrNull { it.bot && it.username.equals(targetUsername, ignoreCase = true) }
                 ?: resolved?.users?.firstOrNull { it.bot }
             if (botUser == null) {
@@ -266,12 +266,12 @@ object BotMetadataSyncHelper {
         account: Int,
         ownerUserId: Long,
         seed: Int,
-        botUser: TLRPC.User,
+        botUser: TLGen_User,
         allowResolveFallback: Boolean,
         finish: () -> Unit
     ) {
-        val fullReq = TLRPC.TL_users_getFullUser()
-        val inputUser = TLRPC.TL_inputUser()
+        val fullReq = TLMethod_users_getFullUser()
+        val inputUser = TLGen_InputUser_inputUser()
         inputUser.user_id = botUser.id
         inputUser.access_hash = botUser.access_hash
         fullReq.id = inputUser
@@ -287,7 +287,7 @@ object BotMetadataSyncHelper {
                 finish()
                 return@sendRequest
             }
-            val fullRes = response as? TLRPC.TL_users_userFull
+            val fullRes = response as? TLGen_users_UserFull
             val fullUser = fullRes?.full_user
             val aboutText = fullUser?.about
             val descText = fullUser?.bot_info?.description
@@ -377,7 +377,7 @@ object BotMetadataSyncHelper {
     private fun sendSetBotInfo(
         account: Int,
         ownerUserId: Long,
-        botUser: TLRPC.User,
+        botUser: TLGen_User,
         meta: ProfileInvisibleMetadata.Metadata,
         callback: ((Boolean, TLRPC.TL_error?) -> Unit)?
     ) {
@@ -387,8 +387,8 @@ object BotMetadataSyncHelper {
             return
         }
         val payload = buildBotBioPayload(meta)
-        val req = TL_bots.setBotInfo()
-        val inputBot = TLRPC.TL_inputUser()
+        val req = TLMethod_bots_setBotInfo()
+        val inputBot = TLGen_InputUser_inputUser()
         inputBot.user_id = botUser.id
         inputBot.access_hash = botUser.access_hash
         req.bot = inputBot
@@ -403,7 +403,7 @@ object BotMetadataSyncHelper {
                 callback?.invoke(false, error)
                 return@sendRequest
             }
-            val ok = response is TLRPC.TL_boolTrue
+            val ok = response is TLGen_Bool_boolTrue
             if (ok) {
                 val seed = parseSeedFromUsername(ownerUserId, botUser.username)
                     ?: getSavedSelfBotSeed(ownerUserId) ?: 0
@@ -420,21 +420,21 @@ object BotMetadataSyncHelper {
      */
     private fun findOwnedSyncBot(
         account: Int,
-        ownerUser: TLRPC.User,
-        callback: (TLRPC.User?, TLRPC.TL_error?) -> Unit
+        ownerUser: TLGen_User,
+        callback: (TLGen_User?, TLRPC.TL_error?) -> Unit
     ) {
         val ownerUserId = ownerUser.id
-        val req = TL_bots.getAdminedBots()
+        val req = TLMethod_bots_getAdminedBots()
         ConnectionsManager.getInstance(account).sendRequest(req) { response, error ->
             if (error != null) {
                 callback(null, error)
                 return@sendRequest
             }
             val mc = MessagesController.getInstance(account)
-            val candidates = ArrayList<Pair<TLRPC.User, Int>>()
+            val candidates = ArrayList<Pair<TLGen_User, Int>>()
             if (response is Vector<*>) {
                 for (obj in response.objects) {
-                    val u = obj as? TLRPC.User ?: continue
+                    val u = obj as? TLGen_User ?: continue
                     if (!u.bot) continue
                     val seed = parseSeedFromUsername(ownerUserId, u.username) ?: continue
                     candidates.add(Pair(u, seed))
@@ -527,8 +527,8 @@ object BotMetadataSyncHelper {
 
     private fun reconnectExistingBot(
         account: Int,
-        self: TLRPC.User,
-        existingBot: TLRPC.User,
+        self: TLGen_User,
+        existingBot: TLGen_User,
         finish: (BotSetupResult) -> Unit
     ) {
         val ownerId = self.id
@@ -539,13 +539,13 @@ object BotMetadataSyncHelper {
         val localMeta = ProfileInvisibleMetadata.getSelfMetadataSnapshot(account, self)
         if (localMeta.isEmpty) {
             // Read existing metadata from the old bot first so reconnecting restores status/colors instead of wiping them.
-            val fullReq = TLRPC.TL_users_getFullUser()
-            val inputUser = TLRPC.TL_inputUser()
+            val fullReq = TLMethod_users_getFullUser()
+            val inputUser = TLGen_InputUser_inputUser()
             inputUser.user_id = existingBot.id
             inputUser.access_hash = existingBot.access_hash
             fullReq.id = inputUser
             ConnectionsManager.getInstance(account).sendRequest(fullReq) { response, _ ->
-                val fullRes = response as? TLRPC.TL_users_userFull
+                val fullRes = response as? TLGen_users_UserFull
                 val botMeta = ProfileInvisibleMetadata.decode(fullRes?.full_user?.about)
                     ?: ProfileInvisibleMetadata.decode(fullRes?.full_user?.bot_info?.description)
                 if (botMeta != null && !botMeta.isEmpty) {
@@ -582,7 +582,7 @@ object BotMetadataSyncHelper {
 
     private fun tryRecoverKnownBotByUsername(
         account: Int,
-        self: TLRPC.User,
+        self: TLGen_User,
         candidates: List<String>,
         index: Int,
         callback: (BotSetupResult?) -> Unit
@@ -597,14 +597,14 @@ object BotMetadataSyncHelper {
             tryRecoverKnownBotByUsername(account, self, candidates, index + 1, callback)
             return
         }
-        val resolveReq = TLRPC.TL_contacts_resolveUsername()
+        val resolveReq = TLMethod_contacts_resolveUsername()
         resolveReq.username = targetUsername
         ConnectionsManager.getInstance(account).sendRequest(resolveReq) { response, error ->
             if (error != null) {
                 tryRecoverKnownBotByUsername(account, self, candidates, index + 1, callback)
                 return@sendRequest
             }
-            val resolved = response as? TLRPC.TL_contacts_resolvedPeer
+            val resolved = response as? TLGen_contacts_ResolvedPeer
             val botUser = resolved?.users?.firstOrNull {
                 it.bot && it.username.equals(targetUsername, ignoreCase = true)
             }
@@ -617,13 +617,13 @@ object BotMetadataSyncHelper {
             }
             // Verify we actually own this bot via setBotInfo (other users' bots return BOT_INVALID / USER_BOT_INVALID).
             val localMeta = ProfileInvisibleMetadata.getSelfMetadataSnapshot(account, self)
-            val fullReq = TLRPC.TL_users_getFullUser()
-            val inputUser = TLRPC.TL_inputUser()
+            val fullReq = TLMethod_users_getFullUser()
+            val inputUser = TLGen_InputUser_inputUser()
             inputUser.user_id = botUser.id
             inputUser.access_hash = botUser.access_hash
             fullReq.id = inputUser
             ConnectionsManager.getInstance(account).sendRequest(fullReq) { fullResp, _ ->
-                val fullRes = fullResp as? TLRPC.TL_users_userFull
+                val fullRes = fullResp as? TLGen_users_UserFull
                 val botMeta = ProfileInvisibleMetadata.decode(fullRes?.full_user?.about)
                     ?: ProfileInvisibleMetadata.decode(fullRes?.full_user?.bot_info?.description)
                 val effectiveMeta = if (localMeta.isEmpty && botMeta != null && !botMeta.isEmpty) botMeta else localMeta
@@ -647,14 +647,14 @@ object BotMetadataSyncHelper {
         ownerId: Long,
         finish: (BotSetupResult) -> Unit
     ) {
-        val resolveReq = TLRPC.TL_contacts_resolveUsername()
+        val resolveReq = TLMethod_contacts_resolveUsername()
         resolveReq.username = "BotFather"
         ConnectionsManager.getInstance(account).sendRequest(resolveReq) { response, error ->
             if (error != null) {
                 finish(mapRpcErrorToResult(error))
                 return@sendRequest
             }
-            val resolved = response as? TLRPC.TL_contacts_resolvedPeer
+            val resolved = response as? TLGen_contacts_ResolvedPeer
             val botFather = resolved?.users?.firstOrNull { it.bot && it.username.equals("BotFather", ignoreCase = true) }
                 ?: resolved?.users?.firstOrNull { it.bot }
             if (botFather == null || botFather.access_hash == 0L) {
@@ -665,7 +665,7 @@ object BotMetadataSyncHelper {
                 MessagesController.getInstance(account).putUser(botFather, false)
             }
 
-            val peer = TLRPC.TL_inputPeerUser()
+            val peer = TLGen_InputPeer_inputPeerUser()
             peer.user_id = botFather.id
             peer.access_hash = botFather.access_hash
 
@@ -683,7 +683,7 @@ object BotMetadataSyncHelper {
     private fun sendNewBotCommand(
         account: Int,
         ownerId: Long,
-        botFatherPeer: TLRPC.InputPeer,
+        botFatherPeer: TLGen_InputPeer,
         baselineMsgId: Int,
         finish: (BotSetupResult) -> Unit
     ) {
@@ -734,7 +734,7 @@ object BotMetadataSyncHelper {
     private fun trySubmitBotUsername(
         account: Int,
         ownerId: Long,
-        botFatherPeer: TLRPC.InputPeer,
+        botFatherPeer: TLGen_InputPeer,
         afterMsgId: Int,
         attempt: Int,
         finish: (BotSetupResult) -> Unit
@@ -761,10 +761,10 @@ object BotMetadataSyncHelper {
 
             if (lower.contains("done! congratulations") || lower.contains("token to access")) {
                 // Created! Resolve bot user via getAdminedBots / resolveUsername and verify setBotInfo.
-                val resolveReq = TLRPC.TL_contacts_resolveUsername()
+                val resolveReq = TLMethod_contacts_resolveUsername()
                 resolveReq.username = candidateUsername
                 ConnectionsManager.getInstance(account).sendRequest(resolveReq) { resObj, resErr ->
-                    val resolved = resObj as? TLRPC.TL_contacts_resolvedPeer
+                    val resolved = resObj as? TLGen_contacts_ResolvedPeer
                     val botUser = resolved?.users?.firstOrNull { it.bot && it.username.equals(candidateUsername, ignoreCase = true) }
                         ?: resolved?.users?.firstOrNull { it.bot }
                     if (resErr != null || botUser == null) {
@@ -807,7 +807,7 @@ object BotMetadataSyncHelper {
     private fun finalizeCreatedBot(
         account: Int,
         ownerId: Long,
-        botUser: TLRPC.User,
+        botUser: TLGen_User,
         seed: Int,
         finish: (BotSetupResult) -> Unit
     ) {
@@ -826,10 +826,10 @@ object BotMetadataSyncHelper {
 
     private fun fetchLastMessageId(
         account: Int,
-        peer: TLRPC.InputPeer,
+        peer: TLGen_InputPeer,
         callback: (Int, TLRPC.TL_error?) -> Unit
     ) {
-        val req = TLRPC.TL_messages_getHistory()
+        val req = TLMethod_messages_getHistory()
         req.peer = peer
         req.limit = 1
         ConnectionsManager.getInstance(account).sendRequest(req) { response, error ->
@@ -837,7 +837,7 @@ object BotMetadataSyncHelper {
                 callback(0, error)
                 return@sendRequest
             }
-            val msgs = (response as? TLRPC.messages_Messages)?.messages
+            val msgs = (response as? TLGen_messages_Messages)?.messages
             val topId = msgs?.firstOrNull()?.id ?: 0
             callback(topId, null)
         }
@@ -845,7 +845,7 @@ object BotMetadataSyncHelper {
 
     private fun sendAndWaitBotFatherReply(
         account: Int,
-        peer: TLRPC.InputPeer,
+        peer: TLGen_InputPeer,
         text: String,
         baselineMsgId: Int,
         callback: (TLRPC.Message?, BotSetupResult?) -> Unit
@@ -869,7 +869,7 @@ object BotMetadataSyncHelper {
 
     private fun pollForBotFatherReply(
         account: Int,
-        peer: TLRPC.InputPeer,
+        peer: TLGen_InputPeer,
         baselineMsgId: Int,
         startedAtMs: Long,
         callback: (TLRPC.Message?, BotSetupResult?) -> Unit
@@ -879,7 +879,7 @@ object BotMetadataSyncHelper {
             return
         }
         AndroidUtilities.runOnUIThread({
-            val req = TLRPC.TL_messages_getHistory()
+            val req = TLMethod_messages_getHistory()
             req.peer = peer
             req.limit = 6
             ConnectionsManager.getInstance(account).sendRequest(req) { response, error ->
@@ -887,7 +887,7 @@ object BotMetadataSyncHelper {
                     callback(null, mapRpcErrorToResult(error))
                     return@sendRequest
                 }
-                val msgs = (response as? TLRPC.messages_Messages)?.messages
+                val msgs = (response as? TLGen_messages_Messages)?.messages
                 val incoming = msgs
                     ?.filter { !it.out && it.id > baselineMsgId && !it.message.isNullOrEmpty() }
                     ?.maxByOrNull { it.id }
@@ -900,7 +900,7 @@ object BotMetadataSyncHelper {
         }, POLL_INTERVAL_MS)
     }
 
-    private fun sendQuietCancel(account: Int, peer: TLRPC.InputPeer) {
+    private fun sendQuietCancel(account: Int, peer: TLGen_InputPeer) {
         val req = TLRPC.TL_messages_sendMessage()
         req.peer = peer
         req.message = "/cancel"

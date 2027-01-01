@@ -1,5 +1,6 @@
 package app.exteraless.chats
 
+import org.telegram.tlgen.*
 import app.exteraless.OpenExteraConfig
 import org.telegram.messenger.AndroidUtilities
 import org.telegram.messenger.DialogObject
@@ -9,7 +10,6 @@ import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.UserConfig
 import org.telegram.tgnet.ConnectionsManager
 import org.telegram.tgnet.TLRPC
-import org.telegram.tgnet.tl.TL_account
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -556,7 +556,7 @@ object ProfileInvisibleMetadata {
     @JvmStatic
     fun packProfileNamesForEdit(
         account: Int,
-        user: TLRPC.User?,
+        user: TLGen_User?,
         newFirst: String?,
         newLast: String?
     ): Pair<String, String> {
@@ -568,7 +568,7 @@ object ProfileInvisibleMetadata {
         return packProfileNamesWithTag(newFirst, newLast, tag)
     }
 
-    private fun computeDesiredLastNameTag(user: TLRPC.User, meta: Metadata): String {
+    private fun computeDesiredLastNameTag(user: TLGen_User, meta: Metadata): String {
         if (meta.isEmpty) return ""
         if (OpenExteraConfig.botProfileSync()) {
             val savedSeed = BotMetadataSyncHelper.getSavedSelfBotSeed(user.id)
@@ -580,12 +580,12 @@ object ProfileInvisibleMetadata {
     }
 
     @JvmStatic
-    fun getMetadata(user: TLRPC.User?): Metadata? {
+    fun getMetadata(user: TLGen_User?): Metadata? {
         return getMetadata(user, UserConfig.selectedAccount)
     }
 
     @JvmStatic
-    fun getMetadata(user: TLRPC.User?, account: Int): Metadata? {
+    fun getMetadata(user: TLGen_User?, account: Int): Metadata? {
         if (user == null) return null
         val lastName = user.last_name
         val botSeed = decodeBotRef(lastName)
@@ -615,7 +615,7 @@ object ProfileInvisibleMetadata {
         return meta
     }
 
-    private fun applyMetaToUser(user: TLRPC.User, meta: Metadata?) {
+    private fun applyMetaToUser(user: TLGen_User, meta: Metadata?) {
         if (OpenExteraConfig.customEmojiStatus()) {
             val currentNativeId = DialogObject.getEmojiStatusDocumentId(user.emoji_status)
             val prevFakeId = appliedFakeStatusDocId[user.id] ?: 0L
@@ -699,7 +699,7 @@ object ProfileInvisibleMetadata {
     }
 
     @JvmStatic
-    fun isEmojiStatusCollectible(user: TLRPC.User?): Boolean {
+    fun isEmojiStatusCollectible(user: TLGen_User?): Boolean {
         if (user == null) return false
         if (DialogObject.isEmojiStatusCollectible(user.emoji_status)) return true
         if (!OpenExteraConfig.customEmojiStatus()) return false
@@ -711,46 +711,46 @@ object ProfileInvisibleMetadata {
     }
 
     @JvmStatic
-    fun getEmojiStatusDocumentId(user: TLRPC.User?): Long? {
+    fun getEmojiStatusDocumentId(user: TLGen_User?): Long? {
         if (!OpenExteraConfig.customEmojiStatus()) return null
         val meta = getMetadata(user) ?: return null
         return if (meta.emojiStatusDocId != 0L) meta.emojiStatusDocId else null
     }
 
     @JvmStatic
-    fun getNameColorId(user: TLRPC.User?): Int? {
+    fun getNameColorId(user: TLGen_User?): Int? {
         if (!OpenExteraConfig.freeProfileAppearance()) return null
         val meta = getMetadata(user) ?: return null
         return if (meta.nameColorId >= 0) meta.nameColorId else null
     }
 
     @JvmStatic
-    fun getNameEmojiId(user: TLRPC.User?): Long? {
+    fun getNameEmojiId(user: TLGen_User?): Long? {
         if (!OpenExteraConfig.freeProfileAppearance()) return null
         val meta = getMetadata(user) ?: return null
         return if (meta.nameEmojiId != 0L) meta.nameEmojiId else null
     }
 
     @JvmStatic
-    fun getProfileColorId(user: TLRPC.User?): Int? {
+    fun getProfileColorId(user: TLGen_User?): Int? {
         if (!OpenExteraConfig.freeProfileAppearance()) return null
         val meta = getMetadata(user) ?: return null
         return if (meta.profileColorId >= 0) meta.profileColorId else null
     }
 
     @JvmStatic
-    fun getProfileEmojiId(user: TLRPC.User?): Long? {
+    fun getProfileEmojiId(user: TLGen_User?): Long? {
         if (!OpenExteraConfig.freeProfileAppearance()) return null
         val meta = getMetadata(user) ?: return null
         return if (meta.profileEmojiId != 0L) meta.profileEmojiId else null
     }
 
     @JvmStatic
-    fun getSelfMetadataSnapshot(account: Int, user: TLRPC.User): Metadata {
+    fun getSelfMetadataSnapshot(account: Int, user: TLGen_User): Metadata {
         return loadSelfMetadata(account, user).copy()
     }
 
-    private fun loadSelfMetadata(account: Int, user: TLRPC.User): Metadata {
+    private fun loadSelfMetadata(account: Int, user: TLGen_User): Metadata {
         selfMetaCache[user.id]?.let { return it.copy() }
         val serialized = OpenExteraConfig.getPreferences().getString(PREF_SELF_META_PREFIX + user.id, null)
         val resolved = (if (!serialized.isNullOrEmpty()) decode(serialized) else null)
@@ -767,7 +767,7 @@ object ProfileInvisibleMetadata {
     }
 
     @JvmStatic
-    fun restoreSelfMetadataFromBot(account: Int, user: TLRPC.User, botMeta: Metadata) {
+    fun restoreSelfMetadataFromBot(account: Int, user: TLGen_User, botMeta: Metadata) {
         if (botMeta.isEmpty) return
         persistSelfMetadata(user.id, botMeta)
         if (botMeta.emojiStatusDocId != 0L) {
@@ -865,7 +865,7 @@ object ProfileInvisibleMetadata {
     }
 
     @JvmStatic
-    fun getQrThemeForUser(user: TLRPC.User?): Pair<Int, Long>? {
+    fun getQrThemeForUser(user: TLGen_User?): Pair<Int, Long>? {
         if (user == null) return null
         val meta = getMetadata(user) ?: return null
         if (meta.qrBackdropId >= 0 || meta.qrEmojiId != 0L) {
@@ -889,7 +889,7 @@ object ProfileInvisibleMetadata {
 
     private fun saveSelfMetadata(
         account: Int,
-        user: TLRPC.User,
+        user: TLGen_User,
         meta: Metadata,
         callback: ((Boolean) -> Unit)?
     ) {
@@ -971,7 +971,7 @@ object ProfileInvisibleMetadata {
 
     private fun commitProfileTag(
         account: Int,
-        user: TLRPC.User,
+        user: TLGen_User,
         tag: String,
         callback: ((Boolean) -> Unit)?
     ) {
@@ -995,7 +995,7 @@ object ProfileInvisibleMetadata {
             return
         }
 
-        val req = TL_account.updateProfile()
+        val req = TLMethod_account_updateProfile()
         var flags = 0
         if (newFirst != oldFirst) {
             flags = flags or 1
@@ -1026,7 +1026,7 @@ object ProfileInvisibleMetadata {
                 callback?.invoke(false)
                 return@sendRequest
             }
-            if (response is TLRPC.User) {
+            if (response is TLGen_User) {
                 val resUser = response
                 AndroidUtilities.runOnUIThread {
                     val mc = MessagesController.getInstance(account)

@@ -1,5 +1,6 @@
 package xyz.nextalone.nagram.helper
 
+import org.telegram.tlgen.TLGen_User
 import androidx.core.content.edit
 import com.google.gson.Gson
 import org.telegram.messenger.UserConfig
@@ -18,7 +19,7 @@ object LocalPremiumStatusHelper {
     private val loadedUsers = mutableSetOf<Long>()
 
     @JvmStatic
-    fun getDocumentId(user: TLRPC.User?): Long? {
+    fun getDocumentId(user: TLGen_User?): Long? {
         if (!NekoConfig.localPremium.Bool()) return null
         if (user == null || !isLocalUser(user.id)) return null
 
