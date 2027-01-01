@@ -11308,7 +11308,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             suggestionOffer = null;
             suggestionOfferTopPadding = 0;
             if (currentMessageObject != null && currentMessageObject.messageOwner != null && currentMessageObject.messageOwner.suggested_post != null && (currentPosition == null || (currentPosition.flags & MessageObject.POSITION_FLAG_TOP) != 0)) {
-                suggestionOffer = new SuggestionOffer(currentAccount, this, resourcesProvider);
+                suggestionOffer = new SuggestionOffer(currentAccount, this, resourcesProvider, new org.telegram.ui.ActionBar.ServiceFill(resourcesProvider));
                 suggestionOffer.update(currentMessageObject);
                 suggestionOfferTopPadding = suggestionOffer.getHeight() + dp(8);
             }
@@ -11333,7 +11333,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             if (firstInChat && isAllChats && isSideMenued && (isForum || isMonoForum) && (currentPosition == null || (currentPosition.flags & MessageObject.POSITION_FLAG_TOP) != 0)) {
                 topicSeparatorTopPadding = dp(33);
                 if (topicSeparator == null) {
-                    topicSeparator = new TopicSeparator(currentAccount, this, resourcesProvider, true);
+                    topicSeparator = new TopicSeparator(currentAccount, this, resourcesProvider, new org.telegram.ui.ActionBar.ServiceFill(resourcesProvider), true);
                     topicSeparator.setOnClickListener(() -> {
                         if (delegate != null) {
                             delegate.didPressSideButton(this);
@@ -13122,7 +13122,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         int resultHeight = normHeight;
         ChatActivityDraftMessageMeasureController botDraftHeightController = getDraftMessageMeasureController();
         if (botDraftHeightController != null) {
-            resultHeight = botDraftHeightController.getOverrideMeasureHeight(currentMessageObject, normHeight);
+            resultHeight = botDraftHeightController.getOverrideMeasureHeight(currentMessageObject, normHeight, 0);
         }
         if (isMediaCarouselMessage()) {
             boolean hasReactionsRow = !reactionsLayoutInBubble.isEmpty && !reactionsLayoutInBubble.isSmall;
@@ -23232,7 +23232,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             }
         }
         if (spokenWordPaint == null) return;
-        final int color = getThemedColor(isCompactMode() ? Theme.key_chat_compact_spokenWord : mo != null && mo.isOutOwner() ? Theme.key_chat_outSpokenWord : Theme.key_chat_messageLinkIn);
+        final int color = getThemedColor(isCompactMode() ? Theme.key_chat_compact_spokenWord : mo != null && mo.isOutOwner() ? Theme.key_chat_outSpokenWordBackground : Theme.key_chat_messageLinkIn);
         boolean animating = false;
         if (spokenPrevShown) {
             final float t = (now - spokenPrevHiddenAt) / (float) SPOKEN_WORD_ANIMATION;
@@ -26610,11 +26610,11 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     public boolean checkLoadCaughtPremiumFloodWait() {
-        return FileLoader.getInstance(currentAccount).checkLoadCaughtPremiumFloodWait(getFilename());
+        return FileLoader.getInstance(currentAccount).checkLoadCaughtPremiumFloodWait(getFilename()) != 0;
     }
 
     public boolean checkUploadCaughtPremiumFloodWait() {
-        return FileLoader.getInstance(currentAccount).checkUploadCaughtPremiumFloodWait(getFilename());
+        return FileLoader.getInstance(currentAccount).checkUploadCaughtPremiumFloodWait(getFilename()) != 0;
     }
 
     public TLGen_AvailableEffect getEffect() {

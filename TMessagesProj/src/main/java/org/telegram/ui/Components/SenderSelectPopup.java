@@ -159,16 +159,20 @@ public class SenderSelectPopup extends ActionBarPopupWindow {
         final TLGen_Chat chat = defPeer == null ? null : MessagesController.getInstance(currentAccount).getChat(defPeer.channel_id);
         if (ChatObject.isMegagroup(chat) && chat.creator) {
             if (peers.stream().noneMatch(peer -> peer.peer.channel_id == chat.id)) {
-                peers.add(!peers.isEmpty() ? 1 : 0, new TLGen_SendAsPeer() {{
-                    peer = new TLGen_Peer_peerChannel() {{ channel_id = chat.id; }};
-                }});
+                TLGen_SendAsPeer sendAsChat = new TLGen_SendAsPeer();
+                TLGen_Peer_peerChannel peerChannel = new TLGen_Peer_peerChannel();
+                peerChannel.channel_id = chat.id;
+                sendAsChat.peer = peerChannel;
+                peers.add(!peers.isEmpty() ? 1 : 0, sendAsChat);
             }
 
             var selfId = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser().id;
             if (peers.stream().noneMatch(peer -> peer.peer.user_id == selfId)) {
-                peers.add(!peers.isEmpty() ? 1 : 0, new TLGen_SendAsPeer() {{
-                    peer = new TLGen_Peer_peerUser() {{ user_id = selfId; }};
-                }});
+                TLGen_SendAsPeer sendAsSelf = new TLGen_SendAsPeer();
+                TLGen_Peer_peerUser peerUser = new TLGen_Peer_peerUser();
+                peerUser.user_id = selfId;
+                sendAsSelf.peer = peerUser;
+                peers.add(!peers.isEmpty() ? 1 : 0, sendAsSelf);
             }
         }
         // QuickToggleAnonymous End

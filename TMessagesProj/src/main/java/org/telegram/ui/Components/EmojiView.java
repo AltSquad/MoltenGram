@@ -3503,7 +3503,7 @@ public class EmojiView extends FrameLayout implements
                 for (int i = 0; i < drawInBackgroundViews.size(); i++) {
                     ImageViewEmoji imageView = drawInBackgroundViews.get(i);
                     if (imageView.drawable != null) {
-                        imageView.drawable.draw(canvas, imageView.backgroundThreadDrawHolder[threadIndex], false);
+                        imageView.drawable.draw(canvas);
                     }
                 }
             }

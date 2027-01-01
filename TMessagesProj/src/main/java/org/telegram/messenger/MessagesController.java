@@ -4061,6 +4061,16 @@ public class MessagesController extends BaseController implements NotificationCe
         return inputPeer;
     }
 
+    public static TLGen_InputMessage getInputMessage(int id) {
+        TLGen_InputMessage_inputMessageID res = new TLGen_InputMessage_inputMessageID();
+        res.id = id;
+        return res;
+    }
+
+    public boolean newsNeighborsTranslationAllowed() {
+        return false;
+    }
+
     public static TLGen_InputPeer getInputPeer(TLGen_User user) {
         TLGen_InputPeer inputPeer;
         if (user != null && user.access_hash == 0 && user.fromMessageDialogId != 0 && user.fromMessageId != 0) {

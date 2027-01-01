@@ -8799,6 +8799,9 @@ public class Theme {
     public static void applyServiceShaderMatrix(int w, int h, float translationX, float translationY) {
     }
 
+    public static void applyServiceShaderMatrix(Bitmap bitmap, BitmapShader shader, Matrix matrix, int w, int h, float translationX, float translationY) {
+    }
+
     public static ServiceBackground getServiceBackground() {
         return serviceBackground;
     }

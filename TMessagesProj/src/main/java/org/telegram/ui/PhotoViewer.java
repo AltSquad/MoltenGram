@@ -11647,7 +11647,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         playerCaptionsQualityUri = null;
         AndroidUtilities.cancelRunOnUIThread(retryPlayerCaptionsVideo);
         if (playerCaptions != null) {
-            playerCaptions.setVideo(currentAccount, null);
+            playerCaptions.setVideo(currentAccount, null, null);
         }
         hidePipFrame();
         usedSurfaceView = false;

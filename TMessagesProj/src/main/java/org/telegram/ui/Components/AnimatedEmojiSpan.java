@@ -917,7 +917,7 @@ public class AnimatedEmojiSpan extends ReplacementSpan {
                         for (int i = 0; i < backgroundHolders.size(); i++) {
                             AnimatedEmojiHolder holder = backgroundHolders.get(i);
                             if (holder != null && holder.drawable != null && holder.backgroundDrawHolder[threadIndex] != null) {
-                                holder.drawable.draw(canvas, holder.backgroundDrawHolder[threadIndex], true);
+                                holder.drawable.draw(canvas);
                             }
                         }
                     }

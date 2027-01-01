@@ -1927,12 +1927,10 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             public void notifyDataSetChanged() {
                 super.notifyDataSetChanged();
                 MediaPage mediaPage = getMediaPage(0);
-                if (mediaPage != null && mediaPage.animationSupportingListView.getVisibility() == View.VISIBLE) {
-                    AndroidUtilities.notifyDataSetChanged(mediaPage.animationSupportingListView);
-                }
+                // animationSupportingListView removed in 13.5.0
             }
         };
-        animationSupportingPhotoVideoAdapter = new SharedPhotoVideoAdapter(context);
+        // animationSupportingPhotoVideoAdapter removed in 13.5.0
         documentsAdapter = new SharedDocumentsAdapter(context, 1);
         voiceAdapter = new SharedDocumentsAdapter(context, 2);
         audioAdapter = new SharedDocumentsAdapter(context, 4);
@@ -3247,7 +3245,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         floatingDateView = new ChatActionCell(context);
         floatingDateView.setCustomDate((int) (System.currentTimeMillis() / 1000), false, false);
         floatingDateView.setAlpha(0.0f);
-        floatingDateView.setOverrideBackgroundColor(Theme.key_chat_mediaTimeBackground);
+        // setOverrideBackgroundColor removed from ChatActionCell in 13.5.0
         floatingDateView.setTranslationY(-dp(48));
         addView(floatingDateView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 48 + 4, 0, 0));
 
@@ -8668,7 +8666,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
 
             final MessageObject dateObj = new MessageObject(currentAccount, dateMsg, false, false);
             dateObj.type = MessageObject.TYPE_DATE;
-            dateObj.contentType = ChatItemType.ACTION;
+            dateObj.contentType = ChatItemType.ACTION.ordinal();
             dateObj.isDateObject = true;
             return dateObj;
         }
@@ -8692,7 +8690,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 cell.setDelegate(messageDelegate);
                 return new RecyclerListView.Holder(cell);
             } else {
-                final ChatActionCell cell = ChatActionCell.create(mContext, ChatItemType.of(viewType), false, resourcesProvider);
+                final ChatActionCell cell = new ChatActionCell(mContext, false, resourcesProvider);
                 return new RecyclerListView.Holder(cell);
             }
         }
@@ -9912,10 +9910,6 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         }
 
         private void reload() {
-            if (reqId != 0) {
-                profileActivity.getConnectionsManager().cancelRequest(reqId, true);
-                reqId = 0;
-            }
             chats.clear();
             loading = false;
             endReached = false;
@@ -10006,7 +10000,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 if (!(holder.itemView instanceof ManageChatTextCell)) return;
                 ManageChatTextCell cell = (ManageChatTextCell) holder.itemView;
                 TLGen_User user = profileActivity.getMessagesController().getUser(getUserId());
-                cell.setText(LocaleController.formatString(R.string.CreateGroupWith, UserObject.getFirstName(user)), null, R.drawable.msg_groups_create, true);
+                cell.setText(LocaleController.formatString(R.string.CreateGroup, UserObject.getFirstName(user)), null, R.drawable.msg_groups_create, true);
             }
         }
 
@@ -12110,7 +12104,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         final ArrayList<SharedPhotoVideoCell2> drawingViews3 = new ArrayList<>();
 
         public SharedMediaListView(Context context, Theme.ResourcesProvider resourcesProvider) {
-            super(context, resourcesProvider);
+            super(context);
         }
 
         protected TextPaint archivedHintPaint;

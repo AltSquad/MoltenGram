@@ -51,7 +51,7 @@ public class StoriesStorage {
         storage.getStorageQueue().postRunnable(() -> {
             SQLiteDatabase database = storage.getDatabase();
             SQLiteCursor cursor = null;
-            ArrayList<TLGen_stories_PeerStories> userStoriesArray = new ArrayList<>();
+            ArrayList<TLGen_PeerStories> userStoriesArray = new ArrayList<>();
             ArrayList<Long> usersToLoad = new ArrayList<>();
             ArrayList<Long> chatsToLoad = new ArrayList<>();
             final int now = ConnectionsManager.getInstance(currentAccount).getCurrentTime();
@@ -107,8 +107,8 @@ public class StoriesStorage {
                     }
                     cursor.dispose();
                     cursor = null;
-                    TLGen_stories_PeerStories userStories;
-                    userStories = new TLGen_stories_PeerStories();
+                    TLGen_PeerStories userStories;
+                    userStories = new TLGen_PeerStories();
                     userStories.stories = storyItems;
                     userStories.max_read_id = maxReadId;
                     userStories.peer = MessagesController.getInstance(currentAccount).getPeer(dialogId);
@@ -131,7 +131,7 @@ public class StoriesStorage {
             storiesResponse.users = storage.getUsers(usersToLoad);
             storiesResponse.chats = storage.getChats(chatsToLoad);
             for (int i = 0; i < storiesResponse.peer_stories.size(); i++) {
-                TLGen_stories_PeerStories userStories = storiesResponse.peer_stories.get(i);
+                TLGen_PeerStories userStories = storiesResponse.peer_stories.get(i);
                 long dialogId = DialogObject.getPeerDialogId(userStories.peer);
                 checkExpiredStories(dialogId, userStories.stories);
                 if (userStories.stories.isEmpty()) {
@@ -178,7 +178,7 @@ public class StoriesStorage {
 
     }
 
-    public void putStoriesInternal(long dialogId, TLGen_stories_PeerStories userStories) {
+    public void putStoriesInternal(long dialogId, TLGen_PeerStories userStories) {
         SQLiteDatabase database = storage.getDatabase();
         try {
             if (userStories != null) {
@@ -248,11 +248,11 @@ public class StoriesStorage {
         }
     }
 
-    public void saveAllStories(ArrayList<TLGen_stories_PeerStories> user_stories, boolean isNext, boolean hidden, Runnable callback) {
+    public void saveAllStories(ArrayList<TLGen_PeerStories> user_stories, boolean isNext, boolean hidden, Runnable callback) {
         storage.getStorageQueue().postRunnable(() -> {
             SQLiteDatabase database = storage.getDatabase();
             for (int i = 0; i < user_stories.size(); i++) {
-                TLGen_stories_PeerStories stories = user_stories.get(i);
+                TLGen_PeerStories stories = user_stories.get(i);
                 fillSkippedStories(DialogObject.getPeerDialogId(stories.peer), stories);
             }
             if (!isNext) {
@@ -289,7 +289,7 @@ public class StoriesStorage {
                 }
             }
             for (int i = 0; i < user_stories.size(); i++) {
-                TLGen_stories_PeerStories stories = user_stories.get(i);
+                TLGen_PeerStories stories = user_stories.get(i);
                 putStoriesInternal(DialogObject.getPeerDialogId(stories.peer), stories);
             }
             if (callback != null) {
@@ -298,7 +298,7 @@ public class StoriesStorage {
         });
     }
 
-    private void fillSkippedStories(long user_id, TLGen_stories_PeerStories userStories) {
+    private void fillSkippedStories(long user_id, TLGen_PeerStories userStories) {
         try {
             if (userStories != null) {
                 ArrayList<TL_stories.StoryItem> storyItems = userStories.stories;
@@ -347,17 +347,17 @@ public class StoriesStorage {
     }
 
 
-    public void getStories(long dialogId, Consumer<TLGen_stories_PeerStories> consumer) {
+    public void getStories(long dialogId, Consumer<TLGen_PeerStories> consumer) {
         storage.getStorageQueue().postRunnable(() -> {
-            TLGen_stories_PeerStories finalUserStories = getStoriesInternal(dialogId);
+            TLGen_PeerStories finalUserStories = getStoriesInternal(dialogId);
             AndroidUtilities.runOnUIThread(() -> consumer.accept(finalUserStories));
         });
     }
 
-    private TLGen_stories_PeerStories getStoriesInternal(long dialogId) {
+    private TLGen_PeerStories getStoriesInternal(long dialogId) {
         SQLiteDatabase database = storage.getDatabase();
         SQLiteCursor cursor = null;
-        TLGen_stories_PeerStories userStories = null;
+        TLGen_PeerStories userStories = null;
         try {
             cursor = database.queryFinalized(String.format(Locale.US, "SELECT count, max_read FROM stories_counter WHERE dialog_id = %d", dialogId));
             int count = 0;
@@ -386,7 +386,7 @@ public class StoriesStorage {
             }
             cursor.dispose();
             cursor = null;
-            userStories = new TLGen_stories_PeerStories();
+            userStories = new TLGen_PeerStories();
             userStories.max_read_id = maxReadId;
             userStories.stories = storyItems;
             userStories.peer = MessagesController.getInstance(currentAccount).getPeer(dialogId);
@@ -529,7 +529,7 @@ public class StoriesStorage {
         });
     }
 
-    public void updateStories(TLGen_stories_PeerStories currentStories) {
+    public void updateStories(TLGen_PeerStories currentStories) {
         storage.getStorageQueue().postRunnable(() -> {
             for (int i = 0; i < currentStories.stories.size(); i++) {
                 updateStoryItemInternal(DialogObject.getPeerDialogId(currentStories.peer), currentStories.stories.get(i));
@@ -789,7 +789,7 @@ public class StoriesStorage {
         });
     }
 
-    public void putPeerStories(TLGen_stories_PeerStories userStories) {
+    public void putPeerStories(TLGen_PeerStories userStories) {
         storage.getStorageQueue().postRunnable(() -> {
             putStoriesInternal(DialogObject.getPeerDialogId(userStories.peer), userStories);
         });

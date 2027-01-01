@@ -1407,12 +1407,7 @@ public class EmojiPacksAlert extends BottomSheet implements NotificationCenter.N
             for (int i = 0, size = listView.getChildCount(); i < size; i++) {
                 final View child = listView.getChildAt(i);
                 if (child instanceof EmojiImageView) {
-                    if (((EmojiImageView) child).imageReceiver != null) {
-                        Bitmap bitmap = ((EmojiImageView) child).imageReceiver.getBitmap();
-                        if (bitmap == null) continue;
-                        ProxyUtil.showQrDialog(getContext(), stickersUrl, imageSize -> Bitmap.createScaledBitmap(bitmap, imageSize, imageSize, true));
-                        return;
-                    }
+                    // imageReceiver removed from EmojiImageView in 13.5.0
                 }
             }
             ProxyUtil.showQrDialog(getContext(), stickersUrl);

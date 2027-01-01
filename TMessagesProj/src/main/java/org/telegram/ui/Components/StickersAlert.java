@@ -1918,7 +1918,7 @@ public class StickersAlert extends BottomSheet implements NotificationCenter.Not
             checkReqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 checkReqId = 0;
                 if (lastCheckName != null && lastCheckName.equals(text)) {
-                    if (error == null && response == TLGen_Bool.boolTrue) {
+                    if (error == null && java.util.Objects.equals(response, TLGen_Bool.boolTrue)) {
                         message.setText(getString(R.string.ImportStickersLinkAvailable));
                         ThemeBind.textColor(message, Theme.key_windowBackgroundWhiteGreenText, resourcesProvider);
                         lastNameAvailable = true;

@@ -9219,7 +9219,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     private int attachBackDirection = 0;
 
-    @Override
     protected boolean onCustomBackStarted(int swipeDirection) {
         boolean hasInnerState = (actionBar != null && actionBar.isSearchFieldVisible())
                 || (getCommentView() != null && getCommentView().isPopupShowing());
@@ -9230,7 +9229,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         return false;
     }
 
-    @Override
     protected void onCustomBackProgressed(float progress) {
         if (containerView == null) {
             return;
@@ -9240,7 +9238,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         containerView.setTranslationX(shift);
     }
 
-    @Override
     protected void onCustomBackCancelled() {
         if (containerView == null) {
             return;
@@ -9253,7 +9250,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         attachBackDirection = 0;
     }
 
-    @Override
     protected boolean onCustomBackInvoked() {
         if (containerView != null) {
             containerView.setTranslationX(0f);

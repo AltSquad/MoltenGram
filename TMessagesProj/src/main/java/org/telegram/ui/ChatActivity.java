@@ -19705,7 +19705,7 @@ public class ChatActivity extends BaseFragment implements
             req.news = news;
             request = req;
         }
-        getConnectionsManager().sendRequest(request, (response, error) -> {
+        getConnectionsManager().sendRequest((org.telegram.tgnet.TLMethod<?>) request, (response, error) -> {
             final boolean alreadyLeft = leave && error != null && "USER_NOT_PARTICIPANT".equals(error.text);
             if (response instanceof TLGen_Updates) {
                 TLGen_Updates updates = (TLGen_Updates) response;
@@ -20453,10 +20453,10 @@ public class ChatActivity extends BaseFragment implements
             shouldHaveLightNavigationBarIcons = navigationBarBrightness <= 0.9f;
 
             if (source instanceof GlassSourceBitmap && getMeasuredWidth() > 0 && getMeasuredHeight() > 0) {
-                ((GlassSourceBitmap) source).setParentSize(getMeasuredWidth(), getMeasuredHeight(), 0);
+                ((GlassSourceBitmap) source).setParentSize(getMeasuredWidth(), getMeasuredHeight());
             }
             if (liquidSource instanceof GlassSourceBitmap && getMeasuredWidth() > 0 && getMeasuredHeight() > 0) {
-                ((GlassSourceBitmap) liquidSource).setParentSize(getMeasuredWidth(), getMeasuredHeight(), 0);
+                ((GlassSourceBitmap) liquidSource).setParentSize(getMeasuredWidth(), getMeasuredHeight());
             }
             navbarContentSourceWallpaper.setSource(source);
             liquidContentSourceWallpaper.setSource(liquidSource);
@@ -21642,11 +21642,11 @@ public class ChatActivity extends BaseFragment implements
 
             if (navbarContentSourceWallpaper.getSource() instanceof GlassSourceBitmap) {
                 ((GlassSourceBitmap) navbarContentSourceWallpaper.getSource())
-                    .setParentSize(widthSize, heightSize, 0);
+                    .setParentSize(widthSize, heightSize);
             }
             if (liquidContentSourceWallpaper.getSource() instanceof GlassSourceBitmap) {
                 ((GlassSourceBitmap) liquidContentSourceWallpaper.getSource())
-                    .setParentSize(widthSize, heightSize, 0);
+                    .setParentSize(widthSize, heightSize);
             }
             if (lastWidth != widthSize) {
                 globalIgnoreLayout = false;
@@ -21999,9 +21999,7 @@ public class ChatActivity extends BaseFragment implements
                 child.layout(childLeft, childTop, childLeft + width, childTop + height);
             }
 
-            if (floatingTopicSeparator != null) {
-                floatingTopicSeparator.setBackgroundHeight(getMeasuredHeight());
-            }
+            // backgroundHeight managed by ServiceFill
 
             invalidateChatListViewTopPadding();
             invalidateMessagesVisiblePart();
@@ -31830,7 +31828,7 @@ public class ChatActivity extends BaseFragment implements
                             if (response1 instanceof TLGen_AttachMenuBotsBot) {
                                 TLGen_AttachMenuBotsBot attachMenuBotsBot = (TLGen_AttachMenuBotsBot) response1;
                                 MessagesController.getInstance(currentAccount).putUsers(attachMenuBotsBot.users, false);
-                                TLGen_AttachMenuBot_attachMenuBot attachMenuBot = attachMenuBotsBot.bot;
+                                TLGen_AttachMenuBot attachMenuBot = attachMenuBotsBot.bot;
 
                                 if (!MediaDataController.canShowAttachMenuBot(attachMenuBot, getCurrentUser() != null ? getCurrentUser() : getCurrentChat())) {
                                     if (currentUser != null && currentUser.bot && user.id == attachMenuBot.bot_id) {
@@ -35869,7 +35867,7 @@ public class ChatActivity extends BaseFragment implements
                 if (isReactionsViewAvailable) {
                     ReactedHeaderView reactedView = new ReactedHeaderView(contentView.getContext(), currentAccount, primaryMessage, dialog_id);
 
-                    var reactionCountResult = ReactionFilter.getReactionCountResult(currentAccount, primaryMessage.getDialogId(), primaryMessage.messageOwner.reactions);
+                    var reactionCountResult = primaryMessage.messageOwner.reactions instanceof TLGen_MessageReactions_messageReactions ? ReactionFilter.getReactionCountResult(currentAccount, primaryMessage.getDialogId(), (TLGen_MessageReactions_messageReactions) primaryMessage.messageOwner.reactions) : new ReactionFilter.ReactionCountResult(new ArrayList<>(), 0, false);
                     int count = reactionCountResult.totalCount();
                     var visibleReactionCounts = reactionCountResult.counts();
                     boolean hasReactionsFromOtherUsers = reactionCountResult.hasReactionsFromOtherUsers();
@@ -37499,25 +37497,25 @@ public class ChatActivity extends BaseFragment implements
             emptyView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             emptyView.setGravity(Gravity.CENTER);
             ThemeBind.textColor(emptyView, Theme.key_chat_serviceText, getResourceProvider());
-            emptyView.setBackground(Theme.createServiceDrawable(AndroidUtilities.dp(6), emptyView, contentView, getThemedPaint(Theme.key_paint_chatActionBackground)));
+            emptyView.setBackground(Theme.createServiceDrawable(AndroidUtilities.dp(6), emptyView, contentView, getResourceProvider()));
             emptyView.setTypeface(AndroidUtilities.bold());
             emptyView.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(2), AndroidUtilities.dp(10), AndroidUtilities.dp(3));
             emptyViewContainer.addView(emptyView, new FrameLayout.LayoutParams(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER));
         } else if (isQuickRepliesOrWelcomeMessagesMode()) {
             quickRepliesEmptyView = new QuickRepliesEmptyView(getContext(), chatMode, dialog_id, threadMessageId, quickReplyShortcut, getResourceProvider());
-            quickRepliesEmptyView.setBackground(Theme.createServiceDrawable(AndroidUtilities.dp(24), quickRepliesEmptyView, contentView, getThemedPaint(Theme.key_paint_chatActionBackground)));
+            quickRepliesEmptyView.setBackground(Theme.createServiceDrawable(AndroidUtilities.dp(24), quickRepliesEmptyView, contentView, getResourceProvider()));
             emptyViewContainer.addView(quickRepliesEmptyView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER));
             viewPositionWatcher.subscribe(quickRepliesEmptyView, contentView, (v, r) -> v.invalidate());
         } else if (chatMode == MODE_EDIT_BUSINESS_LINK) {
             businessLinksEmptyView = new BusinessLinksEmptyView(getContext(), this, businessLink, getResourceProvider());
-            businessLinksEmptyView.setBackground(Theme.createServiceDrawable(AndroidUtilities.dp(24), businessLinksEmptyView, contentView, getThemedPaint(Theme.key_paint_chatActionBackground)));
+            businessLinksEmptyView.setBackground(Theme.createServiceDrawable(AndroidUtilities.dp(24), businessLinksEmptyView, contentView, getResourceProvider()));
             emptyViewContainer.addView(businessLinksEmptyView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER));
         } else if (preloadedGreetingsSticker != null && currentUser != null && !userBlocked || userInfo != null && getDialogId() != getUserConfig().getClientUserId() && (userInfo.contact_require_premium && !getUserConfig().isPremium() || userInfo.send_paid_messages_stars > StarsController.getInstance(currentAccount).getBalance().amount)) {
             greetingsViewContainer = new ChatGreetingsView(getContext(), currentUser, currentAccount, preloadedGreetingsSticker, themeDelegate) {
                 @Override
                 protected void onLayout(boolean changed, int l, int t, int r, int b) {
                     super.onLayout(changed, l, t, r, b);
-                    setVisiblePart(getY() + emptyViewContent.getY(), getServiceHeight(this));
+                    // setVisiblePart handled by ServiceFill
                 }
             };
             updateGreetingLock();
@@ -37566,7 +37564,7 @@ public class ChatActivity extends BaseFragment implements
                         @Override
                         protected void onLayout(boolean changed, int l, int t, int r, int b) {
                             super.onLayout(changed, l, t, r, b);
-                            setVisiblePart(getY() + emptyViewContent.getY(), getServiceHeight(this));
+                            // setVisiblePart handled by ServiceFill
                         }
                     };
                     updateGreetingLock();
@@ -37591,7 +37589,7 @@ public class ChatActivity extends BaseFragment implements
                     emptyView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
                     emptyView.setGravity(Gravity.CENTER);
                     ThemeBind.textColor(emptyView, Theme.key_chat_serviceText, getResourceProvider());
-                    emptyView.setBackground(Theme.createServiceDrawable(AndroidUtilities.dp(30), emptyView, contentView, getThemedPaint(Theme.key_paint_chatActionBackground)));
+                    emptyView.setBackground(Theme.createServiceDrawable(AndroidUtilities.dp(30), emptyView, contentView, getResourceProvider()));
                     emptyView.setTypeface(AndroidUtilities.bold());
                     emptyView.setPadding(AndroidUtilities.dp(9), AndroidUtilities.dp(2), AndroidUtilities.dp(9), AndroidUtilities.dp(3));
                     emptyViewContainer.addView(emptyView, new FrameLayout.LayoutParams(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER));
@@ -37704,7 +37702,7 @@ public class ChatActivity extends BaseFragment implements
                 @Override
                 protected void onLayout(boolean changed, int l, int t, int r, int b) {
                     super.onLayout(changed, l, t, r, b);
-                    setVisiblePart(getY() + emptyViewContent.getY(), getServiceHeight(this));
+                    // setVisiblePart handled by ServiceFill
                 }
             };
             ScaleStateListAnimator.apply(greetingsInfo, .02f, 1.2f);
@@ -52143,7 +52141,7 @@ public class ChatActivity extends BaseFragment implements
             req2.username = username;
             int reqId2 = getConnectionsManager().sendRequest(req2, (res2, err2) -> AndroidUtilities.runOnUIThread(() -> {
                 final boolean selling = err2 != null && "USERNAME_PURCHASE_AVAILABLE".equals(err2.text);
-                if (cachedObject != null || err2 == null && res2 == TLGen_Bool.boolTrue) {
+                if (cachedObject != null || err2 == null && java.util.Objects.equals(res2, TLGen_Bool.boolTrue)) {
                     open.run(cachedObject, selling);
                 } else {
                     TLMethod_contacts_resolveUsername req = new TLMethod_contacts_resolveUsername();
@@ -55125,7 +55123,7 @@ public class ChatActivity extends BaseFragment implements
         if (lastBackgroundDrawable != null) {
             final GlassSource liquidSource = wallpaperBitmapProvider.updateLiquidSourceFromBackgroundViewDrawable(lastBackgroundDrawable);
             if (liquidSource instanceof GlassSourceBitmap && contentView != null && contentView.getMeasuredWidth() > 0 && contentView.getMeasuredHeight() > 0) {
-                ((GlassSourceBitmap) liquidSource).setParentSize(contentView.getMeasuredWidth(), contentView.getMeasuredHeight(), 0);
+                ((GlassSourceBitmap) liquidSource).setParentSize(contentView.getMeasuredWidth(), contentView.getMeasuredHeight());
             }
             liquidContentSourceWallpaper.setSource(liquidSource);
         }
