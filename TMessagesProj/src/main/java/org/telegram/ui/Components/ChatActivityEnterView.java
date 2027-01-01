@@ -12859,6 +12859,7 @@ public class ChatActivityEnterView extends FrameLayout implements
 
     public void onLiveMessageSent() {
         liveDraftRandomId = 0;
+    }
 
     // [AGENT-MODEL] agent bot chats: the text on top over the whole field, the model chip under it on the emoji / attach row
     private static final int AGENT_MODEL_BAR_HEIGHT = 38;
@@ -15581,7 +15582,6 @@ public class ChatActivityEnterView extends FrameLayout implements
             if (doneButton != null && doneButton.getVisibility() == VISIBLE) {
                 layoutParams.rightMargin = Math.max(layoutParams.rightMargin, Math.max(0, doneButton.width() - dp(DEFAULT_HEIGHT)));
             }
-        }
         }
         if (oldRightMargin != layoutParams.rightMargin || oldLeftMargin != layoutParams.leftMargin) {
             messageEditText.setLayoutParams(layoutParams);
