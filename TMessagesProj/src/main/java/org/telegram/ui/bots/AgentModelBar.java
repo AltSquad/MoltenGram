@@ -52,7 +52,7 @@ public class AgentModelBar extends LinearLayout implements NotificationCenter.No
     }
 
     /** The pill: the model's name and the effort, side by side; no room for both whole: the name alone, cut if it must. */
-    private class Pill extends ViewGroup {
+    public class Pill extends ViewGroup {
         final TextView modelView;
         final TextView effortView;
         private boolean effortFits;

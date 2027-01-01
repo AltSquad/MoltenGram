@@ -334,7 +334,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     public int getVoiceRowBackgroundWidth(int seekBarX) { return backgroundWidth; }
     public void setServicePosition() {}
     public void setServicePosition(int a, int b, int c, int d) {}
-    public Paint getServicePaint(org.telegram.ui.Components.ServiceFill.ServiceType type, float alpha) {
+    public Paint getServicePaint(org.telegram.ui.ActionBar.ServiceType type, float alpha) {
         return getThemedPaint(Theme.key_paint_chatActionBackground);
     }
 
