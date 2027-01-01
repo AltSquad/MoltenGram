@@ -1822,7 +1822,7 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
             fixedText = loadingText;
         }
 
-        final Utilities.Callback2<TLRPC.TL_composedMessageWithAI, TLRPC.TL_error> onResult = (res, err) -> {
+        final Utilities.Callback2<TLGen_messages_ComposedMessageWithAI, TLRPC.TL_error> onResult = (res, err) -> {
             requestId = -1;
             aiFallbackCancel = null;
 
@@ -2661,14 +2661,10 @@ public class AIEditorAlert extends BottomSheetWithRecyclerListView implements No
                 button.setLoading(true);
                 if (editing != null) {
                     final TLMethod_aicompose_updateTone req = new TLMethod_aicompose_updateTone();
-                    req.flags |= TLObject.FLAG_0;
                     req.display_author = checkbox.isChecked();
                     req.tone = TLInputAiComposeToneHelper.of(editing);
-                    req.flags |= TLObject.FLAG_1;
                     req.emoji_id = emoji_id;
-                    req.flags |= TLObject.FLAG_2;
                     req.title = titleCell.getText().toString();
-                    req.flags |= TLObject.FLAG_3;
                     req.prompt = promptCell.getText().toString();
                     ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (tone, err) -> {
                         button.setLoading(false);

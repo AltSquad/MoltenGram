@@ -1664,7 +1664,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
             }
             if (user != null && UserObject.isEmojiStatusCollectible(user)) {
                 final Long docId = UserObject.getEmojiStatusDocumentId(user);
-                final TL_stars.starGiftAttributeModel model = findAttribute(gift.attributes, TL_stars.starGiftAttributeModel.class);
+                final TLGen_StarGiftAttribute_starGiftAttributeModel model = findAttribute(gift.attributes, TLGen_StarGiftAttribute_starGiftAttributeModel.class);
                 if (docId != null && docId != 0 && model != null && model.document != null && model.document.id == docId) {
                     return true;
                 }
@@ -7356,16 +7356,16 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
         TLRPC.Message message = null;
         if (updates.update instanceof TLGen_Update_updateNewMessage) {
             message = ((TLGen_Update_updateNewMessage) updates.update).message;
-//        } else if (updates.update instanceof TLRPC.TL_updateEditMessage) {
-//            message = ((TLRPC.TL_updateEditMessage) updates.update).message;
+//        } else if (updates.update instanceof TLGen_Update_updateEditMessage) {
+//            message = ((TLGen_Update_updateEditMessage) updates.update).message;
         } else if (updates.updates != null) {
             for (int i = 0; i < updates.updates.size(); ++i) {
                 final TLGen_Update update = updates.updates.get(i);
                 if (update instanceof TLGen_Update_updateNewMessage) {
                     message = ((TLGen_Update_updateNewMessage) update).message;
                     break;
-                }// else if (update instanceof TLRPC.TL_updateEditMessage) {
-//                    message = ((TLRPC.TL_updateEditMessage) update).message;
+                }// else if (update instanceof TLGen_Update_updateEditMessage) {
+//                    message = ((TLGen_Update_updateEditMessage) update).message;
 //                    break;
 //                }
             }

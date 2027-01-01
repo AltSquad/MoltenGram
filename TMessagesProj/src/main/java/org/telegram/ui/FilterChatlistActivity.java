@@ -332,7 +332,6 @@ frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT
         req.chatlist.filter_id = filter.id;
         req.slug = getSlug();
         req.revoked = invite.revoked;
-        req.flags |= 4;
         for (int i = 0; i < selectedPeers.size(); ++i) {
             req.peers.add(getMessagesController().getInputPeer(selectedPeers.get(i)));
         }

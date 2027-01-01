@@ -421,11 +421,9 @@ public class TranslateAlert3 extends BottomSheetWithRecyclerListView {
             req.to_lang = to_lang;
 
             if (dialogId != 0 && messageId != 0) {
-                req.flags |= TLObject.FLAG_0;
                 req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
                 req.id.add(messageId);
             } else {
-                req.flags |= TLObject.FLAG_1;
                 req.text.add(fromText);
             }
 

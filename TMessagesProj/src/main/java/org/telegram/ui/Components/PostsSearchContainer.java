@@ -244,7 +244,6 @@ public class PostsSearchContainer extends FrameLayout {
         }
         final long paying;
         if (pay && flood != null) {
-            req.flags |= 4;
             req.allow_paid_stars = paying = flood.stars_amount;
         } else {
             paying = 0;

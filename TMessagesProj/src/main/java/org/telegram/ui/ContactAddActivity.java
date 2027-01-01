@@ -893,24 +893,18 @@ public class ContactAddActivity extends BaseFragment implements NotificationCent
 
         if (photo != null) {
             req.file = photo;
-            req.flags |= 1;
         }
         if (video != null) {
             req.video = video;
-            req.flags |= 2;
             req.video_start_ts = videoStartTimestamp;
-            req.flags |= 4;
         }
         if (emojiMarkup != null) {
-            req.flags |= 32;
             req.video_emoji_markup = emojiMarkup;
         }
         if (photoSelectedTypeFinal == TYPE_SUGGEST) {
             req.suggest = true;
-            req.flags |= 8;
         } else {
             req.save = true;
-            req.flags |= 16;
         }
         getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (suggestPhotoMessageFinal != null) {

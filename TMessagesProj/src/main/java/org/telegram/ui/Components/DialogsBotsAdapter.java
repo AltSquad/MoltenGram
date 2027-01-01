@@ -230,7 +230,6 @@ public class DialogsBotsAdapter extends UniversalAdapter {
         TLMethod_messages_searchGlobal req = new TLMethod_messages_searchGlobal();
         req.broadcasts_only = false;
         if (folderId != 0) {
-            req.flags |= 1;
             req.folder_id = folderId;
         }
         req.q = this.query;

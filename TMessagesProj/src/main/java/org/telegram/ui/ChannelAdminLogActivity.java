@@ -479,7 +479,6 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
             req.events_filter = currentFilter;
         }
         if (selectedAdmins != null) {
-            req.flags |= 2;
             for (int a = 0; a < selectedAdmins.size(); a++) {
                 req.admins.add(MessagesController.getInstance(currentAccount).getInputUser(selectedAdmins.valueAt(a)));
             }
@@ -560,7 +559,6 @@ public class ChannelAdminLogActivity extends BaseFragment implements Notificatio
             req.events_filter = currentFilter;
         }
         if (selectedAdmins != null) {
-            req.flags |= 2;
             for (int a = 0; a < selectedAdmins.size(); a++) {
                 req.admins.add(MessagesController.getInstance(currentAccount).getInputUser(selectedAdmins.valueAt(a)));
             }

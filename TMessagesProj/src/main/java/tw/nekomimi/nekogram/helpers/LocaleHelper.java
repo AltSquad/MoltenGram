@@ -4,6 +4,7 @@ import android.text.TextUtils;
 
 import org.telegram.messenger.LocaleController;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 public class LocaleHelper {
 
@@ -14,7 +15,7 @@ public class LocaleHelper {
         return null;
     }
 
-    public static LocaleController.LocaleInfo localeInfoFromLanguage(TLRPC.TL_langPackLanguage language) {
+    public static LocaleController.LocaleInfo localeInfoFromLanguage(TLGen_LangPackLanguage language) {
         if (language == null || TextUtils.isEmpty(language.lang_code)) {
             return null;
         }

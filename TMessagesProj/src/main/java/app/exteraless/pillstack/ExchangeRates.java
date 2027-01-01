@@ -12,6 +12,7 @@ import org.telegram.messenger.FileLog;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -282,7 +283,7 @@ public class ExchangeRates {
 
     private static String phoneCountry() {
         try {
-            TLRPC.User user = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
+            TLGen_User user = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
             if (user == null || TextUtils.isEmpty(user.phone)) {
                 return null;
             }

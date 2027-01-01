@@ -41,6 +41,7 @@ import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBar;
@@ -191,7 +192,7 @@ public class IdenticonActivity extends BaseFragment implements NotificationCente
             IdenticonDrawable drawable = new IdenticonDrawable();
             identiconView.setImageDrawable(drawable);
             drawable.setEncryptedChat(encryptedChat);
-            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(encryptedChat.user_id);
+            TLGen_User user = MessagesController.getInstance(currentAccount).getUser(encryptedChat.user_id);
             SpannableStringBuilder hash = new SpannableStringBuilder();
             StringBuilder emojis = new StringBuilder();
             if (encryptedChat.key_hash.length > 16) {

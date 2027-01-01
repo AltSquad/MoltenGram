@@ -63,6 +63,7 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -1098,11 +1099,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     private boolean hasUnmutedUnreadDialogs(MessagesController.DialogFilter folder) {
         final MessagesController messagesController = getMessagesController();
-        final ArrayList<TLRPC.Dialog> dialogs = folder.isDefault()
+        final ArrayList<TLGen_Dialog> dialogs = folder.isDefault()
                 ? messagesController.getDialogs(0)
                 : messagesController.getAllDialogs();
         for (int i = 0; i < dialogs.size(); i++) {
-            final TLRPC.Dialog dialog = dialogs.get(i);
+            final TLGen_Dialog dialog = dialogs.get(i);
             if (!folder.isDefault()) {
                 long dialogId = dialog.id;
                 if (DialogObject.isEncryptedDialog(dialogId)) {
@@ -1247,7 +1248,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         btn.setOrientation(LinearLayout.HORIZONTAL);
         ThemeBind.selectorBackground(btn, Theme.createRadSelectorDrawable(getThemedColor(Theme.key_listSelector), 0, 0), null, ThemeBind.of(Theme.key_listSelector), getResourceProvider());
 
-        final TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
+        final TLGen_User user = UserConfig.getInstance(account).getCurrentUser();
 
         final AvatarDrawable avatarDrawable = new AvatarDrawable();
         avatarDrawable.setInfo(user);

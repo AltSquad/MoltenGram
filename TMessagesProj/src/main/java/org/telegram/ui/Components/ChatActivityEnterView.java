@@ -8090,7 +8090,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 }
 
                 if (parentFragment != null) {
-                    TLRPC.Chat chat = parentFragment.getCurrentChat();
+                    TLGen_Chat chat = parentFragment.getCurrentChat();
                     if (chat != null && !ChatObject.canSendVoice(chat)) {
                         delegate.needShowMediaBanHint();
                         return;
@@ -8119,7 +8119,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                     }
 
                     if (parentFragment != null) {
-                        TLRPC.Chat chat = parentFragment.getCurrentChat();
+                        TLGen_Chat chat = parentFragment.getCurrentChat();
                         if (chat != null && !ChatObject.canSendRoundVideo(chat)) {
                             delegate.needShowMediaBanHint();
                             return;
@@ -13279,8 +13279,8 @@ public class ChatActivityEnterView extends FrameLayout implements
                 } else {
                     SpannableStringBuilder messageEditTextText = SpannableStringBuilder.valueOf(getString(R.string.TypeMessage));
                     if (NaConfig.INSTANCE.getTypeMessageHintUseGroupName().Bool()) {
-                        TLRPC.Chat c = accountInstance.getMessagesController().getChat(-dialog_id);
-                        TLRPC.User u = accountInstance.getMessagesController().getUser(dialog_id);
+                        TLGen_Chat c = accountInstance.getMessagesController().getChat(-dialog_id);
+                        TLGen_User u = accountInstance.getMessagesController().getUser(dialog_id);
                         if (c != null) {
                             messageEditTextText = SpannableStringBuilder.valueOf(c.title);
                         } else if (u != null && u != accountInstance.getUserConfig().getCurrentUser()) {
@@ -13309,22 +13309,22 @@ public class ChatActivityEnterView extends FrameLayout implements
             return null;
         }
 
-        TLRPC.ChatFull full = accountInstance.getMessagesController().getChatFull(-dialog_id);
-        TLRPC.Peer defPeer = full != null ? full.default_send_as : null;
+        TLGen_ChatFull full = accountInstance.getMessagesController().getChatFull(-dialog_id);
+        TLGen_Peer defPeer = full != null ? full.default_send_as : null;
         if (defPeer == null && delegate.getSendAsPeers() != null && !delegate.getSendAsPeers().peers.isEmpty()) {
             defPeer = delegate.getSendAsPeers().peers.get(0).peer;
         }
 
         if (defPeer != null) {
             if (defPeer.channel_id != 0) {
-                TLRPC.Chat ch = accountInstance.getMessagesController().getChat(defPeer.channel_id);
+                TLGen_Chat ch = accountInstance.getMessagesController().getChat(defPeer.channel_id);
                 return new SpannableString(ch != null ? "\nas " + ch.title : "");
             } else {
-                TLRPC.User user = accountInstance.getMessagesController().getUser(defPeer.user_id);
+                TLGen_User user = accountInstance.getMessagesController().getUser(defPeer.user_id);
                 return new SpannableString(user != null ? "\nas " + UserObject.getUserName(user) : "");
             }
         } else {
-            TLRPC.User user = UserConfig.getInstance(currentAccount).getCurrentUser();
+            TLGen_User user = UserConfig.getInstance(currentAccount).getCurrentUser();
             return new SpannableString(user != null ? "\nas " + UserObject.getUserName(user) : "");
         }
     }
@@ -19595,7 +19595,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         boolean hasBotWebView = hasBotWebView();
         boolean canShowBotsMenu = botMenuButtonType != BotMenuButtonType.NO_BUTTON && dialog_id > 0;
 //        if (canShowBotsMenu && ) {
-//            TLRPC.Chat chat = accountInstance.getMessagesController().getChat(-(int) dialog_id);
+//            TLGen_Chat chat = accountInstance.getMessagesController().getChat(-(int) dialog_id);
 //            canShowBotsMenu = chat == null || !chat.megagroup;
 //        }
 
@@ -20863,8 +20863,8 @@ public class ChatActivityEnterView extends FrameLayout implements
         if (document == null || info == null || info.emojiset == null) {
             return false;
         }
-        TLRPC.InputStickerSet inputStickerSet = MessageObject.getInputStickerSet(document);
-        return inputStickerSet instanceof TLRPC.TL_inputStickerSetID && ((TLRPC.TL_inputStickerSetID) inputStickerSet).id == info.emojiset.id;
+        TLGen_InputStickerSet inputStickerSet = MessageObject.getInputStickerSet(document);
+        return inputStickerSet instanceof TLGen_InputStickerSet_inputStickerSetID && ((TLGen_InputStickerSet_inputStickerSetID) inputStickerSet).id == info.emojiset.id;
     }
 
     private boolean isCustomEmojiStickerMime(TLRPC.Document document) {
@@ -21077,7 +21077,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                     if (attribute instanceof TLRPC.TL_documentAttributeCustomEmoji || attribute instanceof TLRPC.TL_documentAttributeSticker) {
                         TLRPC.TL_documentAttributeSticker stickerAttribute = new TLRPC.TL_documentAttributeSticker();
                         stickerAttribute.alt = !TextUtils.isEmpty(emoticon) ? emoticon : attribute.alt;
-                        stickerAttribute.stickerset = new TLRPC.TL_inputStickerSetEmpty();
+                        stickerAttribute.stickerset = new TLGen_InputStickerSet_inputStickerSetEmpty();
                         uploadDocument.attributes.add(stickerAttribute);
                         hasStickerAttribute = true;
                     } else if (attribute instanceof TLRPC.TL_documentAttributeImageSize) {
@@ -21118,7 +21118,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 if (!hasStickerAttribute) {
                     TLRPC.TL_documentAttributeSticker stickerAttribute = new TLRPC.TL_documentAttributeSticker();
                     stickerAttribute.alt = emoticon != null ? emoticon : "";
-                    stickerAttribute.stickerset = new TLRPC.TL_inputStickerSetEmpty();
+                    stickerAttribute.stickerset = new TLGen_InputStickerSet_inputStickerSetEmpty();
                     uploadDocument.attributes.add(stickerAttribute);
                 }
 

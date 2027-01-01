@@ -11,6 +11,7 @@ import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Cells.UserInfoCell;
 
 import java.io.ByteArrayOutputStream;
@@ -62,7 +63,7 @@ public class ProfileDateHelper {
         return getUserTime(userId, null);
     }
 
-    public static String getUserTime(Long userId, @Nullable TLRPC.UserFull userInfo) {
+    public static String getUserTime(Long userId, @Nullable TLGen_UserFull userInfo) {
         if (userInfo != null && userInfo.settings != null && !TextUtils.isEmpty(userInfo.settings.registration_month)) {
             try {
                 String formatted = UserInfoCell.displayDate(userInfo.settings.registration_month);

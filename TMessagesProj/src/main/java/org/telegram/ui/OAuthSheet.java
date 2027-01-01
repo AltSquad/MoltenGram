@@ -420,13 +420,11 @@ public class OAuthSheet {
 
             final TLMethod_messages_acceptUrlAuth req = new TLMethod_messages_acceptUrlAuth();
             if (TLObject.hasFlag(request.flags, TLObject.FLAG_1)) {
-                req.flags |= TLObject.FLAG_1;
                 req.peer = request.peer;
                 req.msg_id = request.msg_id;
                 req.button_id = request.button_id;
             }
             if (TLObject.hasFlag(request.flags, TLObject.FLAG_2)) {
-                req.flags |= TLObject.FLAG_2;
                 req.url = request.url;
             }
             if (selectedMatchCode[0] != null) {

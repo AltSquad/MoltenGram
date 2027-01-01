@@ -4,6 +4,7 @@ import androidx.media3.common.util.Consumer;
 
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.tgnet.tl.TL_stories;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -34,12 +35,12 @@ public class ChannelBoostsController {
         connectionsManager = ConnectionsManager.getInstance(currentAccount);
     }
 
-    public void getBoostsStats(long dialogId, Consumer<TL_stories.TL_premium_boostsStatus> consumer) {
-        TL_stories.TL_premium_getBoostsStatus req = new TL_stories.TL_premium_getBoostsStatus();
+    public void getBoostsStats(long dialogId, Consumer<TLGen_premium_BoostsStatus> consumer) {
+        TLMethod_premium_getBoostsStatus req = new TLMethod_premium_getBoostsStatus();
         req.peer = messagesController.getInputPeer(dialogId);
         connectionsManager.sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (response != null) {
-                consumer.accept((TL_stories.TL_premium_boostsStatus) response);
+                consumer.accept((TLGen_premium_BoostsStatus) response);
             } else {
                 BaseFragment fragment = LaunchActivity.getLastFragment();
                 if (error != null && fragment != null && "CHANNEL_PRIVATE".equals(error.text)) {
@@ -64,7 +65,7 @@ public class ChannelBoostsController {
         }));
     }
 
-    public void userCanBoostChannel(long dialogId, TL_stories.TL_premium_boostsStatus boostsStatus, Consumer<CanApplyBoost> consumer) {
+    public void userCanBoostChannel(long dialogId, TLGen_premium_BoostsStatus boostsStatus, Consumer<CanApplyBoost> consumer) {
         CanApplyBoost canApplyBoost = new CanApplyBoost();
         canApplyBoost.currentPeer = messagesController.getPeer(dialogId);
         canApplyBoost.currentDialogId = dialogId;
@@ -84,7 +85,7 @@ public class ChannelBoostsController {
         });
     }
 
-    public void applyBoost(long dialogId, int slot, Utilities.Callback<TL_stories.TL_premium_myBoosts> onDone, Utilities.Callback<TLRPC.TL_error> onError) {
+    public void applyBoost(long dialogId, int slot, Utilities.Callback<TLGen_premium_MyBoosts> onDone, Utilities.Callback<TLRPC.TL_error> onError) {
         BoostRepository.applyBoost(-dialogId, Arrays.asList(slot), onDone, onError);
     }
 
@@ -97,11 +98,11 @@ public class ChannelBoostsController {
         public boolean needSelector;
         public int floodWait;
         public int slot;
-        public TL_stories.TL_premium_myBoosts myBoosts;
+        public TLGen_premium_MyBoosts myBoosts;
         public int boostCount = 0;
-        public TLRPC.Peer currentPeer;
+        public TLGen_Peer currentPeer;
         public long currentDialogId;
-        public TLRPC.Chat currentChat;
+        public TLGen_Chat currentChat;
         public boolean boostedNow;
         public boolean isMaxLvl;
 
@@ -122,7 +123,7 @@ public class ChannelBoostsController {
             return canApplyBoost;
         }
 
-        public void setMyBoosts(TL_stories.TL_premium_myBoosts myBoosts) {
+        public void setMyBoosts(TLGen_premium_MyBoosts myBoosts) {
             this.myBoosts = myBoosts;
             boostCount = 0;
             slot = 0;
@@ -136,7 +137,7 @@ public class ChannelBoostsController {
             }
 
             //search boosted count
-            for (TL_stories.TL_myBoost myBoost : myBoosts.my_boosts) {
+            for (TLGen_MyBoost myBoost : myBoosts.my_boosts) {
                 if (currentDialogId == DialogObject.getPeerDialogId(myBoost.peer)) {
                     boostCount++;
                 }
@@ -147,7 +148,7 @@ public class ChannelBoostsController {
             }
 
             //search free slot
-            for (TL_stories.TL_myBoost myBoost : myBoosts.my_boosts) {
+            for (TLGen_MyBoost myBoost : myBoosts.my_boosts) {
                 if (myBoost.peer == null) {
                     slot = myBoost.slot;
                     break;
@@ -156,21 +157,21 @@ public class ChannelBoostsController {
             boolean noFreeSlot = slot == 0;
             if (noFreeSlot) {
                 //only replacement
-                List<TL_stories.TL_myBoost> replaceBoost = new ArrayList<>();
-                for (TL_stories.TL_myBoost myBoost : myBoosts.my_boosts) {
+                List<TLGen_MyBoost> replaceBoost = new ArrayList<>();
+                for (TLGen_MyBoost myBoost : myBoosts.my_boosts) {
                     if (myBoost.peer != null && DialogObject.getPeerDialogId(myBoost.peer) != -currentChat.id) {
                         replaceBoost.add(myBoost);
                     }
                 }
                 if (replaceBoost.size() == 1 && replaceBoost.get(0).cooldown_until_date == 0) {
-                    TL_stories.TL_myBoost myBoost = replaceBoost.get(0);
+                    TLGen_MyBoost myBoost = replaceBoost.get(0);
                     replaceDialogId = DialogObject.getPeerDialogId(myBoost.peer);
                     slot = myBoost.slot;
                     canApply = true;
                 } else if (replaceBoost.size() >= 1) {
                     needSelector = true;
                     if (!BoostRepository.isMultiBoostsAvailable()) {
-                        TL_stories.TL_myBoost myBoost = replaceBoost.get(0);
+                        TLGen_MyBoost myBoost = replaceBoost.get(0);
                         replaceDialogId = DialogObject.getPeerDialogId(myBoost.peer);
                         slot = myBoost.slot;
                     }

@@ -217,7 +217,7 @@ public class UserObject {
         return null;
     }
 
-    public static boolean isEmojiStatusCollectible(TLRPC.User user) {
+    public static boolean isEmojiStatusCollectible(TLGen_User user) {
         if (user == null) {
             return false;
         }

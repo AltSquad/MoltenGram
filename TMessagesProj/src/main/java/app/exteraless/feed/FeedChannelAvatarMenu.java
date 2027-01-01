@@ -6,6 +6,7 @@ import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.ChatActivity;
@@ -22,7 +23,7 @@ import java.util.function.Consumer;
  */
 public abstract class FeedChannelAvatarMenu {
 
-    public static boolean canLeave(TLRPC.Chat chat) {
+    public static boolean canLeave(TLGen_Chat chat) {
         return chat != null && !chat.creator && !ChatObject.isNotInChat(chat);
     }
 
@@ -34,7 +35,7 @@ public abstract class FeedChannelAvatarMenu {
         }
     }
 
-    public static void leaveChannel(final BaseFragment fragment, final TLRPC.Chat chat, final Runnable onLeft, final Consumer<ArrayList<Integer>> onRowsDeleted) {
+    public static void leaveChannel(final BaseFragment fragment, final TLGen_Chat chat, final Runnable onLeft, final Consumer<ArrayList<Integer>> onRowsDeleted) {
         if (fragment == null || chat == null || fragment.getParentActivity() == null) {
             return;
         }
@@ -57,11 +58,11 @@ public abstract class FeedChannelAvatarMenu {
         });
     }
 
-    private static void leaveChannel(final ChatActivity chatActivity, final TLRPC.Chat chat, final Runnable onLeft, final Consumer<ArrayList<Integer>> onRowsDeleted) {
+    private static void leaveChannel(final ChatActivity chatActivity, final TLGen_Chat chat, final Runnable onLeft, final Consumer<ArrayList<Integer>> onRowsDeleted) {
         leaveChannel((BaseFragment) chatActivity, chat, onLeft, onRowsDeleted);
     }
 
-    public static void show(final ChatActivity chatActivity, ChatMessageCell cell, final TLRPC.Chat chat, Runnable onOpenChat, final Runnable onLeft, final Consumer<ArrayList<Integer>> onRowsDeleted) {
+    public static void show(final ChatActivity chatActivity, ChatMessageCell cell, final TLGen_Chat chat, Runnable onOpenChat, final Runnable onLeft, final Consumer<ArrayList<Integer>> onRowsDeleted) {
         if (chatActivity == null || cell == null || chat == null) {
             return;
         }

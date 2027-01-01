@@ -44,6 +44,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
@@ -172,8 +173,8 @@ public class AyuMessageHistory extends NekoDelegateFragment {
 
         String name = switch (peer) {
             case null -> getString(R.string.EditsHistoryMenuText);
-            case TLRPC.User user -> user.first_name;
-            case TLRPC.Chat chat -> chat.title;
+            case TLGen_User user -> user.first_name;
+            case TLGen_Chat chat -> chat.title;
             default -> getString(R.string.EditsHistoryMenuText);
         };
 

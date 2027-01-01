@@ -660,13 +660,11 @@ public class ChannelColorActivity extends BaseFragment implements NotificationCe
                 channel.color = new TLRPC.TL_peerColor();
                 channel.flags2 |= 128;
             }
-            req.flags |= 4;
             req.color = selectedReplyColor;
             channel.color.flags |= 1;
             channel.color.color = selectedReplyColor;
 
             if (selectedReplyEmoji != 0) {
-                req.flags |= 1;
                 req.background_emoji_id = selectedReplyEmoji;
                 channel.color.flags |= 2;
                 channel.color.background_emoji_id = selectedReplyEmoji;
@@ -696,7 +694,6 @@ public class ChannelColorActivity extends BaseFragment implements NotificationCe
                 channel.flags2 |= 256;
             }
             if (selectedProfileColor >= 0) {
-                req.flags |= 4;
                 req.color = selectedProfileColor;
                 channel.profile_color.flags |= 1;
                 channel.profile_color.color = selectedProfileColor;
@@ -705,7 +702,6 @@ public class ChannelColorActivity extends BaseFragment implements NotificationCe
             }
 
             if (selectedProfileEmoji != 0) {
-                req.flags |= 1;
                 req.background_emoji_id = selectedProfileEmoji;
                 channel.profile_color.flags |= 2;
                 channel.profile_color.background_emoji_id = selectedProfileEmoji;
@@ -730,16 +726,13 @@ public class ChannelColorActivity extends BaseFragment implements NotificationCe
             req.peer = getMessagesController().getInputPeer(dialogId);
             if (selectedWallpaper != null) {
                 if (!TextUtils.isEmpty(ChatThemeController.getWallpaperEmoticon(selectedWallpaper))) {
-                    req.flags |= 1;
                     req.wallpaper = new TLGen_InputWallPaper_inputWallPaperNoFile();
                     ((TLGen_InputWallPaper_inputWallPaperNoFile) req.wallpaper).id = 0;
 
-                    req.flags |= 4;
                     req.settings = new TLGen_WallPaperSettings_wallPaperSettings();
                     req.settings.flags |= 128;
                     req.settings.emoticon = ChatThemeController.getWallpaperEmoticon(selectedWallpaper);
                 } else {
-                    req.flags |= 1;
                     if (selectedWallpaper instanceof TLGen_WallPaper_wallPaper) {
                         TLGen_InputWallPaper_inputWallPaper wallPaper = new TLGen_InputWallPaper_inputWallPaper();
                         wallPaper.id = selectedWallpaper.id;

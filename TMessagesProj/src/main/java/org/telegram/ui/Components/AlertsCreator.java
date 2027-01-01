@@ -447,7 +447,7 @@ public class AlertsCreator {
                 request instanceof TLMethod_messages_editChatDefaultBannedRights ||
                 request instanceof TLMethod_messages_editChatAdmin ||
                 request instanceof TLMethod_messages_migrateChat ||
-                request instanceof TL_phone.inviteToGroupCall) {
+                request instanceof TLMethod_phone_inviteToGroupCall) {
             if (fragment != null && error.text.equals("CHANNELS_TOO_MUCH")) {
                 if (fragment.getParentActivity() != null) {
                     fragment.showDialog(new LimitReachedBottomSheet(fragment, fragment.getParentActivity(), LimitReachedBottomSheet.TYPE_TO0_MANY_COMMUNITIES, currentAccount, null));
@@ -510,7 +510,7 @@ public class AlertsCreator {
                 }
             }
         } else if (request instanceof TLRPC.TL_messages_sendMessage ||
-                request instanceof TL_ephemeral.TL_sendMessage ||
+                request instanceof TLMethod_ephemeral_sendMessage ||
                 request instanceof TLRPC.TL_messages_sendMedia ||
                 request instanceof TLMethod_messages_sendInlineBotResult ||
                 request instanceof TLMethod_messages_forwardMessages ||
@@ -521,8 +521,8 @@ public class AlertsCreator {
                 dialogId = DialogObject.getPeerDialogId(((TLRPC.TL_messages_sendMessage) request).peer);
             } else if (request instanceof TLRPC.TL_messages_sendMedia) {
                 dialogId = DialogObject.getPeerDialogId(((TLRPC.TL_messages_sendMedia) request).peer);
-            } else if (request instanceof TL_ephemeral.TL_sendMessage) {
-                dialogId = DialogObject.getPeerDialogId(((TL_ephemeral.TL_sendMessage) request).peer);
+            } else if (request instanceof TLMethod_ephemeral_sendMessage) {
+                dialogId = DialogObject.getPeerDialogId(((TLMethod_ephemeral_sendMessage) request).peer);
             } else if (request instanceof TLMethod_messages_sendInlineBotResult) {
                 dialogId = DialogObject.getPeerDialogId(((TLMethod_messages_sendInlineBotResult) request).peer);
             } else if (request instanceof TLMethod_messages_forwardMessages) {
@@ -9214,7 +9214,7 @@ public class AlertsCreator {
         BottomSheet sheet = b.create();
 
         button.setOnClickListener(v -> {
-            final TL_phone.createConferenceCall req = new TL_phone.createConferenceCall();
+            final TLMethod_phone_createConferenceCall req = new TLMethod_phone_createConferenceCall();
             req.random_id = Utilities.random.nextInt();
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                 if (res instanceof TLGen_Updates) {
@@ -9243,8 +9243,8 @@ public class AlertsCreator {
                     if (lastFragment != null && !(lastFragment instanceof ChatActivity && ((ChatActivity) lastFragment).getDialogId() == dialogId && ((ChatActivity) lastFragment).getChatMode() == ChatActivity.MODE_DEFAULT)) {
                         lastFragment.presentFragment(ChatActivity.of(dialogId));
                     }
-                } else if (res instanceof TL_phone.groupCall) {
-                    final TL_phone.groupCall r = (TL_phone.groupCall) res;
+                } else if (res instanceof TLGen_phone_GroupCall) {
+                    final TLGen_phone_GroupCall r = (TLGen_phone_GroupCall) res;
                     MessagesController.getInstance(currentAccount).putUsers(r.users, false);
                     MessagesController.getInstance(currentAccount).putChats(r.chats, false);
                     if (LaunchActivity.instance == null) {

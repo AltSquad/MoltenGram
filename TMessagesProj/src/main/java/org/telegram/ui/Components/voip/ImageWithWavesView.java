@@ -19,6 +19,7 @@ import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.LiteMode;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import app.exteraless.appearance.AppearanceConfig;
 import app.exteraless.appearance.Md3AvatarShapes;
 import org.telegram.ui.ActionBar.Theme;
@@ -128,7 +129,7 @@ public class ImageWithWavesView extends FrameLayout {
         return shapeId;
     }
 
-    public void setPeer(TLRPC.User user) {
+    public void setPeer(TLGen_User user) {
         if (user != null) {
             int peerType = UserObject.isUserSelf(user) ? Md3AvatarShapes.PEER_TYPE_SELF :
                     user.bot ? Md3AvatarShapes.PEER_TYPE_BOT : Md3AvatarShapes.PEER_TYPE_USER;

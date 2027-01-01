@@ -1672,7 +1672,6 @@ public class StatisticActivity extends BaseFragment implements NotificationCente
             request.token = data.zoomToken;
             if (x != 0) {
                 request.x = x;
-                request.flags |= 1;
             }
             ZoomCancelable finalCancelable;
             lastCancelable = finalCancelable = new ZoomCancelable();

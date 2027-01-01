@@ -22,6 +22,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
@@ -78,7 +79,7 @@ public class ChangeNameActivity extends BaseFragment {
         ActionBarMenu menu = actionBar.createMenu();
         doneButton = menu.addItemWithWidth(done_button, R.drawable.ic_ab_done, AndroidUtilities.dp(56), LocaleController.getString(R.string.Done));
 
-        TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
+        TLGen_User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
         if (user == null) {
             user = UserConfig.getInstance(currentAccount).getCurrentUser();
         }
@@ -171,7 +172,7 @@ public class ChangeNameActivity extends BaseFragment {
     }
 
     private void saveName() {
-        TLRPC.User currentUser = UserConfig.getInstance(currentAccount).getCurrentUser();
+        TLGen_User currentUser = UserConfig.getInstance(currentAccount).getCurrentUser();
         if (currentUser == null || lastNameField.getText() == null || firstNameField.getText() == null) {
             return;
         }
@@ -186,11 +187,11 @@ public class ChangeNameActivity extends BaseFragment {
         if (currentUser.first_name != null && currentUser.first_name.equals(newFirst) && currentUser.last_name != null && currentUser.last_name.equals(newLast)) {
             return;
         }
-        TL_account.updateProfile req = new TL_account.updateProfile();
+        TLMethod_account_updateProfile req = new TLMethod_account_updateProfile();
         req.flags = 3;
         currentUser.first_name = req.first_name = newFirst;
         currentUser.last_name = req.last_name = newLast;
-        TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
+        TLGen_User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
         if (user != null) {
             user.first_name = req.first_name;
             user.last_name = req.last_name;

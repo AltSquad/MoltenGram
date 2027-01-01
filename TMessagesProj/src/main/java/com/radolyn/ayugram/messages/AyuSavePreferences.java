@@ -17,6 +17,7 @@ import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import tw.nekomimi.nekogram.NekoConfig;
 
@@ -97,7 +98,7 @@ public class AyuSavePreferences {
             } else {
                 final MessagesStorage messagesStorage = MessagesStorage.getInstance(accountId);
                 final CountDownLatch countDownLatch = new CountDownLatch(1);
-                final TLRPC.User[] user = {null};
+                final TLGen_User[] user = {null};
                 messagesStorage.getStorageQueue().postRunnable(() -> {
                     user[0] = messagesStorage.getUser(userId);
                     countDownLatch.countDown();
@@ -138,7 +139,7 @@ public class AyuSavePreferences {
             return true;
         }
         try {
-            TLRPC.Dialog dialog = MessagesController.getInstance(accountId).dialogs_dict.get(dialogId);
+            TLGen_Dialog dialog = MessagesController.getInstance(accountId).dialogs_dict.get(dialogId);
             return dialog == null || dialog.folder_id != 1;
         } catch (Exception e) {
             return true;

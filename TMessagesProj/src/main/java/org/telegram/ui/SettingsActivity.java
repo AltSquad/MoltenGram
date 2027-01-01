@@ -103,6 +103,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.tgnet.tl.TL_stars;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.SimpleActionBarMenu;
@@ -439,7 +440,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         };
         topView.addView(avatarTouchView, LayoutHelper.createFrame(120, 120, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 23 - 12, 0, 0));
         avatarTouchView.setOnClickListener(v -> {
-            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
+            TLGen_User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
             if (user == null) {
                 user = UserConfig.getInstance(currentAccount).getCurrentUser();
             }
@@ -605,7 +606,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         setInfo(getUserConfig().getCurrentUser());
     }
 
-    public void setInfo(TLRPC.User user) {
+    public void setInfo(TLGen_User user) {
         if (avatarView == null) return;
         if (avatarUploadingRequest != -1) return;
 
@@ -988,11 +989,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     }
 
     private void onClick(UItem item, View view, int position, float x, float y) {
-        if (item.object instanceof TLRPC.TL_attachMenuBot) {
-            TLRPC.TL_attachMenuBot attachMenuBot = (TLRPC.TL_attachMenuBot) item.object;
+        if (item.object instanceof TLGen_AttachMenuBot_attachMenuBot) {
+            TLGen_AttachMenuBot_attachMenuBot attachMenuBot = (TLGen_AttachMenuBot_attachMenuBot) item.object;
             if (attachMenuBot.inactive || attachMenuBot.side_menu_disclaimer_needed) {
                 WebAppDisclaimerAlert.show(getContext(), (allowSendMessage) -> {
-                    TLRPC.TL_messages_toggleBotInAttachMenu botRequest = new TLRPC.TL_messages_toggleBotInAttachMenu();
+                    TLMethod_messages_toggleBotInAttachMenu botRequest = new TLMethod_messages_toggleBotInAttachMenu();
                     botRequest.bot = MessagesController.getInstance(currentAccount).getInputUser(attachMenuBot.bot_id);
                     botRequest.enabled = true;
                     botRequest.write_allowed = true;
@@ -1125,8 +1126,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     }
 
     private boolean onLongClick(UItem item, View view, int position, float x, float y) {
-        if (item.object instanceof TLRPC.TL_attachMenuBot) {
-            TLRPC.TL_attachMenuBot attachMenuBot = (TLRPC.TL_attachMenuBot) item.object;
+        if (item.object instanceof TLGen_AttachMenuBot_attachMenuBot) {
+            TLGen_AttachMenuBot_attachMenuBot attachMenuBot = (TLGen_AttachMenuBot_attachMenuBot) item.object;
             BotWebViewSheet.deleteBot(currentAccount, attachMenuBot.bot_id, () -> listView.adapter.update(true));
             return true;
         }
@@ -1327,7 +1328,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         }
 
         public void set(int account) {
-            final TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
+            final TLGen_User user = UserConfig.getInstance(account).getCurrentUser();
 
             avatarDrawable.setInfo(account, user);
             avatarView.getImageReceiver().setCurrentAccount(account);
@@ -1689,7 +1690,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 return item;
             }
 
-            public static UItem ofBot(TLRPC.TL_attachMenuBot attachMenuBot, int iconColorTop, int iconColorBottom, int icon) {
+            public static UItem ofBot(TLGen_AttachMenuBot_attachMenuBot attachMenuBot, int iconColorTop, int iconColorBottom, int icon) {
                 final UItem item = UItem.ofFactory(Factory.class);
                 item.id = Long.hashCode(attachMenuBot.bot_id);
                 item.object = attachMenuBot;
@@ -1938,13 +1939,13 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     int avatarUploadingRequest = -1;
 
     @Override
-    public void didUploadPhoto(final TLRPC.InputFile photo, final TLRPC.InputFile video, double videoStartTimestamp, String videoPath, TLRPC.PhotoSize bigSize, final TLRPC.PhotoSize smallSize, boolean isVideo, TLRPC.VideoSize emojiMarkup) {
+    public void didUploadPhoto(final TLGen_InputFile photo, final TLGen_InputFile video, double videoStartTimestamp, String videoPath, TLRPC.PhotoSize bigSize, final TLRPC.PhotoSize smallSize, boolean isVideo, TLRPC.VideoSize emojiMarkup) {
         AndroidUtilities.runOnUIThread(() -> {
             if (photo != null || video != null || emojiMarkup != null) {
                 if (avatar == null) {
                     return;
                 }
-                final TLRPC.TL_photos_uploadProfilePhoto req = new TLRPC.TL_photos_uploadProfilePhoto();
+                final TLMethod_photos_uploadProfilePhoto req = new TLMethod_photos_uploadProfilePhoto();
                 if (photo != null) {
                     req.file = photo;
                     req.flags |= 1;
@@ -1962,7 +1963,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 avatarUploadingRequest = getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                     avatarUploadingRequest = -1;
                     if (error == null) {
-                        TLRPC.User user = getMessagesController().getUser(getUserConfig().getClientUserId());
+                        TLGen_User user = getMessagesController().getUser(getUserConfig().getClientUserId());
                         if (user == null) {
                             user = getUserConfig().getCurrentUser();
                             if (user == null) {
@@ -1973,7 +1974,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                             getUserConfig().setCurrentUser(user);
                         }
 
-                        final TLRPC.TL_photos_photo photos_photo = (TLRPC.TL_photos_photo) response;
+                        final TLGen_photos_Photo photos_photo = (TLGen_photos_Photo) response;
                         final ArrayList<TLRPC.PhotoSize> sizes = photos_photo.photo.sizes;
                         final TLRPC.PhotoSize small = FileLoader.getClosestPhotoSizeWithSize(sizes, 150);
                         final TLRPC.PhotoSize big = FileLoader.getClosestPhotoSizeWithSize(sizes, 800);
@@ -2005,11 +2006,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                             final File src = FileLoader.getInstance(currentAccount).getPathToAttach(avatarBig, true);
                             src.renameTo(destFile);
                         }
-                        getMessagesController().getDialogPhotos(user.id).addPhotoAtStart(((TLRPC.TL_photos_photo) response).photo);
-                        final ArrayList<TLRPC.User> users = new ArrayList<>();
+                        getMessagesController().getDialogPhotos(user.id).addPhotoAtStart(((TLGen_photos_Photo) response).photo);
+                        final ArrayList<TLGen_User> users = new ArrayList<>();
                         users.add(user);
                         getMessagesStorage().putUsersAndChats(users, null, false, true);
-                        final TLRPC.UserFull userFull = getMessagesController().getUserFull(getUserConfig().getClientUserId());
+                        final TLGen_UserFull userFull = getMessagesController().getUserFull(getUserConfig().getClientUserId());
                         if (userFull != null) {
                             userFull.profile_photo = photos_photo.photo;
                             getMessagesStorage().updateUserInfo(userFull, false);

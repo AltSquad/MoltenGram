@@ -1363,7 +1363,6 @@ public class LinkManager {
         init();
 
         final TLMethod_messages_requestUrlAuth req = new TLMethod_messages_requestUrlAuth();
-        req.flags |= TLObject.FLAG_2;
         req.url = uri.toString();
 
         getConnectionsManager().sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) -> {

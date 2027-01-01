@@ -20,6 +20,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -510,8 +511,8 @@ public final class MoltenBadgesController {
                     return;
                 }
                 String shortName = TextUtils.isEmpty(packShortName) ? DEFAULT_PACK_SHORT_NAME : packShortName;
-                TLRPC.TL_messages_getStickerSet req = new TLRPC.TL_messages_getStickerSet();
-                TLRPC.TL_inputStickerSetShortName input = new TLRPC.TL_inputStickerSetShortName();
+                TLMethod_messages_getStickerSet req = new TLMethod_messages_getStickerSet();
+                TLGen_InputStickerSet_inputStickerSetShortName input = new TLGen_InputStickerSet_inputStickerSetShortName();
                 input.short_name = shortName;
                 req.stickerset = input;
                 ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> {
@@ -598,8 +599,8 @@ public final class MoltenBadgesController {
                     }
                     return;
                 }
-                TLRPC.TL_messages_getStickerSet req = new TLRPC.TL_messages_getStickerSet();
-                TLRPC.TL_inputStickerSetShortName input = new TLRPC.TL_inputStickerSetShortName();
+                TLMethod_messages_getStickerSet req = new TLMethod_messages_getStickerSet();
+                TLGen_InputStickerSet_inputStickerSetShortName input = new TLGen_InputStickerSet_inputStickerSetShortName();
                 input.short_name = cleanName;
                 req.stickerset = input;
                 ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> {

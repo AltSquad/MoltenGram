@@ -1382,10 +1382,8 @@ public class TranslateController extends BaseController {
 
                 final TLMethod_messages_translateText req = new TLMethod_messages_translateText();
                 if (isTranscription) {
-                    req.flags |= 2;
                     req.text.addAll(pendingTranslation1.messageTexts);
                 } else {
-                    req.flags |= 1;
                     req.peer = getMessagesController().getInputPeer(dialogId);
                     req.id = pendingTranslation1.messageIds;
                 }
@@ -1672,7 +1670,6 @@ public class TranslateController extends BaseController {
                 }
 
                 final TLMethod_messages_translateText req = new TLMethod_messages_translateText();
-                req.flags |= 2;
                 for (Pair<PollText, PollText> pair : pendingTranslation1.messageTexts) {
                     final PollText src = pair.first;
                     final PollText alreadyTranslated = pair.second;
@@ -1835,7 +1832,6 @@ public class TranslateController extends BaseController {
                 }
 
                 final TLMethod_messages_translateRichMessage req = new TLMethod_messages_translateRichMessage();
-                req.flags |= TLObject.FLAG_0;
                 req.peer = getMessagesController().getInputPeer(dialogId);
                 req.id = pendingTranslation1.messageIds;
                 if (newsDialogs.contains(dialogId)) req.ref = NEWS_REF;
@@ -2269,7 +2265,6 @@ public class TranslateController extends BaseController {
         // --- NagramX End ---
 
         final TLMethod_messages_translateText req = new TLMethod_messages_translateText();
-        req.flags |= 2;
         final TLRPC.TL_textWithEntities text = new TLRPC.TL_textWithEntities();
         text.text = storyItem.caption;
         text.entities = storyItem.entities;
@@ -2439,7 +2434,6 @@ public class TranslateController extends BaseController {
         // --- NagramX End ---
 
         final TLMethod_messages_translateText req = new TLMethod_messages_translateText();
-        req.flags |= 2;
         final TLRPC.TL_textWithEntities text = new TLRPC.TL_textWithEntities();
         text.text = messageObject.messageOwner.message;
         text.entities = messageObject.messageOwner.entities;

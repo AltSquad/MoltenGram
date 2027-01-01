@@ -595,7 +595,6 @@ public class ChannelMonetizationLayout extends SiblingRecyclerPagerLayout implem
             req.ton = false;
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
             req.password = password != null ? password : new TLGen_InputCheckPasswordSRP_inputCheckPasswordEmpty();
-            req.flags |= 2;
             req.amount = starsBalanceEditTextValue;
             r = req;
         } else {

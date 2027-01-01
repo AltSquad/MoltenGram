@@ -132,7 +132,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
     private TLGen_InlineBotSwitchPM searchResultBotContextSwitch;
     private TLGen_InlineBotWebView searchResultBotWebViewSwitch;
     private MentionsAdapterDelegate delegate;
-    private LongSparseArray<TLGen_bots_BotInfo> botInfo;
+    private LongSparseArray<TLGen_BotInfo> botInfo;
     private int resultStartPosition;
     private int resultLength;
     private char foundPrefix = '/';
@@ -528,7 +528,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
         needBotContext = value;
     }
 
-    public void setBotInfo(LongSparseArray<TLGen_bots_BotInfo> info) {
+    public void setBotInfo(LongSparseArray<TLGen_BotInfo> info) {
         botInfo = info;
     }
 
@@ -1573,7 +1573,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
             final String command = result.toString().toLowerCase();
             if (foundPrefix == '/' && botInfo != null) {
                 for (int b = 0; b < botInfo.size(); b++) {
-                    TLGen_bots_BotInfo info = botInfo.valueAt(b);
+                    TLGen_BotInfo info = botInfo.valueAt(b);
                     for (int a = 0; a < info.commands.size(); a++) {
                         TLGen_BotCommand botCommand = info.commands.get(a);
                         if (botCommand != null && botCommand.command != null && botCommand.command.startsWith(command)) {

@@ -327,7 +327,7 @@ public class ImageUpdater implements NotificationCenter.NotificationCenterDelega
                     openAttachMenu(onDismiss);
                     break;
                 case ID_OPEN_AVATAR:
-                    TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
+                    TLGen_User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
                     if (user != null && user.photo != null && user.photo.photo_big != null) {
                         PhotoViewer.getInstance().setParentActivity(parentFragment.getParentActivity());
                         if (user.photo.dc_id != 0) {

@@ -898,8 +898,8 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                         if (cardBackground == null) {
                             cardBackground = new GiftSheet.CardBackground(this, themeDelegate, false);
                         }
-                        cardBackground.setBackdrop(findAttribute(gift.attributes, TL_stars.starGiftAttributeBackdrop.class));
-                        cardBackground.setPattern(findAttribute(gift.attributes, TL_stars.starGiftAttributePattern.class));
+                        cardBackground.setBackdrop(findAttribute(gift.attributes, TLGen_StarGiftAttribute_starGiftAttributeBackdrop.class));
+                        cardBackground.setPattern(findAttribute(gift.attributes, TLGen_StarGiftAttribute_starGiftAttributePattern.class));
                     }
 
                     offerExpired = action.expires_at < ConnectionsManager.getInstance(currentAccount).getCurrentTime();
@@ -916,8 +916,8 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                         if (cardBackground == null) {
                             cardBackground = new GiftSheet.CardBackground(this, themeDelegate, false);
                         }
-                        cardBackground.setBackdrop(findAttribute(gift.attributes, TL_stars.starGiftAttributeBackdrop.class));
-                        cardBackground.setPattern(findAttribute(gift.attributes, TL_stars.starGiftAttributePattern.class));
+                        cardBackground.setBackdrop(findAttribute(gift.attributes, TLGen_StarGiftAttribute_starGiftAttributeBackdrop.class));
+                        cardBackground.setPattern(findAttribute(gift.attributes, TLGen_StarGiftAttribute_starGiftAttributePattern.class));
                     }
                     onchainOffer = action;
                     // the buyer's Withdraw stays after expires_at, until the server's expiry gave the card its outcome
@@ -932,7 +932,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                             onchainOfferRibbon.setColor(0xFFF55951);
                             onchainOfferRibbon.setText(10, getString(R.string.GiftOnchainOfferRibbonSold), false);
                         } else {
-                            onchainOfferRibbon.setBackdrop(findAttribute(gift.attributes, TL_stars.starGiftAttributeBackdrop.class), false, false);
+                            onchainOfferRibbon.setBackdrop(findAttribute(gift.attributes, TLGen_StarGiftAttribute_starGiftAttributeBackdrop.class), false, false);
                             onchainOfferRibbon.setText(9, "#" + LocaleController.formatNumber(((TL_stars.TL_starGiftUnique) gift).num, ','), true);
                         }
                     }
@@ -945,8 +945,8 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                         if (cardBackground == null) {
                             cardBackground = new GiftSheet.CardBackground(this, themeDelegate, false);
                         }
-                        cardBackground.setBackdrop(findAttribute(gift.attributes, TL_stars.starGiftAttributeBackdrop.class));
-                        cardBackground.setPattern(findAttribute(gift.attributes, TL_stars.starGiftAttributePattern.class));
+                        cardBackground.setBackdrop(findAttribute(gift.attributes, TLGen_StarGiftAttribute_starGiftAttributeBackdrop.class));
+                        cardBackground.setPattern(findAttribute(gift.attributes, TLGen_StarGiftAttribute_starGiftAttributePattern.class));
                     }
                 } else if (messageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionStarGift) {
                     parentObject = messageObject;

@@ -43,6 +43,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.LaunchActivity;
@@ -689,7 +690,7 @@ public class TranscribeButton {
         }
         int account = messageObject.currentAccount;
         final long start = SystemClock.elapsedRealtime(), minDuration = 350;
-        TLRPC.InputPeer peer = MessagesController.getInstance(account).getInputPeer(messageObject.messageOwner.peer_id);
+        TLGen_InputPeer peer = MessagesController.getInstance(account).getInputPeer(messageObject.messageOwner.peer_id);
         long dialogId = DialogObject.getPeerDialogId(peer);
         int messageId = messageObject.messageOwner.id;
         if (open) {
@@ -757,7 +758,7 @@ public class TranscribeButton {
                     });
                     return;
                 }
-                TLRPC.TL_messages_transcribeAudio req = new TLRPC.TL_messages_transcribeAudio();
+                TLMethod_messages_transcribeAudio req = new TLMethod_messages_transcribeAudio();
                 req.peer = peer;
                 req.msg_id = messageId;
                 if (transcribeOperationsByDialogPosition == null) {
@@ -780,8 +781,8 @@ public class TranscribeButton {
                     String text;
                     long id = 0;
                     boolean isFinal = false;
-                    if (res instanceof TLRPC.TL_messages_transcribedAudio) {
-                        TLRPC.TL_messages_transcribedAudio r = (TLRPC.TL_messages_transcribedAudio) res;
+                    if (res instanceof TLGen_messages_TranscribedAudio) {
+                        TLGen_messages_TranscribedAudio r = (TLGen_messages_TranscribedAudio) res;
                         text = r.text;
                         id = r.transcription_id;
                         isFinal = !r.pending;
@@ -861,7 +862,7 @@ public class TranscribeButton {
         }
         int account = messageObject.currentAccount;
         final long start = SystemClock.elapsedRealtime(), minDuration = 350;
-        TLRPC.InputPeer peer = MessagesController.getInstance(account).getInputPeer(messageObject.messageOwner.peer_id);
+        TLGen_InputPeer peer = MessagesController.getInstance(account).getInputPeer(messageObject.messageOwner.peer_id);
         long dialogId = DialogObject.getPeerDialogId(peer);
         int messageId = messageObject.messageOwner.id;
 
@@ -1369,7 +1370,7 @@ public class TranscribeButton {
             return false;
         }
         MessagesController mc = MessagesController.getInstance(messageObject.currentAccount);
-        TLRPC.Chat chat = mc.getChat(messageObject.getChatId());
+        TLGen_Chat chat = mc.getChat(messageObject.getChatId());
         return ChatObject.isMegagroup(chat) && chat.level >= mc.config.groupTranscribeLevelMin.get();
     }
 

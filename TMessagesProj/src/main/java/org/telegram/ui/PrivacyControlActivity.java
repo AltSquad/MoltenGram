@@ -247,20 +247,15 @@ public class PrivacyControlActivity extends BaseFragment implements Notification
                 TLMethod_photos_uploadProfilePhoto req = new TLMethod_photos_uploadProfilePhoto();
                 if (photo != null) {
                     req.file = photo;
-                    req.flags |= 1;
                 }
                 if (video != null) {
                     req.video = video;
-                    req.flags |= 2;
                     req.video_start_ts = videoStartTimestamp;
-                    req.flags |= 4;
                 }
                 if (emojiMarkup != null) {
                     req.video_emoji_markup = emojiMarkup;
-                    req.flags |= 16;
                 }
                 req.fallback = true;
-                req.flags |= 8;
 
 
                 getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {

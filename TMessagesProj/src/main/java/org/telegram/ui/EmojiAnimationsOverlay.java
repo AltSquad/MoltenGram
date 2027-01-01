@@ -918,7 +918,6 @@ public class EmojiAnimationsOverlay implements NotificationCenter.NotificationCe
         TLMethod_messages_setTyping req = new TLMethod_messages_setTyping();
         if (threadMsgId != 0) {
             req.top_msg_id = (int) threadMsgId;
-            req.flags |= 1;
         }
         req.action = interaction;
         req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);

@@ -355,7 +355,7 @@ public class EmojiThemes {
             final ITheme iTheme = getITheme(index);
             final TLRPC.TL_theme tlTheme = getTlTheme(index);
             Theme.ThemeInfo baseTheme;
-            final TLRPC.ThemeSettings settings = iTheme != null ? iTheme.getThemeSettings(settingsIndex) : null;
+            final TLGen_ThemeSettings settings = iTheme != null ? iTheme.getThemeSettings(settingsIndex) : null;
             final String baseThemeKey = Theme.getBaseThemeKey(settings);
             if (iTheme != null) {
                 baseTheme = Theme.getTheme(baseThemeKey);

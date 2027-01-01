@@ -335,7 +335,7 @@ public class ChatObject {
             }
         }
 
-        public void setCall(AccountInstance account, long chatId, TL_phone.groupCall groupCall) {
+        public void setCall(AccountInstance account, long chatId, TLGen_phone_GroupCall groupCall) {
             this.chatId = chatId;
             currentAccount = account;
             call = TlUtils.applyGroupCallUpdate(call, groupCall.call);
@@ -373,7 +373,7 @@ public class ChatObject {
 //            }, ConnectionsManager.RequestFlagFailOnServerErrors, ConnectionsManager.ConnectionTypeDownload, call.stream_dc_id);
 //        }
 
-        public void createRtmpStreamParticipant(List<TL_phone.TL_groupCallStreamChannel> channels) {
+        public void createRtmpStreamParticipant(List<TLGen_GroupCallStreamChannel> channels) {
             if (loadedRtmpStreamParticipant && rtmpStreamParticipant != null) {
                 return;
             }
@@ -383,7 +383,7 @@ public class ChatObject {
             participant.video = new TLGen_GroupCallParticipantVideo();
             TLGen_GroupCallParticipantVideoSourceGroup sourceGroup = new TLGen_GroupCallParticipantVideoSourceGroup();
             sourceGroup.semantics = "SIM";
-            for (TL_phone.TL_groupCallStreamChannel channel : channels) {
+            for (TLGen_GroupCallStreamChannel channel : channels) {
                 sourceGroup.sources.add(channel.channel);
             }
             participant.video.source_groups.add(sourceGroup);
@@ -570,7 +570,7 @@ public class ChatObject {
                 reloadingMembers = true;
             }
             loadingMembers = true;
-            final TL_phone.getGroupParticipants req = new TL_phone.getGroupParticipants();
+            final TLMethod_phone_getGroupParticipants req = new TLMethod_phone_getGroupParticipants();
             req.call = getInputGroupCall();
             req.offset = nextLoadOffset != null ? nextLoadOffset : "";
             req.limit = isConference ? currentAccount.getMessagesController().config.conferenceCallSizeLimit.get() : 20;
@@ -580,7 +580,7 @@ public class ChatObject {
                     reloadingMembers = false;
                 }
                 if (response != null) {
-                    TL_phone.groupParticipants groupParticipants = (TL_phone.groupParticipants) response;
+                    TLGen_phone_GroupParticipants groupParticipants = (TLGen_phone_GroupParticipants) response;
                     currentAccount.getMessagesController().putUsers(groupParticipants.users, false);
                     currentAccount.getMessagesController().putChats(groupParticipants.chats, false);
                     onParticipantsLoad(groupParticipants.participants, fromBegin, req.offset, groupParticipants.next_offset, groupParticipants.version, groupParticipants.count);
@@ -596,7 +596,7 @@ public class ChatObject {
         }
 
         public void setTitle(String title) {
-            TL_phone.editGroupCallTitle req = new TL_phone.editGroupCallTitle();
+            TLMethod_phone_editGroupCallTitle req = new TLMethod_phone_editGroupCallTitle();
             req.call = getInputGroupCall();
             req.title = title;
             currentAccount.getConnectionsManager().sendRequest(req, (response, error) -> {
@@ -681,7 +681,7 @@ public class ChatObject {
             int guid = ++lastLoadGuid;
             loadingGuids.add(guid);
             set.addAll(participantsToLoad);
-            TL_phone.getGroupParticipants req = new TL_phone.getGroupParticipants();
+            TLMethod_phone_getGroupParticipants req = new TLMethod_phone_getGroupParticipants();
             req.call = getInputGroupCall();
             for (int a = 0, N = participantsToLoad.size(); a < N; a++) {
                 long uid = participantsToLoad.get(a);
@@ -698,7 +698,7 @@ public class ChatObject {
                     return;
                 }
                 if (response != null) {
-                    TL_phone.groupParticipants groupParticipants = (TL_phone.groupParticipants) response;
+                    TLGen_phone_GroupParticipants groupParticipants = (TLGen_phone_GroupParticipants) response;
                     currentAccount.getMessagesController().putUsers(groupParticipants.users, false);
                     currentAccount.getMessagesController().putChats(groupParticipants.chats, false);
                     for (int a = 0, N = groupParticipants.participants.size(); a < N; a++) {
@@ -988,12 +988,12 @@ public class ChatObject {
         }
 
         public void reloadGroupCall() {
-            final TL_phone.getGroupCall req = new TL_phone.getGroupCall();
+            final TLMethod_phone_getGroupCall req = new TLMethod_phone_getGroupCall();
             req.call = getInputGroupCall();
             req.limit = 100;
             currentAccount.getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                if (response instanceof TL_phone.groupCall) {
-                    TL_phone.groupCall phoneGroupCall = (TL_phone.groupCall) response;
+                if (response instanceof TLGen_phone_GroupCall) {
+                    TLGen_phone_GroupCall phoneGroupCall = (TLGen_phone_GroupCall) response;
                     call = phoneGroupCall.call;
                     currentAccount.getMessagesController().putUsers(phoneGroupCall.users, false);
                     currentAccount.getMessagesController().putChats(phoneGroupCall.chats, false);
@@ -1007,7 +1007,7 @@ public class ChatObject {
                 return;
             }
             loadingGroupCall = true;
-            final TL_phone.getGroupParticipants req = new TL_phone.getGroupParticipants();
+            final TLMethod_phone_getGroupParticipants req = new TLMethod_phone_getGroupParticipants();
             req.call = getInputGroupCall();
             req.offset = "";
             req.limit = 1;
@@ -1015,7 +1015,7 @@ public class ChatObject {
                 lastGroupCallReloadTime = SystemClock.elapsedRealtime();
                 loadingGroupCall = false;
                 if (response != null) {
-                    TL_phone.groupParticipants res = (TL_phone.groupParticipants) response;
+                    TLGen_phone_GroupParticipants res = (TLGen_phone_GroupParticipants) response;
                     currentAccount.getMessagesController().putUsers(res.users, false);
                     currentAccount.getMessagesController().putChats(res.chats, false);
                     if (call.participants_count != res.count) {
@@ -1588,15 +1588,13 @@ public class ChatObject {
 
         public void toggleRecord(String title, @RecordType int type) {
             recording = !recording;
-            TL_phone.toggleGroupCallRecord req = new TL_phone.toggleGroupCallRecord();
+            TLMethod_phone_toggleGroupCallRecord req = new TLMethod_phone_toggleGroupCallRecord();
             req.call = getInputGroupCall();
             req.start = recording;
             if (title != null) {
                 req.title = title;
-                req.flags |= 2;
             }
             if (type == RECORD_TYPE_VIDEO_PORTAIT || type == RECORD_TYPE_VIDEO_LANDSCAPE) {
-                req.flags |= 4;
                 req.video = true;
                 req.video_portrait = type == RECORD_TYPE_VIDEO_PORTAIT;
             }

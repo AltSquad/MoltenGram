@@ -1013,7 +1013,7 @@ public class MediaDataController extends BaseController {
         return false;
     }
 
-    public TLRPC.InputStickerSet getFaveStickerSet(long documentId) {
+    public TLGen_InputStickerSet getFaveStickerSet(long documentId) {
         if (!NekoConfig.unlimitedFavedStickers.Bool()) {
             return null;
         }
@@ -1365,7 +1365,7 @@ public class MediaDataController extends BaseController {
     }
 
     public void setPlaceholderImageByIndex(BackupImageView imageView, String setName, int index, String filter) {
-        final TLRPC.InputStickerSet inputStickerSet = new TLRPC.TL_inputStickerSetShortName();
+        final TLGen_InputStickerSet inputStickerSet = new TLGen_InputStickerSet_inputStickerSetShortName();
         inputStickerSet.short_name = setName;
         final String tag = "sticker_" + setName + "_" + index;
         imageView.setTag(tag);
@@ -3859,7 +3859,7 @@ public class MediaDataController extends BaseController {
     private SparseArray<MessageObject>[] searchServerResultMessagesMap = new SparseArray[]{new SparseArray<>(), new SparseArray<>()};
     private ArrayList<MessageObject> deletedFromResultMessages = new ArrayList<>();
     private String lastSearchQuery;
-    private TLRPC.MessagesFilter lastSearchFilter;
+    private TLGen_MessagesFilter lastSearchFilter;
     private int lastReturnedNum;
     private boolean loadingMoreSearchMessages;
     private boolean loadingSearchLocal;
@@ -4159,23 +4159,18 @@ public class MediaDataController extends BaseController {
                 req.q = query;
                 if (user != null) {
                     req.from_id = MessagesController.getInputPeer(user);
-                    req.flags |= 1;
                 } else if (chat != null) {
                     req.from_id = MessagesController.getInputPeer(chat);
-                    req.flags |= 1;
                 }
                 if (replyMessageId != 0) {
                     if (dialogId == getUserConfig().getClientUserId() || getMessagesController().isMonoForum(queryWithDialog)) {
                         req.saved_peer_id = getMessagesController().getInputPeer(replyMessageId);
-                        req.flags |= 4;
                     } else {
                         req.top_msg_id = (int) replyMessageId;
-                        req.flags |= 2;
                     }
                 }
                 if (reaction != null) {
                     req.saved_reaction.add(reaction.toTLReaction());
-                    req.flags |= 8;
                 }
                 req.filter = Objects.requireNonNullElseGet(filter, TLGen_MessagesFilter_inputMessagesFilterEmpty::new);
                 mergeReqId = getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
@@ -4218,10 +4213,8 @@ public class MediaDataController extends BaseController {
         req.offset_id = max_id != 0 ? max_id : nextOffsetId;
         if (user != null) {
             req.from_id = MessagesController.getInputPeer(user);
-            req.flags |= 1;
         } else if (chat != null) {
             req.from_id = MessagesController.getInputPeer(chat);
-            req.flags |= 1;
         }
         loadingSearchLocal = false;
         loadedPredirectedSearchLocal = false;
@@ -4253,15 +4246,12 @@ public class MediaDataController extends BaseController {
         if (lastReplyMessageId != 0) {
             if (queryWithDialog == getUserConfig().getClientUserId() || getMessagesController().isMonoForum(queryWithDialog)) {
                 req.saved_peer_id = getMessagesController().getInputPeer(lastReplyMessageId);
-                req.flags |= 4;
             } else {
                 req.top_msg_id = (int) lastReplyMessageId;
-                req.flags |= 2;
             }
         }
         if (reaction != null) {
             req.saved_reaction.add(reaction.toTLReaction());
-            req.flags |= 8;
         }
         req.filter = Objects.requireNonNullElseGet(filter, TLGen_MessagesFilter_inputMessagesFilterEmpty::new);
         lastSearchQuery = query;
@@ -4424,7 +4414,6 @@ public class MediaDataController extends BaseController {
                 req.offset_id = max_id;
             }
             if (tag != null) {
-                req.flags |= 8;
                 req.saved_reaction.add(tag.toTLReaction());
             }
 
@@ -4456,10 +4445,8 @@ public class MediaDataController extends BaseController {
             if (topicId != 0) {
                 if (dialogId == getUserConfig().getClientUserId()) {
                     req.saved_peer_id = getMessagesController().getInputPeer(topicId);
-                    req.flags |= 4;
                 } else {
                     req.top_msg_id = (int) topicId;
-                    req.flags |= 2;
                 }
             }
             if (req.peer == null) {
@@ -4524,10 +4511,8 @@ public class MediaDataController extends BaseController {
                     if (topicId != 0) {
                         if (dialogId == getUserConfig().getClientUserId()) {
                             req.saved_peer_id = getMessagesController().getInputPeer(topicId);
-                            req.flags |= 4;
                         } else {
                             req.top_msg_id = (int) topicId;
-                            req.flags |= 1;
                         }
                     }
                     for (int a = 0; a < counts.length; a++) {
@@ -4636,10 +4621,8 @@ public class MediaDataController extends BaseController {
             if (topicId != 0) {
                 if (dialogId == getUserConfig().getClientUserId()) {
                     req.saved_peer_id = getMessagesController().getInputPeer(topicId);
-                    req.flags |= 4;
                 } else {
                     req.top_msg_id = (int) topicId;
-                    req.flags |= 1;
                 }
             }
             req.peer = getMessagesController().getInputPeer(dialogId);
@@ -8474,7 +8457,6 @@ public class MediaDataController extends BaseController {
 
                 if ((draftMessage.flags & 128) != 0) {
                     req.effect = draftMessage.effect;
-                    req.flags |= 128;
                 }
                 getConnectionsManager().sendRequest(req, (response, error) -> {
 

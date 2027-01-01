@@ -8772,10 +8772,8 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             req.peer = profileActivity.getMessagesController().getInputPeer(did);
             if (topicId != 0) {
                 if (did == profileActivity.getUserConfig().getClientUserId()) {
-                    req.flags |= 4;
                     req.saved_peer_id = profileActivity.getMessagesController().getInputPeer(topicId);
                 } else {
-                    req.flags |= 2;
                     req.top_msg_id = (int) topicId;
                 }
             }
@@ -9464,7 +9462,6 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
             req.filter = new TLGen_MessagesFilter_inputMessagesFilterEmpty();
             req.q = lastQuery;
             if (lastReaction != null) {
-                req.flags |= 8;
                 req.saved_reaction.add(lastReaction.toTLReaction());
             }
             if (loadedMessages.size() > 0) {

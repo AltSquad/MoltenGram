@@ -44,6 +44,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.tgnet.tl.TL_account;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
@@ -196,9 +197,9 @@ public class SessionCell extends FrameLayout {
 
         imageView.setRoundRadius(dp(10));
 
-        if (object instanceof TL_account.TL_connectedBot) {
-            final TL_account.TL_connectedBot bot = (TL_account.TL_connectedBot) object;
-            final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(bot.bot_id);
+        if (object instanceof TLGen_ConnectedBot) {
+            final TLGen_ConnectedBot bot = (TLGen_ConnectedBot) object;
+            final TLGen_User user = MessagesController.getInstance(currentAccount).getUser(bot.bot_id);
 
             avatarDrawable.setInfo(user);
             imageView.setRoundRadius(dp(21));
@@ -209,8 +210,8 @@ public class SessionCell extends FrameLayout {
             if (TLObject.hasFlag(bot.flags, TLObject.FLAG_1)) {
                 detailExTextView.setText(formatString(R.string.SessionBotConnectedOn, LocaleController.formatDateTime(bot.date, false)));
             }
-        } else if (object instanceof TLRPC.TL_authorization) {
-            final TLRPC.TL_authorization session = (TLRPC.TL_authorization) object;
+        } else if (object instanceof TLGen_Authorization) {
+            final TLGen_Authorization session = (TLGen_Authorization) object;
             imageView.setImageDrawable(createDrawable(42, session));
 
             StringBuilder stringBuilder = new StringBuilder();
@@ -258,9 +259,9 @@ public class SessionCell extends FrameLayout {
             stringBuilder.append(" ").append(session.app_version);
 
             detailTextView.setText(stringBuilder);
-        } else if (object instanceof TLRPC.TL_webAuthorization) {
-            TLRPC.TL_webAuthorization session = (TLRPC.TL_webAuthorization) object;
-            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(session.bot_id);
+        } else if (object instanceof TLGen_WebAuthorization) {
+            TLGen_WebAuthorization session = (TLGen_WebAuthorization) object;
+            TLGen_User user = MessagesController.getInstance(currentAccount).getUser(session.bot_id);
             nameTextView.setText(session.domain);
             String name;
             if (user != null) {
@@ -315,14 +316,14 @@ public class SessionCell extends FrameLayout {
     }
 
     public static CombinedDrawable createDrawable(int sz, String platform) {
-        TLRPC.TL_authorization auth = new TLRPC.TL_authorization();
+        TLGen_Authorization auth = new TLGen_Authorization();
         auth.device_model = platform;
         auth.platform = platform;
         auth.app_name = platform;
         return createDrawable(sz, auth);
     }
 
-    public static CombinedDrawable createDrawable(int sz, TLRPC.TL_authorization session) {
+    public static CombinedDrawable createDrawable(int sz, TLGen_Authorization session) {
         String platform = session.platform.toLowerCase();
         if (platform.isEmpty()) {
             platform = session.system_version.toLowerCase();

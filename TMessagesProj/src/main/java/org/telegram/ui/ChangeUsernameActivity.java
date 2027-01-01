@@ -589,8 +589,8 @@ public class ChangeUsernameActivity extends BaseFragment {
             }
         }
 
-        private void swapListElements(List<TLRPC.TL_username> list, int index1, int index2) {
-            TLRPC.TL_username username1 = list.get(index1);
+        private void swapListElements(List<TLGen_Username> list, int index1, int index2) {
+            TLGen_Username username1 = list.get(index1);
             list.set(index1, list.get(index2));
             list.set(index2, username1);
         }

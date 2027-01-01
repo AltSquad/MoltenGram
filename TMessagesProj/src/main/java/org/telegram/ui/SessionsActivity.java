@@ -780,10 +780,10 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
     private static final int ID_TTL_DIVIDE = 17;
 
     private static long getSessionHash(TLObject session) {
-        if (session instanceof TLRPC.TL_authorization) {
-            return ((TLRPC.TL_authorization) session).hash;
-        } else if (session instanceof TLRPC.TL_webAuthorization) {
-            return ((TLRPC.TL_webAuthorization) session).hash;
+        if (session instanceof TLGen_Authorization) {
+            return ((TLGen_Authorization) session).hash;
+        } else if (session instanceof TLGen_WebAuthorization) {
+            return ((TLGen_WebAuthorization) session).hash;
         }
         return 0;
     }
@@ -878,7 +878,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
             if (bots != null && !bots.isEmpty()) {
                 botSessionsStartRow = rowCount;
                 for (int i = 0, N = bots.size(); i < N; i++) {
-                    TL_account.TL_connectedBot bot = bots.get(i);
+                    TLGen_ConnectedBot bot = bots.get(i);
                     items.add(new ItemInner(VIEW_TYPE_SESSION, ID_BOT_SESSION, bot.bot_id, bot, i != N - 1, 0));
                 }
                 rowCount += bots.size();
@@ -898,7 +898,7 @@ public class SessionsActivity extends BaseFragment implements NotificationCenter
             items.add(new ItemInner(VIEW_TYPE_HEADER, ID_OTHER_SESSIONS_SECTION));
             botSessionsStartRow = rowCount;
             for (int i = 0, N = bots.size(); i < N; i++) {
-                TL_account.TL_connectedBot bot = bots.get(i);
+                TLGen_ConnectedBot bot = bots.get(i);
                 items.add(new ItemInner(VIEW_TYPE_SESSION, ID_BOT_SESSION, bot.bot_id, bot, i != N - 1, 0));
             }
             rowCount += bots.size();

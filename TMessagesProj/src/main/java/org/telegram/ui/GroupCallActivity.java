@@ -5695,7 +5695,6 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                 req.peer = MessagesController.getInputPeer(chat);
                 req.random_id = Utilities.random.nextInt();
                 req.schedule_date = scheduleStartAt;
-                req.flags |= 2;
                 account.getConnectionsManager().sendRequest(req, (response, error) -> {
                     if (response != null) {
                         TLGen_Updates updates = (TLGen_Updates) response;
@@ -9202,17 +9201,13 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
                         TLMethod_photos_uploadProfilePhoto req = new TLMethod_photos_uploadProfilePhoto();
                         if (photo != null) {
                             req.file = photo;
-                            req.flags |= 1;
                         }
                         if (video != null) {
                             req.video = video;
-                            req.flags |= 2;
                             req.video_start_ts = videoStartTimestamp;
-                            req.flags |= 4;
                         }
                         if (emojiMarkup != null) {
                             req.video_emoji_markup = emojiMarkup;
-                            req.flags |= 16;
                         }
 
                         accountInstance.getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {

@@ -8,6 +8,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.BulletinFactory;
 
@@ -49,11 +50,11 @@ public abstract class FeedMessageUtils {
         if (chatActivity == null || message == null) {
             return;
         }
-        TLRPC.Chat chat = chatActivity.getMessagesController().getChat(-message.getDialogId());
+        TLGen_Chat chat = chatActivity.getMessagesController().getChat(-message.getDialogId());
         if (!ChatObject.isChannel(chat)) {
             return;
         }
-        TLRPC.TL_channels_exportMessageLink request = new TLRPC.TL_channels_exportMessageLink();
+        TLMethod_channels_exportMessageLink request = new TLMethod_channels_exportMessageLink();
         request.id = message.getRealId();
         request.channel = MessagesController.getInputChannel(chat);
         chatActivity.getConnectionsManager().sendRequest(request, (response, error) ->
@@ -192,7 +193,7 @@ public abstract class FeedMessageUtils {
     /**
      * В ленте запрос по сообщению адресуется каналу поста, а не синтетическому диалогу.
      */
-    public static TLRPC.InputPeer getInputPeerForMessageRequest(MessagesController messagesController, long dialogId, boolean isFeedSearch, MessageObject message) {
+    public static TLGen_InputPeer getInputPeerForMessageRequest(MessagesController messagesController, long dialogId, boolean isFeedSearch, MessageObject message) {
         if (isFeedSearch && message != null) {
             dialogId = message.getDialogId();
         }
@@ -260,7 +261,7 @@ public abstract class FeedMessageUtils {
                 && !message.isSponsored();
     }
 
-    public static TLRPC.Chat resolveDisplayChannel(MessageObject messageObject) {
+    public static TLGen_Chat resolveDisplayChannel(MessageObject messageObject) {
         if (messageObject == null
                 || messageObject.messageOwner == null
                 || messageObject.searchType != SEARCH_TYPE_FEED
@@ -273,21 +274,21 @@ public abstract class FeedMessageUtils {
                 || messageObject.messageOwner.peer_id.channel_id == 0) {
             return null;
         }
-        TLRPC.Chat channel = MessagesController.getInstance(messageObject.currentAccount)
+        TLGen_Chat channel = MessagesController.getInstance(messageObject.currentAccount)
                 .getChat(messageObject.messageOwner.peer_id.channel_id);
         return ChatObject.isChannelAndNotMegaGroup(channel) ? channel : null;
     }
 
     public static boolean hasProfileSignature(MessageObject messageObject) {
-        TLRPC.Chat channel = resolveDisplayChannel(messageObject);
+        TLGen_Chat channel = resolveDisplayChannel(messageObject);
         return channel != null && channel.signature_profiles;
     }
 
     public static boolean shouldMergePosts(
             MessageObject upper,
-            TLRPC.Chat upperChannel,
+            TLGen_Chat upperChannel,
             MessageObject lower,
-            TLRPC.Chat lowerChannel
+            TLGen_Chat lowerChannel
     ) {
         return upperChannel != null
                 && lowerChannel != null
@@ -326,10 +327,10 @@ public abstract class FeedMessageUtils {
     }
 
     private static void onPostLinkExported(TLObject response, ChatActivity chatActivity) {
-        if (!(response instanceof TLRPC.TL_exportedMessageLink)) {
+        if (!(response instanceof TLGen_ExportedMessageLink)) {
             return;
         }
-        String link = ((TLRPC.TL_exportedMessageLink) response).link;
+        String link = ((TLGen_ExportedMessageLink) response).link;
         if (AndroidUtilities.addToClipboard(link) && BulletinFactory.canShowBulletin(chatActivity)) {
             BulletinFactory.of(chatActivity).createCopyLinkBulletin(link.contains(PRIVATE_CHANNEL_LINK_MARKER)).show();
         }

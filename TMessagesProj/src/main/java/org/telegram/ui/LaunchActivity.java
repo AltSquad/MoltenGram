@@ -1957,19 +1957,19 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             if (cleanChannel.matches("\\d+")) {
                 long numId = 0L;
                 try { numId = Long.parseLong(cleanChannel); } catch (Exception ignored) {}
-                TLRPC.Chat existing = numId != 0 ? MessagesController.getInstance(targetAccount).getChat(numId) : null;
+                TLGen_Chat existing = numId != 0 ? MessagesController.getInstance(targetAccount).getChat(numId) : null;
                 String display = existing != null && !TextUtils.isEmpty(existing.title)
                         ? existing.title : ("ID: " + cleanChannel);
                 showPluginRepoAddConfirm(targetAccount, cleanChannel, display, existing);
                 return;
             }
-            TLRPC.TL_contacts_resolveUsername req = new TLRPC.TL_contacts_resolveUsername();
+            TLMethod_contacts_resolveUsername req = new TLMethod_contacts_resolveUsername();
             req.username = cleanChannel;
             ConnectionsManager.getInstance(targetAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                 if (isFinishing()) return;
-                TLRPC.Chat resolved = null;
-                if (res instanceof TLRPC.TL_contacts_resolvedPeer) {
-                    TLRPC.TL_contacts_resolvedPeer peer = (TLRPC.TL_contacts_resolvedPeer) res;
+                TLGen_Chat resolved = null;
+                if (res instanceof TLGen_contacts_ResolvedPeer) {
+                    TLGen_contacts_ResolvedPeer peer = (TLGen_contacts_ResolvedPeer) res;
                     MessagesController.getInstance(targetAccount).putUsers(peer.users, false);
                     MessagesController.getInstance(targetAccount).putChats(peer.chats, false);
                     MessagesStorage.getInstance(targetAccount).putUsersAndChats(peer.users, peer.chats, true, true);
@@ -1987,7 +1987,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         return true;
     }
 
-    private void showPluginRepoAddConfirm(int account, String channelKey, String displayName, TLRPC.Chat resolvedChat) {
+    private void showPluginRepoAddConfirm(int account, String channelKey, String displayName, TLGen_Chat resolvedChat) {
         if (isFinishing()) return;
         final app.exteraless.plugins.ui.PluginStoreConfig storeCfg =
                 app.exteraless.plugins.ui.PluginStoreConfig.getInstance();
@@ -3606,7 +3606,6 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     if (oauth_url != null) {
                         final TLMethod_messages_requestUrlAuth req = new TLMethod_messages_requestUrlAuth();
                         req.url = oauth_url;
-                        req.flags |= 4;
                         ConnectionsManager.getInstance(intentAccount[0]).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                             final BaseFragment fragment = getSafeLastFragment();
                             if (response != null) {
@@ -5083,7 +5082,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                         botChat == null && botChannel == null && setAsAttachBot == null && attachMenuBotToOpen == null &&
                         storyId == 0 && !liveStory && storyAlbumId == 0 && messageId == null &&
                         app.exteraless.privacy.BotAccountRouter.enabled()) {
-                    TLRPC.User bot = MessagesController.getInstance(intentAccount).getUser(peerId);
+                    TLGen_User bot = MessagesController.getInstance(intentAccount).getUser(peerId);
                     if (bot != null && bot.bot) {
                         dismissLoading.run();
                         app.exteraless.privacy.BotAccountRouter.resolve(this, bot, intentAccount, false, account -> {

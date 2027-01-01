@@ -891,7 +891,6 @@ public class BoostRepository {
         MessagesController controller = MessagesController.getInstance(UserConfig.selectedAccount);
         TLMethod_premium_applyBoost req = new TLMethod_premium_applyBoost();
         req.peer = controller.getInputPeer(-dialogId);
-        req.flags |= 1;
         req.slots.addAll(slots);
         connection.sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (error != null) {

@@ -1804,7 +1804,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
         if (currentChat == null || !ChatObject.canBlockUsers(currentChat)) {
             return;
         }
-        ArrayList<TLRPC.User> deletedUsers = new ArrayList<>();
+        ArrayList<TLGen_User> deletedUsers = new ArrayList<>();
         LongSparseArray<Boolean> seen = new LongSparseArray<>();
         ArrayList<ArrayList<TLObject>> lists = new ArrayList<>();
         lists.add(participants);
@@ -1830,7 +1830,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
                 if (uid <= 0 || seen.get(uid) != null) {
                     continue;
                 }
-                TLRPC.User user = getMessagesController().getUser(uid);
+                TLGen_User user = getMessagesController().getUser(uid);
                 if (user != null && !user.self && UserObject.isDeleted(user)) {
                     seen.put(uid, Boolean.TRUE);
                     deletedUsers.add(user);
@@ -1843,7 +1843,7 @@ public class ChatUsersActivity extends BaseFragment implements NotificationCente
         }
         org.telegram.ui.Components.AlertsCreator.showRemoveDeletedAccountsDialog(this, deletedUsers.size(), () -> {
             for (int i = 0; i < deletedUsers.size(); i++) {
-                TLRPC.User user = deletedUsers.get(i);
+                TLGen_User user = deletedUsers.get(i);
                 getMessagesController().deleteParticipantFromChat(chatId, user);
                 removeParticipants(user.id);
                 if (delegate != null) {

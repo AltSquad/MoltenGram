@@ -1058,7 +1058,6 @@ public class BotStarsActivity extends BaseFragment implements NotificationCenter
             req.ton = false;
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(bot_id);
             req.password = password != null ? password : new TLGen_InputCheckPasswordSRP_inputCheckPasswordEmpty();
-            req.flags |= 2;
             req.amount = stars_amount;
             r = req;
         } else {

@@ -891,7 +891,6 @@ public class TopicsController extends BaseController {
         TLMethod_messages_editForumTopic req = new TLMethod_messages_editForumTopic();
         req.peer = getMessagesController().getInputPeer(-chatId);
         req.topic_id = topicId;
-        req.flags |= 4;
         req.closed = close;
 
         LongSparseArray<TLRPC.TL_forumTopic> topicsMap = topicsMapByChatId.get(chatId);

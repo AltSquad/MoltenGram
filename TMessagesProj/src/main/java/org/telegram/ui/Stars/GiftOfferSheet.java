@@ -645,7 +645,6 @@ public class GiftOfferSheet extends BottomSheet {
                 req.slug = giftUnique.slug;
                 req.random_id = randomId;
                 if (paywall > 0) {
-                    req.flags |= TLObject.FLAG_0;
                     req.allow_paid_stars = paywall;
                 }
 

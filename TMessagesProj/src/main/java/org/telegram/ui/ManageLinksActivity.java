@@ -315,13 +315,11 @@ public class ManageLinksActivity extends BaseFragment implements NotificationCen
             if (loadRevoked) {
                 req.revoked = true;
                 if (!revokedInvites.isEmpty()) {
-                    req.flags |= 4;
                     req.offset_link = revokedInvites.get(revokedInvites.size() - 1).link;
                     req.offset_date = revokedInvites.get(revokedInvites.size() - 1).date;
                 }
             } else {
                 if (!invites.isEmpty()) {
-                    req.flags |= 4;
                     req.offset_link = invites.get(invites.size() - 1).link;
                     req.offset_date = invites.get(invites.size() - 1).date;
                 }

@@ -68,6 +68,7 @@ import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.time.SunDate;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.tgnet.tl.TL_account;
 import org.telegram.ui.Dictation.SpeechSettingsActivity;
 import org.telegram.ui.ActionBar.ActionBar;
@@ -869,7 +870,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
 
             otherHeaderRow = rowCount++;
             directShareRow = rowCount++;
-            TL_account.contentSettings contentSettings = getMessagesController().getContentSettings();
+            TLGen_account_ContentSettings contentSettings = getMessagesController().getContentSettings();
             if (contentSettings != null && contentSettings.sensitive_can_change) {
                 sensitiveContentRow = rowCount++;
             }
@@ -1799,7 +1800,7 @@ public class ThemeActivity extends BaseFragment implements NotificationCenter.No
                             button.setLoading(false);
                             return;
                         }
-                        final TLRPC.User bot = messagesController.getUser(userId);
+                        final TLGen_User bot = messagesController.getUser(userId);
                         if (bot == null) {
                             button.setLoading(false);
                             return;

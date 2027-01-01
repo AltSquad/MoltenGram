@@ -576,7 +576,7 @@ public class ConnectionsManager extends BaseController {
                                     .executePostRequestHook(currentAccount, app.exteraless.plugins.PluginsController.hookName(normalizedObject), finalResponse, finalError);
                             if (postHook.isCancel()) {
                                 if (onComplete == null && onCompleteTimestamp == null
-                                        && finalResponse instanceof TLRPC.Updates) {
+                                        && finalResponse instanceof TLGen_Updates) {
                                     KeepAliveJob.finishJob();
                                 }
                                 if (finalResponse != null) {

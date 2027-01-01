@@ -570,7 +570,6 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
         req.limit = 20;
         req.q = query;
         req.filter = new TLGen_MessagesFilter_inputMessagesFilterEmpty();
-        req.flags |= 1;
         req.folder_id = folderId;
         if (!query.equals(lastMessagesSearchString)) {
             forceLoadingMessages = false;
@@ -1330,7 +1329,6 @@ public class DialogsSearchAdapter extends RecyclerListView.SelectionAdapter {
                         ConnectionsManager.getInstance(currentAccount).cancelRequest(searchHashtagRequest, true);
                     }
                     TLMethod_channels_searchPosts req = new TLMethod_channels_searchPosts();
-                    req.flags |= 1;
                     req.hashtag = finalHashtag;
                     req.limit = 3;
                     req.offset_peer = new TLGen_InputPeer_inputPeerEmpty();

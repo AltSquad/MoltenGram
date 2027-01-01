@@ -15,7 +15,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_feed;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -59,7 +59,7 @@ public final class ClientNewsFeedLoader {
     private static final UserFeedPrefs[] userPrefs = new UserFeedPrefs[UserConfig.MAX_ACCOUNT_COUNT];
 
     private static final class ForYouCache {
-        final ArrayList<TLRPC.Chat> channels = new ArrayList<>();
+        final ArrayList<TLGen_Chat> channels = new ArrayList<>();
         final HashSet<Long> channelIdSet = new HashSet<>();
         final HashSet<Long> expandedSeedIds = new HashSet<>();
         final HashMap<Long, Integer> channelMinMsgId = new HashMap<>();
@@ -375,12 +375,12 @@ public final class ClientNewsFeedLoader {
      */
     private static void boostSimilarChannels(int account, long likedChannelId) {
         MessagesController mc = MessagesController.getInstance(account);
-        TLRPC.Chat chat = mc.getChat(likedChannelId);
+        TLGen_Chat chat = mc.getChat(likedChannelId);
         if (chat == null || chat.access_hash == 0) return;
 
-        TLRPC.TL_channels_getChannelRecommendations req = new TLRPC.TL_channels_getChannelRecommendations();
+        TLMethod_channels_getChannelRecommendations req = new TLMethod_channels_getChannelRecommendations();
         req.flags = 1;
-        TLRPC.TL_inputChannel inputChannel = new TLRPC.TL_inputChannel();
+        TLGen_InputChannel_inputChannel inputChannel = new TLGen_InputChannel_inputChannel();
         inputChannel.channel_id = chat.id;
         inputChannel.access_hash = chat.access_hash;
         req.channel = inputChannel;
@@ -389,12 +389,12 @@ public final class ClientNewsFeedLoader {
         ForYouCache cache = getForYouCache(account);
 
         ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> {
-            if (!(response instanceof TLRPC.messages_Chats)) return;
-            TLRPC.messages_Chats res = (TLRPC.messages_Chats) response;
+            if (!(response instanceof TLGen_messages_Chats)) return;
+            TLGen_messages_Chats res = (TLGen_messages_Chats) response;
             if (res.chats == null || res.chats.isEmpty()) return;
 
-            ArrayList<TLRPC.Chat> fresh = new ArrayList<>();
-            for (TLRPC.Chat c : res.chats) {
+            ArrayList<TLGen_Chat> fresh = new ArrayList<>();
+            for (TLGen_Chat c : res.chats) {
                 if (c == null || !ChatObject.isChannelAndNotMegaGroup(c) || c.access_hash == 0) continue;
                 if (isChannelDisliked(account, c.id)) continue;
                 fresh.add(c);
@@ -403,7 +403,7 @@ public final class ClientNewsFeedLoader {
             mc.putChats(fresh, false);
 
             synchronized (prefs) {
-                for (TLRPC.Chat c : fresh) {
+                for (TLGen_Chat c : fresh) {
                     float prev = prefs.channelScores.containsKey(c.id) ? prefs.channelScores.get(c.id) : 0f;
                     if (prev < 2.0f) {
                         prefs.channelScores.put(c.id, Math.max(prev, 1.5f));
@@ -414,7 +414,7 @@ public final class ClientNewsFeedLoader {
             synchronized (cache) {
                 cache.expandedSeedIds.add(likedChannelId);
                 int insertAt = Math.min(cache.cursor, cache.channels.size());
-                for (TLRPC.Chat c : fresh) {
+                for (TLGen_Chat c : fresh) {
                     if (cache.channelIdSet.add(c.id)) {
                         cache.channels.add(insertAt, c);
                         insertAt++;
@@ -448,10 +448,10 @@ public final class ClientNewsFeedLoader {
 
     private static final class SubscribedChannel {
         final long dialogId;
-        final TLRPC.Chat chat;
+        final TLGen_Chat chat;
         final int lastDate;
 
-        SubscribedChannel(long dialogId, TLRPC.Chat chat, int lastDate) {
+        SubscribedChannel(long dialogId, TLGen_Chat chat, int lastDate) {
             this.dialogId = dialogId;
             this.chat = chat;
             this.lastDate = lastDate;
@@ -462,16 +462,16 @@ public final class ClientNewsFeedLoader {
         MessagesController mc = MessagesController.getInstance(account);
         FeedConfig config = FeedConfig.getInstance(account);
         boolean includeArchived = !respectFeedConfig || config.getIncludeArchived();
-        ArrayList<TLRPC.Dialog> dialogs = new ArrayList<>(mc.getAllDialogs());
+        ArrayList<TLGen_Dialog> dialogs = new ArrayList<>(mc.getAllDialogs());
         ArrayList<SubscribedChannel> result = new ArrayList<>();
         HashSet<Long> seen = new HashSet<>();
         for (int i = 0; i < dialogs.size(); i++) {
-            TLRPC.Dialog d = dialogs.get(i);
+            TLGen_Dialog d = dialogs.get(i);
             if (d == null || d.id >= 0) continue;
             if (!includeArchived && d.folder_id == 1) continue;
             if (respectFeedConfig && config.isHiddenFromAll(d.id)) continue;
             if (!seen.add(d.id)) continue;
-            TLRPC.Chat chat = mc.getChat(-d.id);
+            TLGen_Chat chat = mc.getChat(-d.id);
             if (chat == null || !ChatObject.isChannelAndNotMegaGroup(chat) || ChatObject.isNotInChat(chat)) continue;
             result.add(new SubscribedChannel(d.id, chat, d.last_message_date));
         }
@@ -484,13 +484,13 @@ public final class ClientNewsFeedLoader {
      */
     public static void loadSubscriptionsFeed(
             int account,
-            TL_feed.FeedPosition offset,
+            TLGen_FeedPosition offset,
             int limit,
-            Utilities.Callback<TL_feed.TL_feedMessages> callback
+            Utilities.Callback<TLGen_feed_FeedMessages_feedMessages> callback
     ) {
         ArrayList<SubscribedChannel> allChannels = collectSubscribedChannels(account, true);
         if (allChannels.isEmpty()) {
-            TL_feed.TL_feedMessages empty = new TL_feed.TL_feedMessages();
+            TLGen_feed_FeedMessages_feedMessages empty = new TLGen_feed_FeedMessages_feedMessages();
             AndroidUtilities.runOnUIThread(() -> callback.run(empty));
             return;
         }
@@ -505,8 +505,8 @@ public final class ClientNewsFeedLoader {
 
         final Object lock = new Object();
         final ArrayList<TLRPC.Message> collected = new ArrayList<>();
-        final HashMap<Long, TLRPC.Chat> chatsMap = new HashMap<>();
-        final HashMap<Long, TLRPC.User> usersMap = new HashMap<>();
+        final HashMap<Long, TLGen_Chat> chatsMap = new HashMap<>();
+        final HashMap<Long, TLGen_User> usersMap = new HashMap<>();
         for (SubscribedChannel sc : targets) {
             chatsMap.put(sc.chat.id, sc.chat);
         }
@@ -555,7 +555,7 @@ public final class ClientNewsFeedLoader {
                 lastGroupedId = msg.grouped_id;
             }
 
-            TL_feed.TL_feedMessages result = new TL_feed.TL_feedMessages();
+            TLGen_feed_FeedMessages_feedMessages result = new TLGen_feed_FeedMessages_feedMessages();
             result.messages.addAll(pageMessages);
             synchronized (lock) {
                 result.chats.addAll(chatsMap.values());
@@ -563,13 +563,13 @@ public final class ClientNewsFeedLoader {
             }
             if (!pageMessages.isEmpty()) {
                 TLRPC.Message first = pageMessages.get(0);
-                result.max_position = new TL_feed.FeedPosition();
+                result.max_position = new TLGen_FeedPosition();
                 result.max_position.date = first.date;
                 result.max_position.peer = first.peer_id;
                 result.max_position.id = first.id;
 
                 TLRPC.Message last = pageMessages.get(pageMessages.size() - 1);
-                result.min_position = new TL_feed.FeedPosition();
+                result.min_position = new TLGen_FeedPosition();
                 result.min_position.date = last.date;
                 result.min_position.peer = last.peer_id;
                 result.min_position.id = last.id;
@@ -585,8 +585,8 @@ public final class ClientNewsFeedLoader {
                 return;
             }
             SubscribedChannel sc = targets.get(idx);
-            TLRPC.InputPeer inputPeer = mc.getInputPeer(sc.dialogId);
-            if (inputPeer == null || inputPeer instanceof TLRPC.TL_inputPeerEmpty) {
+            TLGen_InputPeer inputPeer = mc.getInputPeer(sc.dialogId);
+            if (inputPeer == null || inputPeer instanceof TLGen_InputPeer_inputPeerEmpty) {
                 if (completed.incrementAndGet() == total) {
                     finish.run();
                 } else {
@@ -595,20 +595,20 @@ public final class ClientNewsFeedLoader {
                 return;
             }
 
-            TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
+            TLMethod_messages_getHistory req = new TLMethod_messages_getHistory();
             req.peer = inputPeer;
             req.offset_date = offsetDate;
             req.limit = perChannelLimit;
             cm.sendRequest(req, (response, error) -> {
-                if (response instanceof TLRPC.messages_Messages) {
-                    TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
+                if (response instanceof TLGen_messages_Messages) {
+                    TLGen_messages_Messages res = (TLGen_messages_Messages) response;
                     synchronized (lock) {
                         if (res.messages != null) collected.addAll(res.messages);
                         if (res.chats != null) {
-                            for (TLRPC.Chat c : res.chats) chatsMap.put(c.id, c);
+                            for (TLGen_Chat c : res.chats) chatsMap.put(c.id, c);
                         }
                         if (res.users != null) {
-                            for (TLRPC.User u : res.users) usersMap.put(u.id, u);
+                            for (TLGen_User u : res.users) usersMap.put(u.id, u);
                         }
                     }
                 }
@@ -633,7 +633,7 @@ public final class ClientNewsFeedLoader {
             int account,
             boolean refresh,
             int limit,
-            Utilities.Callback<TL_feed.ForYouFeed> callback
+            Utilities.Callback<TLGen_feed_ForYouFeed> callback
     ) {
         ForYouCache cache = getForYouCache(account);
         UserFeedPrefs prefs = getUserPrefs(account);
@@ -668,7 +668,7 @@ public final class ClientNewsFeedLoader {
         }
 
         MessagesController mc = MessagesController.getInstance(account);
-        ArrayList<TLRPC.Chat> seeds = new ArrayList<>();
+        ArrayList<TLGen_Chat> seeds = new ArrayList<>();
         HashSet<Long> seedIds = new HashSet<>();
 
         synchronized (prefs) {
@@ -676,22 +676,22 @@ public final class ClientNewsFeedLoader {
             Collections.reverse(likedList); // most recently liked first
             for (Long id : likedList) {
                 if (seeds.size() >= FOR_YOU_SEED_CHANNELS / 2) break;
-                TLRPC.Chat c = mc.getChat(id);
+                TLGen_Chat c = mc.getChat(id);
                 if (c != null && c.access_hash != 0 && ChatObject.isChannelAndNotMegaGroup(c) && seedIds.add(c.id)) {
                     seeds.add(c);
                 }
             }
         }
 
-        ArrayList<TLRPC.Chat> subPool = new ArrayList<>();
+        ArrayList<TLGen_Chat> subPool = new ArrayList<>();
         for (int i = 0; i < Math.min(subscribed.size(), 24); i++) {
-            TLRPC.Chat c = subscribed.get(i).chat;
+            TLGen_Chat c = subscribed.get(i).chat;
             if (c.access_hash != 0 && !isChannelDisliked(account, c.id) && !seedIds.contains(c.id)) {
                 subPool.add(c);
             }
         }
         Collections.shuffle(subPool, Utilities.random);
-        for (TLRPC.Chat c : subPool) {
+        for (TLGen_Chat c : subPool) {
             if (seeds.size() >= FOR_YOU_SEED_CHANNELS) break;
             if (seedIds.add(c.id)) {
                 seeds.add(c);
@@ -702,10 +702,10 @@ public final class ClientNewsFeedLoader {
         int totalReqs = 1 + seeds.size();
         final AtomicInteger done = new AtomicInteger(0);
         final Object lock = new Object();
-        final LinkedHashMap<Long, TLRPC.Chat> recMap = new LinkedHashMap<>();
+        final LinkedHashMap<Long, TLGen_Chat> recMap = new LinkedHashMap<>();
 
         Runnable onAllRecsDone = () -> {
-            ArrayList<TLRPC.Chat> recList = new ArrayList<>(recMap.values());
+            ArrayList<TLGen_Chat> recList = new ArrayList<>(recMap.values());
             if (recList.isEmpty() && !subscribed.isEmpty()) {
                 // Non-Premium fallback: if Telegram returns no unsubscribed recommendations,
                 // populate For You from non-disliked subscribed channels so the feed is never empty.
@@ -725,10 +725,10 @@ public final class ClientNewsFeedLoader {
                 cache.expandedSeedIds.clear();
                 cache.channelMinMsgId.clear();
                 cache.hopWaves = 0;
-                for (TLRPC.Chat s : seeds) {
+                for (TLGen_Chat s : seeds) {
                     cache.expandedSeedIds.add(s.id);
                 }
-                for (TLRPC.Chat c : recList) {
+                for (TLGen_Chat c : recList) {
                     if (cache.channelIdSet.add(c.id)) {
                         cache.channels.add(c);
                     }
@@ -740,7 +740,7 @@ public final class ClientNewsFeedLoader {
         };
 
         // 1. General recommendations for current user
-        TLRPC.TL_channels_getChannelRecommendations generalReq = new TLRPC.TL_channels_getChannelRecommendations();
+        TLMethod_channels_getChannelRecommendations generalReq = new TLMethod_channels_getChannelRecommendations();
         generalReq.flags = 0;
         cm.sendRequest(generalReq, (response, error) -> {
             collectRecs(account, response, subscribedChatIds, lock, recMap);
@@ -751,10 +751,10 @@ public final class ClientNewsFeedLoader {
 
         // 2. Seed recommendations based on liked + active channels
         for (int i = 0; i < seeds.size(); i++) {
-            TLRPC.Chat seed = seeds.get(i);
-            TLRPC.TL_channels_getChannelRecommendations seedReq = new TLRPC.TL_channels_getChannelRecommendations();
+            TLGen_Chat seed = seeds.get(i);
+            TLMethod_channels_getChannelRecommendations seedReq = new TLMethod_channels_getChannelRecommendations();
             seedReq.flags = 1;
-            TLRPC.TL_inputChannel inputChannel = new TLRPC.TL_inputChannel();
+            TLGen_InputChannel_inputChannel inputChannel = new TLGen_InputChannel_inputChannel();
             inputChannel.channel_id = seed.id;
             inputChannel.access_hash = seed.access_hash;
             seedReq.channel = inputChannel;
@@ -772,13 +772,13 @@ public final class ClientNewsFeedLoader {
             org.telegram.tgnet.TLObject response,
             HashSet<Long> subscribedChatIds,
             Object lock,
-            LinkedHashMap<Long, TLRPC.Chat> recMap
+            LinkedHashMap<Long, TLGen_Chat> recMap
     ) {
-        if (!(response instanceof TLRPC.messages_Chats)) return;
-        TLRPC.messages_Chats res = (TLRPC.messages_Chats) response;
+        if (!(response instanceof TLGen_messages_Chats)) return;
+        TLGen_messages_Chats res = (TLGen_messages_Chats) response;
         if (res.chats == null) return;
         synchronized (lock) {
-            for (TLRPC.Chat c : res.chats) {
+            for (TLGen_Chat c : res.chats) {
                 if (c != null && !subscribedChatIds.contains(c.id)
                         && !isChannelDisliked(account, c.id)
                         && ChatObject.isChannelAndNotMegaGroup(c) && c.access_hash != 0) {
@@ -788,10 +788,10 @@ public final class ClientNewsFeedLoader {
         }
     }
 
-    private static void sortChannelsByPreference(ArrayList<TLRPC.Chat> list, UserFeedPrefs prefs, boolean addJitter) {
+    private static void sortChannelsByPreference(ArrayList<TLGen_Chat> list, UserFeedPrefs prefs, boolean addJitter) {
         if (list.size() <= 1) return;
         HashMap<Long, Float> sortKeys = new HashMap<>(list.size());
-        for (TLRPC.Chat c : list) {
+        for (TLGen_Chat c : list) {
             float base = scoreChannel(prefs, c.id);
             float jitter = addJitter ? (Utilities.random.nextFloat() * 2.5f) : 0f;
             sortKeys.put(c.id, base + jitter);
@@ -803,14 +803,14 @@ public final class ClientNewsFeedLoader {
             int account,
             ForYouCache cache,
             UserFeedPrefs prefs,
-            Utilities.Callback<TL_feed.ForYouFeed> callback
+            Utilities.Callback<TLGen_feed_ForYouFeed> callback
     ) {
-        ArrayList<TLRPC.Chat> batch = new ArrayList<>();
+        ArrayList<TLGen_Chat> batch = new ArrayList<>();
         boolean needExpand = false;
         boolean needDeepHistory = false;
         synchronized (cache) {
             while (cache.cursor < cache.channels.size() && batch.size() < FOR_YOU_BATCH_CHANNELS) {
-                TLRPC.Chat c = cache.channels.get(cache.cursor++);
+                TLGen_Chat c = cache.channels.get(cache.cursor++);
                 if (!isChannelDisliked(account, c.id)) {
                     batch.add(c);
                 }
@@ -840,7 +840,7 @@ public final class ClientNewsFeedLoader {
                 cache.cursor = 0;
                 sortChannelsByPreference(cache.channels, prefs, true);
                 while (cache.cursor < cache.channels.size() && batch.size() < FOR_YOU_BATCH_CHANNELS) {
-                    TLRPC.Chat c = cache.channels.get(cache.cursor++);
+                    TLGen_Chat c = cache.channels.get(cache.cursor++);
                     if (!isChannelDisliked(account, c.id)) {
                         batch.add(c);
                     }
@@ -860,13 +860,13 @@ public final class ClientNewsFeedLoader {
             int account,
             ForYouCache cache,
             UserFeedPrefs prefs,
-            Utilities.Callback<TL_feed.ForYouFeed> callback
+            Utilities.Callback<TLGen_feed_ForYouFeed> callback
     ) {
-        ArrayList<TLRPC.Chat> hopSeeds = new ArrayList<>();
+        ArrayList<TLGen_Chat> hopSeeds = new ArrayList<>();
         synchronized (cache) {
             cache.hopWaves++;
             for (int i = 0; i < cache.channels.size() && hopSeeds.size() < FOR_YOU_HOP_SEEDS; i++) {
-                TLRPC.Chat c = cache.channels.get(i);
+                TLGen_Chat c = cache.channels.get(i);
                 if (c.access_hash != 0 && !isChannelDisliked(account, c.id) && cache.expandedSeedIds.add(c.id)) {
                     hopSeeds.add(c);
                 }
@@ -887,19 +887,19 @@ public final class ClientNewsFeedLoader {
         final AtomicInteger done = new AtomicInteger(0);
         final int total = hopSeeds.size();
         final Object lock = new Object();
-        final LinkedHashMap<Long, TLRPC.Chat> recMap = new LinkedHashMap<>();
+        final LinkedHashMap<Long, TLGen_Chat> recMap = new LinkedHashMap<>();
 
-        for (TLRPC.Chat seed : hopSeeds) {
-            TLRPC.TL_channels_getChannelRecommendations req = new TLRPC.TL_channels_getChannelRecommendations();
+        for (TLGen_Chat seed : hopSeeds) {
+            TLMethod_channels_getChannelRecommendations req = new TLMethod_channels_getChannelRecommendations();
             req.flags = 1;
-            TLRPC.TL_inputChannel inputChannel = new TLRPC.TL_inputChannel();
+            TLGen_InputChannel_inputChannel inputChannel = new TLGen_InputChannel_inputChannel();
             inputChannel.channel_id = seed.id;
             inputChannel.access_hash = seed.access_hash;
             req.channel = inputChannel;
             cm.sendRequest(req, (response, error) -> {
                 collectRecs(account, response, subscribedChatIds, lock, recMap);
                 if (done.incrementAndGet() == total) {
-                    ArrayList<TLRPC.Chat> added = new ArrayList<>();
+                    ArrayList<TLGen_Chat> added = new ArrayList<>();
                     synchronized (lock) {
                         added.addAll(recMap.values());
                     }
@@ -907,7 +907,7 @@ public final class ClientNewsFeedLoader {
                         mc.putChats(added, false);
                         sortChannelsByPreference(added, prefs, true);
                         synchronized (cache) {
-                            for (TLRPC.Chat c : added) {
+                            for (TLGen_Chat c : added) {
                                 if (cache.channelIdSet.add(c.id)) {
                                     cache.channels.add(c);
                                 }
@@ -924,11 +924,11 @@ public final class ClientNewsFeedLoader {
             int account,
             ForYouCache cache,
             UserFeedPrefs prefs,
-            Utilities.Callback<TL_feed.ForYouFeed> callback
+            Utilities.Callback<TLGen_feed_ForYouFeed> callback
     ) {
         ArrayList<String> queries = getTopInterestQueries(prefs);
         if (queries.isEmpty()) {
-            TL_feed.ForYouFeed empty = new TL_feed.ForYouFeed();
+            TLGen_feed_ForYouFeed empty = new TLGen_feed_ForYouFeed();
             AndroidUtilities.runOnUIThread(() -> callback.run(empty));
             return;
         }
@@ -939,10 +939,10 @@ public final class ClientNewsFeedLoader {
         }
         loadSearchFeed(account, query, 24, feed -> {
             // Filter out disliked channels and hidden/seen posts
-            TL_feed.ForYouFeed filtered = new TL_feed.ForYouFeed();
+            TLGen_feed_ForYouFeed filtered = new TLGen_feed_ForYouFeed();
             filtered.chats.addAll(feed.chats);
             filtered.users.addAll(feed.users);
-            for (TL_feed.FeedItem item : feed.items) {
+            for (TLGen_FeedItem item : feed.items) {
                 TLRPC.Message sample = getFirstMessage(item);
                 if (sample == null) continue;
                 long dialogId = MessageObject.getDialogId(sample);
@@ -961,19 +961,19 @@ public final class ClientNewsFeedLoader {
             int account,
             ForYouCache cache,
             UserFeedPrefs prefs,
-            ArrayList<TLRPC.Chat> batch,
+            ArrayList<TLGen_Chat> batch,
             boolean useOffsetId,
-            Utilities.Callback<TL_feed.ForYouFeed> callback
+            Utilities.Callback<TLGen_feed_ForYouFeed> callback
     ) {
         ConnectionsManager cm = ConnectionsManager.getInstance(account);
         final Object lock = new Object();
-        final ArrayList<ArrayList<TL_feed.FeedItem>> perChannelItems = new ArrayList<>(batch.size());
+        final ArrayList<ArrayList<TLGen_FeedItem>> perChannelItems = new ArrayList<>(batch.size());
         for (int i = 0; i < batch.size(); i++) {
             perChannelItems.add(new ArrayList<>());
         }
-        final HashMap<Long, TLRPC.Chat> chatsMap = new HashMap<>();
-        final HashMap<Long, TLRPC.User> usersMap = new HashMap<>();
-        for (TLRPC.Chat c : batch) {
+        final HashMap<Long, TLGen_Chat> chatsMap = new HashMap<>();
+        final HashMap<Long, TLGen_User> usersMap = new HashMap<>();
+        for (TLGen_Chat c : batch) {
             chatsMap.put(c.id, c);
         }
 
@@ -982,10 +982,10 @@ public final class ClientNewsFeedLoader {
         final int total = batch.size();
 
         Runnable finish = () -> {
-            TL_feed.ForYouFeed feed = new TL_feed.ForYouFeed();
+            TLGen_feed_ForYouFeed feed = new TLGen_feed_ForYouFeed();
             synchronized (lock) {
                 // Sort each channel's items by personalized score, then round-robin interleave
-                for (ArrayList<TL_feed.FeedItem> list : perChannelItems) {
+                for (ArrayList<TLGen_FeedItem> list : perChannelItems) {
                     if (list.size() > 1) {
                         Collections.sort(list, (a, b) -> Float.compare(
                                 scoreMessage(prefs, getFirstMessage(b)),
@@ -994,12 +994,12 @@ public final class ClientNewsFeedLoader {
                     }
                 }
                 int maxLen = 0;
-                for (ArrayList<TL_feed.FeedItem> list : perChannelItems) {
+                for (ArrayList<TLGen_FeedItem> list : perChannelItems) {
                     if (list.size() > maxLen) maxLen = list.size();
                 }
                 for (int round = 0; round < maxLen; round++) {
                     for (int ch = 0; ch < perChannelItems.size(); ch++) {
-                        ArrayList<TL_feed.FeedItem> list = perChannelItems.get(ch);
+                        ArrayList<TLGen_FeedItem> list = perChannelItems.get(ch);
                         if (round < list.size()) {
                             feed.items.add(list.get(round));
                         }
@@ -1021,12 +1021,12 @@ public final class ClientNewsFeedLoader {
             if (idx >= total) {
                 return;
             }
-            TLRPC.Chat chat = batch.get(idx);
-            TLRPC.TL_inputPeerChannel peer = new TLRPC.TL_inputPeerChannel();
+            TLGen_Chat chat = batch.get(idx);
+            TLGen_InputPeer_inputPeerChannel peer = new TLGen_InputPeer_inputPeerChannel();
             peer.channel_id = chat.id;
             peer.access_hash = chat.access_hash;
 
-            TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
+            TLMethod_messages_getHistory req = new TLMethod_messages_getHistory();
             req.peer = peer;
             req.limit = FOR_YOU_POSTS_PER_CHANNEL;
             if (useOffsetId) {
@@ -1038,8 +1038,8 @@ public final class ClientNewsFeedLoader {
                 }
             }
             cm.sendRequest(req, (response, error) -> {
-                if (response instanceof TLRPC.messages_Messages) {
-                    TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
+                if (response instanceof TLGen_messages_Messages) {
+                    TLGen_messages_Messages res = (TLGen_messages_Messages) response;
                     ArrayList<TLRPC.Message> visible = new ArrayList<>();
                     int lowestId = Integer.MAX_VALUE;
                     if (res.messages != null) {
@@ -1064,14 +1064,14 @@ public final class ClientNewsFeedLoader {
                             }
                         }
                     }
-                    ArrayList<TL_feed.FeedItem> grouped = groupMessagesToFeedItems(visible);
+                    ArrayList<TLGen_FeedItem> grouped = groupMessagesToFeedItems(visible);
                     synchronized (lock) {
                         perChannelItems.set(idx, grouped);
                         if (res.chats != null) {
-                            for (TLRPC.Chat c : res.chats) chatsMap.put(c.id, c);
+                            for (TLGen_Chat c : res.chats) chatsMap.put(c.id, c);
                         }
                         if (res.users != null) {
-                            for (TLRPC.User u : res.users) usersMap.put(u.id, u);
+                            for (TLGen_User u : res.users) usersMap.put(u.id, u);
                         }
                     }
                 }
@@ -1089,11 +1089,11 @@ public final class ClientNewsFeedLoader {
         }
     }
 
-    private static TLRPC.Message getFirstMessage(TL_feed.FeedItem item) {
-        if (item instanceof TL_feed.TL_feedItemMessage) {
-            return ((TL_feed.TL_feedItemMessage) item).message;
-        } else if (item instanceof TL_feed.TL_feedItemMessageGroup) {
-            ArrayList<TLRPC.Message> msgs = ((TL_feed.TL_feedItemMessageGroup) item).messages;
+    private static TLRPC.Message getFirstMessage(TLGen_FeedItem item) {
+        if (item instanceof TLGen_FeedItem_feedItemMessage) {
+            return ((TLGen_FeedItem_feedItemMessage) item).message;
+        } else if (item instanceof TLGen_FeedItem_feedItemMessageGroup) {
+            ArrayList<TLRPC.Message> msgs = ((TLGen_FeedItem_feedItemMessageGroup) item).messages;
             return msgs != null && !msgs.isEmpty() ? msgs.get(0) : null;
         }
         return null;
@@ -1106,25 +1106,25 @@ public final class ClientNewsFeedLoader {
             int account,
             String query,
             int limit,
-            Utilities.Callback<TL_feed.ForYouFeed> callback
+            Utilities.Callback<TLGen_feed_ForYouFeed> callback
     ) {
         if (TextUtils.isEmpty(query)) {
-            TL_feed.ForYouFeed empty = new TL_feed.ForYouFeed();
+            TLGen_feed_ForYouFeed empty = new TLGen_feed_ForYouFeed();
             AndroidUtilities.runOnUIThread(() -> callback.run(empty));
             return;
         }
-        TLRPC.TL_messages_searchGlobal req = new TLRPC.TL_messages_searchGlobal();
+        TLMethod_messages_searchGlobal req = new TLMethod_messages_searchGlobal();
         req.flags = 2; // broadcasts_only bit
         req.broadcasts_only = true;
         req.q = query;
-        req.filter = new TLRPC.TL_inputMessagesFilterEmpty();
-        req.offset_peer = new TLRPC.TL_inputPeerEmpty();
+        req.filter = new TLGen_MessagesFilter_inputMessagesFilterEmpty();
+        req.offset_peer = new TLGen_InputPeer_inputPeerEmpty();
         req.limit = Math.max(limit, 30);
 
         ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> {
-            TL_feed.ForYouFeed feed = new TL_feed.ForYouFeed();
-            if (response instanceof TLRPC.messages_Messages) {
-                TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
+            TLGen_feed_ForYouFeed feed = new TLGen_feed_ForYouFeed();
+            if (response instanceof TLGen_messages_Messages) {
+                TLGen_messages_Messages res = (TLGen_messages_Messages) response;
                 feed.items.addAll(groupMessagesToFeedItems(res.messages));
                 if (res.chats != null) feed.chats.addAll(res.chats);
                 if (res.users != null) feed.users.addAll(res.users);
@@ -1133,26 +1133,26 @@ public final class ClientNewsFeedLoader {
         });
     }
 
-    private static ArrayList<TL_feed.FeedItem> groupMessagesToFeedItems(List<TLRPC.Message> messages) {
-        ArrayList<TL_feed.FeedItem> items = new ArrayList<>();
+    private static ArrayList<TLGen_FeedItem> groupMessagesToFeedItems(List<TLRPC.Message> messages) {
+        ArrayList<TLGen_FeedItem> items = new ArrayList<>();
         if (messages == null || messages.isEmpty()) {
             return items;
         }
-        LinkedHashMap<Long, TL_feed.TL_feedItemMessageGroup> groups = new LinkedHashMap<>();
+        LinkedHashMap<Long, TLGen_FeedItem_feedItemMessageGroup> groups = new LinkedHashMap<>();
         for (int i = 0; i < messages.size(); i++) {
             TLRPC.Message msg = messages.get(i);
             if (msg == null || msg.id <= 0 || msg.peer_id == null) continue;
             if (msg instanceof TLRPC.TL_messageService || msg instanceof TLRPC.TL_messageEmpty) continue;
             if (msg.grouped_id != 0) {
-                TL_feed.TL_feedItemMessageGroup group = groups.get(msg.grouped_id);
+                TLGen_FeedItem_feedItemMessageGroup group = groups.get(msg.grouped_id);
                 if (group == null) {
-                    group = new TL_feed.TL_feedItemMessageGroup();
+                    group = new TLGen_FeedItem_feedItemMessageGroup();
                     groups.put(msg.grouped_id, group);
                     items.add(group);
                 }
                 group.messages.add(msg);
             } else {
-                TL_feed.TL_feedItemMessage item = new TL_feed.TL_feedItemMessage();
+                TLGen_FeedItem_feedItemMessage item = new TLGen_FeedItem_feedItemMessage();
                 item.message = msg;
                 items.add(item);
             }

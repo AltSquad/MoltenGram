@@ -9276,7 +9276,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 getConnectionsManager().cleanup(false);
             }
 
-            TLRPC.TL_auth_exportLoginToken req = new TLRPC.TL_auth_exportLoginToken();
+            TLMethod_auth_exportLoginToken req = new TLMethod_auth_exportLoginToken();
             req.api_hash = NekoXConfig.currentAppHash();
             req.api_id = NekoXConfig.currentAppId();
             for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
@@ -9289,8 +9289,8 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 
             getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 if (error == null) {
-                    if (response instanceof TLRPC.TL_auth_loginToken) {
-                        TLRPC.TL_auth_loginToken res = (TLRPC.TL_auth_loginToken) response;
+                    if (response instanceof TLGen_auth_LoginToken_loginToken) {
+                        TLGen_auth_LoginToken_loginToken res = (TLGen_auth_LoginToken_loginToken) response;
                         String link = "tg://login?token=" + Base64.encodeToString(res.token, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
                         qrView.setData(link);
                         long expires = res.expires - getConnectionsManager().getCurrentTime();
@@ -9298,23 +9298,23 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                             expires = 20;
                         }
                         AndroidUtilities.runOnUIThread(() -> exportLoginToken(false), expires * 1000L);
-                    } else if (response instanceof TLRPC.TL_auth_loginTokenSuccess) {
+                    } else if (response instanceof TLGen_auth_LoginToken_loginTokenSuccess) {
                         removeObserver();
-                        postDelayed(() -> onAuthSuccess((TLRPC.TL_auth_authorization) ((TLRPC.TL_auth_loginTokenSuccess) response).authorization), 150);
-                    } else if (response instanceof TLRPC.TL_auth_loginTokenMigrateTo) {
+                        postDelayed(() -> onAuthSuccess((TLGen_auth_Authorization_authorization) ((TLGen_auth_LoginToken_loginTokenSuccess) response).authorization), 150);
+                    } else if (response instanceof TLGen_auth_LoginToken_loginTokenMigrateTo) {
                         removeObserver();
                         showDoneButton(true, true);
-                        TLRPC.TL_auth_loginTokenMigrateTo res = (TLRPC.TL_auth_loginTokenMigrateTo) response;
+                        TLGen_auth_LoginToken_loginTokenMigrateTo res = (TLGen_auth_LoginToken_loginTokenMigrateTo) response;
 
                         ConnectionsManager.native_moveToDatacenter(currentAccount, res.dc_id);
-                        TLRPC.TL_auth_importLoginToken request = new TLRPC.TL_auth_importLoginToken();
+                        TLMethod_auth_importLoginToken request = new TLMethod_auth_importLoginToken();
                         request.token = res.token;
                         getConnectionsManager().sendRequest(request, (response1, error1) -> AndroidUtilities.runOnUIThread(() -> {
                             if (error1 == null) {
-                                if (response1 instanceof TLRPC.TL_auth_loginTokenSuccess) {
+                                if (response1 instanceof TLGen_auth_LoginToken_loginTokenSuccess) {
                                     postDelayed(() -> {
                                         showDoneButton(false, true);
-                                        onAuthSuccess((TLRPC.TL_auth_authorization) ((TLRPC.TL_auth_loginTokenSuccess) response1).authorization);
+                                        onAuthSuccess((TLGen_auth_Authorization_authorization) ((TLGen_auth_LoginToken_loginTokenSuccess) response1).authorization);
                                     }, 150);
                                 }
                             } else if (error1.text != null) {
@@ -9332,11 +9332,11 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 
         private void handleError(String errorText) {
             if (errorText.contains("SESSION_PASSWORD_NEEDED")) {
-                TL_account.getPassword req = new TL_account.getPassword();
+                TLMethod_account_getPassword req = new TLMethod_account_getPassword();
                 getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                     showDoneButton(false, true);
                     if (error == null) {
-                        TL_account.Password password = (TL_account.Password) response;
+                        TLGen_account_Password password = (TLGen_account_Password) response;
                         if (!TwoStepVerificationActivity.canHandleCurrentPassword(password, true)) {
                             AlertsCreator.showUpdateAppAlert(getParentActivity(), LocaleController.getString(R.string.UpdateAppAlert), true);
                             return;
@@ -9406,10 +9406,10 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             }
         }
         if (err != null && err.contains("SESSION_PASSWORD_NEEDED")) {
-            final TL_account.getPassword req2 = new TL_account.getPassword();
+            final TLMethod_account_getPassword req2 = new TLMethod_account_getPassword();
             ConnectionsManager.getInstance(currentAccount).sendRequest(req2, (response1, error1) -> AndroidUtilities.runOnUIThread(() -> {
                 if (error1 == null) {
-                    final TL_account.Password password = (TL_account.Password) response1;
+                    final TLGen_account_Password password = (TLGen_account_Password) response1;
                     if (!TwoStepVerificationActivity.canHandleCurrentPassword(password, true)) {
                         AlertsCreator.showUpdateAppAlert(getParentActivity(), getString("UpdateAppAlert", R.string.UpdateAppAlert), true);
                         return;
@@ -9425,8 +9425,8 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             }), ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagWithoutLogin);
         } else if (err != null) {
             BulletinFactory.of(LoginActivity.this).showForError(err);
-        } else if (authObject instanceof TLRPC.TL_auth_authorization) {
-            onAuthSuccess((TLRPC.TL_auth_authorization) authObject);
+        } else if (authObject instanceof TLGen_auth_Authorization_authorization) {
+            onAuthSuccess((TLGen_auth_Authorization_authorization) authObject);
         }
     }
 
@@ -9482,8 +9482,8 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 } else {
                     AlertsCreator.processError(currentAccount, error, LoginActivity.this, req);
                 }
-            } else if (response instanceof TLRPC.TL_auth_authorization) {
-                onAuthSuccess((TLRPC.TL_auth_authorization) response);
+            } else if (response instanceof TLGen_auth_Authorization_authorization) {
+                onAuthSuccess((TLGen_auth_Authorization_authorization) response);
                 app.exteraless.bots.BotAccountHelper.saveBotToken(currentAccount, cleanToken);
             }
         }), ConnectionsManager.RequestFlagWithoutLogin);

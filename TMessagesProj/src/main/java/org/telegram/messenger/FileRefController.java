@@ -405,8 +405,8 @@ public class FileRefController extends BaseController {
         TLGen_InputFileLocation location = locationAndKey.first;
         String locationKey = locationAndKey.second;
 
-        if ("fav".equals(parentObject) && location instanceof TLRPC.TL_inputDocumentFileLocation) {
-            TLRPC.InputStickerSet stickerSet = getMediaDataController().getFaveStickerSet(location.id);
+        if ("fav".equals(parentObject) && location instanceof TLGen_InputFileLocation_inputDocumentFileLocation) {
+            TLGen_InputStickerSet stickerSet = getMediaDataController().getFaveStickerSet(location.id);
             if (stickerSet != null) {
                 parentObject = stickerSet;
             }
@@ -572,7 +572,6 @@ public class FileRefController extends BaseController {
             } else if (messageObject.isQuickReply()) {
                 TLMethod_messages_getQuickReplyMessages req = new TLMethod_messages_getQuickReplyMessages();
                 req.shortcut_id = messageObject.getQuickReplyId();
-                req.flags |= 1;
                 req.id.add(messageObject.getRealId());
                 getConnectionsManager().sendRequest(req, (response, error) -> onRequestComplete(locationKey, parentKey, response, error, true, false));
             } else if (messageObject.messageOwner != null && messageObject.messageOwner.rich_message != null && richMessagePeer != null) {

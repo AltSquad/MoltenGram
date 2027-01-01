@@ -670,7 +670,7 @@ public class UserConfig extends BaseController {
     }
 
     public boolean isPremiumOrLocal() {
-        TLRPC.User user = currentUser;
+        TLGen_User user = currentUser;
         if (user == null) {
             return false;
         }

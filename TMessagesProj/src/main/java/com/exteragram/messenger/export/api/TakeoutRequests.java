@@ -19,6 +19,7 @@ import org.telegram.tgnet.OutputSerializedData;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLParseException;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.tgnet.Vector;
 
 public final class TakeoutRequests {
@@ -94,7 +95,7 @@ public final class TakeoutRequests {
 
         @Override
         public TLObject deserializeResponse(InputSerializedData stream, int constructor, boolean exception) {
-            return TLRPC.Bool.TLdeserialize(stream, constructor, exception);
+            return TLGen_Bool.TLdeserialize(stream, constructor, exception);
         }
 
         @Override
@@ -127,7 +128,7 @@ public final class TakeoutRequests {
     public static class TL_invokeWithMessagesRange extends TLObject {
         public static final int constructor = 0x365275f2;
 
-        public TLRPC.TL_messageRange range;
+        public TLGen_MessageRange range;
         public TLObject query;
 
         @Override
@@ -148,7 +149,7 @@ public final class TakeoutRequests {
 
         @Override
         public TLObject deserializeResponse(InputSerializedData stream, int constructor, boolean exception) {
-            return Vector.TLDeserialize(stream, constructor, exception, TLRPC.TL_messageRange::TLdeserialize);
+            return Vector.TLDeserialize(stream, constructor, exception, TLGen_MessageRange::TLdeserialize);
         }
 
         @Override
@@ -164,7 +165,7 @@ public final class TakeoutRequests {
 
         @Override
         public TLObject deserializeResponse(InputSerializedData stream, int constructor, boolean exception) {
-            return TLRPC.messages_Chats.TLdeserialize(stream, constructor, exception);
+            return TLGen_messages_Chats.TLdeserialize(stream, constructor, exception);
         }
 
         @Override
@@ -224,7 +225,7 @@ public final class TakeoutRequests {
         }
     }
 
-    public static class TL_inputTakeoutFileLocation extends TLRPC.InputFileLocation {
+    public static class TL_inputTakeoutFileLocation extends TLGen_InputFileLocation {
         public static final int constructor = 0x29be5899;
 
         @Override

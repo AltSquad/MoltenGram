@@ -2799,14 +2799,11 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     req.silent = !notify || MessagesController.getNotificationsSettings(currentAccount).getBoolean("silent_" + peer, false);
                     if (replyToTopMsg != null) {
                         req.top_msg_id = replyToTopMsg.getId();
-                        req.flags |= 512;
                     }
                     if (scheduleDate != 0) {
                         req.schedule_date = scheduleDate;
-                        req.flags |= 1024;
                         if (scheduleRepeatPeriod != 0) {
                             req.schedule_repeat_period = scheduleRepeatPeriod;
-                            req.flags |= TLObject.FLAG_24;
                         }
                     }
                     if (msgObj.messageOwner.peer_id instanceof TLGen_Peer_peerChannel) {
@@ -2826,11 +2823,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     req.with_my_score = messages.size() == 1 && messages.get(0).messageOwner.with_my_score;
                     req.from_ephemeral = fwdEphemeral;
                     if (video_timestamp >= 0) {
-                        req.flags |= 1048576;
                         req.video_timestamp = video_timestamp;
                     }
                     if (payStars > 0) {
-                        req.flags |= 2097152;
                         req.allow_paid_stars = req.id.size() * payStars;
                     }
                     if (suggestionParams != null) {
@@ -3688,18 +3683,14 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         }
         if (messageObject.messageOwner != null && (messageObject.messageOwner.flags & 1073741824) != 0) {
             req.quick_reply_shortcut_id = messageObject.messageOwner.quick_reply_shortcut_id;
-            req.flags |= 131072;
         }
         if (entities != null) {
             req.entities = entities;
-            req.flags |= 8;
         }
         if (scheduleDate != 0) {
             req.schedule_date = scheduleDate;
-            req.flags |= 32768;
             if (scheduleRepeatPeriod != 0) {
                 req.schedule_repeat_period = scheduleRepeatPeriod;
-                req.flags |= TLObject.FLAG_18;
             }
         }
         return getConnectionsManager().sendRequest(req, (response, error) -> {
@@ -3733,14 +3724,11 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
 
         req.peer = getMessagesController().getInputPeer(messageObject.getDialogId());
         req.rich_message = richMessageToInputRichMessage(rich, users);
-        req.flags |= TLObject.FLAG_23;
         if (messageObject.scheduled) {
             req.schedule_date = messageObject.messageOwner.date;
-            req.flags |= TLObject.FLAG_15;
         }
         if ((messageObject.messageOwner.flags & 1073741824) != 0) {
             req.quick_reply_shortcut_id = messageObject.messageOwner.quick_reply_shortcut_id;
-            req.flags |= 131072;
         }
         messageObject.messageOwner.rich_message = rich;
         messageObject.messageOwner.send_state = MessageObject.MESSAGE_SEND_STATE_EDITING;
@@ -3982,7 +3970,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         return waitingForVote.get(key);
     }
 
-    private void markReadOnInteraction(int messageId, TLRPC.InputPeer peer) {
+    private void markReadOnInteraction(int messageId, TLGen_InputPeer peer) {
         // --- Ghost Mode ---
         if (messageId != 0 && NekoConfig.markReadAfterSend.Bool() && !NekoConfig.sendReadMessagePackets.Bool()) {
             if (!AyuGhostPreferences.getGhostModeReadExclusion(AyuGhostUtils.getDialogId(peer))) {
@@ -4107,17 +4095,14 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     TLRPC.TL_reactionCustomEmoji reactionCustomEmoji = new TLRPC.TL_reactionCustomEmoji();
                     reactionCustomEmoji.document_id = visibleReaction.documentId;
                     req.reaction.add(reactionCustomEmoji);
-                    req.flags |= 1;
                 } else if (visibleReaction.emojicon != null) {
                     TLRPC.TL_reactionEmoji defaultReaction = new TLRPC.TL_reactionEmoji();
                     defaultReaction.emoticon = visibleReaction.emojicon;
                     req.reaction.add(defaultReaction);
-                    req.flags |= 1;
                 }
             }
         }
         if (big) {
-            req.flags |= 2;
             req.big = true;
         }
         markReadOnInteraction(req.msg_id, req.peer);
@@ -4134,7 +4119,6 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     public void requestUrlAuth(String url, ChatActivity parentFragment, boolean ask) {
         final TLMethod_messages_requestUrlAuth req = new TLMethod_messages_requestUrlAuth();
         req.url = url;
-        req.flags |= 4;
         getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (response != null) {
                 if (response instanceof TLGen_UrlAuthResult_urlAuthResultRequest) {
@@ -4401,7 +4385,6 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 req.peer = getMessagesController().getInputPeer(messageObject.getDialogId());
                 req.msg_id = messageObject.getId();
                 req.button_id = buttonTypeUrlAuth.button_id;
-                req.flags |= 2;
                 request[0] = req;
                 getConnectionsManager().sendRequest(req, requestDelegate, ConnectionsManager.RequestFlagFailOnServerErrors);
             } else if (TLKeyboardHelper.isType(button, TL_keyboard.TL_inlineButtonTypeBuy.class)) {
@@ -4522,7 +4505,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         });
     }
 
-    public void sendMessage(String message, long peer, MessageObject replyToMsg, MessageObject replyToTopMsg, TLRPC.WebPage webPage, boolean searchLinks, ArrayList<TLRPC.MessageEntity> entities, TLRPC.ReplyMarkup replyMarkup, HashMap<String, String> params, boolean notify, int scheduleDate, int scheduleRepeatPeriod, MessageObject.SendAnimationData sendAnimationData, boolean updateStickersOrder) {
+    public void sendMessage(String message, long peer, MessageObject replyToMsg, MessageObject replyToTopMsg, TLGen_WebPage webPage, boolean searchLinks, ArrayList<TLRPC.MessageEntity> entities, TLRPC.ReplyMarkup replyMarkup, HashMap<String, String> params, boolean notify, int scheduleDate, int scheduleRepeatPeriod, MessageObject.SendAnimationData sendAnimationData, boolean updateStickersOrder) {
         sendMessage(SendMessageParams.of(message, null, null, null, null, null, null, null, null, null, peer, null, replyToMsg, replyToTopMsg, webPage, searchLinks, null, entities, replyMarkup, params, notify, scheduleDate, scheduleRepeatPeriod, 0, null, sendAnimationData, updateStickersOrder, false));
     }
 
@@ -6060,34 +6043,26 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                             req.message = pollSendParams.caption;
                             if (pollSendParams.entities != null && !pollSendParams.entities.isEmpty()) {
                                 req.entities = pollSendParams.entities;
-                                req.flags |= 8;
                             }
                             if (payStars > 0) {
-                                req.flags |= 2097152;
                                 req.allow_paid_stars = payStars;
                             }
 
                             if (newMsg.replyStory != null) {
-                                req.flags |= 1;
                                 req.reply_to = createReplyInput(replyToStoryItem);
                             } else if (newMsg.reply_to instanceof TLRPC.TL_messageReplyHeader) {
-                                req.flags |= 1;
                                 req.reply_to = createReplyInput((TLRPC.TL_messageReplyHeader) newMsg.reply_to);
                             }
                             if (scheduleDate != 0) {
                                 req.schedule_date = scheduleDate;
-                                req.flags |= 1024;
                                 if (scheduleRepeatPeriod != 0) {
-                                    req.flags |= TLObject.FLAG_24;
                                     req.schedule_repeat_period = scheduleRepeatPeriod;
                                 }
                             }
                             if (newMsg.quick_reply_shortcut != null) {
                                 req.quick_reply_shortcut = newMsg.quick_reply_shortcut;
-                                req.flags |= 131072;
                             }
                             if (newMsg.effect != 0) {
-                                req.flags |= 262144;
                                 req.effect = newMsg.effect;
                             }
                             req.invert_media = sendMessageParams.invert_media;
@@ -6111,34 +6086,26 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                             req.message = caption;
                             if (entities != null && !entities.isEmpty()) {
                                 req.entities = entities;
-                                req.flags |= 8;
                             }
                             if (payStars > 0) {
-                                req.flags |= 2097152;
                                 req.allow_paid_stars = payStars;
                             }
 
                             if (newMsg.replyStory != null) {
-                                req.flags |= 1;
                                 req.reply_to = createReplyInput(replyToStoryItem);
                             } else if (newMsg.reply_to instanceof TLRPC.TL_messageReplyHeader) {
-                                req.flags |= 1;
                                 req.reply_to = createReplyInput((TLRPC.TL_messageReplyHeader) newMsg.reply_to);
                             }
                             if (scheduleDate != 0) {
                                 req.schedule_date = scheduleDate;
-                                req.flags |= 1024;
                                 if (scheduleRepeatPeriod != 0) {
-                                    req.flags |= TLObject.FLAG_24;
                                     req.schedule_repeat_period = scheduleRepeatPeriod;
                                 }
                             }
                             if (newMsg.quick_reply_shortcut != null) {
                                 req.quick_reply_shortcut = newMsg.quick_reply_shortcut;
-                                req.flags |= 131072;
                             }
                             if (newMsg.effect != 0) {
-                                req.flags |= 262144;
                                 req.effect = newMsg.effect;
                             }
                             req.invert_media = sendMessageParams.invert_media;
@@ -6163,23 +6130,18 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                             req.silent = newMsg.silent;
 
                             if (newMsg.replyStory != null) {
-                                req.flags |= 1;
                                 req.reply_to = createReplyInput(replyToStoryItem);
                             } else if (newMsg.reply_to instanceof TLRPC.TL_messageReplyHeader) {
-                                req.flags |= 1;
                                 req.reply_to = createReplyInput((TLRPC.TL_messageReplyHeader) newMsg.reply_to);
                             }
                             if (scheduleDate != 0) {
                                 req.schedule_date = scheduleDate;
-                                req.flags |= 1024;
                                 // TODO: schedule_repeat_period
                             }
                             if (newMsg.quick_reply_shortcut != null) {
                                 req.quick_reply_shortcut = newMsg.quick_reply_shortcut;
-                                req.flags |= 131072;
                             }
                             if (newMsg.effect != 0) {
-                                req.flags |= 262144;
                                 req.effect = newMsg.effect;
                             }
                             req.invert_media = sendMessageParams.invert_media;
@@ -10467,7 +10429,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             else {
                 sendingMedia = new TLRPC.TL_messageMediaGeo();
             }
-            sendingMedia.geo = new TLRPC.TL_geoPoint();
+            sendingMedia.geo = new TLGen_GeoPoint_geoPoint();
             sendingMedia.geo.lat = location.getLatitude();
             sendingMedia.geo._long = location.getLongitude();
             accountInstance.getSendMessagesHelper().sendMessage(SendMessagesHelper.SendMessageParams.of(sendingMedia, dialog_id, null, null, null, null, true, 0, 0));

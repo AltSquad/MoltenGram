@@ -38,6 +38,7 @@ import org.telegram.tgnet.AbstractSerializedData;
 import org.telegram.tgnet.SerializedData;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
@@ -851,7 +852,7 @@ public class EmojiHelper extends BaseRemoteHelper implements NotificationCenter.
 
     private void getNewVersionMessagesCallback(Delegate delegate, ArrayList<EmojiPackInfo> packs, TLObject response) {
         if (response != null) {
-            var res = (TLRPC.messages_Messages) response;
+            var res = (TLGen_messages_Messages) response;
             getMessagesController().removeDeletedMessagesFromArray(getMetadataChannelId(), res.messages);
             var documents = new HashMap<Integer, TLRPC.Document>();
             for (var message : res.messages) {
@@ -915,7 +916,7 @@ public class EmojiHelper extends BaseRemoteHelper implements NotificationCenter.
                 files.put(pack, obj.getInt("file"));
             }
 
-            var req = new TLRPC.TL_channels_getMessages();
+            var req = new TLMethod_channels_getMessages();
             req.channel = getMessagesController().getInputChannel(getMetadataChannelId());
             req.id.addAll(previews.values());
             req.id.addAll(files.values());

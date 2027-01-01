@@ -14,7 +14,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.SerializedData;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_feed;
+import org.telegram.tlgen.*;
 
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.translate.Translator;
@@ -367,10 +367,10 @@ public class NewsTranslator {
             }
             return;
         }
-        TL_feed.TL_feed_translatePosts req = new TL_feed.TL_feed_translatePosts();
+        TLMethod_feed_translatePosts req = new TLMethod_feed_translatePosts();
         for (TLRPC.Message m : posts) {
             translating.add(cacheKey(m, to));
-            TL_feed.TL_inputFeedPost post = new TL_feed.TL_inputFeedPost();
+            TLGen_InputFeedPost_inputFeedPost post = new TLGen_InputFeedPost_inputFeedPost();
             post.peer = MessagesController.getInstance(account).getInputPeer(MessageObject.getDialogId(m));
             post.msg_id = m.id;
             req.posts.add(post);
@@ -380,7 +380,7 @@ public class NewsTranslator {
         batch.requestId = ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             sending.remove(batch);
             if (batch.cancelled) return;
-            ArrayList<TLRPC.TL_textWithEntities> result = response instanceof TLRPC.TL_messages_translateResult ? ((TLRPC.TL_messages_translateResult) response).result : null;
+            ArrayList<TLRPC.TL_textWithEntities> result = response instanceof TLGen_messages_TranslatedText ? ((TLGen_messages_TranslatedText) response).result : null;
             if (error != null) {
                 FileLog.d("news translate: " + error.text);
                 if (error.text != null && (error.text.contains("QUOTA") || error.text.contains("PREMIUM") || error.text.contains("FLOOD"))) stopped = true;

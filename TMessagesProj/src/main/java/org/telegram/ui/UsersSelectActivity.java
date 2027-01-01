@@ -1166,8 +1166,8 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
 
         public void checkAllAdministrated() {
             for (Object object : contacts) {
-                if (object instanceof TLRPC.Chat) {
-                    TLRPC.Chat chat = (TLRPC.Chat) object;
+                if (object instanceof TLGen_Chat) {
+                    TLGen_Chat chat = (TLGen_Chat) object;
                     if (chat.creator || ChatObject.hasAdminRights(chat)) {
                         if (selectedCount >= 200) {
                             break;
@@ -1191,8 +1191,8 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
 
         public void checkAllForum() {
             for (Object object : contacts) {
-                if (object instanceof TLRPC.Chat) {
-                    TLRPC.Chat chat = (TLRPC.Chat) object;
+                if (object instanceof TLGen_Chat) {
+                    TLGen_Chat chat = (TLGen_Chat) object;
                     if (ChatObject.isForum(chat)) {
                         if (selectedCount >= 200) {
                             break;

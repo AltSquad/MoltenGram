@@ -1432,9 +1432,7 @@ public abstract class BotWebViewContainer extends FrameLayout implements Notific
                     if (!TextUtils.isEmpty(url)) {
                         final TLMethod_messages_requestUrlAuth req = new TLMethod_messages_requestUrlAuth();
                         req.url = url;
-                        req.flags |= TLObject.FLAG_2;
                         req.in_app_origin = origin;
-                        req.flags |= TLObject.FLAG_3;
                         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                             if (response != null) {
                                 if (response instanceof TLGen_UrlAuthResult_urlAuthResultRequest) {

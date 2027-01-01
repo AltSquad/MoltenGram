@@ -2943,7 +2943,6 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                     MessageObject lastMessage = playlist.get(playlist.size() - 1);
                     req.offset_id = lastMessage.getId();
                     req.offset_rate = playlistGlobalSearchParams.nextSearchRate;
-                    req.flags |= 1;
                     req.folder_id = playlistGlobalSearchParams.folderId;
                     long id;
                     if (lastMessage.messageOwner.peer_id.channel_id != 0) {

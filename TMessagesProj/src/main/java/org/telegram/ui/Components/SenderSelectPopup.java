@@ -156,18 +156,18 @@ public class SenderSelectPopup extends ActionBarPopupWindow {
         List<TLGen_SendAsPeer> peers = sendAsPeers.peers;
 
         // QuickToggleAnonymous Start
-        final TLRPC.Chat chat = defPeer == null ? null : MessagesController.getInstance(currentAccount).getChat(defPeer.channel_id);
+        final TLGen_Chat chat = defPeer == null ? null : MessagesController.getInstance(currentAccount).getChat(defPeer.channel_id);
         if (ChatObject.isMegagroup(chat) && chat.creator) {
             if (peers.stream().noneMatch(peer -> peer.peer.channel_id == chat.id)) {
-                peers.add(!peers.isEmpty() ? 1 : 0, new TLRPC.TL_sendAsPeer() {{
-                    peer = new TLRPC.TL_peerChannel() {{ channel_id = chat.id; }};
+                peers.add(!peers.isEmpty() ? 1 : 0, new TLGen_SendAsPeer() {{
+                    peer = new TLGen_Peer_peerChannel() {{ channel_id = chat.id; }};
                 }});
             }
 
             var selfId = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser().id;
             if (peers.stream().noneMatch(peer -> peer.peer.user_id == selfId)) {
-                peers.add(!peers.isEmpty() ? 1 : 0, new TLRPC.TL_sendAsPeer() {{
-                    peer = new TLRPC.TL_peerUser() {{ user_id = selfId; }};
+                peers.add(!peers.isEmpty() ? 1 : 0, new TLGen_SendAsPeer() {{
+                    peer = new TLGen_Peer_peerUser() {{ user_id = selfId; }};
                 }});
             }
         }
@@ -337,7 +337,7 @@ public class SenderSelectPopup extends ActionBarPopupWindow {
             selectCallback.onPeerSelected(recyclerView, (SenderView) view, peerObj.peer);
         });
         recyclerView.setOnItemLongClickListener((view, position) -> {
-            TLRPC.TL_sendAsPeer peerObj = peers.get(position);
+            TLGen_SendAsPeer peerObj = peers.get(position);
             if (peerObj.peer.channel_id != 0) {
                 Bundle args = new Bundle();
                 args.putLong("chat_id", peerObj.peer.channel_id);

@@ -6244,8 +6244,8 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                     }
                 }
                 MessagesController.getInstance(currentAccount).processUpdates(updates, false);
-            } else if (response instanceof TLRPC.TL_chatInviteJoinResultWebView) {
-                TLRPC.TL_chatInviteJoinResultWebView resultWebView = (TLRPC.TL_chatInviteJoinResultWebView) response;
+            } else if (response instanceof TLGen_messages_ChatInviteJoinResult_chatInviteJoinResultWebView) {
+                TLGen_messages_ChatInviteJoinResult_chatInviteJoinResultWebView resultWebView = (TLGen_messages_ChatInviteJoinResult_chatInviteJoinResultWebView) response;
                 AndroidUtilities.runOnUIThread(() -> {
                     MessagesController.getInstance(currentAccount).putUsers(resultWebView.users, false);
                     BotGuardHelper.getInstance(currentAccount).openGuardBotWebApp(-channel.id,

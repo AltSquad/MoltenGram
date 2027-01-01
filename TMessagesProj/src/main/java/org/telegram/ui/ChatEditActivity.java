@@ -2025,21 +2025,16 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
                     TLMethod_photos_uploadProfilePhoto req = new TLMethod_photos_uploadProfilePhoto();
                     if (photo != null) {
                         req.file = photo;
-                        req.flags |= 1;
                     }
                     if (video != null) {
                         req.video = video;
-                        req.flags |= 2;
 
                         req.video_start_ts = videoStartTimestamp;
-                        req.flags |= 4;
                     }
                     if (emojiMarkup != null) {
                         req.video_emoji_markup = emojiMarkup;
-                        req.flags |= 16;
                     }
                     req.bot = getMessagesController().getInputUser(currentUser);
-                    req.flags |= 32;
 
                     getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                         hasUploadedPhoto = true;
@@ -2172,14 +2167,14 @@ public class ChatEditActivity extends BaseFragment implements ImageUpdater.Image
     }
 
     private void getRealChannelAdminCount() {
-        TLRPC.TL_channels_getParticipants req = new TLRPC.TL_channels_getParticipants();
+        TLMethod_channels_getParticipants req = new TLMethod_channels_getParticipants();
         req.channel = getMessagesController().getInputChannel(chatId);
-        req.filter = new TLRPC.TL_channelParticipantsAdmins();
+        req.filter = new TLGen_ChannelParticipantsFilter_channelParticipantsAdmins();
         int reqId = getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (adminCell == null || response == null) {
                 return;
             }
-            TLRPC.TL_channels_channelParticipants res = (TLRPC.TL_channels_channelParticipants) response;
+            TLGen_channels_ChannelParticipants_channelParticipants res = (TLGen_channels_ChannelParticipants_channelParticipants) response;
             realAdminCount = res.count;
             adminCell.setTextAndValueAndIcon(LocaleController.getString("ChannelAdministrators", R.string.ChannelAdministrators), String.format("%d", res.count), R.drawable.msg_admins, true);
         }));

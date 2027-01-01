@@ -28,6 +28,7 @@ import org.telegram.messenger.FileLog;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -245,7 +246,7 @@ public class AyuMessagesController {
         }
     }
 
-    private void processDeletedReactions(long fakeMessageId, TLRPC.TL_messageReactions reactions) {
+    private void processDeletedReactions(long fakeMessageId, TLGen_MessageReactions_messageReactions reactions) {
         for (var reaction : reactions.results) {
             if (reaction.reaction instanceof TLRPC.TL_reactionEmpty) {
                 continue;

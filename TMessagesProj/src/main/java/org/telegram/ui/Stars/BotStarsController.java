@@ -340,7 +340,6 @@ public class BotStarsController {
             req.limit = 20;
             if (!bots.isEmpty()) {
                 TLGen_ConnectedBotStarRef bot = bots.get(bots.size() - 1);
-                req.flags |= 4;
                 req.offset_date = bot.date;
                 req.offset_link = bot.url;
             }

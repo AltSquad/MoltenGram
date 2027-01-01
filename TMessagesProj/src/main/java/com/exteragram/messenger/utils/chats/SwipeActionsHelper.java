@@ -51,6 +51,7 @@ import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.MediaDataController;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedFloat;
 import org.telegram.ui.Components.CubicBezierInterpolator;
@@ -173,7 +174,7 @@ public class SwipeActionsHelper {
             reactionDrawable = animatedReaction;
             return;
         }
-        final TLRPC.TL_availableReaction available = emojicon != null
+        final TLGen_AvailableReaction available = emojicon != null
                 ? MediaDataController.getInstance(account).getReactionsMap().get(emojicon)
                 : null;
         if (available != null && available.center_icon != null) {

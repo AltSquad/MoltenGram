@@ -5,7 +5,7 @@ import android.text.TextUtils;
 import org.telegram.messenger.TranslateController;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_aicompose;
+import org.telegram.tlgen.*;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -75,15 +75,15 @@ public final class TelegramAiReplacement {
                 && (OnDeviceNanoClient.isReadyCached() || AiController.getFallbackCloudService() == null);
     }
 
-    public static Runnable compose(TLRPC.TL_messages_composeMessageWithAI req, TL_aicompose.AiComposeTone selectedTone, String fromLanguage,
-                                   Utilities.Callback<TLRPC.TL_composedMessageWithAI> onResult, Utilities.Callback2<Integer, String> onError) {
+    public static Runnable compose(TLMethod_messages_composeMessageWithAI req, TLGen_AiComposeTone selectedTone, String fromLanguage,
+                                   Utilities.Callback<TLGen_messages_ComposedMessageWithAI> onResult, Utilities.Callback2<Integer, String> onError) {
         boolean nano = useNanoProfile();
         String task = nano
                 ? buildNanoComposeTask(req, selectedTone, fromLanguage)
                 : buildComposeTask(req, selectedTone, fromLanguage);
         Client client = nano ? ClientHolder.NANO_COMPOSE_CLIENT : ClientHolder.COMPOSE_CLIENT;
         return run(client, nano, task, req.text == null ? null : req.text.text, text -> {
-            TLRPC.TL_composedMessageWithAI result = new TLRPC.TL_composedMessageWithAI();
+            TLGen_messages_ComposedMessageWithAI result = new TLGen_messages_ComposedMessageWithAI();
             result.result_text = text;
             onResult.run(result);
         }, onError);
@@ -279,7 +279,7 @@ public final class TelegramAiReplacement {
         };
     }
 
-    private static String buildComposeTask(TLRPC.TL_messages_composeMessageWithAI req, TL_aicompose.AiComposeTone selectedTone, String fromLanguage) {
+    private static String buildComposeTask(TLMethod_messages_composeMessageWithAI req, TLGen_AiComposeTone selectedTone, String fromLanguage) {
         StringBuilder task = new StringBuilder();
         String style = styleOf(req.tone, selectedTone, false);
         if (req.translate_to_lang != null) {
@@ -306,7 +306,7 @@ public final class TelegramAiReplacement {
         return task.toString().trim();
     }
 
-    private static String buildNanoComposeTask(TLRPC.TL_messages_composeMessageWithAI req, TL_aicompose.AiComposeTone selectedTone, String fromLanguage) {
+    private static String buildNanoComposeTask(TLMethod_messages_composeMessageWithAI req, TLGen_AiComposeTone selectedTone, String fromLanguage) {
         StringBuilder task = new StringBuilder();
         String style = styleOf(req.tone, selectedTone, true);
         if (req.translate_to_lang != null) {
@@ -332,21 +332,21 @@ public final class TelegramAiReplacement {
         return task.toString().trim();
     }
 
-    private static String styleOf(TL_aicompose.InputAiComposeTone input, TL_aicompose.AiComposeTone selected, boolean compactNano) {
-        if (input instanceof TL_aicompose.inputAiComposeToneSingleUse) {
-            String prompt = ((TL_aicompose.inputAiComposeToneSingleUse) input).custom_prompt;
+    private static String styleOf(TLGen_InputAiComposeTone input, TLGen_AiComposeTone selected, boolean compactNano) {
+        if (input instanceof TLGen_InputAiComposeTone_inputAiComposeToneSingleUse) {
+            String prompt = ((TLGen_InputAiComposeTone_inputAiComposeToneSingleUse) input).custom_prompt;
             return TextUtils.isEmpty(prompt) ? null : "following this style: " + prompt;
         }
-        if (input instanceof TL_aicompose.inputAiComposeToneDefault) {
-            String tone = ((TL_aicompose.inputAiComposeToneDefault) input).tone;
+        if (input instanceof TLGen_InputAiComposeTone_inputAiComposeToneDefault) {
+            String tone = ((TLGen_InputAiComposeTone_inputAiComposeToneDefault) input).tone;
             String title = null;
-            if (selected instanceof TL_aicompose.TL_aiComposeToneDefault && TextUtils.equals(((TL_aicompose.TL_aiComposeToneDefault) selected).tone, tone)) {
+            if (selected instanceof TLGen_AiComposeTone_aiComposeToneDefault && TextUtils.equals(((TLGen_AiComposeTone_aiComposeToneDefault) selected).tone, tone)) {
                 title = selected.title;
             }
             return compactNano ? describeNanoTone(tone, title) : describeDefaultTone(tone, title);
         }
-        if (input instanceof TL_aicompose.inputAiComposeToneID && selected instanceof TL_aicompose.TL_aiComposeTone) {
-            TL_aicompose.TL_aiComposeTone tone = (TL_aicompose.TL_aiComposeTone) selected;
+        if (input instanceof TLGen_InputAiComposeTone_inputAiComposeToneID && selected instanceof TLGen_AiComposeTone_aiComposeTone) {
+            TLGen_AiComposeTone_aiComposeTone tone = (TLGen_AiComposeTone_aiComposeTone) selected;
             if (!TextUtils.isEmpty(tone.prompt)) {
                 return "following this style: " + tone.prompt;
             }

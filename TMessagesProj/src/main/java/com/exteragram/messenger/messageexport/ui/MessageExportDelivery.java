@@ -38,6 +38,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.ShareAlert;
 
@@ -162,7 +163,7 @@ final class MessageExportDelivery {
         return Bitmap.createBitmap(bitmap, left, top, right - left + 1, bottom - top + 1);
     }
 
-    static void shareInApp(ChatActivity fragment, File file, boolean asPhoto, boolean asSticker, Utilities.Callback<LongSparseArray<TLRPC.Dialog>> onSent) {
+    static void shareInApp(ChatActivity fragment, File file, boolean asPhoto, boolean asSticker, Utilities.Callback<LongSparseArray<TLGen_Dialog>> onSent) {
         Activity activity = fragment.getParentActivity();
         if (activity == null || file == null) {
             return;
@@ -172,7 +173,7 @@ final class MessageExportDelivery {
         final String path = file.getAbsolutePath();
         ShareAlert alert = new ShareAlert(activity, null, null, false, null, false, fragment.getResourceProvider()) {
             @Override
-            protected void onSend(LongSparseArray<TLRPC.Dialog> dids, int count, TLRPC.TL_forumTopic topic, boolean showToast) {
+            protected void onSend(LongSparseArray<TLGen_Dialog> dids, int count, TLRPC.TL_forumTopic topic, boolean showToast) {
                 if (dids == null || dids.size() == 0) {
                     return;
                 }

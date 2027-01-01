@@ -39319,7 +39319,7 @@ public class ChatActivity extends BaseFragment implements
                     }
                     progressDialog[0] = null;
                     if (stats != null) {
-                        if (stats.votes_graph instanceof TL_stats.TL_statsGraphError) {
+                        if (stats.votes_graph instanceof TLGen_StatsGraph_statsGraphError) {
                             BulletinFactory.of(ChatActivity.this)
                                 .createSimpleBulletinWithIconSize(R.raw.timer_toast, getString(R.string.PollStatsWillLater), 24)
                                 .show();
@@ -45996,13 +45996,13 @@ public class ChatActivity extends BaseFragment implements
 
                     final AlertDialog progressDialog = new AlertDialog(getContext(), AlertDialog.ALERT_TYPE_SPINNER);
 
-                    final TL_phone.getGroupCall req = new TL_phone.getGroupCall();
+                    final TLMethod_phone_getGroupCall req = new TLMethod_phone_getGroupCall();
                     req.call = inputGroupCall;
                     req.limit = getMessagesController().config.conferenceCallSizeLimit.get();
                     final int reqId = getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                         progressDialog.dismiss();
-                        if (res instanceof TL_phone.groupCall) {
-                            final TL_phone.groupCall r = (TL_phone.groupCall) res;
+                        if (res instanceof TLGen_phone_GroupCall) {
+                            final TLGen_phone_GroupCall r = (TLGen_phone_GroupCall) res;
                             getMessagesController().putUsers(r.users, false);
                             getMessagesController().putChats(r.chats, false);
                             if (r.participants.isEmpty()) {

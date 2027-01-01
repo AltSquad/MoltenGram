@@ -28,6 +28,7 @@ import org.telegram.messenger.R;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.TextCell;
@@ -314,7 +315,7 @@ public class PluginStoreSettingsActivity extends BaseNekoSettingsActivity {
                 long numId = 0;
                 try { numId = Long.parseLong(clean); } catch (Exception ignored) {}
                 if (numId != 0) {
-                    TLRPC.Chat existing = MessagesController.getInstance(currentAccount).getChat(numId);
+                    TLGen_Chat existing = MessagesController.getInstance(currentAccount).getChat(numId);
                     if (existing != null) {
                         config.saveChannelMeta(existing.id, org.telegram.messenger.ChatObject.getPublicUsername(existing), existing.title, existing.access_hash);
                     }
@@ -339,16 +340,16 @@ public class PluginStoreSettingsActivity extends BaseNekoSettingsActivity {
             }
 
             final String usernameToResolve = clean;
-            TLRPC.TL_contacts_resolveUsername req = new TLRPC.TL_contacts_resolveUsername();
+            TLMethod_contacts_resolveUsername req = new TLMethod_contacts_resolveUsername();
             req.username = usernameToResolve;
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-                if (res instanceof TLRPC.TL_contacts_resolvedPeer) {
-                    TLRPC.TL_contacts_resolvedPeer peer = (TLRPC.TL_contacts_resolvedPeer) res;
+                if (res instanceof TLGen_contacts_ResolvedPeer) {
+                    TLGen_contacts_ResolvedPeer peer = (TLGen_contacts_ResolvedPeer) res;
                     MessagesController.getInstance(currentAccount).putUsers(peer.users, false);
                     MessagesController.getInstance(currentAccount).putChats(peer.chats, false);
                     org.telegram.messenger.MessagesStorage.getInstance(currentAccount).putUsersAndChats(peer.users, peer.chats, true, true);
                     if (!peer.chats.isEmpty()) {
-                        TLRPC.Chat resolved = peer.chats.get(0);
+                        TLGen_Chat resolved = peer.chats.get(0);
                         String pubUser = org.telegram.messenger.ChatObject.getPublicUsername(resolved);
                         if (TextUtils.isEmpty(pubUser)) pubUser = usernameToResolve;
                         config.saveChannelMeta(resolved.id, pubUser, resolved.title, resolved.access_hash);
@@ -386,7 +387,7 @@ public class PluginStoreSettingsActivity extends BaseNekoSettingsActivity {
         String title = channel;
         String resolvedUsernameForLink = null;
         if (numericId != 0) {
-            TLRPC.Chat liveChat = MessagesController.getInstance(currentAccount).getChat(numericId);
+            TLGen_Chat liveChat = MessagesController.getInstance(currentAccount).getChat(numericId);
             String liveUser = liveChat != null ? org.telegram.messenger.ChatObject.getPublicUsername(liveChat) : null;
             String knownUsername = !TextUtils.isEmpty(liveUser) ? liveUser : config.getCachedUsernameForId(numericId);
             String knownTitle = (liveChat != null && !TextUtils.isEmpty(liveChat.title)) ? liveChat.title : config.getCachedTitleForId(numericId);
@@ -413,7 +414,7 @@ public class PluginStoreSettingsActivity extends BaseNekoSettingsActivity {
         builder.setItems(items, (dialog, which) -> {
             if (which == 0) {
                 if (targetChatId != 0) {
-                    TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(targetChatId);
+                    TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(targetChatId);
                     if (chat != null) {
                         android.os.Bundle args = new android.os.Bundle();
                         args.putLong("chat_id", chat.id);
@@ -422,16 +423,16 @@ public class PluginStoreSettingsActivity extends BaseNekoSettingsActivity {
                     }
                     String knownUsername = config.getCachedUsernameForId(targetChatId);
                     if (!TextUtils.isEmpty(knownUsername)) {
-                        TLRPC.TL_contacts_resolveUsername req = new TLRPC.TL_contacts_resolveUsername();
+                        TLMethod_contacts_resolveUsername req = new TLMethod_contacts_resolveUsername();
                         req.username = knownUsername;
                         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-                            if (res instanceof TLRPC.TL_contacts_resolvedPeer) {
-                                TLRPC.TL_contacts_resolvedPeer peer = (TLRPC.TL_contacts_resolvedPeer) res;
+                            if (res instanceof TLGen_contacts_ResolvedPeer) {
+                                TLGen_contacts_ResolvedPeer peer = (TLGen_contacts_ResolvedPeer) res;
                                 MessagesController.getInstance(currentAccount).putUsers(peer.users, false);
                                 MessagesController.getInstance(currentAccount).putChats(peer.chats, false);
                                 org.telegram.messenger.MessagesStorage.getInstance(currentAccount).putUsersAndChats(peer.users, peer.chats, true, true);
                                 if (!peer.chats.isEmpty()) {
-                                    TLRPC.Chat c = peer.chats.get(0);
+                                    TLGen_Chat c = peer.chats.get(0);
                                     config.saveChannelMeta(c.id, org.telegram.messenger.ChatObject.getPublicUsername(c), c.title, c.access_hash);
                                     android.os.Bundle args = new android.os.Bundle();
                                     args.putLong("chat_id", c.id);
@@ -449,16 +450,16 @@ public class PluginStoreSettingsActivity extends BaseNekoSettingsActivity {
 
                 String cleanChannel = PluginStoreConfig.parseChannelInput(channel);
                 final String targetUsername = cleanChannel;
-                org.telegram.tgnet.TLRPC.TL_contacts_resolveUsername req = new org.telegram.tgnet.TLRPC.TL_contacts_resolveUsername();
+                org.telegram.tgnet.TLMethod_contacts_resolveUsername req = new org.telegram.tgnet.TLMethod_contacts_resolveUsername();
                 req.username = targetUsername;
                 org.telegram.tgnet.ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
-                    if (res instanceof org.telegram.tgnet.TLRPC.TL_contacts_resolvedPeer) {
-                        org.telegram.tgnet.TLRPC.TL_contacts_resolvedPeer peer = (org.telegram.tgnet.TLRPC.TL_contacts_resolvedPeer) res;
+                    if (res instanceof org.telegram.tgnet.TLGen_contacts_ResolvedPeer) {
+                        org.telegram.tgnet.TLGen_contacts_ResolvedPeer peer = (org.telegram.tgnet.TLGen_contacts_ResolvedPeer) res;
                         MessagesController.getInstance(currentAccount).putUsers(peer.users, false);
                         MessagesController.getInstance(currentAccount).putChats(peer.chats, false);
                         org.telegram.messenger.MessagesStorage.getInstance(currentAccount).putUsersAndChats(peer.users, peer.chats, true, true);
                         if (!peer.chats.isEmpty()) {
-                            TLRPC.Chat c = peer.chats.get(0);
+                            TLGen_Chat c = peer.chats.get(0);
                             config.saveChannelMeta(c.id, org.telegram.messenger.ChatObject.getPublicUsername(c), c.title, c.access_hash);
                             android.os.Bundle args = new android.os.Bundle();
                             args.putLong("chat_id", c.id);
@@ -555,7 +556,7 @@ public class PluginStoreSettingsActivity extends BaseNekoSettingsActivity {
 
             if (numericId != 0) {
                 PluginStoreConfig storeCfg = PluginStoreConfig.getInstance();
-                TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(numericId);
+                TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(numericId);
                 String knownUsername = storeCfg.getCachedUsernameForId(numericId);
                 String knownTitle = storeCfg.getCachedTitleForId(numericId);
 
@@ -575,16 +576,16 @@ public class PluginStoreSettingsActivity extends BaseNekoSettingsActivity {
 
                     final long finalNumericId = numericId;
                     if (!TextUtils.isEmpty(knownUsername)) {
-                        TLRPC.TL_contacts_resolveUsername req = new TLRPC.TL_contacts_resolveUsername();
+                        TLMethod_contacts_resolveUsername req = new TLMethod_contacts_resolveUsername();
                         req.username = knownUsername;
                         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-                            if (res instanceof TLRPC.TL_contacts_resolvedPeer) {
-                                TLRPC.TL_contacts_resolvedPeer peer = (TLRPC.TL_contacts_resolvedPeer) res;
+                            if (res instanceof TLGen_contacts_ResolvedPeer) {
+                                TLGen_contacts_ResolvedPeer peer = (TLGen_contacts_ResolvedPeer) res;
                                 MessagesController.getInstance(currentAccount).putUsers(peer.users, false);
                                 MessagesController.getInstance(currentAccount).putChats(peer.chats, false);
                                 org.telegram.messenger.MessagesStorage.getInstance(currentAccount).putUsersAndChats(peer.users, peer.chats, true, true);
                                 if (!peer.chats.isEmpty()) {
-                                    TLRPC.Chat resolvedChat = peer.chats.get(0);
+                                    TLGen_Chat resolvedChat = peer.chats.get(0);
                                     String pubUser = org.telegram.messenger.ChatObject.getPublicUsername(resolvedChat);
                                     storeCfg.saveChannelMeta(resolvedChat.id, !TextUtils.isEmpty(pubUser) ? pubUser : knownUsername, resolvedChat.title, resolvedChat.access_hash);
                                     if (finalClean.equals(currentUsername)) {
@@ -601,18 +602,18 @@ public class PluginStoreSettingsActivity extends BaseNekoSettingsActivity {
                     } else {
                         long savedHash = storeCfg.getCachedAccessHashForId(finalNumericId);
                         if (savedHash != 0L) {
-                            TLRPC.TL_channels_getChannels req = new TLRPC.TL_channels_getChannels();
-                            TLRPC.TL_inputChannel ic = new TLRPC.TL_inputChannel();
+                            TLMethod_channels_getChannels req = new TLMethod_channels_getChannels();
+                            TLGen_InputChannel_inputChannel ic = new TLGen_InputChannel_inputChannel();
                             ic.channel_id = finalNumericId;
                             ic.access_hash = savedHash;
                             req.id.add(ic);
                             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-                                if (res instanceof TLRPC.messages_Chats) {
-                                    TLRPC.messages_Chats mcRes = (TLRPC.messages_Chats) res;
+                                if (res instanceof TLGen_messages_Chats) {
+                                    TLGen_messages_Chats mcRes = (TLGen_messages_Chats) res;
                                     if (mcRes.chats != null && !mcRes.chats.isEmpty()) {
                                         MessagesController.getInstance(currentAccount).putChats(mcRes.chats, false);
                                         org.telegram.messenger.MessagesStorage.getInstance(currentAccount).putUsersAndChats(null, mcRes.chats, true, true);
-                                        TLRPC.Chat resolvedChat = mcRes.chats.get(0);
+                                        TLGen_Chat resolvedChat = mcRes.chats.get(0);
                                         String pubUser = org.telegram.messenger.ChatObject.getPublicUsername(resolvedChat);
                                         storeCfg.saveChannelMeta(resolvedChat.id, pubUser, resolvedChat.title, resolvedChat.access_hash);
                                         if (finalClean.equals(currentUsername)) {
@@ -631,7 +632,7 @@ public class PluginStoreSettingsActivity extends BaseNekoSettingsActivity {
             } else {
                 TLObject obj = MessagesController.getInstance(currentAccount).getUserOrChat(clean);
                 if (obj == null) {
-                    for (TLRPC.Chat c : MessagesController.getInstance(currentAccount).getChats().values()) {
+                    for (TLGen_Chat c : MessagesController.getInstance(currentAccount).getChats().values()) {
                         if (c != null && clean.equalsIgnoreCase(c.username)) {
                             obj = c;
                             break;
@@ -639,14 +640,14 @@ public class PluginStoreSettingsActivity extends BaseNekoSettingsActivity {
                     }
                 }
 
-                if (obj instanceof TLRPC.Chat) {
-                    TLRPC.Chat chat = (TLRPC.Chat) obj;
+                if (obj instanceof TLGen_Chat) {
+                    TLGen_Chat chat = (TLGen_Chat) obj;
                     nameTextView.setText(chat.title != null ? chat.title : "@" + clean);
                     statusTextView.setText("@" + clean);
                     avatarDrawable.setInfo(currentAccount, chat);
                     avatarImageView.setForUserOrChat(chat, avatarDrawable);
-                } else if (obj instanceof TLRPC.User) {
-                    TLRPC.User user = (TLRPC.User) obj;
+                } else if (obj instanceof TLGen_User) {
+                    TLGen_User user = (TLGen_User) obj;
                     nameTextView.setText(ContactsController.formatName(user.first_name, user.last_name));
                     statusTextView.setText("@" + clean);
                     avatarDrawable.setInfo(currentAccount, user);
@@ -658,21 +659,21 @@ public class PluginStoreSettingsActivity extends BaseNekoSettingsActivity {
                     avatarImageView.setImageDrawable(avatarDrawable);
 
                     final String requestUsername = clean;
-                    TLRPC.TL_contacts_resolveUsername req = new TLRPC.TL_contacts_resolveUsername();
+                    TLMethod_contacts_resolveUsername req = new TLMethod_contacts_resolveUsername();
                     req.username = requestUsername;
                     ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-                        if (res instanceof TLRPC.TL_contacts_resolvedPeer) {
-                            TLRPC.TL_contacts_resolvedPeer peer = (TLRPC.TL_contacts_resolvedPeer) res;
+                        if (res instanceof TLGen_contacts_ResolvedPeer) {
+                            TLGen_contacts_ResolvedPeer peer = (TLGen_contacts_ResolvedPeer) res;
                             MessagesController.getInstance(currentAccount).putUsers(peer.users, false);
                             MessagesController.getInstance(currentAccount).putChats(peer.chats, false);
                             if (requestUsername.equalsIgnoreCase(this.currentUsername)) {
                                 if (!peer.chats.isEmpty()) {
-                                    TLRPC.Chat resolvedChat = peer.chats.get(0);
+                                    TLGen_Chat resolvedChat = peer.chats.get(0);
                                     nameTextView.setText(resolvedChat.title != null ? resolvedChat.title : "@" + requestUsername);
                                     avatarDrawable.setInfo(currentAccount, resolvedChat);
                                     avatarImageView.setForUserOrChat(resolvedChat, avatarDrawable);
                                 } else if (!peer.users.isEmpty()) {
-                                    TLRPC.User resolvedUser = peer.users.get(0);
+                                    TLGen_User resolvedUser = peer.users.get(0);
                                     nameTextView.setText(ContactsController.formatName(resolvedUser.first_name, resolvedUser.last_name));
                                     avatarDrawable.setInfo(currentAccount, resolvedUser);
                                     avatarImageView.setForUserOrChat(resolvedUser, avatarDrawable);

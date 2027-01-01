@@ -281,13 +281,13 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 	private boolean switchingStream;
 	private boolean switchingAccount;
 
-	public TL_phone.PhoneCall privateCall;
+	public TLGen_phone_PhoneCall privateCall;
 	public static final int MAX_PARTICIPANT_VOLUME = 20000;
 	public static final int MAX_LOCAL_PARTICIPANT_VOLUME = 40000;
 	private final LongSparseArray<Integer> localParticipantVolumes = new LongSparseArray<>();
 	public ChatObject.Call groupCall;
 
-    public TL_phone.PhoneCall getPrivateCall() {
+    public TLGen_phone_PhoneCall getPrivateCall() {
         return privateCall;
     }
 
@@ -375,7 +375,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 	private long keyFingerprint;
 	private boolean forceRating;
 
-	public static TL_phone.PhoneCall callIShouldHavePutIntoIntent;
+	public static TLGen_phone_PhoneCall callIShouldHavePutIntoIntent;
 
 	public static NativeInstance.AudioLevelsCallback audioLevelsCallback;
 
@@ -385,7 +385,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 	private long lastTypingTimeSend;
 
 	private boolean endCallAfterRequest;
-	private ArrayList<TL_phone.PhoneCall> pendingUpdates = new ArrayList<>();
+	private ArrayList<TLGen_phone_PhoneCall> pendingUpdates = new ArrayList<>();
 	private Runnable delayedStartOutgoingCall;
 
 	private boolean startedRinging;
@@ -1094,7 +1094,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 						NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.groupCallUpdated, chat.id, groupCall.call.id, false);
 					}
 				}
-				final TL_phone.discardGroupCall req = new TL_phone.discardGroupCall();
+				final TLMethod_phone_discardGroupCall req = new TLMethod_phone_discardGroupCall();
 				req.call = groupCall.getInputGroupCall();
 				ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
 					if (response instanceof TLGen_Updates_updates) {
@@ -1103,7 +1103,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 					}
 				});
 			} else {
-				final TL_phone.leaveGroupCall req = new TL_phone.leaveGroupCall();
+				final TLMethod_phone_leaveGroupCall req = new TLMethod_phone_leaveGroupCall();
 				req.call = groupCall.getInputGroupCall();
 				req.source = mySource[CAPTURE_DEVICE_CAMERA];
 				ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
@@ -1164,9 +1164,9 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 					g_a = correctedAuth;
 				}
 
-				TL_phone.requestCall reqCall = new TL_phone.requestCall();
+				TLMethod_phone_requestCall reqCall = new TLMethod_phone_requestCall();
 				reqCall.user_id = MessagesController.getInstance(currentAccount).getInputUser(user);
-				reqCall.protocol = new TL_phone.TL_phoneCallProtocol();
+				reqCall.protocol = new TLGen_PhoneCallProtocol_phoneCallProtocol();
 				reqCall.video = videoCall;
 				reqCall.protocol.udp_p2p = true;
 				reqCall.protocol.udp_reflector = true;
@@ -1179,7 +1179,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 
 				ConnectionsManager.getInstance(currentAccount).sendRequest(reqCall, (response12, error12) -> AndroidUtilities.runOnUIThread(() -> {
 					if (error12 == null) {
-						privateCall = ((TL_phone.TL_phone_phoneCall) response12).phone_call;
+						privateCall = ((TLGen_phone_PhoneCall) response12).phone_call;
 						a_or_b = salt1;
 						dispatchStateChanged(STATE_WAITING);
 						if (endCallAfterRequest) {
@@ -1187,14 +1187,14 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 							return;
 						}
 						if (pendingUpdates.size() > 0 && privateCall != null) {
-							for (TL_phone.PhoneCall call : pendingUpdates) {
+							for (TLGen_phone_PhoneCall call : pendingUpdates) {
 								onCallUpdated(call);
 							}
 							pendingUpdates.clear();
 						}
 						timeoutRunnable = () -> {
 							timeoutRunnable = null;
-							TL_phone.discardCall req1 = new TL_phone.discardCall();
+							TLMethod_phone_discardCall req1 = new TLMethod_phone_discardCall();
 							req1.peer = new TLGen_InputPhoneCall();
 							req1.peer.access_hash = privateCall.access_hash;
 							req1.peer.id = privateCall.id;
@@ -1244,7 +1244,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 			stopSelf();
 			return;
 		}
-		if (privateCall instanceof TL_phone.TL_phoneCallDiscarded) {
+		if (privateCall instanceof TLGen_PhoneCall_phoneCallDiscarded) {
 			if (BuildVars.LOGS_ENABLED) {
 				FileLog.w("Call " + privateCall.id + " was discarded before the service started, stopping");
 			}
@@ -1260,7 +1260,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 				return;
 			}
 		}
-		TL_phone.receivedCall req = new TL_phone.receivedCall();
+		TLMethod_phone_receivedCall req = new TLMethod_phone_receivedCall();
 		req.peer = new TLGen_InputPhoneCall();
 		req.peer.id = privateCall.id;
 		req.peer.access_hash = privateCall.access_hash;
@@ -1439,7 +1439,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		if (groupCall == null || videoState[CAPTURE_DEVICE_SCREEN] != Instance.VIDEO_STATE_ACTIVE) {
 			return;
 		}
-		TL_phone.leaveGroupCallPresentation req = new TL_phone.leaveGroupCallPresentation();
+		TLMethod_phone_leaveGroupCallPresentation req = new TLMethod_phone_leaveGroupCallPresentation();
 		req.call = groupCall.getInputGroupCall();
 		ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
 			if (response != null) {
@@ -1862,7 +1862,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 			// a stream is media, as configureDeviceForCall sets the device up for it: the media volume, not the call's
 			rtmpStreamPlayer = new RtmpStreamPlayer(currentAccount, call.getInputGroupCall(), getStreamDatacenterId(), false, new RtmpStreamPlayer.Listener() {
 				@Override
-				public void onStreamChannels(ArrayList<TL_phone.TL_groupCallStreamChannel> channels) {
+				public void onStreamChannels(ArrayList<TLGen_GroupCallStreamChannel> channels) {
 					// the stream's video tile is built from its channels
 					AndroidUtilities.runOnUIThread(() -> {
 						if (groupCall == call && !call.loadedRtmpStreamParticipant && !channels.isEmpty()) {
@@ -1957,7 +1957,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		AndroidUtilities.runOnUIThread(this::updateBroadcastVideoRequests);
 	}
 
-	public void onCallUpdated(TL_phone.PhoneCall phoneCall) {
+	public void onCallUpdated(TLGen_phone_PhoneCall phoneCall) {
 		if (user == null) {
 			return;
 		}
@@ -1977,7 +1977,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 //				} else {
 //					final byte[] authKey = invitingCall.computeAuthKey(phoneCall);
 //					if (authKey != null) {
-//						final TL_phone.discardCall req2 = new TL_phone.discardCall();
+//						final TLMethod_phone_discardCall req2 = new TLMethod_phone_discardCall();
 //						req2.peer = new TLGen_InputPhoneCall();
 //						req2.peer.access_hash = phoneCall.access_hash;
 //						req2.peer.id = phoneCall.id;
@@ -2004,7 +2004,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		}
 		final long key_fingerprint = privateCall.key_fingerprint;
 		privateCall = phoneCall;
-		if (phoneCall instanceof TL_phone.TL_phoneCallDiscarded) {
+		if (phoneCall instanceof TLGen_PhoneCall_phoneCallDiscarded) {
 			needSendDebugLog = phoneCall.need_debug;
 			needRateCall = phoneCall.need_rating;
 			if (BuildVars.LOGS_ENABLED) {
@@ -2037,7 +2037,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 			} else {
 				callEnded();
 			}
-		} else if (phoneCall instanceof TL_phone.TL_phoneCall && authKey == null) {
+		} else if (phoneCall instanceof TLGen_phone_PhoneCall && authKey == null) {
 			if (phoneCall.g_a_or_b == null) {
 				if (BuildVars.LOGS_ENABLED) {
 					FileLog.w("stopping VoIP service, Ga == null");
@@ -2093,7 +2093,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 			}
 
 			initiateActualEncryptedCall();
-		} else if (phoneCall instanceof TL_phone.TL_phoneCallAccepted && authKey == null) {
+		} else if (phoneCall instanceof TLGen_PhoneCall_phoneCallAccepted && authKey == null) {
 			processAcceptedCall();
 		} else {
 //			if (phoneCall.conference_call != null) {
@@ -2184,13 +2184,13 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		long fingerprint = Utilities.bytesToLong(authKeyId);
 		this.authKey = authKey;
 		keyFingerprint = fingerprint;
-		TL_phone.confirmCall req = new TL_phone.confirmCall();
+		TLMethod_phone_confirmCall req = new TLMethod_phone_confirmCall();
 		req.g_a = g_a;
 		req.key_fingerprint = fingerprint;
 		req.peer = new TLGen_InputPhoneCall();
 		req.peer.id = privateCall.id;
 		req.peer.access_hash = privateCall.access_hash;
-		req.protocol = new TL_phone.TL_phoneCallProtocol();
+		req.protocol = new TLGen_PhoneCallProtocol_phoneCallProtocol();
 		req.protocol.max_layer = Instance.getConnectionMaxLayer();
 		req.protocol.min_layer = CALL_MIN_LAYER;
 		req.protocol.udp_p2p = req.protocol.udp_reflector = true;
@@ -2199,7 +2199,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 			if (error != null) {
 				callFailed();
 			} else {
-				privateCall = ((TL_phone.TL_phone_phoneCall) response).phone_call;
+				privateCall = ((TLGen_phone_PhoneCall) response).phone_call;
 				initiateActualEncryptedCall();
 			}
 		}));
@@ -2263,15 +2263,13 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 			groupCall.createNoVideoParticipant();
 
 			dispatchStateChanged(STATE_CREATING);
-			TL_phone.createGroupCall req = new TL_phone.createGroupCall();
+			TLMethod_phone_createGroupCall req = new TLMethod_phone_createGroupCall();
 			req.peer = MessagesController.getInputPeer(chat);
 			req.random_id = Utilities.random.nextInt();
 			if (scheduleDate != 0) {
 				req.schedule_date = scheduleDate;
-				req.flags |= 2;
 			}
 			if (isRtmpStream) {
-				req.flags |= 4;
 			}
 			groupCallBottomSheetLatch = new CountDownLatch(1);
 			ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
@@ -2329,7 +2327,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 			if (BuildVars.LOGS_ENABLED) {
 				FileLog.d("initital source = " + ssrc);
 			}
-			final TL_phone.joinGroupCall req = new TL_phone.joinGroupCall();
+			final TLMethod_phone_joinGroupCall req = new TLMethod_phone_joinGroupCall();
 			req.muted = micMute;
 			req.video_stopped = videoState[CAPTURE_DEVICE_CAMERA] != Instance.VIDEO_STATE_ACTIVE;
 			req.call = groupCall.getInputGroupCall();
@@ -2337,7 +2335,6 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 			req.params.data = json;
 			if (!TextUtils.isEmpty(joinHash)) {
 				req.invite_hash = joinHash;
-				req.flags |= 2;
 			}
 			if (groupCallPeer != null) {
 				req.join_as = groupCallPeer;
@@ -2458,7 +2455,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 
 			dispatchStateChanged(STATE_CREATING);
 
-			final TL_phone.createConferenceCall req = new TL_phone.createConferenceCall();
+			final TLMethod_phone_createConferenceCall req = new TLMethod_phone_createConferenceCall();
 			req.random_id = Utilities.random.nextInt();
 			groupCallBottomSheetLatch = new CountDownLatch(1);
 			ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
@@ -2500,13 +2497,13 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 						VoIPFragment.getInstance().finish();
 					}
 					GroupCallActivity.create(LaunchActivity.instance, AccountInstance.getInstance(currentAccount), null, null, false, null);
-				} else if (response instanceof TL_phone.groupCall) {
+				} else if (response instanceof TLGen_phone_GroupCall) {
 					try {
 						groupCallBottomSheetLatch.await(800, TimeUnit.MILLISECONDS);
 					} catch (InterruptedException e) {
 						FileLog.e(e);
 					}
-					final TL_phone.groupCall r = (TL_phone.groupCall) response;
+					final TLGen_phone_GroupCall r = (TLGen_phone_GroupCall) response;
 					groupCall.setCall(account, 0, r);
 					groupCall.loadMembers(true);
 					MessagesController.getInstance(currentAccount).putGroupCall(0, groupCall);
@@ -2570,12 +2567,12 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 			}
 		}
 		if (conference.groupCall == null) {
-			final TL_phone.getGroupCall req = new TL_phone.getGroupCall();
+			final TLMethod_phone_getGroupCall req = new TLMethod_phone_getGroupCall();
 			req.call = joinConference;
 			req.limit = 10;
 			ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-				if (res instanceof TL_phone.groupCall) {
-					final TL_phone.groupCall r = (TL_phone.groupCall) res;
+				if (res instanceof TLGen_phone_GroupCall) {
+					final TLGen_phone_GroupCall r = (TLGen_phone_GroupCall) res;
 					MessagesController.getInstance(currentAccount).putUsers(r.users, false);
 					MessagesController.getInstance(currentAccount).putChats(r.chats, false);
 					groupCall.setCall(AccountInstance.getInstance(currentAccount), 0, r);
@@ -2622,12 +2619,11 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 				FileLog.d("initital source = " + ssrc);
 			}
 			final Runnable join = () -> {
-				final TL_phone.joinGroupCall req = new TL_phone.joinGroupCall();
+				final TLMethod_phone_joinGroupCall req = new TLMethod_phone_joinGroupCall();
 				req.muted = micMute;
 				req.video_stopped = videoState[CAPTURE_DEVICE_CAMERA] != Instance.VIDEO_STATE_ACTIVE;
 				if (conference != null) {
 					req.call = conference.inputGroupCall;
-					req.flags |= 8;
 					req.public_key = conference.getMyPublicKey();
 					req.block = conference.getLastBlock();
 				} else if (groupCall != null) {
@@ -2637,7 +2633,6 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 				req.params.data = json;
 				if (!TextUtils.isEmpty(joinHash)) {
 					req.invite_hash = joinHash;
-					req.flags |= 2;
 				}
 				if (groupCallPeer != null) {
 					req.join_as = groupCallPeer;
@@ -2705,18 +2700,18 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 							AndroidUtilities.runOnUIThread(destroyConvertingRunnable, 5000);
 
 							if (inviteUsersToConference != null && privateCall != null && groupCall != null) {
-								final TL_phone.PhoneCall phoneCall = privateCall;
-								final TL_phone.exportGroupCallInvite req2 = new TL_phone.exportGroupCallInvite();
+								final TLGen_phone_PhoneCall phoneCall = privateCall;
+								final TLMethod_phone_exportGroupCallInvite req2 = new TLMethod_phone_exportGroupCallInvite();
 								req2.call = new TLGen_InputGroupCall_inputGroupCall();
 								req2.call.id = groupCall.call.id;
 								req2.call.access_hash = groupCall.call.access_hash;
 								ConnectionsManager.getInstance(currentAccount).sendRequest(req2, (res2, err2) -> AndroidUtilities.runOnUIThread(() -> {
-									if (res2 instanceof TL_phone.exportedGroupCallInvite) {
-										final TL_phone.exportedGroupCallInvite r2 = (TL_phone.exportedGroupCallInvite) res2;
+									if (res2 instanceof TLGen_phone_ExportedGroupCallInvite) {
+										final TLGen_phone_ExportedGroupCallInvite r2 = (TLGen_phone_ExportedGroupCallInvite) res2;
 										final Uri uri = Uri.parse(r2.link);
 										final String slug = uri.getPathSegments().get(uri.getPathSegments().size() - 1);
 
-										final TL_phone.discardCall dreq = new TL_phone.discardCall();
+										final TLMethod_phone_discardCall dreq = new TLMethod_phone_discardCall();
 										dreq.peer = new TLGen_InputPhoneCall();
 										dreq.peer.access_hash = phoneCall.access_hash;
 										dreq.peer.id = phoneCall.id;
@@ -2732,7 +2727,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 										final AtomicInteger invitedCount = new AtomicInteger(0);
 										final HashSet<Long> restrictedUsers = new HashSet<>();
 										for (long userId : inviteUsersToConference) {
-											final TL_phone.inviteConferenceCallParticipant ireq = new TL_phone.inviteConferenceCallParticipant();
+											final TLMethod_phone_inviteConferenceCallParticipant ireq = new TLMethod_phone_inviteConferenceCallParticipant();
 											ireq.user_id = MessagesController.getInstance(currentAccount).getInputUser(userId);
 											ireq.call = req2.call;
 											ConnectionsManager.getInstance(currentAccount).sendRequest(ireq, (ires, ierr) -> {
@@ -2825,7 +2820,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 								for (long userId : inviteUsers) {
 									groupCall.addInvitedUser(userId);
 
-									final TL_phone.inviteConferenceCallParticipant req2 = new TL_phone.inviteConferenceCallParticipant();
+									final TLMethod_phone_inviteConferenceCallParticipant req2 = new TLMethod_phone_inviteConferenceCallParticipant();
 									req2.call = groupCall.getInputGroupCall();
 									req2.user_id = MessagesController.getInstance(currentAccount).getInputUser(userId);
 									req2.video = videoCall;
@@ -2980,7 +2975,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 			return;
 		}
 		mySource[CAPTURE_DEVICE_SCREEN] = 0;
-		final TL_phone.joinGroupCallPresentation req = new TL_phone.joinGroupCallPresentation();
+		final TLMethod_phone_joinGroupCallPresentation req = new TLMethod_phone_joinGroupCallPresentation();
 		req.call = groupCall.getInputGroupCall();
 		req.params = new TLGen_DataJSON();
 		req.params.data = json;
@@ -3065,7 +3060,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 			if (shortPollRunnable == null || sharedInstance == null || groupCall == null || (mySource[CAPTURE_DEVICE_CAMERA] == 0 && mySource[CAPTURE_DEVICE_SCREEN] == 0 && !(groupCall.call != null && groupCall.call.rtmp_stream))) {
 				return;
 			}
-			TL_phone.checkGroupCall req = new TL_phone.checkGroupCall();
+			TLMethod_phone_checkGroupCall req = new TLMethod_phone_checkGroupCall();
 			if (groupCall.getInputGroupCall(true) != null) {
 				req.call = groupCall.getInputGroupCall(true);
 			} else {
@@ -3082,14 +3077,14 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 				}
 				if (conference != null && error != null && "GROUPCALL_INVALID".equalsIgnoreCase(error.text) && groupCall.getInputGroupCall(true) != null && groupCall.getInputGroupCall(false) != null) {
 					// link was probably changed
-					TL_phone.getGroupCall req2 = new TL_phone.getGroupCall();
+					TLMethod_phone_getGroupCall req2 = new TLMethod_phone_getGroupCall();
 					req2.call = groupCall.getInputGroupCall(false);
 					ConnectionsManager.getInstance(currentAccount).sendRequest(req2, (response2, error2) -> AndroidUtilities.runOnUIThread(() -> {
 						if (shortPollRunnable == null || sharedInstance == null || groupCall == null) {
 							return;
 						}
-						if (response2 instanceof TL_phone.groupCall) {
-							final TL_phone.groupCall r = (TL_phone.groupCall) response2;
+						if (response2 instanceof TLGen_phone_GroupCall) {
+							final TLGen_phone_GroupCall r = (TLGen_phone_GroupCall) response2;
 							MessagesController.getInstance(currentAccount).putUsers(r.users, false);
 							MessagesController.getInstance(currentAccount).putChats(r.chats, false);
 
@@ -3475,7 +3470,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 //				});
 //			}, taskPtr -> {
 //				if (groupCall != null && groupCall.call != null && groupCall.call.rtmp_stream) {
-//					TL_phone.getGroupCallStreamChannels req = new TL_phone.getGroupCallStreamChannels();
+//					TLMethod_phone_getGroupCallStreamChannels req = new TLMethod_phone_getGroupCallStreamChannels();
 //					req.call = groupCall.getInputGroupCall();
 //					if (groupCall == null || groupCall.call == null || tgVoip[type] == null) {
 //						if (tgVoip[type] != null) {
@@ -3486,7 +3481,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 //					ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error, responseTime) -> {
 //						long currentTime = 0;
 //						if (error == null) {
-//							TL_phone.groupCallStreamChannels res = (TL_phone.groupCallStreamChannels) response;
+//							TLGen_phone_GroupCallStreamChannels res = (TLGen_phone_GroupCallStreamChannels) response;
 //							if (!res.channels.isEmpty()) {
 //								currentTime = res.channels.get(0).last_timestamp_ms;
 //							}
@@ -3870,7 +3865,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		if (privateCall == null) {
 			return;
 		}
-		TL_phone.sendSignalingData req = new TL_phone.sendSignalingData();
+		TLMethod_phone_sendSignalingData req = new TLMethod_phone_sendSignalingData();
 		req.peer = new TLGen_InputPhoneCall();
 		req.peer.access_hash = privateCall.access_hash;
 		req.peer.id = privateCall.id;
@@ -4002,7 +3997,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		if (object == null || groupCall == null) {
 			return;
 		}
-		TL_phone.editGroupCallParticipant req = new TL_phone.editGroupCallParticipant();
+		TLMethod_phone_editGroupCallParticipant req = new TLMethod_phone_editGroupCallParticipant();
 		req.call = groupCall.getInputGroupCall();
 		if (object instanceof TLGen_User) {
 			TLGen_User user = (TLGen_User) object;
@@ -4023,19 +4018,15 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		}
 		if (mute != null) {
 			req.muted = mute;
-			req.flags |= 1;
 		}
 		if (volume != null) {
 			req.volume = volume;
-			req.flags |= 2;
 		}
 		if (raiseHand != null) {
 			req.raise_hand = raiseHand;
-			req.flags |= 4;
 		}
 		if (muteVideo != null) {
 			req.video_stopped = muteVideo;
-			req.flags |= 8;
 		}
 		if (BuildVars.LOGS_ENABLED) {
 			FileLog.d("edit group call flags = " + req.flags);
@@ -4669,12 +4660,12 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 					g_b_bytes = correctedAuth;
 				}
 
-				TL_phone.acceptCall req1 = new TL_phone.acceptCall();
+				TLMethod_phone_acceptCall req1 = new TLMethod_phone_acceptCall();
 				req1.g_b = g_b_bytes;
 				req1.peer = new TLGen_InputPhoneCall();
 				req1.peer.id = privateCall.id;
 				req1.peer.access_hash = privateCall.access_hash;
-				req1.protocol = new TL_phone.TL_phoneCallProtocol();
+				req1.protocol = new TLGen_PhoneCallProtocol_phoneCallProtocol();
 				req1.protocol.udp_p2p = req1.protocol.udp_reflector = true;
 				req1.protocol.min_layer = CALL_MIN_LAYER;
 				req1.protocol.max_layer = Instance.getConnectionMaxLayer();
@@ -4684,8 +4675,8 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 						if (BuildVars.LOGS_ENABLED) {
 							FileLog.w("accept call ok! " + response1);
 						}
-						privateCall = ((TL_phone.TL_phone_phoneCall) response1).phone_call;
-						if (privateCall instanceof TL_phone.TL_phoneCallDiscarded) {
+						privateCall = ((TLGen_phone_PhoneCall) response1).phone_call;
+						if (privateCall instanceof TLGen_PhoneCall_phoneCallDiscarded) {
 							onCallUpdated(privateCall);
 						}
 					} else {
@@ -4735,7 +4726,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 			}
 			return;
 		}
-		TL_phone.discardCall req = new TL_phone.discardCall();
+		TLMethod_phone_discardCall req = new TLMethod_phone_discardCall();
 		req.peer = new TLGen_InputPhoneCall();
 		req.peer.access_hash = privateCall.access_hash;
 		req.peer.id = privateCall.id;
@@ -4850,7 +4841,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 	private void updateServerConfig() {
 		final SharedPreferences preferences = MessagesController.getMainSettings(currentAccount);
 		Instance.setGlobalServerConfig(preferences.getString("voip_server_config", "{}"));
-		ConnectionsManager.getInstance(currentAccount).sendRequest(new TL_phone.getCallConfig(), (response, error) -> {
+		ConnectionsManager.getInstance(currentAccount).sendRequest(new TLMethod_phone_getCallConfig(), (response, error) -> {
 			if (error == null) {
 				String data = ((TLGen_DataJSON) response).data;
 				Instance.setGlobalServerConfig(data);
@@ -5739,7 +5730,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 			if (BuildVars.LOGS_ENABLED) {
 				FileLog.d("Discarding failed call");
 			}
-			final TL_phone.discardCall req = new TL_phone.discardCall();
+			final TLMethod_phone_discardCall req = new TLMethod_phone_discardCall();
 			req.peer = new TLGen_InputPhoneCall();
 			req.peer.access_hash = privateCall.access_hash;
 			req.peer.id = privateCall.id;

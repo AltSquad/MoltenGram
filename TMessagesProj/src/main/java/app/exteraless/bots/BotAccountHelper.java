@@ -16,6 +16,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.tgnet.tl.TL_bots;
 
 import java.io.BufferedInputStream;
@@ -74,7 +75,7 @@ public final class BotAccountHelper {
     }
 
     public static boolean isBotSession(int account) {
-        TLRPC.User user = UserConfig.getInstance(account).getCurrentUser();
+        TLGen_User user = UserConfig.getInstance(account).getCurrentUser();
         return user != null && user.bot;
     }
 
@@ -87,19 +88,16 @@ public final class BotAccountHelper {
             @Nullable Runnable onSuccess,
             @Nullable Utilities.Callback<String> onError
     ) {
-        TL_bots.setBotInfo req = new TL_bots.setBotInfo();
+        TLMethod_bots_setBotInfo req = new TLMethod_bots_setBotInfo();
         req.lang_code = langCode != null ? langCode : "";
         req.flags = 0;
         if (name != null) {
-            req.flags |= 8;
             req.name = name;
         }
         if (about != null) {
-            req.flags |= 1;
             req.about = about;
         }
         if (description != null) {
-            req.flags |= 2;
             req.description = description;
         }
         ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
@@ -109,7 +107,7 @@ public final class BotAccountHelper {
                 }
                 return;
             }
-            TLRPC.User self = UserConfig.getInstance(account).getCurrentUser();
+            TLGen_User self = UserConfig.getInstance(account).getCurrentUser();
             if (self != null) {
                 if (name != null) {
                     self.first_name = name;
@@ -185,7 +183,7 @@ public final class BotAccountHelper {
                 JSONObject json = new JSONObject(responseBody);
                 if (json.optBoolean("ok", false)) {
                     AndroidUtilities.runOnUIThread(() -> {
-                        TLRPC.User self = UserConfig.getInstance(account).getCurrentUser();
+                        TLGen_User self = UserConfig.getInstance(account).getCurrentUser();
                         if (self != null) {
                             MessagesController.getInstance(account).loadFullUser(self, 0, true);
                         }
@@ -239,7 +237,7 @@ public final class BotAccountHelper {
                 JSONObject json = new JSONObject(responseBody);
                 if (json.optBoolean("ok", false)) {
                     AndroidUtilities.runOnUIThread(() -> {
-                        TLRPC.User self = UserConfig.getInstance(account).getCurrentUser();
+                        TLGen_User self = UserConfig.getInstance(account).getCurrentUser();
                         if (self != null) {
                             self.photo = null;
                             self.flags &= ~32;
@@ -278,23 +276,22 @@ public final class BotAccountHelper {
         if (!isBotSession(account) || dialogId <= 0 || randomId == 0) {
             return;
         }
-        TLRPC.InputPeer peer = MessagesController.getInstance(account).getInputPeer(dialogId);
+        TLGen_InputPeer peer = MessagesController.getInstance(account).getInputPeer(dialogId);
         if (peer == null) {
             return;
         }
-        TLRPC.TL_messages_setTyping req = new TLRPC.TL_messages_setTyping();
+        TLMethod_messages_setTyping req = new TLMethod_messages_setTyping();
         req.peer = peer;
         if (threadMsgId != 0) {
             req.top_msg_id = (int) threadMsgId;
-            req.flags |= 1;
         }
         String raw = text != null ? text.toString() : "";
         if (TextUtils.isEmpty(raw)) {
-            TLRPC.TL_sendMessageStopDraftAction stopAction = new TLRPC.TL_sendMessageStopDraftAction();
+            TLGen_SendMessageAction_sendMessageStopDraftAction stopAction = new TLGen_SendMessageAction_sendMessageStopDraftAction();
             stopAction.random_id = randomId;
             req.action = stopAction;
         } else {
-            TLRPC.TL_sendMessageTextDraftAction draftAction = new TLRPC.TL_sendMessageTextDraftAction();
+            TLGen_SendMessageAction_sendMessageTextDraftAction draftAction = new TLGen_SendMessageAction_sendMessageTextDraftAction();
             draftAction.random_id = randomId;
             draftAction.can_stop = false;
             draftAction.keep_on_stop = false;

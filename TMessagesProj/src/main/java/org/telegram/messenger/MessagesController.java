@@ -2451,9 +2451,9 @@ public class MessagesController extends BaseController implements NotificationCe
     public static TLRPC.TL_emojiStatusCollectible emojiStatusCollectibleFromGift(TL_stars.TL_starGiftUnique gift) {
         final TLRPC.TL_emojiStatusCollectible status = new TLRPC.TL_emojiStatusCollectible();
         status.collectible_id = gift.id;
-        final TL_stars.starGiftAttributeModel model = findAttribute(gift.attributes, TL_stars.starGiftAttributeModel.class);
-        final TL_stars.starGiftAttributeBackdrop backdrop = findAttribute(gift.attributes, TL_stars.starGiftAttributeBackdrop.class);
-        final TL_stars.starGiftAttributePattern pattern = findAttribute(gift.attributes, TL_stars.starGiftAttributePattern.class);
+        final TLGen_StarGiftAttribute_starGiftAttributeModel model = findAttribute(gift.attributes, TLGen_StarGiftAttribute_starGiftAttributeModel.class);
+        final TLGen_StarGiftAttribute_starGiftAttributeBackdrop backdrop = findAttribute(gift.attributes, TLGen_StarGiftAttribute_starGiftAttributeBackdrop.class);
+        final TLGen_StarGiftAttribute_starGiftAttributePattern pattern = findAttribute(gift.attributes, TLGen_StarGiftAttribute_starGiftAttributePattern.class);
         status.title = gift.title + " #" + gift.num;
         status.slug = gift.slug;
         if (model != null) {
@@ -5432,12 +5432,12 @@ public class MessagesController extends BaseController implements NotificationCe
         if (result == null && load && !loadingGroupCalls.contains(chatId)) {
             loadingGroupCalls.add(chatId);
             if (chatFull.call != null) {
-                final TL_phone.getGroupCall req = new TL_phone.getGroupCall();
+                final TLMethod_phone_getGroupCall req = new TLMethod_phone_getGroupCall();
                 req.call = chatFull.call;
                 req.limit = 20;
                 getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                     if (response != null) {
-                        final TL_phone.groupCall groupCall = (TL_phone.groupCall) response;
+                        final TLGen_phone_GroupCall groupCall = (TLGen_phone_GroupCall) response;
                         putUsers(groupCall.users, false);
                         putChats(groupCall.chats, false);
 
@@ -7944,7 +7944,7 @@ public class MessagesController extends BaseController implements NotificationCe
 
         getMessagesStorage().deleteEphemeralMessages(ephemeralMessage.getDialogId(), ephemeralMessage.getEphemeralId());
 
-        final TL_ephemeral.TL_deleteMessage req = new TL_ephemeral.TL_deleteMessage();
+        final TLMethod_ephemeral_deleteMessage req = new TLMethod_ephemeral_deleteMessage();
         req.peer = getInputPeer(ephemeralMessage.getDialogId());
         req.receiver_id = getInputUser(ephemeralMessage.getEphemeralReceiverBotId());
         req.id = ephemeralMessage.getEphemeralId();
@@ -7970,12 +7970,12 @@ public class MessagesController extends BaseController implements NotificationCe
         getNotificationCenter().postNotificationName(NotificationCenter.messagesDeleted, messages, channelId, false, false, false, 0);
 
         if (ephemeralMessage.isWelcomeMessage() && !ephemeralMessage.isWelcomeAnchored()) {
-            final TL_ephemeral.TL_deleteWelcomeMessage req = new TL_ephemeral.TL_deleteWelcomeMessage();
+            final TLMethod_ephemeral_deleteWelcomeMessage req = new TLMethod_ephemeral_deleteWelcomeMessage();
             req.peer = getInputPeer(ephemeralMessage.getDialogId());
             req.id = ephemeralMessage.getEphemeralId();
             getConnectionsManager().sendRequestTyped(req, (res, err) -> {});
         } else {
-            final TL_ephemeral.TL_deleteMessage req = new TL_ephemeral.TL_deleteMessage();
+            final TLMethod_ephemeral_deleteMessage req = new TLMethod_ephemeral_deleteMessage();
             req.peer = getInputPeer(ephemeralMessage.getDialogId());
             req.receiver_id = getInputUser(ephemeralMessage.getEphemeralReceiverBotId());
             req.id = ephemeralMessage.getEphemeralId();
@@ -10025,17 +10025,17 @@ public class MessagesController extends BaseController implements NotificationCe
             final TLGen_Chat chat = dialogId < 0 ? getChat(-dialogId): null;
 
             if (mode == ChatActivity.MODE_WELCOME_MESSAGES) {
-                TL_ephemeral.TL_getWelcomeMessages req = new TL_ephemeral.TL_getWelcomeMessages();
+                TLMethod_ephemeral_getWelcomeMessages req = new TLMethod_ephemeral_getWelcomeMessages();
                 req.peer = getInputPeer(dialogId);
                 req.hash = hash;
                 final int reqId = getConnectionsManager().sendRequestTyped(req, (res, error) -> {
                     if (res != null) {
-                        if (res instanceof TL_ephemeral.TL_welcomeMessagesNotModified) {
+                        if (res instanceof TLGen_ephemeral_WelcomeMessages_welcomeMessagesNotModified) {
                             return;
                         }
 
                         final TLGen_messages_Messages_messages result = new TLGen_messages_Messages_messages();
-                        for (TL_ephemeral.EphemeralMessage message : res.messages) {
+                        for (TLGen_EphemeralMessage message : res.messages) {
                             result.messages.add(EphemeralMessagesHelper.convertEphemeralToFakeDefault(message));
                         }
                         processLoadedMessages(result, result.messages.size(), dialogId, mergeDialogId, count, max_id, offset_date, false, classGuid, first_unread, last_message_id, unread_count, last_date, load_type, false, mode, threadMessageId, loadIndex, queryFromServer, mentionsCount, processMessages, isTopic, null);
@@ -11180,11 +11180,11 @@ public class MessagesController extends BaseController implements NotificationCe
                     SharedPreferences.Editor editor = notificationsPreferences.edit();
                     editor.putBoolean("EnableReactionsMessages", notify_settings.messages_notify_from != null);
                     if (notify_settings.messages_notify_from != null) {
-                        editor.putBoolean("EnableReactionsMessagesContacts", notify_settings.messages_notify_from instanceof TLGen_ReactionNotificationsFrom.reactionNotificationsFromContacts);
+                        editor.putBoolean("EnableReactionsMessagesContacts", notify_settings.messages_notify_from == TLGen_ReactionNotificationsFrom.reactionNotificationsFromContacts);
                     }
                     editor.putBoolean("EnableReactionsStories", notify_settings.stories_notify_from != null);
                     if (notify_settings.stories_notify_from != null) {
-                        editor.putBoolean("EnableReactionsStoriesContacts", notify_settings.stories_notify_from instanceof TLGen_ReactionNotificationsFrom.reactionNotificationsFromContacts);
+                        editor.putBoolean("EnableReactionsStoriesContacts", notify_settings.stories_notify_from == TLGen_ReactionNotificationsFrom.reactionNotificationsFromContacts);
                     }
                     editor.putBoolean("EnableReactionsPreview", notify_settings.show_previews);
                     getNotificationsController().getNotificationsSettingsFacade().applySoundSettings(notify_settings.sound, editor, 0, 0, TYPE_REACTIONS_MESSAGES, false);
@@ -11208,11 +11208,11 @@ public class MessagesController extends BaseController implements NotificationCe
                 SharedPreferences.Editor editor = notificationsPreferences.edit();
                 editor.putBoolean("EnableReactionsMessages", notify_settings.messages_notify_from != null);
                 if (notify_settings.messages_notify_from != null) {
-                    editor.putBoolean("EnableReactionsMessagesContacts", notify_settings.messages_notify_from instanceof TLGen_ReactionNotificationsFrom.reactionNotificationsFromContacts);
+                    editor.putBoolean("EnableReactionsMessagesContacts", notify_settings.messages_notify_from == TLGen_ReactionNotificationsFrom.reactionNotificationsFromContacts);
                 }
                 editor.putBoolean("EnableReactionsStories", notify_settings.stories_notify_from != null);
                 if (notify_settings.stories_notify_from != null) {
-                    editor.putBoolean("EnableReactionsStoriesContacts", notify_settings.stories_notify_from instanceof TLGen_ReactionNotificationsFrom.reactionNotificationsFromContacts);
+                    editor.putBoolean("EnableReactionsStoriesContacts", notify_settings.stories_notify_from == TLGen_ReactionNotificationsFrom.reactionNotificationsFromContacts);
                 }
                 editor.putBoolean("EnableReactionsPreview", notify_settings.show_previews);
                 getNotificationsController().getNotificationsSettingsFacade().applySoundSettings(notify_settings.sound, editor, 0, 0, TYPE_REACTIONS_MESSAGES, false);
@@ -13982,7 +13982,6 @@ public class MessagesController extends BaseController implements NotificationCe
         req.enabled = enabled;
         if (msgId > 0) {
             req.request_msg_id = msgId;
-            req.flags |= TLObject.FLAG_0;
         }
         getConnectionsManager().sendRequestTyped(req, null, (response, error) -> {
             if (response != null) {
@@ -19327,17 +19326,17 @@ public class MessagesController extends BaseController implements NotificationCe
                         }
                     } else if (baseUpdate instanceof TLGen_Update_updatePhoneCall) {
                         TLGen_Update_updatePhoneCall upd = (TLGen_Update_updatePhoneCall) baseUpdate;
-                        TL_phone.PhoneCall call = upd.phone_call;
+                        TLGen_phone_PhoneCall call = upd.phone_call;
                         VoIPService svc = VoIPService.getSharedInstance();
                         if (BuildVars.LOGS_ENABLED) {
                             FileLog.d("Received call in update: " + call);
                             FileLog.d("call id " + call.id);
                         }
-                        if (voipDebug != null && call instanceof TL_phone.TL_phoneCallDiscarded) {
-                            TL_phone.TL_phoneCallDiscarded p = (TL_phone.TL_phoneCallDiscarded) call;
+                        if (voipDebug != null && call instanceof TLGen_PhoneCall_phoneCallDiscarded) {
+                            TLGen_PhoneCall_phoneCallDiscarded p = (TLGen_PhoneCall_phoneCallDiscarded) call;
                             voipDebug.done(p.id, p.need_debug);
                         }
-                        if (call instanceof TL_phone.phoneCallRequested) {
+                        if (call instanceof TLGen_PhoneCall_phoneCallRequested) {
                             if (call.date + callRingTimeout / 1000 < getConnectionsManager().getCurrentTime()) {
                                 if (BuildVars.LOGS_ENABLED) {
                                     FileLog.d("ignoring too old call");
@@ -19371,7 +19370,7 @@ public class MessagesController extends BaseController implements NotificationCe
                             }
                             FileLog.e("updatePhoneCall: svc=" + svc + " callIShouldHavePutIntoIntent=" + VoIPService.callIShouldHavePutIntoIntent + " callStateIsIdle=" + callStateIsIdle);
 //                            if (svc != null && call.conference_call != null) {
-//                                svc.answerToRequestForConference((TL_phone.phoneCallRequested) call);
+//                                svc.answerToRequestForConference((TLGen_PhoneCall_phoneCallRequested) call);
 //                                continue;
 //                            }
                             if (svc != null || VoIPService.callIShouldHavePutIntoIntent != null || !callStateIsIdle) {
@@ -19382,7 +19381,7 @@ public class MessagesController extends BaseController implements NotificationCe
                                 if (BuildVars.LOGS_ENABLED) {
                                     FileLog.d("Auto-declining call " + call.id + " because there's already active one");
                                 }
-                                final TL_phone.discardCall req = new TL_phone.discardCall();
+                                final TLMethod_phone_discardCall req = new TLMethod_phone_discardCall();
                                 req.peer = new TLGen_InputPhoneCall();
                                 req.peer.access_hash = call.access_hash;
                                 req.peer.id = call.id;
@@ -19425,7 +19424,7 @@ public class MessagesController extends BaseController implements NotificationCe
                             if (svc != null && svc.getAccount() == currentAccount && call != null) {
                                 svc.onCallUpdated(call);
                             } else {
-                                if (call instanceof TL_phone.TL_phoneCallDiscarded) {
+                                if (call instanceof TLGen_PhoneCall_phoneCallDiscarded) {
                                     VoIPPreNotificationService.dismiss(ApplicationLoader.applicationContext, false);
                                 }
                                 if (VoIPService.callIShouldHavePutIntoIntent != null) {
@@ -19433,7 +19432,7 @@ public class MessagesController extends BaseController implements NotificationCe
                                         FileLog.d("Updated the call while the service is starting");
                                     }
                                     if (call.id == VoIPService.callIShouldHavePutIntoIntent.id) {
-                                        VoIPService.callIShouldHavePutIntoIntent = call instanceof TL_phone.TL_phoneCallDiscarded ? null : call;
+                                        VoIPService.callIShouldHavePutIntoIntent = call instanceof TLGen_PhoneCall_phoneCallDiscarded ? null : call;
                                         FileLog.e("(2) set VoIPService.callIShouldHavePutIntoIntent = " + VoIPService.callIShouldHavePutIntoIntent);
                                     }
                                 }
@@ -24031,7 +24030,6 @@ public class MessagesController extends BaseController implements NotificationCe
         request.msg_id = messageId;
         if (scheduleDate > 0) {
             request.schedule_date = scheduleDate;
-            request.flags |= TLObject.FLAG_0;
         }
         if (reject && !TextUtils.isEmpty(reason)) {
             request.reject_comment = reason;
@@ -24393,7 +24391,6 @@ public class MessagesController extends BaseController implements NotificationCe
         */
 
         final TLMethod_account_toggleWebBrowserSettingsException req = new TLMethod_account_toggleWebBrowserSettingsException();
-        req.flags |= TLObject.FLAG_0;
         req.open_external_browser = open_external_browser;
         req.url = url;
         getConnectionsManager().sendRequestTyped(req, (res, err) -> {

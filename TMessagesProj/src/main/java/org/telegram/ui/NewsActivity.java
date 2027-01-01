@@ -65,8 +65,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
-import org.telegram.tgnet.tl.TL_feed;
-import org.telegram.tgnet.tl.TL_update;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
@@ -173,7 +172,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     private static final String EXPANDED_KEY = "news_expanded";
     private static final float MORPH_STIFFNESS = 460f;
     private final FeedState[] feeds = {new FeedState(), new FeedState(), new FeedState()};
-    private final ArrayList<TL_feed.InterestCategory> categories = new ArrayList<>();
+    private final ArrayList<TLGen_feed_InterestCategory> categories = new ArrayList<>();
     private final HashSet<Integer> selectedCategories = new HashSet<>();
     private final HashSet<Integer> savedCategories = new HashSet<>();
     private boolean savingCategories, destroyed, categoriesLoading, categoriesError, categoriesSaved;
@@ -242,7 +241,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         boolean pulled;
         boolean cacheLoading, cacheLoaded, openRefreshInFlight, wantsOpenRefresh, hasNewer;
         long lastRefreshTime;
-        TL_feed.FeedPosition offset, readPosition;
+        TLGen_FeedPosition offset, readPosition;
         Runnable readRunnable;
         // [NEWS-ADS] A post's (readKey) height when it was last laid out: the gap between two ads is measured with them.
         final HashMap<String, Integer> heights = new HashMap<>();
@@ -310,7 +309,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             restoreTab();
         } else if (id == NotificationCenter.newsFeedRead) {
             // [NEWS] updateReadFeed: Added's read position moves on (never back), and the new posts pill follows
-            TL_update.TL_updateReadFeed update = (TL_update.TL_updateReadFeed) args[0];
+            TLGen_Update_updateReadFeed update = (TLGen_Update_updateReadFeed) args[0];
             if (update.filter_id != 0 || update.max_position == null) return;
             FeedState state = feeds[1];
             if (!isNewer(update.max_position, state.readPosition)) return;
@@ -330,7 +329,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             long dialogId = (Long) args[0];
             if ((Boolean) args[2] || (Integer) args[3] != 0 || dialogId >= 0) return;
             // Added includes every subscribed broadcast channel, not only in_news ones.
-            TLRPC.Chat chat = getMessagesController().getChat(-dialogId);
+            TLGen_Chat chat = getMessagesController().getChat(-dialogId);
             if (!ChatObject.isChannelAndNotMegaGroup(chat) || ChatObject.isNotInChat(chat)) return;
             FeedState state = feeds[1];
             // An unloaded or refreshing feed will fetch these posts from the server.
@@ -1099,7 +1098,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         state.pulled = false;
         org.telegram.messenger.Utilities.Callback<TLObject> onResponse = response -> {
             if (destroyed) return;
-            if (response instanceof TL_feed.FeedMessages) NewsSettings.apply(currentAccount, NewsSettings.settingsOf((TL_feed.FeedMessages) response));
+            if (response instanceof TLGen_feed_FeedMessages) NewsSettings.apply(currentAccount, NewsSettings.settingsOf((TLGen_feed_FeedMessages) response));
             state.loading = false;
             if (state.refreshPending) {
                 state.refreshPending = false;
@@ -1115,7 +1114,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             boolean cascade = refresh || !state.loaded;
             state.loaded = true;
             state.refreshing = false;
-            if (refresh && (response instanceof TL_feed.ForYouFeed || response instanceof TL_feed.TL_feedMessages)) {
+            if (refresh && (response instanceof TLGen_feed_ForYouFeed || response instanceof TLGen_feed_FeedMessages_feedMessages)) {
                 state.items.clear();
                 state.messageKeys.clear();
                 state.albums.clear();
@@ -1131,28 +1130,28 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                 if (adQueue != null) adQueue.clearPlacements();
             }
             int count = 0, added = 0;
-            if (response instanceof TL_feed.ForYouFeed) {
-                TL_feed.ForYouFeed feed = (TL_feed.ForYouFeed) response;
+            if (response instanceof TLGen_feed_ForYouFeed) {
+                TLGen_feed_ForYouFeed feed = (TLGen_feed_ForYouFeed) response;
                 Long recommendation = (feed.flags & 1) != 0 ? feed.recommendation_id : null;
                 cachePeers(feed.users, feed.chats);
                 count = feed.items.size();
                 int rank = 0;
-                for (TL_feed.FeedItem item : feed.items) {
-                    if (item instanceof TL_feed.TL_feedItemMessage) {
-                        attribute(state, Collections.singletonList(((TL_feed.TL_feedItemMessage) item).message), new FeedTelemetry.Attribution(recommendation, ++rank, "preview"));
-                        if (addMessage(state, ((TL_feed.TL_feedItemMessage) item).message)) added++;
-                    } else if (item instanceof TL_feed.TL_feedItemMessageGroup) {
-                        ArrayList<TLRPC.Message> group = ((TL_feed.TL_feedItemMessageGroup) item).messages;
+                for (TLGen_FeedItem item : feed.items) {
+                    if (item instanceof TLGen_FeedItem_feedItemMessage) {
+                        attribute(state, Collections.singletonList(((TLGen_FeedItem_feedItemMessage) item).message), new FeedTelemetry.Attribution(recommendation, ++rank, "preview"));
+                        if (addMessage(state, ((TLGen_FeedItem_feedItemMessage) item).message)) added++;
+                    } else if (item instanceof TLGen_FeedItem_feedItemMessageGroup) {
+                        ArrayList<TLRPC.Message> group = ((TLGen_FeedItem_feedItemMessageGroup) item).messages;
                         if (group != null) attribute(state, group, new FeedTelemetry.Attribution(recommendation, ++rank, "preview"));
                         TLRPC.Message main = pickGroupMessage(group);
                         if (addMessage(state, main)) added++;
                         if (group != null) for (TLRPC.Message message : group) if (message != main) addMessage(state, message);
-                    } else if (item instanceof TL_feed.TL_feedItemInterestCategories && page == 0 && !categoriesSaved && !hasCategories(state)) {
+                    } else if (item instanceof TLGen_FeedItem_feedItemInterestCategories && page == 0 && !categoriesSaved && !hasCategories(state)) {
                         state.items.add(item);
                     }
                 }
-            } else if (response instanceof TL_feed.TL_feedMessages) {
-                TL_feed.TL_feedMessages feed = (TL_feed.TL_feedMessages) response;
+            } else if (response instanceof TLGen_feed_FeedMessages_feedMessages) {
+                TLGen_feed_FeedMessages_feedMessages feed = (TLGen_feed_FeedMessages_feedMessages) response;
                 cachePeers(feed.users, feed.chats);
                 if (feed.read_max_position != null && isNewer(feed.read_max_position, state.readPosition)) state.readPosition = feed.read_max_position;
                 count = feed.messages.size();
@@ -1162,12 +1161,12 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                     state.offset = feed.min_position;
                 } else if (!feed.messages.isEmpty()) {
                     TLRPC.Message last = feed.messages.get(feed.messages.size() - 1);
-                    state.offset = new TL_feed.FeedPosition();
+                    state.offset = new TLGen_FeedPosition();
                     state.offset.date = last.date;
                     state.offset.peer = last.peer_id;
                     state.offset.id = last.id;
                 }
-            } else if (!(response instanceof TL_feed.TL_feedMessagesNotModified)) {
+            } else if (!(response instanceof TLGen_feed_FeedMessages_feedMessagesNotModified)) {
                 state.error = true;
             }
             if (!state.error) {
@@ -1278,7 +1277,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             if (max == null || message.date > max.date || message.date == max.date && message.id > max.id) max = message;
         }
         if (max == null) return;
-        TL_feed.FeedPosition position = new TL_feed.FeedPosition();
+        TLGen_FeedPosition position = new TLGen_FeedPosition();
         position.date = max.date;
         position.peer = max.peer_id;
         position.id = max.id;
@@ -1289,15 +1288,15 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         if (state.readRunnable != null) AndroidUtilities.cancelRunOnUIThread(state.readRunnable);
         AndroidUtilities.runOnUIThread(state.readRunnable = () -> {
             state.readRunnable = null;
-            TL_feed.TL_feed_readFeed req = new TL_feed.TL_feed_readFeed();
+            TLMethod_feed_readFeed req = new TLMethod_feed_readFeed();
             req.max_position = state.readPosition;
             getConnectionsManager().sendRequest(req, (response, error) -> {
-                if (response instanceof TLRPC.Updates) getMessagesController().processUpdates((TLRPC.Updates) response, false);
+                if (response instanceof TLGen_Updates) getMessagesController().processUpdates((TLGen_Updates) response, false);
             });
         }, 500);
     }
 
-    private static boolean isNewer(TL_feed.FeedPosition a, TL_feed.FeedPosition b) {
+    private static boolean isNewer(TLGen_FeedPosition a, TLGen_FeedPosition b) {
         return b == null || a.date > b.date || a.date == b.date && a.id > b.id;
     }
 
@@ -1356,11 +1355,11 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     }
 
     private boolean hasCategories(FeedState state) {
-        for (Object item : state.items) if (item instanceof TL_feed.TL_feedItemInterestCategories) return true;
+        for (Object item : state.items) if (item instanceof TLGen_FeedItem_feedItemInterestCategories) return true;
         return false;
     }
 
-    private void cachePeers(ArrayList<TLRPC.User> users, ArrayList<TLRPC.Chat> chats) {
+    private void cachePeers(ArrayList<TLGen_User> users, ArrayList<TLGen_Chat> chats) {
         getMessagesController().putUsers(users, false);
         getMessagesController().putChats(chats, false);
         getMessagesStorage().putUsersAndChats(users, chats, true, true);
@@ -1372,15 +1371,15 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         if (categoriesLoading || destroyed) return;
         categoriesLoading = true;
         categoriesError = false;
-        int id = getConnectionsManager().sendRequest(new TL_feed.TL_feed_getInterestCategories(), (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+        int id = getConnectionsManager().sendRequest(new TLMethod_feed_getInterestCategories(), (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (destroyed) return;
             categoriesLoading = false;
-            if (!(response instanceof TL_feed.TL_interestCategories)) {
+            if (!(response instanceof TLGen_feed_InterestCategories_interestCategories)) {
                 categoriesError = true;
                 update(feeds[0]);
                 return;
             }
-            TL_feed.TL_interestCategories result = (TL_feed.TL_interestCategories) response;
+            TLGen_feed_InterestCategories_interestCategories result = (TLGen_feed_InterestCategories_interestCategories) response;
             NewsSettings.setInterests(currentAccount, result);
             categories.clear();
             categories.addAll(result.categories);
@@ -1495,7 +1494,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         if (destroyed || NewsHints.isArchiveAnswered(currentAccount)) return;
         MessagesController controller = getMessagesController();
         if (controller.isLoadingDialogs(1)) return;
-        ArrayList<TLRPC.Dialog> archived = controller.getDialogs(1);
+        ArrayList<TLGen_Dialog> archived = controller.getDialogs(1);
         if (archived != null && archived.size() >= 1000) return;
         boolean fromCache = !controller.isDialogsEndReached(1);
         if (fromCache || !controller.isServerDialogsEndReached(1)) controller.loadDialogs(1, -1, 100, fromCache);
@@ -1953,18 +1952,18 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         if (savingCategories || selectedCategories.isEmpty() || selectedCategories.equals(savedCategories)) return;
         savingCategories = true;
         updateInterestsButton(true);
-        TL_feed.TL_feed_setInterestCategories req = new TL_feed.TL_feed_setInterestCategories();
+        TLMethod_feed_setInterestCategories req = new TLMethod_feed_setInterestCategories();
         req.category_ids.addAll(selectedCategories);
         int id = getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (destroyed) return;
             savingCategories = false;
-            if (response instanceof TLRPC.TL_boolTrue) {
+            if (response == TLGen_Bool.boolTrue) {
                 savedCategories.clear();
                 savedCategories.addAll(req.category_ids);
                 NewsSettings.setSelectedInterests(currentAccount, req.category_ids);
                 categoriesSaved = true;
                 for (int i = feeds[0].items.size() - 1; i >= 0; i--) {
-                    if (feeds[0].items.get(i) instanceof TL_feed.TL_feedItemInterestCategories) feeds[0].items.remove(i);
+                    if (feeds[0].items.get(i) instanceof TLGen_FeedItem_feedItemInterestCategories) feeds[0].items.remove(i);
                 }
                 update(feeds[0]);
                 // A compact centred pill hugging its text (glass radius 24 = half its 48dp height).
@@ -2318,7 +2317,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     }
 
     private String postLink(MessageObject message) {
-        TLRPC.Chat chat = getMessagesController().getChat(-message.getDialogId());
+        TLGen_Chat chat = getMessagesController().getChat(-message.getDialogId());
         String username = ChatObject.getPublicUsername(chat);
         String prefix = "https://" + getMessagesController().linkPrefix + "/";
         if (!TextUtils.isEmpty(username)) return prefix + username + "/" + message.getId();
@@ -2374,7 +2373,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     }
 
     private void forward(int page, MessageObject message, ArrayList<MessageObject> messages) {
-        TLRPC.Chat chat = getMessagesController().getChat(-message.getDialogId());
+        TLGen_Chat chat = getMessagesController().getChat(-message.getDialogId());
         String link = TextUtils.isEmpty(ChatObject.getPublicUsername(chat)) ? null : postLink(message);
         ShareAlert alert = new ShareAlert(getParentActivity(), messages, null, ChatObject.isChannelAndNotMegaGroup(chat), link, false, resourceProvider);
         // A forward to a chat is the server's to see; a copied link is the client's.
@@ -3272,7 +3271,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
     }
 
     private FeedTelemetry.Event feedEvent(int page, MessageObject message, String action, String kind) {
-        TLRPC.Chat chat = getMessagesController().getChat(-message.getDialogId());
+        TLGen_Chat chat = getMessagesController().getChat(-message.getDialogId());
         return new FeedTelemetry.Event(message.getDialogId(), chat != null && !chat.min ? chat.access_hash : 0, postId(feeds[page], message), action, kind,
             surface(page), slate(feeds[page], message), FeedReports.now(currentAccount), Utilities.random.nextLong());
     }
@@ -3486,7 +3485,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             // App fix: a mention by name opens the profile as in a chat (the span would open a browser page with the user's
             // id); a user not loaded opens nothing, as in a chat.
             boolean mention = span instanceof URLSpanUserMention;
-            TLRPC.User user = mention ? getMessagesController().getUser(Utilities.parseLong(((URLSpanUserMention) span).getURL())) : null;
+            TLGen_User user = mention ? getMessagesController().getUser(Utilities.parseLong(((URLSpanUserMention) span).getURL())) : null;
             if (mention && user == null) return true;
             // A formatted date opens its menu (NewsLinks), not a page.
             String url = mention ? "@" : span instanceof URLSpan && !(span instanceof FormattedDateSpan) ? ((URLSpan) span).getURL() : null;
@@ -4215,7 +4214,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         state.openRefreshInFlight = true;
         org.telegram.messenger.Utilities.Callback<TLObject> onResponse = response -> {
             if (destroyed) return;
-            if (response instanceof TL_feed.FeedMessages) NewsSettings.apply(currentAccount, NewsSettings.settingsOf((TL_feed.FeedMessages) response));
+            if (response instanceof TLGen_feed_FeedMessages) NewsSettings.apply(currentAccount, NewsSettings.settingsOf((TLGen_feed_FeedMessages) response));
             state.openRefreshInFlight = false;
             if (state.loading && state.refreshing) return;
 
@@ -4232,24 +4231,24 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                 }
             }
 
-            if (page == 0 && response instanceof TL_feed.ForYouFeed) {
-                TL_feed.ForYouFeed feed = (TL_feed.ForYouFeed) response;
+            if (page == 0 && response instanceof TLGen_feed_ForYouFeed) {
+                TLGen_feed_ForYouFeed feed = (TLGen_feed_ForYouFeed) response;
                 Long recommendation = (feed.flags & 1) != 0 ? feed.recommendation_id : null;
                 cachePeers(feed.users, feed.chats);
                 int insertIndex = 0;
                 int rank = 0;
                 ArrayList<String> newKeys = new ArrayList<>();
-                for (TL_feed.FeedItem item : feed.items) {
-                    if (item instanceof TL_feed.TL_feedItemMessage) {
-                        TLRPC.Message msg = ((TL_feed.TL_feedItemMessage) item).message;
+                for (TLGen_FeedItem item : feed.items) {
+                    if (item instanceof TLGen_FeedItem_feedItemMessage) {
+                        TLRPC.Message msg = ((TLGen_FeedItem_feedItemMessage) item).message;
                         attribute(state, Collections.singletonList(msg), new FeedTelemetry.Attribution(recommendation, ++rank, "preview"));
                         int before = state.items.size();
                         if (addMessage(state, msg, insertIndex)) {
                             if (state.items.size() > before) insertIndex++;
                             newKeys.add(readKey(msg));
                         }
-                    } else if (item instanceof TL_feed.TL_feedItemMessageGroup) {
-                        ArrayList<TLRPC.Message> group = ((TL_feed.TL_feedItemMessageGroup) item).messages;
+                    } else if (item instanceof TLGen_FeedItem_feedItemMessageGroup) {
+                        ArrayList<TLRPC.Message> group = ((TLGen_FeedItem_feedItemMessageGroup) item).messages;
                         if (group != null) attribute(state, group, new FeedTelemetry.Attribution(recommendation, ++rank, "preview"));
                         TLRPC.Message main = pickGroupMessage(group);
                         int before = state.items.size();
@@ -4284,8 +4283,8 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                         });
                     }
                 }
-            } else if (page == 1 && response instanceof TL_feed.TL_feedMessages) {
-                TL_feed.TL_feedMessages feed = (TL_feed.TL_feedMessages) response;
+            } else if (page == 1 && response instanceof TLGen_feed_FeedMessages_feedMessages) {
+                TLGen_feed_FeedMessages_feedMessages feed = (TLGen_feed_FeedMessages_feedMessages) response;
                 cachePeers(feed.users, feed.chats);
                 if (feed.read_max_position != null && isNewer(feed.read_max_position, state.readPosition)) {
                     state.readPosition = feed.read_max_position;
@@ -4535,7 +4534,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
                             if (item != null && item.object instanceof MessageObject) {
                                 TLRPC.Message msg = ((MessageObject) item.object).messageOwner;
                                 if (state.readPosition != null) {
-                                    TL_feed.FeedPosition pos = new TL_feed.FeedPosition();
+                                    TLGen_FeedPosition pos = new TLGen_FeedPosition();
                                     pos.date = msg.date;
                                     pos.id = msg.id;
                                     if (isNewer(pos, state.readPosition)) unreadAbove++;

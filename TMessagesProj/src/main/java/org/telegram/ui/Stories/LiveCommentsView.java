@@ -1142,11 +1142,9 @@ public class LiveCommentsView extends FrameLayout implements NotificationCenter.
         req.call = inputCall;
         req.message = text;
         if (stars > 0) {
-            req.flags |= TLObject.FLAG_0;
             req.allow_paid_stars = stars;
         }
         req.random_id = Utilities.random.nextLong();
-        req.flags |= TLObject.FLAG_1;
         req.send_as = MessagesController.getInstance(currentAccount).getInputPeer(send_as);
         ConnectionsManager.getInstance(UserConfig.selectedAccount).sendRequest(req, (res, err) -> {
             if (res instanceof TLGen_Updates) {

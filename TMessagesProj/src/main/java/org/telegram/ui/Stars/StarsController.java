@@ -1720,7 +1720,6 @@ public class StarsController {
 
         TLMethod_messages_editMessage req = new TLMethod_messages_editMessage();
         req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialog_id);
-        req.flags |= 32768;
         req.schedule_date = msg.messageOwner.date;
         req.id = msg_id;
 
@@ -3377,7 +3376,6 @@ public class StarsController {
             final TLMethod_payments_updateStarGiftCollection req = new TLMethod_payments_updateStarGiftCollection();
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
             req.collection_id = id;
-            req.flags |= 4;
             for (TLGen_SavedStarGift gift : gifts) {
                 updateGiftsCollections(gift, id, true);
                 if (gift.msg_id > 0) {
@@ -3434,7 +3432,6 @@ public class StarsController {
             final TLMethod_payments_updateStarGiftCollection req = new TLMethod_payments_updateStarGiftCollection();
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
             req.collection_id = id;
-            req.flags |= 2;
             for (TLGen_SavedStarGift gift : gifts) {
                 updateGiftsCollections(gift, id, false);
                 if (gift.msg_id > 0) {
@@ -3790,7 +3787,6 @@ public class StarsController {
                 req.offset = first ? "" : lastOffset;
                 req.limit = first ? Math.max(MessagesController.getInstance(currentAccount).config.stargiftsPinnedToTopLimit.get(), 15) : 30;
                 if (isCollection) {
-                    req.flags |= 64;
                     req.collection_id = collectionId;
                 }
                 request = req;
@@ -4040,7 +4036,6 @@ public class StarsController {
                 final TLMethod_payments_updateStarGiftCollection req = new TLMethod_payments_updateStarGiftCollection();
                 req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
                 req.collection_id = collectionId;
-                req.flags |= 8;
                 for (TLGen_SavedStarGift g : gifts) {
                     req.order.add(getInput(g));
                 }

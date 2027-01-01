@@ -1097,8 +1097,8 @@ public class FolderBottomSheet extends BottomSheetWithRecyclerListView {
                     userCell.getCheckBox().getCheckBoxBase().setAlpha(alreadyJoined.contains(did) ? .5f : 1f);
                     userCell.setChecked(selectedPeers.contains(did), false);
                     userCell.setObject(object, name, status);
-                    if (object instanceof TLRPC.Chat && canOpenChat((TLRPC.Chat) object)) {
-                        final TLRPC.Chat chat = (TLRPC.Chat) object;
+                    if (object instanceof TLGen_Chat && canOpenChat((TLGen_Chat) object)) {
+                        final TLGen_Chat chat = (TLGen_Chat) object;
                         userCell.setOpenChatView(() -> openChat(chat));
                     }
                 } else if (viewType == VIEW_TYPE_HEADER) {
@@ -1527,11 +1527,11 @@ public class FolderBottomSheet extends BottomSheetWithRecyclerListView {
 }
     }
 
-    private static boolean canOpenChat(TLRPC.Chat chat) {
+    private static boolean canOpenChat(TLGen_Chat chat) {
         return !TextUtils.isEmpty(ChatObject.getPublicUsername(chat)) || !ChatObject.isNotInChat(chat);
     }
 
-    private void openChat(TLRPC.Chat chat) {
+    private void openChat(TLGen_Chat chat) {
         final BaseFragment fragment = getBaseFragment();
         dismiss();
         if (fragment == null) {

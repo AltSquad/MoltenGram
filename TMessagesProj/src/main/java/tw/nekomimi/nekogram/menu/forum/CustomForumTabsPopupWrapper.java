@@ -10,6 +10,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.R;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
@@ -99,7 +100,7 @@ public class CustomForumTabsPopupWrapper {
         storage.getStorageQueue().postRunnable(() -> storage.isForumCacheInvalidate(dialogId));
 
         long chatId = -dialogId;
-        TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(chatId);
+        TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(chatId);
         if (chat == null) {
             return;
         }
@@ -114,7 +115,7 @@ public class CustomForumTabsPopupWrapper {
         if (!(f instanceof TopicsFragment)) {
             return false;
         }
-        TLRPC.Chat chat = ((TopicsFragment) f).getCurrentChat();
+        TLGen_Chat chat = ((TopicsFragment) f).getCurrentChat();
         return chat != null && chat.id == chatId;
     }
 

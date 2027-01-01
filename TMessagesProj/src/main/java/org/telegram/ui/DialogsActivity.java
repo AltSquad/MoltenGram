@@ -8736,7 +8736,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 } else if (target.isId()) {
                     long targetId = target.numericId;
                     if (targetId < 0) {
-                        TLRPC.Chat chat = getMessagesController().getChat(-targetId);
+                        TLGen_Chat chat = getMessagesController().getChat(-targetId);
                         if (chat == null) {
                             chat = getMessagesController().getChat(DialogObject.getChatId(targetId));
                         }
@@ -14508,17 +14508,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                             final TLMethod_photos_uploadProfilePhoto req = new TLMethod_photos_uploadProfilePhoto();
                             if (photo != null) {
                                 req.file = photo;
-                                req.flags |= 1;
                             }
                             if (video != null) {
                                 req.video = video;
-                                req.flags |= 2;
                                 req.video_start_ts = videoStartTimestamp;
-                                req.flags |= 4;
                             }
                             if (emojiMarkup != null) {
                                 req.video_emoji_markup = emojiMarkup;
-                                req.flags |= 16;
                             }
                             avatarUploadingRequest = getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                                 if (error == null) {
@@ -16063,7 +16059,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         DialogsAdapter adapter = viewPages[0].dialogsAdapter;
         for (int i = 0; i < adapter.getItemCount(); i++) {
             Object item = adapter.getItem(i);
-            if (item instanceof TLRPC.Dialog dialog && !selectedDialogs.contains(dialog.id)) {
+            if (item instanceof TLGen_Dialog dialog && !selectedDialogs.contains(dialog.id)) {
                 View view = null;
                 RecyclerView.ViewHolder holder = viewPages[0].listView.findViewHolderForAdapterPosition(i);
                 if (holder != null) {

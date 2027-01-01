@@ -1808,14 +1808,11 @@ public class ResaleGiftsFragment extends BaseFragment implements NotificationCen
             req.sort_by_num = sorting == Sorting.BY_NUMBER;
             req.sort_by_price = sorting == Sorting.BY_PRICE || sorting == Sorting.BY_PRICE_DESC;
             if (attributes_hash != 0) {
-                req.flags |= 1;
                 req.attributes_hash = attributes_hash;
             } else if (modelAttributes.isEmpty() && backdropAttributes.isEmpty() && patternAttributes.isEmpty()) {
-                req.flags |= 1;
                 req.attributes_hash = 0;
             }
             if (!notSelectedModelAttributes.isEmpty() || !notSelectedBackdropAttributes.isEmpty() || !notSelectedPatternAttributes.isEmpty()) {
-                req.flags |= 8;
                 fillPickedAttributes(req.attributes, true);
             }
             return req;
@@ -1835,10 +1832,8 @@ public class ResaleGiftsFragment extends BaseFragment implements NotificationCen
             req.sort_by_price = sorting == Sorting.BY_PRICE || sorting == Sorting.BY_PRICE_DESC;
             req.sort_desc = sorting == Sorting.BY_PRICE_DESC;
             if (attributes_hash != 0) {
-                req.flags |= TLObject.FLAG_0;
                 req.attributes_hash = attributes_hash;
             } else if (modelAttributes.isEmpty() && backdropAttributes.isEmpty() && patternAttributes.isEmpty()) {
-                req.flags |= TLObject.FLAG_0;
                 req.attributes_hash = 0;
             }
             // across several collections the server ignores the models

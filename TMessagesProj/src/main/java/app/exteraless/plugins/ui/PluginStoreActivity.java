@@ -48,6 +48,7 @@ import org.telegram.messenger.browser.Browser;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.tgnet.tl.TL_chatlists;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
@@ -226,7 +227,7 @@ public class PluginStoreActivity extends BaseFragment {
         public boolean downloading = false;
         public TLRPC.Document document;
         public TLRPC.Message message;
-        public TLRPC.Chat chat;
+        public TLGen_Chat chat;
         public final List<StorePlugin> versions = new ArrayList<>();
 
         private transient String cachedNormId;
@@ -386,7 +387,7 @@ public class PluginStoreActivity extends BaseFragment {
     private final List<StorePlugin> allPlugins = new ArrayList<>();
     private final List<NotificationCenter.NotificationCenterDelegate> activeObservers = new ArrayList<>();
     private final PluginStoreConfig config = PluginStoreConfig.getInstance();
-    private final List<TLRPC.Chat> activeSourceChats = new ArrayList<>();
+    private final List<TLGen_Chat> activeSourceChats = new ArrayList<>();
     private final Map<Long, Integer> channelMinMsgId = new HashMap<>();
     private final Set<Long> channelsAtEnd = new HashSet<>();
     private final Set<String> autoUpdatedPluginIds = new HashSet<>();
@@ -757,26 +758,26 @@ public class PluginStoreActivity extends BaseFragment {
     }
 
     private void checkFolderChannelsOnline() {
-        TL_chatlists.TL_chatlists_checkChatlistInvite req = new TL_chatlists.TL_chatlists_checkChatlistInvite();
+        TLMethod_chatlists_checkChatlistInvite req = new TLMethod_chatlists_checkChatlistInvite();
         req.slug = CHANNELS_FOLDER_SLUG;
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
-            ArrayList<TLRPC.Chat> chats = null;
-            if (response instanceof TL_chatlists.chatlist_ChatlistInvite) {
-                TL_chatlists.chatlist_ChatlistInvite inv = (TL_chatlists.chatlist_ChatlistInvite) response;
-                if (inv instanceof TL_chatlists.TL_chatlists_chatlistInvite) {
-                    chats = ((TL_chatlists.TL_chatlists_chatlistInvite) inv).chats;
-                } else if (inv instanceof TL_chatlists.TL_chatlists_chatlistInviteAlready) {
-                    chats = ((TL_chatlists.TL_chatlists_chatlistInviteAlready) inv).chats;
+            ArrayList<TLGen_Chat> chats = null;
+            if (response instanceof TLGen_chatlists_ChatlistInvite) {
+                TLGen_chatlists_ChatlistInvite inv = (TLGen_chatlists_ChatlistInvite) response;
+                if (inv instanceof TLGen_chatlists_ChatlistInvite_chatlistInvite) {
+                    chats = ((TLGen_chatlists_ChatlistInvite_chatlistInvite) inv).chats;
+                } else if (inv instanceof TLGen_chatlists_ChatlistInvite_chatlistInviteAlready) {
+                    chats = ((TLGen_chatlists_ChatlistInvite_chatlistInviteAlready) inv).chats;
                 }
             }
 
-            final ArrayList<TLRPC.Chat> folderChats = chats != null ? new ArrayList<>(chats) : new ArrayList<>();
+            final ArrayList<TLGen_Chat> folderChats = chats != null ? new ArrayList<>(chats) : new ArrayList<>();
             AndroidUtilities.runOnUIThread(() -> {
                 int delay = 0;
-                for (TLRPC.Chat c : folderChats) {
+                for (TLGen_Chat c : folderChats) {
                     if (c != null && !isBlockedChannel(c) && !containsChat(activeSourceChats, c)) {
                         activeSourceChats.add(c);
-                        final TLRPC.Chat chatToSearch = c;
+                        final TLGen_Chat chatToSearch = c;
                         AndroidUtilities.runOnUIThread(() -> {
                             searchChatBatch(chatToSearch, 0, null, null);
                             if (!TextUtils.isEmpty(searchQuery) && searchQuery.trim().length() >= 2 && config.isDeepSearchEnabled()) {
@@ -791,7 +792,7 @@ public class PluginStoreActivity extends BaseFragment {
         });
     }
 
-    private static boolean isBlockedChannel(TLRPC.Chat c) {
+    private static boolean isBlockedChannel(TLGen_Chat c) {
         if (c == null) return true;
         if (c.username != null) {
             String u = c.username.toLowerCase(Locale.ROOT);
@@ -804,8 +805,8 @@ public class PluginStoreActivity extends BaseFragment {
         return false;
     }
 
-    private static boolean containsChat(List<TLRPC.Chat> list, TLRPC.Chat chat) {
-        for (TLRPC.Chat c : list) {
+    private static boolean containsChat(List<TLGen_Chat> list, TLGen_Chat chat) {
+        for (TLGen_Chat c : list) {
             if (c != null && chat != null && c.id == chat.id) return true;
         }
         return false;
@@ -823,7 +824,7 @@ public class PluginStoreActivity extends BaseFragment {
             if (parsedId != 0) {
                 final long targetId = parsedId;
                 boolean already = false;
-                for (TLRPC.Chat c : activeSourceChats) {
+                for (TLGen_Chat c : activeSourceChats) {
                     if (c != null && c.id == targetId) {
                         already = true;
                         break;
@@ -831,12 +832,12 @@ public class PluginStoreActivity extends BaseFragment {
                 }
                 if (already) continue;
 
-                TLRPC.Chat cached = MessagesController.getInstance(currentAccount).getChat(targetId);
+                TLGen_Chat cached = MessagesController.getInstance(currentAccount).getChat(targetId);
                 if (cached != null && cached.access_hash != 0) {
                     config.saveChannelMeta(cached.id, org.telegram.messenger.ChatObject.getPublicUsername(cached), cached.title, cached.access_hash);
                     if (!isBlockedChannel(cached) && !containsChat(activeSourceChats, cached)) {
                         activeSourceChats.add(cached);
-                        final TLRPC.Chat chatToSearch = cached;
+                        final TLGen_Chat chatToSearch = cached;
                         AndroidUtilities.runOnUIThread(() -> searchChatBatch(chatToSearch, 0, null, null));
                     }
                     continue;
@@ -844,15 +845,15 @@ public class PluginStoreActivity extends BaseFragment {
 
                 String knownUsername = config.getCachedUsernameForId(targetId);
                 if (!TextUtils.isEmpty(knownUsername)) {
-                    TLRPC.TL_contacts_resolveUsername req = new TLRPC.TL_contacts_resolveUsername();
+                    TLMethod_contacts_resolveUsername req = new TLMethod_contacts_resolveUsername();
                     req.username = knownUsername;
                     ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> {
-                        if (res instanceof TLRPC.TL_contacts_resolvedPeer) {
-                            TLRPC.TL_contacts_resolvedPeer r = (TLRPC.TL_contacts_resolvedPeer) res;
+                        if (res instanceof TLGen_contacts_ResolvedPeer) {
+                            TLGen_contacts_ResolvedPeer r = (TLGen_contacts_ResolvedPeer) res;
                             if (r != null && !r.chats.isEmpty()) {
                                 MessagesController.getInstance(currentAccount).putChats(r.chats, false);
                                 org.telegram.messenger.MessagesStorage.getInstance(currentAccount).putUsersAndChats(r.users, r.chats, true, true);
-                                TLRPC.Chat c = r.chats.get(0);
+                                TLGen_Chat c = r.chats.get(0);
                                 config.saveChannelMeta(c.id, org.telegram.messenger.ChatObject.getPublicUsername(c), c.title, c.access_hash);
                                 AndroidUtilities.runOnUIThread(() -> {
                                     if (!isBlockedChannel(c) && !containsChat(activeSourceChats, c)) {
@@ -866,18 +867,18 @@ public class PluginStoreActivity extends BaseFragment {
                 } else {
                     long savedHash = config.getCachedAccessHashForId(targetId);
                     if (savedHash != 0L) {
-                        TLRPC.TL_channels_getChannels req = new TLRPC.TL_channels_getChannels();
-                        TLRPC.TL_inputChannel ic = new TLRPC.TL_inputChannel();
+                        TLMethod_channels_getChannels req = new TLMethod_channels_getChannels();
+                        TLGen_InputChannel_inputChannel ic = new TLGen_InputChannel_inputChannel();
                         ic.channel_id = targetId;
                         ic.access_hash = savedHash;
                         req.id.add(ic);
                         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> {
-                            if (res instanceof TLRPC.messages_Chats) {
-                                TLRPC.messages_Chats mcRes = (TLRPC.messages_Chats) res;
+                            if (res instanceof TLGen_messages_Chats) {
+                                TLGen_messages_Chats mcRes = (TLGen_messages_Chats) res;
                                 if (mcRes.chats != null && !mcRes.chats.isEmpty()) {
                                     MessagesController.getInstance(currentAccount).putChats(mcRes.chats, false);
                                     org.telegram.messenger.MessagesStorage.getInstance(currentAccount).putUsersAndChats(null, mcRes.chats, true, true);
-                                    TLRPC.Chat c = mcRes.chats.get(0);
+                                    TLGen_Chat c = mcRes.chats.get(0);
                                     config.saveChannelMeta(c.id, org.telegram.messenger.ChatObject.getPublicUsername(c), c.title, c.access_hash);
                                     AndroidUtilities.runOnUIThread(() -> {
                                         if (!isBlockedChannel(c) && !containsChat(activeSourceChats, c)) {
@@ -894,22 +895,22 @@ public class PluginStoreActivity extends BaseFragment {
                 String username = PluginStoreConfig.parseChannelInput(rawIdentifier);
                 final String finalUsername = username;
                 boolean already = false;
-                for (TLRPC.Chat c : activeSourceChats) {
+                for (TLGen_Chat c : activeSourceChats) {
                     if (c != null && c.username != null && c.username.equalsIgnoreCase(finalUsername)) {
                         already = true;
                         break;
                     }
                 }
                 if (!already && !TextUtils.isEmpty(finalUsername)) {
-                    TLRPC.TL_contacts_resolveUsername req = new TLRPC.TL_contacts_resolveUsername();
+                    TLMethod_contacts_resolveUsername req = new TLMethod_contacts_resolveUsername();
                     req.username = finalUsername;
                     ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> {
-                        if (res instanceof TLRPC.TL_contacts_resolvedPeer) {
-                            TLRPC.TL_contacts_resolvedPeer r = (TLRPC.TL_contacts_resolvedPeer) res;
+                        if (res instanceof TLGen_contacts_ResolvedPeer) {
+                            TLGen_contacts_ResolvedPeer r = (TLGen_contacts_ResolvedPeer) res;
                             if (r != null && !r.chats.isEmpty()) {
                                 MessagesController.getInstance(currentAccount).putChats(r.chats, false);
                                 org.telegram.messenger.MessagesStorage.getInstance(currentAccount).putUsersAndChats(r.users, r.chats, true, true);
-                                TLRPC.Chat c = r.chats.get(0);
+                                TLGen_Chat c = r.chats.get(0);
                                 config.saveChannelMeta(c.id, org.telegram.messenger.ChatObject.getPublicUsername(c), c.title, c.access_hash);
                                 AndroidUtilities.runOnUIThread(() -> {
                                     if (!isBlockedChannel(c) && !containsChat(activeSourceChats, c)) {
@@ -925,20 +926,20 @@ public class PluginStoreActivity extends BaseFragment {
         }
     }
 
-    private void searchChatBatch(TLRPC.Chat chat, int offsetId, String query, Runnable onComplete) {
+    private void searchChatBatch(TLGen_Chat chat, int offsetId, String query, Runnable onComplete) {
         if (chat == null) {
             if (onComplete != null) onComplete.run();
             return;
         }
-        TLRPC.InputPeer inputPeer = MessagesController.getInstance(currentAccount).getInputPeer(chat);
+        TLGen_InputPeer inputPeer = MessagesController.getInstance(currentAccount).getInputPeer(chat);
         if (inputPeer == null) {
             if (onComplete != null) onComplete.run();
             return;
         }
 
-        TLRPC.TL_messages_search sReq = new TLRPC.TL_messages_search();
+        TLMethod_messages_search sReq = new TLMethod_messages_search();
         sReq.peer = inputPeer;
-        sReq.filter = new TLRPC.TL_inputMessagesFilterDocument();
+        sReq.filter = new TLGen_MessagesFilter_inputMessagesFilterDocument();
         sReq.q = query != null ? query : "";
         sReq.offset_id = offsetId;
         sReq.limit = 100;
@@ -947,8 +948,8 @@ public class PluginStoreActivity extends BaseFragment {
             List<StorePlugin> discovered = new ArrayList<>();
             int minId = Integer.MAX_VALUE;
             boolean hasFewerThan20 = false;
-            if (res instanceof TLRPC.messages_Messages) {
-                TLRPC.messages_Messages mRes = (TLRPC.messages_Messages) res;
+            if (res instanceof TLGen_messages_Messages) {
+                TLGen_messages_Messages mRes = (TLGen_messages_Messages) res;
                 for (TLRPC.Message msg : mRes.messages) {
                     if (msg == null) continue;
                     if (msg.id < minId) minId = msg.id;
@@ -1035,8 +1036,8 @@ public class PluginStoreActivity extends BaseFragment {
 
     private void loadNextPage() {
         if (loadingNextPage || activeSourceChats.isEmpty()) return;
-        List<TLRPC.Chat> pendingChats = new ArrayList<>();
-        for (TLRPC.Chat c : activeSourceChats) {
+        List<TLGen_Chat> pendingChats = new ArrayList<>();
+        for (TLGen_Chat c : activeSourceChats) {
             if (!channelsAtEnd.contains(c.id)) {
                 pendingChats.add(c);
             }
@@ -1045,7 +1046,7 @@ public class PluginStoreActivity extends BaseFragment {
 
         loadingNextPage = true;
         final int[] remaining = new int[]{pendingChats.size()};
-        for (TLRPC.Chat chat : pendingChats) {
+        for (TLGen_Chat chat : pendingChats) {
             int offset = channelMinMsgId.containsKey(chat.id) ? channelMinMsgId.get(chat.id) : 0;
             searchChatBatch(chat, offset, null, () -> {
                 remaining[0]--;
@@ -1089,8 +1090,8 @@ public class PluginStoreActivity extends BaseFragment {
         }
         long delay = 0;
         for (String term : terms) {
-            for (TLRPC.Chat chat : activeSourceChats) {
-                final TLRPC.Chat targetChat = chat;
+            for (TLGen_Chat chat : activeSourceChats) {
+                final TLGen_Chat targetChat = chat;
                 final String targetTerm = term;
                 Runnable r = () -> searchChatBatch(targetChat, 0, targetTerm, null);
                 pendingDeepSearchRunnables.add(r);
@@ -2685,13 +2686,13 @@ public class PluginStoreActivity extends BaseFragment {
             updateRows();
         }
 
-        TLRPC.TL_contacts_resolveUsername req = new TLRPC.TL_contacts_resolveUsername();
+        TLMethod_contacts_resolveUsername req = new TLMethod_contacts_resolveUsername();
         req.username = username;
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-            TLRPC.Chat resolvedChat = null;
-            TLRPC.User resolvedUser = null;
-            if (response instanceof TLRPC.TL_contacts_resolvedPeer) {
-                TLRPC.TL_contacts_resolvedPeer peer = (TLRPC.TL_contacts_resolvedPeer) response;
+            TLGen_Chat resolvedChat = null;
+            TLGen_User resolvedUser = null;
+            if (response instanceof TLGen_contacts_ResolvedPeer) {
+                TLGen_contacts_ResolvedPeer peer = (TLGen_contacts_ResolvedPeer) response;
                 MessagesController.getInstance(currentAccount).putUsers(peer.users, false);
                 MessagesController.getInstance(currentAccount).putChats(peer.chats, false);
                 if (!peer.chats.isEmpty()) {
@@ -2702,7 +2703,7 @@ public class PluginStoreActivity extends BaseFragment {
             }
 
             if (resolvedChat != null) {
-                final TLRPC.Chat chat = resolvedChat;
+                final TLGen_Chat chat = resolvedChat;
                 if (fallbackPlugin != null) {
                     fallbackPlugin.chat = chat;
                 }
@@ -2733,15 +2734,15 @@ public class PluginStoreActivity extends BaseFragment {
         }));
     }
 
-    private void fetchPluginFromResolvedChat(TLRPC.Chat chat, int msgId, StorePlugin plugin) {
+    private void fetchPluginFromResolvedChat(TLGen_Chat chat, int msgId, StorePlugin plugin) {
         if (chat == null || plugin == null) return;
         if (msgId > 0) {
-            TLRPC.TL_channels_getMessages getReq = new TLRPC.TL_channels_getMessages();
+            TLMethod_channels_getMessages getReq = new TLMethod_channels_getMessages();
             getReq.channel = MessagesController.getInstance(currentAccount).getInputChannel(chat);
             getReq.id.add(msgId);
             ConnectionsManager.getInstance(currentAccount).sendRequest(getReq, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-                if (res instanceof TLRPC.messages_Messages) {
-                    TLRPC.messages_Messages mRes = (TLRPC.messages_Messages) res;
+                if (res instanceof TLGen_messages_Messages) {
+                    TLGen_messages_Messages mRes = (TLGen_messages_Messages) res;
                     for (TLRPC.Message msg : mRes.messages) {
                         if (msg != null && msg.media instanceof TLRPC.TL_messageMediaDocument && msg.media.document != null) {
                             plugin.chat = chat;
@@ -2780,7 +2781,7 @@ public class PluginStoreActivity extends BaseFragment {
             return;
         }
 
-        List<TLRPC.Chat> chatsToSearch = new ArrayList<>(activeSourceChats);
+        List<TLGen_Chat> chatsToSearch = new ArrayList<>(activeSourceChats);
         if (chatsToSearch.isEmpty()) {
             // Resolve configured source channels first, then search
             List<String> sourceChannels = config.getSourceChannels();
@@ -2796,13 +2797,13 @@ public class PluginStoreActivity extends BaseFragment {
             }
             final int[] pendingResolve = new int[]{sourceChannels.size()};
             for (String chName : sourceChannels) {
-                TLRPC.TL_contacts_resolveUsername req = new TLRPC.TL_contacts_resolveUsername();
+                TLMethod_contacts_resolveUsername req = new TLMethod_contacts_resolveUsername();
                 req.username = chName;
                 ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
-                    if (res instanceof TLRPC.TL_contacts_resolvedPeer) {
-                        TLRPC.TL_contacts_resolvedPeer r = (TLRPC.TL_contacts_resolvedPeer) res;
+                    if (res instanceof TLGen_contacts_ResolvedPeer) {
+                        TLGen_contacts_ResolvedPeer r = (TLGen_contacts_ResolvedPeer) res;
                         if (r != null && !r.chats.isEmpty()) {
-                            TLRPC.Chat c = r.chats.get(0);
+                            TLGen_Chat c = r.chats.get(0);
                             if (!containsChat(activeSourceChats, c)) {
                                 activeSourceChats.add(c);
                             }
@@ -2820,7 +2821,7 @@ public class PluginStoreActivity extends BaseFragment {
         executeMirrorSearchForPlugin(plugin, chatsToSearch, installWhenFound);
     }
 
-    private void executeMirrorSearchForPlugin(StorePlugin plugin, List<TLRPC.Chat> chats, boolean installWhenFound) {
+    private void executeMirrorSearchForPlugin(StorePlugin plugin, List<TLGen_Chat> chats, boolean installWhenFound) {
         if (chats == null || chats.isEmpty()) {
             plugin.downloading = false;
             updateRows();
@@ -2850,7 +2851,7 @@ public class PluginStoreActivity extends BaseFragment {
         final int[] remaining = new int[]{chats.size()};
         final boolean[] handled = new boolean[]{false};
 
-        for (TLRPC.Chat chat : chats) {
+        for (TLGen_Chat chat : chats) {
             searchChatBatch(chat, 0, primaryQuery, () -> {
                 if (handled[0]) return;
                 StorePlugin cand = findCandidateWithDocument(plugin);
@@ -3050,19 +3051,19 @@ public class PluginStoreActivity extends BaseFragment {
         for (String ch : channels) {
             String clean = ch.startsWith("@") ? ch.substring(1) : ch;
             TLObject obj = MessagesController.getInstance(currentAccount).getUserOrChat(clean);
-            if (obj instanceof TLRPC.Chat) {
-                TLRPC.Chat chat = (TLRPC.Chat) obj;
-                TLRPC.InputPeer inputPeer = MessagesController.getInstance(currentAccount).getInputPeer(chat);
+            if (obj instanceof TLGen_Chat) {
+                TLGen_Chat chat = (TLGen_Chat) obj;
+                TLGen_InputPeer inputPeer = MessagesController.getInstance(currentAccount).getInputPeer(chat);
                 if (inputPeer != null) {
-                    TLRPC.TL_messages_search sReq = new TLRPC.TL_messages_search();
+                    TLMethod_messages_search sReq = new TLMethod_messages_search();
                     sReq.peer = inputPeer;
-                    sReq.filter = new TLRPC.TL_inputMessagesFilterDocument();
+                    sReq.filter = new TLGen_MessagesFilter_inputMessagesFilterDocument();
                     sReq.q = "";
                     sReq.offset_id = 0;
                     sReq.limit = 40;
                     ConnectionsManager.getInstance(currentAccount).sendRequest(sReq, (res, err) -> {
-                        if (res instanceof TLRPC.messages_Messages) {
-                            TLRPC.messages_Messages mRes = (TLRPC.messages_Messages) res;
+                        if (res instanceof TLGen_messages_Messages) {
+                            TLGen_messages_Messages mRes = (TLGen_messages_Messages) res;
                             for (TLRPC.Message msg : mRes.messages) {
                                 if (msg != null && msg.media instanceof TLRPC.TL_messageMediaDocument) {
                                     TLRPC.Document doc = ((TLRPC.TL_messageMediaDocument) msg.media).document;
