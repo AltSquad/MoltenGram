@@ -74,6 +74,7 @@ import org.telegram.messenger.utils.DrawableUtils;
 import org.telegram.messenger.utils.tlutils.TLKeyboardHelper;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.tgnet.tl.TL_iv;
 import org.telegram.tgnet.tl.TL_keyboard;
 import org.telegram.ui.ActionBar.BottomSheet;
@@ -150,7 +151,7 @@ public class RichMessageLayout {
 
     public final int currentAccount;
     public final MessageObject messageObject;
-    public TL_iv.RichMessage richMessage;
+    public TLGen_RichMessage richMessage;
     public boolean isPart;
 
     public static final int PART_MAX_HEIGHT_DP = 900;
@@ -273,7 +274,7 @@ public class RichMessageLayout {
         );
     }
 
-    public boolean needsUpdate(TL_iv.RichMessage newRichMessage, int maxWidth) {
+    public boolean needsUpdate(TLGen_RichMessage newRichMessage, int maxWidth) {
         boolean newTranslated = RichMessageTransHelper.isTranslated(messageObject);
         String newTranslatedLanguage = RichMessageTransHelper.getTranslatedLanguage(messageObject);
         return (
@@ -290,7 +291,7 @@ public class RichMessageLayout {
         this.resourcesProvider = resourcesProvider;
     }
 
-    public void checkQuoteLine(TLRPC.User currentUser, TLRPC.Chat currentChat) {
+    public void checkQuoteLine(TLGen_User currentUser, TLGen_Chat currentChat) {
         quoteLine.check(messageObject, currentUser, currentChat, resourcesProvider, ReplyMessageLine.TYPE_QUOTE);
         if (messageObject == null || messageObject.isOutOwner() || messageObject.shouldDrawWithoutBackground()
                 || hasCustomIncomingQuoteColor(currentUser, currentChat)) {
@@ -300,7 +301,7 @@ public class RichMessageLayout {
         quoteLine.setSimpleColor(Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider), dark);
     }
 
-    private boolean hasCustomIncomingQuoteColor(TLRPC.User currentUser, TLRPC.Chat currentChat) {
+    private boolean hasCustomIncomingQuoteColor(TLGen_User currentUser, TLGen_Chat currentChat) {
         if (messageObject.overrideLinkColor >= 0 || messageObject.overrideLinkPeerColor != null) {
             return true;
         }
@@ -312,10 +313,10 @@ public class RichMessageLayout {
                 && messageObject.messageOwner.fwd_from.from_id != null) {
             final long dialogId = DialogObject.getPeerDialogId(messageObject.messageOwner.fwd_from.from_id);
             if (dialogId < 0) {
-                final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+                final TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
                 return chat != null && hasCustomPeerColor(chat.color);
             } else {
-                final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+                final TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
                 return user != null && hasCustomPeerColor(user.color);
             }
         }
@@ -326,10 +327,10 @@ public class RichMessageLayout {
             if (currentChat.signature_profiles) {
                 final long dialogId = messageObject.getFromChatId();
                 if (dialogId >= 0) {
-                    final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
+                    final TLGen_User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
                     return user != null && hasCustomPeerColor(user.color);
                 } else {
-                    final TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+                    final TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
                     return chat != null && hasCustomPeerColor(chat.color);
                 }
             }
@@ -1011,7 +1012,7 @@ public class RichMessageLayout {
         return (textFlags &~ TEXT_FLAG_BLOCKS) | blockFlags;
     }
 
-    private void emitCaption(TL_iv.PageCaption caption, Rect padding, int textFlags) {
+    private void emitCaption(TLGen_PageCaption caption, Rect padding, int textFlags) {
         if (caption == null) return;
         final boolean hasText = caption.text != null && !(caption.text instanceof TL_iv.textEmpty);
         final boolean hasCredit = caption.credit != null && !(caption.credit instanceof TL_iv.textEmpty);
@@ -1073,7 +1074,7 @@ public class RichMessageLayout {
             numTextPaint.setTextSize(dp(SharedConfig.fontSize));
             int maxNumWidth = dp(BULLET_LIST_MARKER_WIDTH_DP);
             for (int i = 0; i < list.items.size(); ++i) {
-                final TL_iv.PageListItem item = list.items.get(i);
+                final TLGen_PageListItem item = list.items.get(i);
                 int numWidth;
                 if (item.checkbox) {
                     numWidth = dp(26);
@@ -1090,9 +1091,9 @@ public class RichMessageLayout {
             }
 
             for (int i = 0; i < list.items.size(); ++i) {
-                final TL_iv.PageListItem item = list.items.get(i);
-                if (item instanceof TL_iv.TL_pageListItemText) {
-                    final TL_iv.TL_pageListItemText itemText = (TL_iv.TL_pageListItemText) item;
+                final TLGen_PageListItem item = list.items.get(i);
+                if (item instanceof TLGen_PageListItem_pageListItemText) {
+                    final TLGen_PageListItem_pageListItemText itemText = (TLGen_PageListItem_pageListItemText) item;
 
                     final RichBlock block = new RichTextBlock(this, new Rect(listPadding), maxWidth, formatText(itemText.text, textFlags));
                     block.setListMarkerWidth(maxNumWidth);
@@ -1103,8 +1104,8 @@ public class RichMessageLayout {
                     }
                     markListItem(block, level, false, itemText.checkbox, itemText.checked);
                     blocks.add(block);
-                } else if (item instanceof TL_iv.TL_pageListItemBlocks) {
-                    final TL_iv.TL_pageListItemBlocks itemBlocks = (TL_iv.TL_pageListItemBlocks) item;
+                } else if (item instanceof TLGen_PageListItem_pageListItemBlocks) {
+                    final TLGen_PageListItem_pageListItemBlocks itemBlocks = (TLGen_PageListItem_pageListItemBlocks) item;
                     if (itemBlocks.blocks.isEmpty()) continue;
 
                     boolean gotFirstBlock = false;
@@ -1135,7 +1136,7 @@ public class RichMessageLayout {
             markerMeasurePaint.setTypeface(AndroidUtilities.bold());
             int maxNumWidth = dp(ORDERED_LIST_MARKER_WIDTH_DP);
             for (int i = 0; i < list.items.size(); i++) {
-                final TL_iv.PageListOrderedItem item = list.items.get(i);
+                final TLGen_PageListOrderedItem item = list.items.get(i);
                 final String marker = orderedListMarker(list, item, i);
                 final int checkboxWidth = item.checkbox ? dp(26) : 0;
                 maxNumWidth = Math.max(maxNumWidth, (int) Math.ceil(markerMeasurePaint.measureText(marker))
@@ -1149,9 +1150,9 @@ public class RichMessageLayout {
             }
 
             for (int i = 0; i < list.items.size(); ++i) {
-                final TL_iv.PageListOrderedItem item = list.items.get(i);
-                if (item instanceof TL_iv.TL_pageListOrderedItemText) {
-                    final TL_iv.TL_pageListOrderedItemText itemText = (TL_iv.TL_pageListOrderedItemText) item;
+                final TLGen_PageListOrderedItem item = list.items.get(i);
+                if (item instanceof TLGen_PageListOrderedItem_pageListOrderedItemText) {
+                    final TLGen_PageListOrderedItem_pageListOrderedItemText itemText = (TLGen_PageListOrderedItem_pageListOrderedItemText) item;
 
                     final RichBlock block = new RichTextBlock(this, new Rect(listPadding), maxWidth, formatText(itemText.text, textFlags));
                     block.setListMarkerWidth(maxNumWidth);
@@ -1161,8 +1162,8 @@ public class RichMessageLayout {
                     }
                     markListItem(block, level, true, itemText.checkbox, itemText.checked);
                     blocks.add(block);
-                } else if (item instanceof TL_iv.TL_pageListOrderedItemBlocks) {
-                    final TL_iv.TL_pageListOrderedItemBlocks itemBlocks = (TL_iv.TL_pageListOrderedItemBlocks) item;
+                } else if (item instanceof TLGen_PageListOrderedItem_pageListOrderedItemBlocks) {
+                    final TLGen_PageListOrderedItem_pageListOrderedItemBlocks itemBlocks = (TLGen_PageListOrderedItem_pageListOrderedItemBlocks) item;
                     if (itemBlocks.blocks.isEmpty()) continue;
 
                     boolean gotFirstBlock = false;
@@ -1327,10 +1328,10 @@ public class RichMessageLayout {
                     message.dialog_id = messageObject.getDialogId();
                     message.peer_id = messageObject.messageOwner.peer_id;
                     if (message.peer_id == null) {
-                        message.peer_id = new TLRPC.TL_peerUser();
+                        message.peer_id = new TLGen_Peer_peerUser();
                         message.peer_id.user_id = UserConfig.getInstance(currentAccount).getClientUserId();
                     }
-                    message.from_id = new TLRPC.TL_peerUser();
+                    message.from_id = new TLGen_Peer_peerUser();
                     message.from_id.user_id = UserConfig.getInstance(currentAccount).getClientUserId();
                     message.date = (int) (System.currentTimeMillis() / 1000);
                     message.message = "";
@@ -1404,7 +1405,7 @@ public class RichMessageLayout {
         return null;
     }
 
-    private static String orderedListMarker(TL_iv.pageBlockOrderedList list, TL_iv.PageListOrderedItem item, int index) {
+    private static String orderedListMarker(TL_iv.pageBlockOrderedList list, TLGen_PageListOrderedItem item, int index) {
         if (!TextUtils.isEmpty(item.num)) {
             return item.num.endsWith(".") ? item.num : item.num + ".";
         } else if (hasFlag(item.flags, TLObject.FLAG_3)) {
@@ -4515,10 +4516,10 @@ public class RichMessageLayout {
 
             int maxCols = TableLayout.sanitizeSpans(block.rows);
             for (int r = 0; r < block.rows.size(); ++r) {
-                final TL_iv.pageTableRow row = block.rows.get(r);
+                final TLGen_PageTableRow row = block.rows.get(r);
                 int cols = 0;
                 for (int c = 0; c < row.cells.size(); ++c) {
-                    final TL_iv.pageTableCell cell = row.cells.get(c);
+                    final TLGen_PageTableCell cell = row.cells.get(c);
                     final int colspan = (cell.colspan != 0 ? cell.colspan : 1);
                     final int rowspan = (cell.rowspan != 0 ? cell.rowspan : 1);
                     if (cell.text != null) {
@@ -4671,7 +4672,7 @@ public class RichMessageLayout {
         }
 
         @Override
-        public Text createTextLayout(TL_iv.pageTableCell cell, int maxWidth) {
+        public Text createTextLayout(TLGen_PageTableCell cell, int maxWidth) {
             if (cell == null) return null;
             final int flags = setBlockFlags(0, TEXT_FLAG_BLOCK_TABLE);
             final CharSequence formatted = root.formatText(cell.text, flags);
@@ -5484,7 +5485,7 @@ public class RichMessageLayout {
 
         public final Text text;
         public final TL_keyboard.InlineButtonType type;
-        public final TL_keyboard.RichButtonStyle style;
+        public final TLGen_RichButtonStyle style;
         public final boolean isDisabled;
 
         // only set for buttons that came from a page block; inline buttons have no proto to report
@@ -5535,7 +5536,7 @@ public class RichMessageLayout {
                           CharSequence formattedText,
                           @Nullable TL_keyboard.PageButton pageButton,
                           TL_keyboard.InlineButtonType type,
-                          TL_keyboard.RichButtonStyle style,
+                          TLGen_RichButtonStyle style,
                           boolean isDisabled, boolean allowIcon,
                           boolean emojiFirst,
                           boolean emojiLast,
@@ -10064,14 +10065,14 @@ public class RichMessageLayout {
         }
 
         private boolean getCheckboxChecked() {
-            if (checkboxItem instanceof TL_iv.PageListItem) return ((TL_iv.PageListItem) checkboxItem).checked;
-            if (checkboxItem instanceof TL_iv.PageListOrderedItem) return ((TL_iv.PageListOrderedItem) checkboxItem).checked;
+            if (checkboxItem instanceof TLGen_PageListItem) return ((TLGen_PageListItem) checkboxItem).checked;
+            if (checkboxItem instanceof TLGen_PageListOrderedItem) return ((TLGen_PageListOrderedItem) checkboxItem).checked;
             return checkbox != null && checkbox.isChecked();
         }
 
         private void setCheckboxChecked(boolean value) {
-            if (checkboxItem instanceof TL_iv.PageListItem) ((TL_iv.PageListItem) checkboxItem).checked = value;
-            else if (checkboxItem instanceof TL_iv.PageListOrderedItem) ((TL_iv.PageListOrderedItem) checkboxItem).checked = value;
+            if (checkboxItem instanceof TLGen_PageListItem) ((TLGen_PageListItem) checkboxItem).checked = value;
+            else if (checkboxItem instanceof TLGen_PageListOrderedItem) ((TLGen_PageListOrderedItem) checkboxItem).checked = value;
         }
 
         private boolean canToggleCheckbox() {
@@ -10264,7 +10265,7 @@ public class RichMessageLayout {
         private Theme.ResourcesProvider resourcesProvider;
 
         private MessageObject messageObject;
-        private TL_iv.RichMessage richMessage;
+        private TLGen_RichMessage richMessage;
 
         private RichMessageLayout layout;
 
@@ -10319,7 +10320,7 @@ public class RichMessageLayout {
             this.textSelectionHelper = textSelectionHelper;
         }
 
-        public void set(TL_iv.RichMessage rich_message) {
+        public void set(TLGen_RichMessage rich_message) {
             if (richMessage == rich_message) return;
             richMessage = rich_message;
             if (messageObject == null) {
@@ -10495,7 +10496,7 @@ public class RichMessageLayout {
             @Override
             public void bindView(View view, UItem item, boolean divider, UniversalAdapter adapter, UniversalRecyclerView listView) {
                 final PreviewView cell = (PreviewView) view;
-                cell.set((TL_iv.RichMessage) item.object);
+                cell.set((TLGen_RichMessage) item.object);
                 cell.setTranslationLoading(item.checked);
             }
 
@@ -10509,7 +10510,7 @@ public class RichMessageLayout {
                 return a.id == b.id && a.object == b.object && a.checked == b.checked;
             }
 
-            public static UItem of(TL_iv.RichMessage richMessage) {
+            public static UItem of(TLGen_RichMessage richMessage) {
                 final UItem item = UItem.ofFactory(Factory.class);
                 item.object = richMessage;
                 return item;

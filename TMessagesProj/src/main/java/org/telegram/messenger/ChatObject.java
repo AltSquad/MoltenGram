@@ -27,9 +27,7 @@ import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tlgen.*;
 import org.telegram.tgnet.tl.TL_account;
-import org.telegram.tgnet.tl.TL_communities;
 import org.telegram.tgnet.tl.TL_phone;
-import org.telegram.tgnet.tl.TL_update;
 import org.telegram.ui.GroupCallActivity;
 
 import java.lang.annotation.Retention;
@@ -275,7 +273,7 @@ public class ChatObject {
         private boolean typingUpdateRunnableScheduled;
         private int lastLoadGuid;
         private HashSet<Integer> loadingGuids = new HashSet<>();
-        private ArrayList<TL_update.TL_updateGroupCallParticipants> updatesQueue = new ArrayList<>();
+        private ArrayList<TLGen_Update_updateGroupCallParticipants> updatesQueue = new ArrayList<>();
         private long updatesStartWaitTime;
 
         public TLGen_Peer selfPeer;
@@ -903,7 +901,7 @@ public class ChatObject {
             }
         }
 
-        private int isValidUpdate(TL_update.TL_updateGroupCallParticipants update) {
+        private int isValidUpdate(TLGen_Update_updateGroupCallParticipants update) {
             if (call.version + 1 == update.version || call.version == update.version) {
                 return 0;
             } else if (call.version < update.version) {
@@ -938,7 +936,7 @@ public class ChatObject {
             if (updatesQueue != null && !updatesQueue.isEmpty()) {
                 boolean anyProceed = false;
                 for (int a = 0; a < updatesQueue.size(); a++) {
-                    TL_update.TL_updateGroupCallParticipants update = updatesQueue.get(a);
+                    TLGen_Update_updateGroupCallParticipants update = updatesQueue.get(a);
                     int updateState = isValidUpdate(update);
                     if (updateState == 0) {
                         processParticipantsUpdate(update, true);
@@ -1031,7 +1029,7 @@ public class ChatObject {
             }));
         }
 
-        public void processParticipantsUpdate(TL_update.TL_updateGroupCallParticipants update, boolean fromQueue) {
+        public void processParticipantsUpdate(TLGen_Update_updateGroupCallParticipants update, boolean fromQueue) {
             if (!fromQueue) {
                 boolean versioned = false;
                 for (int a = 0, N = update.participants.size(); a < N; a++) {
@@ -1275,7 +1273,7 @@ public class ChatObject {
             return true;
         }
 
-        public void processGroupCallUpdate(TL_update.TL_updateGroupCall update) {
+        public void processGroupCallUpdate(TLGen_Update_updateGroupCall update) {
             processGroupCallUpdate(update.call);
         }
 
@@ -2013,7 +2011,7 @@ public class ChatObject {
             return false;
         }
 
-        for (TL_communities.CommunityPeer peer : communityFull.linked_peers) {
+        for (TLGen_CommunityPeer peer : communityFull.linked_peers) {
             if (DialogObject.getPeerDialogId(peer.peer) == dialogId && isCommunityPeerHidden(peer)) {
                 return true;
             }
@@ -2022,7 +2020,7 @@ public class ChatObject {
         return false;
     }
 
-    public static boolean isCommunityPeerHidden(TL_communities.CommunityPeer communityPeer) {
+    public static boolean isCommunityPeerHidden(TLGen_CommunityPeer communityPeer) {
         return communityPeer != null && BitwiseUtils.hasFlag(communityPeer.flags, TLObject.FLAG_0) && !communityPeer.visible;
     }
 
@@ -2625,10 +2623,10 @@ public class ChatObject {
         return 0;
     }
 
-    public static TL_account.RequirementToContact getRequirementToContact(TLGen_Chat chat) {
+    public static TLGen_RequirementToContact getRequirementToContact(TLGen_Chat chat) {
         if (chat == null) return null;
         if (chat.send_paid_messages_stars != 0) {
-            final TL_account.requirementToContactPaidMessages r = new TL_account.requirementToContactPaidMessages();
+            final TLGen_RequirementToContact_requirementToContactPaidMessages r = new TLGen_RequirementToContact_requirementToContactPaidMessages();
             r.stars_amount = chat.send_paid_messages_stars;
             return r;
         } else {

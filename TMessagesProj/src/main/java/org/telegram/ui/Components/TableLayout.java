@@ -416,11 +416,11 @@ public class TableLayout extends View {
     // html caps colspan at 1000
     private static final int MAX_COLSPAN = 1000;
 
-    public static int sanitizeSpans(ArrayList<TL_iv.pageTableRow> rows) {
+    public static int sanitizeSpans(ArrayList<TLGen_PageTableRow> rows) {
         int columns = 0;
         for (int r = 0; r < rows.size(); r++) {
             int cols = 0;
-            for (TL_iv.pageTableCell cell : rows.get(r).cells) {
+            for (TLGen_PageTableCell cell : rows.get(r).cells) {
                 cell.colspan = Math.max(1, Math.min(cell.colspan, MAX_COLSPAN));
                 cell.rowspan = Math.max(1, Math.min(cell.rowspan, rows.size() - r));
                 cols += cell.colspan;

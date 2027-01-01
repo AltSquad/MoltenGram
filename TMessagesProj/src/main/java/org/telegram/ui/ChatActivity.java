@@ -722,7 +722,7 @@ public class ChatActivity extends BaseFragment implements
     private HintView2 videoConversionTimeHint;
     private float videoConversionTimeHintY;
 
-    private TL_stories.TL_premium_boostsStatus boostsStatus;
+    private TLGen_premium_BoostsStatus boostsStatus;
     private ChannelBoostsController.CanApplyBoost canApplyBoosts;
 
     private boolean showTapForForwardingOptionsHit;
@@ -899,7 +899,7 @@ public class ChatActivity extends BaseFragment implements
         }
     };
 
-    public TL_account.TL_businessChatLink businessLink = null;
+    public TLGen_BusinessChatLink businessLink = null;
 
     public String quickReplyShortcut;
     private int chatMode;
@@ -1204,7 +1204,7 @@ public class ChatActivity extends BaseFragment implements
     public ProfileChannelCell.ChannelMessageFetcher profileChannelMessageFetcher;
     public ProfileBirthdayEffect.BirthdayEffectFetcher birthdayAssetsFetcher;
 
-    public final LongSparseArray<TL_bots.BotInfo> botInfo = new LongSparseArray<>();
+    public final LongSparseArray<TLGen_BotInfo> botInfo = new LongSparseArray<>();
     private String botUser;
     private long inlineReturn;
     private String voiceChatHash;
@@ -1582,7 +1582,7 @@ public class ChatActivity extends BaseFragment implements
     private final ChatMessagesMetadataController chatMessagesMetadataController = new ChatMessagesMetadataController(this);
     private TLGen_channels_SendAsPeers sendAsPeersObj;
 
-    private TL_account.resolvedBusinessChatLinks resolvedChatLink;
+    private TLGen_account_ResolvedBusinessChatLinks resolvedChatLink;
 
     private boolean switchFromTopics;
     private boolean switchingFromTopics;
@@ -16907,7 +16907,7 @@ public class ChatActivity extends BaseFragment implements
                 return;
             }
 
-            final TL_account.getWebPagePreview req = new TL_account.getWebPagePreview();
+            final TLMethod_messages_getWebPagePreview req = new TLMethod_messages_getWebPagePreview();
             if (textToCheck instanceof String) {
                 req.message = (String) textToCheck;
             } else {
@@ -16961,7 +16961,7 @@ public class ChatActivity extends BaseFragment implements
 
     private HashMap<String, TLGen_WebPage> lastLinkPreviewResults;
 
-    private void requestLinkPreviewCached(TL_account.getWebPagePreview req, Utilities.Callback2<Boolean, TLGen_WebPage> done) {
+    private void requestLinkPreviewCached(TLMethod_messages_getWebPagePreview req, Utilities.Callback2<Boolean, TLGen_WebPage> done) {
         if (lastLinkPreviewResults == null) {
             lastLinkPreviewResults = new HashMap<>();
         }
@@ -16983,13 +16983,13 @@ public class ChatActivity extends BaseFragment implements
         }
     }
 
-    private void requestLinkPreview(TL_account.getWebPagePreview req, Utilities.Callback2<Boolean, TLGen_WebPage> done) {
+    private void requestLinkPreview(TLMethod_messages_getWebPagePreview req, Utilities.Callback2<Boolean, TLGen_WebPage> done) {
         cancelSearchLinks();
         linkSearchRequestId = getConnectionsManager().sendRequestTyped(req, AndroidUtilities::runOnUIThread, (response, error) -> {
             linkSearchRequestId = 0;
             TLRPC.TL_messageMediaWebPage media = null;
             if (response != null) {
-                final TL_account.webPagePreview preview = response;
+                final TLGen_messages_WebPagePreview preview = response;
                 getMessagesController().putUsers(preview.users, false);
                 getMessagesController().putChats(preview.chats, false);
                 if (preview.media instanceof TLRPC.TL_messageMediaWebPage) {
@@ -23179,7 +23179,7 @@ public class ChatActivity extends BaseFragment implements
         boolean hasSettings = false;
         if (botInfo.size() != 0) {
             for (int b = 0; b < botInfo.size(); b++) {
-                TL_bots.BotInfo info = botInfo.valueAt(b);
+                TLGen_BotInfo info = botInfo.valueAt(b);
                 for (int a = 0; a < info.commands.size(); a++) {
                     TLGen_BotCommand command = info.commands.get(a);
                     if (command.command.toLowerCase().equals("help")) {
@@ -23720,7 +23720,7 @@ public class ChatActivity extends BaseFragment implements
         if (messageCell == null || targetBlock == null || getParentActivity() == null) return false;
         MessageObject messageObject = messageCell.getMessageObject();
         if (messageObject == null || messageObject.messageOwner == null || messageObject.richLayout == null) return false;
-        final TL_iv.RichMessage richMessage = messageObject.messageOwner.rich_message;
+        final TLGen_RichMessage richMessage = messageObject.messageOwner.rich_message;
         if (richMessage == null) return false;
 
         final ArrayList<TL_iv.PageBlock> pageBlocks = new ArrayList<>();
@@ -23784,11 +23784,11 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private static class ChatArticlePageBlocksAdapter implements PhotoViewer.PageBlocksAdapter {
-        private final TL_iv.RichMessage page;
+        private final TLGen_RichMessage page;
         private final List<TL_iv.PageBlock> blocks;
         private final MessageObject messageObject;
 
-        ChatArticlePageBlocksAdapter(TL_iv.RichMessage page, List<TL_iv.PageBlock> blocks, MessageObject messageObject) {
+        ChatArticlePageBlocksAdapter(TLGen_RichMessage page, List<TL_iv.PageBlock> blocks, MessageObject messageObject) {
             this.page = page;
             this.blocks = blocks;
             this.messageObject = messageObject;
@@ -26664,7 +26664,7 @@ public class ChatActivity extends BaseFragment implements
                     URLSpanBotCommand.enabled = !chatInfo.bot_info.isEmpty() && currentChat != null && currentChat.megagroup;
                     botsCount = chatInfo.bot_info.size();
                     for (int a = 0; a < chatInfo.bot_info.size(); a++) {
-                        TL_bots.BotInfo bot = chatInfo.bot_info.get(a);
+                        TLGen_BotInfo bot = chatInfo.bot_info.get(a);
                         if (!isThreadChat() && !bot.commands.isEmpty() && (!ChatObject.isChannel(currentChat) || currentChat != null && currentChat.megagroup)) {
                             hasBotsCommands = true;
                         }
@@ -27661,7 +27661,7 @@ public class ChatActivity extends BaseFragment implements
             // a bot's own info loaded by anyone (its profile, a bot_info_version refresh) belongs to the chat with that bot
             final boolean forThisDialog = args.length > 2 && args[2] instanceof Long && (Long) args[2] == dialog_id;
             if (classGuid == guid || guid == 0 || forThisDialog) {
-                TL_bots.BotInfo info = (TL_bots.BotInfo) args[0];
+                TLGen_BotInfo info = (TLGen_BotInfo) args[0];
                 if (currentEncryptedChat == null) {
                     if (!info.commands.isEmpty() && !ChatObject.isChannel(currentChat) && !isThreadChat()) {
                         hasBotsCommands = true;
@@ -28304,7 +28304,7 @@ public class ChatActivity extends BaseFragment implements
             }
         } else if (id == NotificationCenter.chatWasBoostedByUser) {
             if (dialog_id == (long) args[2]) {
-                boostsStatus = (TL_stories.TL_premium_boostsStatus) args[0];
+                boostsStatus = (TLGen_premium_BoostsStatus) args[0];
                 canApplyBoosts = (ChannelBoostsController.CanApplyBoost) args[1];
             }
         } else if (id == NotificationCenter.topicsDidLoaded) {
@@ -28515,7 +28515,7 @@ public class ChatActivity extends BaseFragment implements
         } else if (id == NotificationCenter.businessLinksUpdated) {
             String businessLinkArgument = arguments.getString("business_link");
             if (businessLinkArgument != null) {
-                TL_account.TL_businessChatLink link = BusinessLinksController.getInstance(currentAccount).findLink(businessLinkArgument);
+                TLGen_BusinessChatLink link = BusinessLinksController.getInstance(currentAccount).findLink(businessLinkArgument);
                 if (link != null) {
                     businessLink = link;
                     updateTitle(true);
@@ -33647,7 +33647,7 @@ public class ChatActivity extends BaseFragment implements
             updateTitle(animated);
         }
         TLRPC.EmojiStatus showEmojiStatusReport = currentUser != null && (showReport || showBlock) && !suspiciousPeer ? DialogObject.filterEmojiStatus(currentUser.emoji_status) : null;
-        TL_bots.BotVerification showBotVerificationReport = (show && (showReport || showBlock) || shownBotVerification || preferences.getBoolean("dialog_bar_botver" + did, true)) ? (userInfo != null && !UserObject.isUserSelf(currentUser) && userInfo.bot_verification != null ? userInfo.bot_verification : chatInfo != null && chatInfo.bot_verification != null ? chatInfo.bot_verification : null) : null;
+        TLGen_BotVerification showBotVerificationReport = (show && (showReport || showBlock) || shownBotVerification || preferences.getBoolean("dialog_bar_botver" + did, true)) ? (userInfo != null && !UserObject.isUserSelf(currentUser) && userInfo.bot_verification != null ? userInfo.bot_verification : chatInfo != null && chatInfo.bot_verification != null ? chatInfo.bot_verification : null) : null;
         long showCost = 0;
         if (ChatObject.isMonoForum(currentChat) && ChatObject.canManageMonoForum(currentAccount, currentChat)) {
             TLRPC.TL_forumTopic topic = getMessagesController().getTopicsController().findTopic(-dialog_id, getThreadId());
@@ -34576,7 +34576,7 @@ public class ChatActivity extends BaseFragment implements
         ArrayList<TLRPC.MessageEntity> entities = getMediaDataController().getEntities(message, currentEncryptedChat == null || AndroidUtilities.getPeerLayerVersion(currentEncryptedChat.layer) >= 101, false);
         long draftThreadId = computeDraftThreadId(replyMessage);
         TLGen_DraftMessage existingDraft = getMediaDataController().getDraft(dialog_id, draftThreadId);
-        TL_iv.RichMessage richMessage = existingDraft != null ? existingDraft.rich_message : null;
+        TLGen_RichMessage richMessage = existingDraft != null ? existingDraft.rich_message : null;
         getMediaDataController().saveDraft(dialog_id, draftThreadId, message[0], entities, (replyMessage != null && !replyMessage.isTopicMainMessage && replyMessage.replyToForumTopic == null && !ignoreDraft) ? replyMessage.messageOwner : null, replyingQuote, messageSuggestionParams != null ? messageSuggestionParams.toTl() : null, chatActivityEnterView != null ? chatActivityEnterView.getEffectId() : 0, !searchWebpage, false, richMessage);
     }
 
@@ -34753,7 +34753,7 @@ public class ChatActivity extends BaseFragment implements
         }
     }
 
-    public void setResolvedChatLink(TL_account.resolvedBusinessChatLinks resolvedChatLink) {
+    public void setResolvedChatLink(TLGen_account_ResolvedBusinessChatLinks resolvedChatLink) {
         this.resolvedChatLink = resolvedChatLink;
     }
 
@@ -36701,7 +36701,7 @@ public class ChatActivity extends BaseFragment implements
                         }
                         TLGen_InputPeer inputPeer = selectedObject != null && (selectedObject.isPoll() || selectedObject.isVoiceTranscriptionOpen() || selectedObject.isSponsored() || selectedObject.scheduled || chatMode == MODE_QUICK_REPLIES) ? null : getInputPeerForMessageRequest(selectedObject);
 //                        final boolean shouldTranslateByText = selectedObject != null && (selectedObject.isPoll() || selectedObject.isVoiceTranscriptionOpen() || selectedObject.isSponsored() || selectedObject.scheduled || chatMode == MODE_QUICK_REPLIES);
-                        final TL_iv.RichMessage richMessageToTranslate = selectedObject != null && selectedObject.type == MessageObject.TYPE_ARTICLE && selectedObject.messageOwner != null ? selectedObject.messageOwner.rich_message : null;
+                        final TLGen_RichMessage richMessageToTranslate = selectedObject != null && selectedObject.type == MessageObject.TYPE_ARTICLE && selectedObject.messageOwner != null ? selectedObject.messageOwner.rich_message : null;
                         if (richMessageToTranslate != null) {
                             final String fromLang = selectedObject.messageOwner.originalLanguage;
                             cell.setVisibility(View.VISIBLE);
@@ -38569,7 +38569,7 @@ public class ChatActivity extends BaseFragment implements
                 break;
             }
             case OPTION_COPY: {
-                final TL_iv.RichMessage copyRichMessage = selectedObject.messageOwner != null ? selectedObject.messageOwner.rich_message : null;
+                final TLGen_RichMessage copyRichMessage = selectedObject.messageOwner != null ? selectedObject.messageOwner.rich_message : null;
                 if (selectedObject.isDice()) {
                     AndroidUtilities.addToClipboard(selectedObject.getDiceEmoji());
                 } else if (copyRichMessage != null) {
@@ -42658,7 +42658,7 @@ public class ChatActivity extends BaseFragment implements
         final TLGen_InputPeer peer = getMessagesController().getInputPeer(dialogId);
         if (peer == null) return;
 
-        final TL_iv.getRichMessage req = new TL_iv.getRichMessage();
+        final TLMethod_messages_getRichMessage req = new TLMethod_messages_getRichMessage();
         req.peer = peer;
         req.id = messageId;
 
@@ -42702,7 +42702,7 @@ public class ChatActivity extends BaseFragment implements
             final TLGen_messages_Messages res = (TLGen_messages_Messages) response;
             getMessagesController().putUsers(res.users, false);
             getMessagesController().putChats(res.chats, false);
-            TL_iv.RichMessage full = null;
+            TLGen_RichMessage full = null;
             for (int i = 0; i < res.messages.size(); ++i) {
                 final TLRPC.Message m = res.messages.get(i);
                 if (m != null && m.rich_message != null) {
@@ -42715,7 +42715,7 @@ public class ChatActivity extends BaseFragment implements
         });
     }
 
-    private void applyFullRichMessageLocally(ChatMessageCell cell, MessageObject messageObject, TL_iv.RichMessage richMessage) {
+    private void applyFullRichMessageLocally(ChatMessageCell cell, MessageObject messageObject, TLGen_RichMessage richMessage) {
         if (messageObject == null || messageObject.messageOwner == null || richMessage == null) return;
         messageObject.messageOwner.rich_message = richMessage;
         messageObject.richLayout = null;
@@ -43675,7 +43675,7 @@ public class ChatActivity extends BaseFragment implements
                     }
 
                     @Override
-                    public void didPressBotButton(MessageObject messageObject, TL_keyboard.KeyboardButtonProto button) {
+                    public void didPressBotButton(MessageObject messageObject, TLGen_KeyboardButton button) {
                         if (getParentActivity() == null || bottomChannelButtonsLayout.getVisibility() == View.VISIBLE &&
                             !(TLKeyboardHelper.isType(button, TL_keyboard.TL_inlineButtonTypeSwitchInline.class)) &&
                             !(TLKeyboardHelper.isType(button, TL_keyboard.TL_inlineButtonTypeCallback.class)) &&
@@ -43761,7 +43761,7 @@ public class ChatActivity extends BaseFragment implements
                 } else if (currentUser != null && currentUser.id == UserObject.VERIFY) {
                     helpView.setText(false, LocaleController.getString(R.string.VerifyChatInfo));
                 } else {
-                    TL_bots.BotInfo mBotInfo = botInfo.size() != 0 ? botInfo.get(currentUser.id) : null;
+                    TLGen_BotInfo mBotInfo = botInfo.size() != 0 ? botInfo.get(currentUser.id) : null;
                     final boolean setup = (mBotInfo == null || TextUtils.isEmpty(mBotInfo.description) && mBotInfo.description_photo == null && mBotInfo.description_document == null) && UserObject.isBot(currentUser) && userInfo != null && userInfo.bot_manager_id != 0 && currentUser.bot_can_edit;
                     helpView.setText(
                         true,
@@ -46529,7 +46529,7 @@ public class ChatActivity extends BaseFragment implements
         }
 
         @Override
-        public void didPressBotButton(ChatMessageCell cell, TL_keyboard.KeyboardButtonProto button) {
+        public void didPressBotButton(ChatMessageCell cell, TLGen_KeyboardButton button) {
             if (isQuickRepliesOrWelcomeMessagesMode()) return;
 
             final TL_keyboard.TL_inlineButtonTypeUrl buttonTypeUrl = TLKeyboardHelper.getType(button, TL_keyboard.TL_inlineButtonTypeUrl.class);
@@ -46728,7 +46728,7 @@ public class ChatActivity extends BaseFragment implements
         }
 
         @Override
-        public boolean didLongPressBotButton(ChatMessageCell cell, TL_keyboard.KeyboardButtonProto button) {
+        public boolean didLongPressBotButton(ChatMessageCell cell, TLGen_KeyboardButton button) {
             if (isQuickRepliesOrWelcomeMessagesMode()) return false;
 
             final TL_keyboard.TL_inlineButtonTypeUrl buttonTypeUrl = TLKeyboardHelper.getType(button, TL_keyboard.TL_inlineButtonTypeUrl.class);
@@ -52139,7 +52139,7 @@ public class ChatActivity extends BaseFragment implements
             showDialog(dialog);
         };
         if (true || BuildVars.DEBUG_PRIVATE_VERSION) {
-            TL_account.checkUsername req2 = new TL_account.checkUsername();
+            TLMethod_account_checkUsername req2 = new TLMethod_account_checkUsername();
             req2.username = username;
             int reqId2 = getConnectionsManager().sendRequest(req2, (res2, err2) -> AndroidUtilities.runOnUIThread(() -> {
                 final boolean selling = err2 != null && "USERNAME_PURCHASE_AVAILABLE".equals(err2.text);

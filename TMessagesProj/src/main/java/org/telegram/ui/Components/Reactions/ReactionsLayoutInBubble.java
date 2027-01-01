@@ -45,6 +45,7 @@ import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.MessageDrawable;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ChatActionCell;
@@ -138,11 +139,11 @@ public class ReactionsLayoutInBubble {
     private final static Comparator<TLObject> usersComparator = (user1, user2) -> (int) (getPeerId(user1) - getPeerId(user2));
 
     private static long getPeerId(TLObject object) {
-        if (object instanceof TLRPC.User) {
-            return ((TLRPC.User) object).id;
+        if (object instanceof TLGen_User) {
+            return ((TLGen_User) object).id;
         }
-        if (object instanceof TLRPC.Chat) {
-            return ((TLRPC.Chat) object).id;
+        if (object instanceof TLGen_Chat) {
+            return ((TLGen_Chat) object).id;
         }
         return 0;
     }
@@ -184,7 +185,7 @@ public class ReactionsLayoutInBubble {
                     && messageObject.messageOwner.action == null;*/
 
             if (forceLikeDislikeReactions && messageObject.messageOwner.reactions == null) {
-                messageObject.messageOwner.reactions = new TLRPC.TL_messageReactions();
+                messageObject.messageOwner.reactions = new TLGen_MessageReactions_messageReactions();
             }
 
             comparator.dialogId = messageObject.getDialogId();
@@ -196,7 +197,7 @@ public class ReactionsLayoutInBubble {
                 boolean includeEmptyLikeButton = forceLikeDislikeReactions;
                 boolean includeEmptyDislikeButton = forceLikeDislikeReactions;
 
-                final TLRPC.ChatFull chatInfo = MessagesController.getInstance(currentAccount).getChatFull(-messageObject.getDialogId());
+                final TLGen_ChatFull chatInfo = MessagesController.getInstance(currentAccount).getChatFull(-messageObject.getDialogId());
                 if (!isSmall && !visibleReactionCounts.isEmpty() && chatInfo != null && chatInfo.paid_reactions_available) {
                     boolean hasPaidReaction = false;
                     for (int i = 0; i < visibleReactionCounts.size(); i++) {
@@ -264,8 +265,8 @@ public class ReactionsLayoutInBubble {
 
                         if (messageObject.getDialogId() > 0 && !UserObject.isReplyUser(messageObject.getDialogId())) {
                             users = new ArrayList<>();
-                            TLRPC.User me = UserConfig.getInstance(currentAccount).getCurrentUser();
-                            TLRPC.User dialogUser = MessagesController.getInstance(currentAccount).getUser(messageObject.getDialogId());
+                            TLGen_User me = UserConfig.getInstance(currentAccount).getCurrentUser();
+                            TLGen_User dialogUser = MessagesController.getInstance(currentAccount).getUser(messageObject.getDialogId());
                             if (reactionCount.count == 2) {
                                 if (me != null) {
                                     users.add(me);
@@ -291,7 +292,7 @@ public class ReactionsLayoutInBubble {
                             }
                         } else if (reactionCount.count <= 3 && totalCount <= 3) {
                             for (int j = 0; j < messageObject.messageOwner.reactions.recent_reactions.size(); j++) {
-                                TLRPC.MessagePeerReaction recent = messageObject.messageOwner.reactions.recent_reactions.get(j);
+                                TLGen_MessagePeerReaction recent = messageObject.messageOwner.reactions.recent_reactions.get(j);
                                 if (recent != null && ReactionFilter.isBlockedPeer(currentAccount, messageObject.getDialogId(), MessageObject.getPeerId(recent.peer_id))) {
                                     continue;
                                 }
@@ -955,7 +956,7 @@ public class ReactionsLayoutInBubble {
                         }
                         imageReceiver.setImageBitmap(emojiDrawable);
                     } else {
-                        TLRPC.TL_availableReaction r = MediaDataController.getInstance(currentAccount).getReactionsMap().get(visibleReaction.emojicon);
+                        TLGen_AvailableReaction r = MediaDataController.getInstance(currentAccount).getReactionsMap().get(visibleReaction.emojicon);
                         if (r != null) {
                             //imageReceiver.setImage(ImageLocation.getForDocument(r.static_icon), "40_40", svgThumb, "webp", r, 1);
                             SvgHelper.SvgDrawable svgThumb = DocumentObject.getSvgThumb(r.static_icon, Theme.key_windowBackgroundGray, 1.0f);
@@ -1480,7 +1481,7 @@ public class ReactionsLayoutInBubble {
                             previewImageReceiver.setImageBitmap(thumb);
                         }
                     } else {
-                        TLRPC.TL_availableReaction r = MediaDataController.getInstance(currentAccount).getReactionsMap().get(visibleReaction.emojicon);
+                        TLGen_AvailableReaction r = MediaDataController.getInstance(currentAccount).getReactionsMap().get(visibleReaction.emojicon);
                         if (r != null && r.activate_animation != null) {
                             //imageReceiver.setImage(ImageLocation.getForDocument(r.static_icon), "40_40", svgThumb, "webp", r, 1);
                             SvgHelper.SvgDrawable svgThumb = DocumentObject.getSvgThumb(r.static_icon, Theme.key_windowBackgroundGray, 1.0f);
@@ -1680,8 +1681,8 @@ public class ReactionsLayoutInBubble {
                     return o2.realCount - o1.realCount;
                 }
             }
-//            TLRPC.TL_availableReaction availableReaction1 = MediaDataController.getInstance(currentAccount).getReactionsMap().get(o1.reaction);
-//            TLRPC.TL_availableReaction availableReaction2 = MediaDataController.getInstance(currentAccount).getReactionsMap().get(o2.reaction);
+//            TLGen_AvailableReaction availableReaction1 = MediaDataController.getInstance(currentAccount).getReactionsMap().get(o1.reaction);
+//            TLGen_AvailableReaction availableReaction2 = MediaDataController.getInstance(currentAccount).getReactionsMap().get(o2.reaction);
 //            if (availableReaction1 != null && availableReaction2 != null) {
 //                return availableReaction1.positionInList - availableReaction2.positionInList;
 //            }
@@ -1717,7 +1718,7 @@ public class ReactionsLayoutInBubble {
             ImageReceiver imageReceiver = new ImageReceiver();
             imageReceiver.setParentView(parentView);
             imageReceiver.setUniqKeyPrefix(Integer.toString(animationUniq++));
-            TLRPC.TL_availableReaction r = MediaDataController.getInstance(currentAccount).getReactionsMap().get(reaction.emojicon);
+            TLGen_AvailableReaction r = MediaDataController.getInstance(currentAccount).getReactionsMap().get(reaction.emojicon);
             if (r != null) {
                 imageReceiver.setImage(ImageLocation.getForDocument(r.center_icon), "40_40_nolimit", null, "tgs", r, 1);
             }
@@ -1768,7 +1769,7 @@ public class ReactionsLayoutInBubble {
             return visibleReaction;
         }
 
-        public static VisibleReaction fromTL(TLRPC.TL_availableEffect effect) {
+        public static VisibleReaction fromTL(TLGen_AvailableEffect effect) {
             VisibleReaction visibleReaction = new VisibleReaction();
             visibleReaction.isEffect = true;
             visibleReaction.effectId = effect.id;
@@ -1794,7 +1795,7 @@ public class ReactionsLayoutInBubble {
             return r;
         }
 
-        public static VisibleReaction fromEmojicon(TLRPC.TL_availableReaction reaction) {
+        public static VisibleReaction fromEmojicon(TLGen_AvailableReaction reaction) {
             VisibleReaction visibleReaction = new VisibleReaction();
             visibleReaction.emojicon = reaction.reaction;
             visibleReaction.hash = visibleReaction.emojicon.hashCode();

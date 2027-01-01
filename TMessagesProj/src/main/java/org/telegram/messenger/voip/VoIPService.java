@@ -129,11 +129,11 @@ import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.SerializedData;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.tlgen.TLGen_GroupCallParticipant;
 import org.telegram.tgnet.Vector;
 import org.telegram.tgnet.tl.TL_account;
 import org.telegram.tgnet.tl.TL_phone;
-import org.telegram.tgnet.tl.TL_update;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
@@ -233,7 +233,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 
 	private boolean reconnectScreenCapture;
 
-	private TLRPC.Chat chat;
+	private TLGen_Chat chat;
 
 	private boolean isVideoAvailable;
 	private boolean notificationsDisabled;
@@ -295,17 +295,17 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 
 	private boolean createGroupCall;
 	private int scheduleDate;
-	private TLRPC.InputPeer groupCallPeer;
+	private TLGen_InputPeer groupCallPeer;
 	public boolean hasFewPeers;
 	public boolean isRtmpStream;
 	private String joinHash;
-	private TLRPC.InputGroupCall joinConference;
-	private TLRPC.GroupCall joinConferenceCall;
+	private TLGen_InputGroupCall joinConference;
+	private TLGen_GroupCall joinConferenceCall;
 	private long[] inviteUsers;
 	private Boolean muteOnStart;
 
 	private int remoteVideoState = Instance.VIDEO_STATE_INACTIVE;
-	private TLRPC.TL_dataJSON myParams;
+	private TLGen_DataJSON myParams;
 
 	private int[] mySource = new int[2];
 	private NativeInstance convertingVoip;
@@ -331,7 +331,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 	}
 
 	@Override
-	public TLRPC.GroupCall getGroupCall() {
+	public TLGen_GroupCall getGroupCall() {
 		return groupCall != null ? groupCall.call : null;
 	}
 
@@ -365,7 +365,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 
 	public final SharedUIParams sharedUIParams = new SharedUIParams();
 
-	private TLRPC.User user;
+	private TLGen_User user;
 	private int callReqId;
 
 	private byte[] g_a;
@@ -837,7 +837,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		byte[] joinConferenceBytes = intent.getByteArrayExtra("joinConference");
 		if (joinConferenceBytes != null) {
 			SerializedData buffer = new SerializedData(joinConferenceBytes);
-			joinConference = TLRPC.InputGroupCall.TLdeserialize(buffer, buffer.readInt32(true), true);
+			joinConference = TLGen_InputGroupCall.TLdeserialize(buffer, buffer.readInt32(true), true);
 		}
 		if (intent.hasExtra("mute_on_start")) {
 			muteOnStart = intent.getBooleanExtra("mute_on_start", false);
@@ -846,7 +846,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 			joinConferenceCallBytes = intent.getByteArrayExtra("joinConferenceCall");
 		if (joinConferenceCallBytes != null) {
 			SerializedData buffer = new SerializedData(joinConferenceCallBytes);
-			joinConferenceCall = TLRPC.GroupCall.TLdeserialize(buffer, buffer.readInt32(true), true);
+			joinConferenceCall = TLGen_GroupCall.TLdeserialize(buffer, buffer.readInt32(true), true);
 		}
 		inviteUsers = intent.getLongArrayExtra("inviteUsers");
 		hasFewPeers = intent.getBooleanExtra("hasFewPeers", false);
@@ -856,15 +856,15 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		long peerChatId = intent.getLongExtra("peerChatId", 0);
 		long peerUserId = intent.getLongExtra("peerUserId", 0);
 		if (peerChatId != 0) {
-			groupCallPeer = new TLRPC.TL_inputPeerChat();
+			groupCallPeer = new TLGen_InputPeer_inputPeerChat();
 			groupCallPeer.chat_id = peerChatId;
 			groupCallPeer.access_hash = intent.getLongExtra("peerAccessHash", 0);
 		} else if (peerChannelId != 0) {
-			groupCallPeer = new TLRPC.TL_inputPeerChannel();
+			groupCallPeer = new TLGen_InputPeer_inputPeerChannel();
 			groupCallPeer.channel_id = peerChannelId;
 			groupCallPeer.access_hash = intent.getLongExtra("peerAccessHash", 0);
 		} else if (peerUserId != 0) {
-			groupCallPeer = new TLRPC.TL_inputPeerUser();
+			groupCallPeer = new TLGen_InputPeer_inputPeerUser();
 			groupCallPeer.user_id = peerUserId;
 			groupCallPeer.access_hash = intent.getLongExtra("peerAccessHash", 0);
 		}
@@ -1046,11 +1046,11 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		return sharedInstance;
 	}
 
-	public TLRPC.User getUser() {
+	public TLGen_User getUser() {
 		return user;
 	}
 
-	public TLRPC.Chat getChat() {
+	public TLGen_Chat getChat() {
 		return chat;
 	}
 
@@ -1087,7 +1087,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 			}
 			if (discard == 1) {
 				if (chat != null) {
-					TLRPC.ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(chat.id);
+					TLGen_ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(chat.id);
 					if (chatFull != null) {
 						chatFull.flags &= ~2097152;
 						chatFull.call = null;
@@ -1097,8 +1097,8 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 				final TL_phone.discardGroupCall req = new TL_phone.discardGroupCall();
 				req.call = groupCall.getInputGroupCall();
 				ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
-					if (response instanceof TLRPC.TL_updates) {
-						TLRPC.TL_updates updates = (TLRPC.TL_updates) response;
+					if (response instanceof TLGen_Updates_updates) {
+						TLGen_Updates_updates updates = (TLGen_Updates_updates) response;
 						MessagesController.getInstance(currentAccount).processUpdates(updates, false);
 					}
 				});
@@ -1107,8 +1107,8 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 				req.call = groupCall.getInputGroupCall();
 				req.source = mySource[CAPTURE_DEVICE_CAMERA];
 				ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
-					if (response instanceof TLRPC.TL_updates) {
-						TLRPC.TL_updates updates = (TLRPC.TL_updates) response;
+					if (response instanceof TLGen_Updates_updates) {
+						TLGen_Updates_updates updates = (TLGen_Updates_updates) response;
 						MessagesController.getInstance(currentAccount).processUpdates(updates, false);
 					}
 				});
@@ -1128,7 +1128,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		final byte[] salt = new byte[256];
 		Utilities.random.nextBytes(salt);
 
-		TLRPC.TL_messages_getDhConfig req = new TLRPC.TL_messages_getDhConfig();
+		TLMethod_messages_getDhConfig req = new TLMethod_messages_getDhConfig();
 		req.random_length = 256;
 		final MessagesStorage messagesStorage = MessagesStorage.getInstance(currentAccount);
 		req.version = messagesStorage.getLastSecretVersion();
@@ -1139,8 +1139,8 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 				return;
 			}
 			if (error == null) {
-				TLRPC.messages_DhConfig res = (TLRPC.messages_DhConfig) response;
-				if (response instanceof TLRPC.TL_messages_dhConfig) {
+				TLGen_messages_DhConfig res = (TLGen_messages_DhConfig) response;
+				if (response instanceof TLGen_messages_DhConfig_dhConfig) {
 					if (!Utilities.isGoodPrime(res.p, res.g)) {
 						callFailed();
 						return;
@@ -1195,10 +1195,10 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 						timeoutRunnable = () -> {
 							timeoutRunnable = null;
 							TL_phone.discardCall req1 = new TL_phone.discardCall();
-							req1.peer = new TLRPC.TL_inputPhoneCall();
+							req1.peer = new TLGen_InputPhoneCall();
 							req1.peer.access_hash = privateCall.access_hash;
 							req1.peer.id = privateCall.id;
-							req1.reason = new TLRPC.TL_phoneCallDiscardReasonMissed();
+							req1.reason = new TLGen_PhoneCallDiscardReason_phoneCallDiscardReasonMissed();
 							FileLog.e("discardCall " + req1.reason);
 							ConnectionsManager.getInstance(currentAccount).sendRequest(req1, (response1, error1) -> {
 								if (BuildVars.LOGS_ENABLED) {
@@ -1261,7 +1261,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 			}
 		}
 		TL_phone.receivedCall req = new TL_phone.receivedCall();
-		req.peer = new TLRPC.TL_inputPhoneCall();
+		req.peer = new TLGen_InputPhoneCall();
 		req.peer.id = privateCall.id;
 		req.peer.access_hash = privateCall.access_hash;
 		ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
@@ -1443,7 +1443,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		req.call = groupCall.getInputGroupCall();
 		ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
 			if (response != null) {
-				TLRPC.Updates updates = (TLRPC.Updates) response;
+				TLGen_Updates updates = (TLGen_Updates) response;
 				MessagesController.getInstance(currentAccount).processUpdates(updates, false);
 			}
 		});
@@ -1539,14 +1539,14 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		return sink;
 	}
 
-	private NativeInstance.SsrcGroup[] createSsrcGroups(TLRPC.TL_groupCallParticipantVideo video) {
+	private NativeInstance.SsrcGroup[] createSsrcGroups(TLGen_GroupCallParticipantVideo video) {
 		if (video.source_groups.isEmpty()) {
 			return null;
 		}
 		NativeInstance.SsrcGroup[] result = new NativeInstance.SsrcGroup[video.source_groups.size()];
 		for (int a = 0; a < result.length; a++) {
 			result[a] = new NativeInstance.SsrcGroup();
-			TLRPC.TL_groupCallParticipantVideoSourceGroup group = video.source_groups.get(a);
+			TLGen_GroupCallParticipantVideoSourceGroup group = video.source_groups.get(a);
 			result[a].semantics = group.semantics;
 			result[a].ssrcs = new int[group.sources.size()];
 			for (int b = 0; b < result[a].ssrcs.length; b++) {
@@ -1655,7 +1655,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		return currentState == STATE_HANGING_UP;
 	}
 
-	public void onSignalingData(TL_update.TL_updatePhoneCallSignalingData data) {
+	public void onSignalingData(TLGen_Update_updatePhoneCallSignalingData data) {
 		if (user == null || tgVoip[CAPTURE_DEVICE_CAMERA] == null || tgVoip[CAPTURE_DEVICE_CAMERA].isGroup() || getCallID() != data.phone_call_id) {
 			return;
 		}
@@ -1666,16 +1666,16 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		if (groupCallPeer == null) {
 			return UserConfig.getInstance(currentAccount).clientUserId;
 		}
-		if (groupCallPeer instanceof TLRPC.TL_inputPeerUser) {
+		if (groupCallPeer instanceof TLGen_InputPeer_inputPeerUser) {
 			return groupCallPeer.user_id;
-		} else if (groupCallPeer instanceof TLRPC.TL_inputPeerChannel) {
+		} else if (groupCallPeer instanceof TLGen_InputPeer_inputPeerChannel) {
 			return -groupCallPeer.channel_id;
 		} else {
 			return -groupCallPeer.chat_id;
 		}
 	}
 
-	public void onGroupCallParticipantsUpdate(TL_update.TL_updateGroupCallParticipants update) {
+	public void onGroupCallParticipantsUpdate(TLGen_Update_updateGroupCallParticipants update) {
 		if (groupCall == null || groupCall.call.id != update.call.id) {
 			return;
 		}
@@ -1729,13 +1729,13 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		}
 	}
 
-	private TLRPC.GroupCall lastGroupCallUpdate;
-	public void onGroupCallUpdated(TLRPC.GroupCall call) {
+	private TLGen_GroupCall lastGroupCallUpdate;
+	public void onGroupCallUpdated(TLGen_GroupCall call) {
 		if (groupCall == null || groupCall.call.id != call.id) {
 			lastGroupCallUpdate = call;
 			return;
 		}
-		if (groupCall.call instanceof TLRPC.TL_groupCallDiscarded) {
+		if (groupCall.call instanceof TLGen_GroupCall_groupCallDiscarded) {
 			hangUp(2);
 			return;
 		}
@@ -1931,7 +1931,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		rtmpStreamRejoining = false;
 	}
 
-	private long addIncomingVideoOutput(String endpointId, TLRPC.TL_groupCallParticipantVideo video, ProxyVideoSink sink, long userId) {
+	private long addIncomingVideoOutput(String endpointId, TLGen_GroupCallParticipantVideo video, ProxyVideoSink sink, long userId) {
 		if ("unified".equals(endpointId) && isRtmpStreamCall()) {
 			if (getRtmpStreamPlayer() != null) {
 				rtmpStreamVideoSinks.addSink(sink);
@@ -1978,7 +1978,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 //					final byte[] authKey = invitingCall.computeAuthKey(phoneCall);
 //					if (authKey != null) {
 //						final TL_phone.discardCall req2 = new TL_phone.discardCall();
-//						req2.peer = new TLRPC.TL_inputPhoneCall();
+//						req2.peer = new TLGen_InputPhoneCall();
 //						req2.peer.access_hash = phoneCall.access_hash;
 //						req2.peer.id = phoneCall.id;
 //						req2.reason = new TLRPC.TL_phoneCallDiscardReasonAllowGroupCall();
@@ -2014,9 +2014,9 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 			if (messagesController.voipDebug != null) {
 				messagesController.voipDebug.done(phoneCall.id, phoneCall.need_debug);
 			}
-			if (phoneCall.reason instanceof TLRPC.TL_phoneCallDiscardReasonMigrateConferenceCall) {
-				final TLRPC.TL_phoneCallDiscardReasonMigrateConferenceCall reason = (TLRPC.TL_phoneCallDiscardReasonMigrateConferenceCall) phoneCall.reason;
-				joinConference = new TLRPC.TL_inputGroupCallSlug();
+			if (phoneCall.reason instanceof TLGen_PhoneCallDiscardReason_phoneCallDiscardReasonMigrateConferenceCall) {
+				final TLGen_PhoneCallDiscardReason_phoneCallDiscardReasonMigrateConferenceCall reason = (TLGen_PhoneCallDiscardReason_phoneCallDiscardReasonMigrateConferenceCall) phoneCall.reason;
+				joinConference = new TLGen_InputGroupCall_inputGroupCallSlug();
 				joinConference.slug = reason.slug;
 
 				stopRinging();
@@ -2027,7 +2027,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 				}
 
 				startConferenceGroupCall(false, 0, null, false);
-			} else if (phoneCall.reason instanceof TLRPC.TL_phoneCallDiscardReasonBusy) {
+			} else if (phoneCall.reason instanceof TLGen_PhoneCallDiscardReason_phoneCallDiscardReasonBusy) {
 				dispatchStateChanged(STATE_BUSY);
 				playingSound = true;
 				Utilities.globalQueue.postRunnable(() -> soundPool.play(spBusyId, 1, 1, 0, -1, 1));
@@ -2187,7 +2187,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		TL_phone.confirmCall req = new TL_phone.confirmCall();
 		req.g_a = g_a;
 		req.key_fingerprint = fingerprint;
-		req.peer = new TLRPC.TL_inputPhoneCall();
+		req.peer = new TLGen_InputPhoneCall();
 		req.peer.id = privateCall.id;
 		req.peer.access_hash = privateCall.access_hash;
 		req.protocol = new TL_phone.TL_phoneCallProtocol();
@@ -2212,27 +2212,27 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		return ApplicationLoader.isRoaming() ? Instance.DATA_SAVING_MOBILE : Instance.DATA_SAVING_NEVER;
 	}
 
-	public void migrateToChat(TLRPC.Chat newChat) {
+	public void migrateToChat(TLGen_Chat newChat) {
 		chat = newChat;
 	}
 
-	public void setGroupCallPeer(TLRPC.InputPeer peer) {
+	public void setGroupCallPeer(TLGen_InputPeer peer) {
 		if (groupCall == null) {
 			return;
 		}
 		groupCallPeer = peer;
 		groupCall.setSelfPeer(groupCallPeer);
-		TLRPC.ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(groupCall.chatId);
+		TLGen_ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(groupCall.chatId);
 		if (chatFull != null) {
 			chatFull.groupcall_default_join_as = groupCall.selfPeer;
 			if (chatFull.groupcall_default_join_as != null) {
-				if (chatFull instanceof TLRPC.TL_chatFull) {
+				if (chatFull instanceof TLGen_ChatFull_chatFull) {
 					chatFull.flags |= 32768;
 				} else {
 					chatFull.flags |= 67108864;
 				}
 			} else {
-				if (chatFull instanceof TLRPC.TL_chatFull) {
+				if (chatFull instanceof TLGen_ChatFull_chatFull) {
 					chatFull.flags &=~ 32768;
 				} else {
 					chatFull.flags &=~ 67108864;
@@ -2251,7 +2251,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		}
 		if (createGroupCall) {
 			groupCall = new ChatObject.Call();
-			groupCall.call = new TLRPC.TL_groupCall();
+			groupCall.call = new TLGen_GroupCall_groupCall();
 			groupCall.call.participants_count = 0;
 			groupCall.call.version = 1;
 			groupCall.call.can_start_video = true;
@@ -2281,11 +2281,11 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 					} catch (InterruptedException e) {
 						FileLog.e(e);
 					}
-					TLRPC.Updates updates = (TLRPC.Updates) response;
+					TLGen_Updates updates = (TLGen_Updates) response;
 					for (int a = 0; a < updates.updates.size(); a++) {
-						TLRPC.Update update = updates.updates.get(a);
-						if (update instanceof TL_update.TL_updateGroupCall) {
-							TL_update.TL_updateGroupCall updateGroupCall = (TL_update.TL_updateGroupCall) update;
+						TLGen_Update update = updates.updates.get(a);
+						if (update instanceof TLGen_Update_updateGroupCall) {
+							TLGen_Update_updateGroupCall updateGroupCall = (TLGen_Update_updateGroupCall) update;
 							AndroidUtilities.runOnUIThread(() -> {
 								if (sharedInstance == null) {
 									return;
@@ -2333,7 +2333,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 			req.muted = micMute;
 			req.video_stopped = videoState[CAPTURE_DEVICE_CAMERA] != Instance.VIDEO_STATE_ACTIVE;
 			req.call = groupCall.getInputGroupCall();
-			req.params = new TLRPC.TL_dataJSON();
+			req.params = new TLGen_DataJSON();
 			req.params.data = json;
 			if (!TextUtils.isEmpty(joinHash)) {
 				req.invite_hash = joinHash;
@@ -2342,18 +2342,18 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 			if (groupCallPeer != null) {
 				req.join_as = groupCallPeer;
 			} else {
-				req.join_as = new TLRPC.TL_inputPeerUser();
+				req.join_as = new TLGen_InputPeer_inputPeerUser();
 				req.join_as.user_id = AccountInstance.getInstance(currentAccount).getUserConfig().getClientUserId();
 			}
 			ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
 				if (response != null) {
 					AndroidUtilities.runOnUIThread(() -> mySource[CAPTURE_DEVICE_CAMERA] = ssrc);
-					TLRPC.Updates updates = (TLRPC.Updates) response;
+					TLGen_Updates updates = (TLGen_Updates) response;
 					long selfId = getSelfId();
 					for (int a = 0, N = updates.updates.size(); a < N; a++) {
-						TLRPC.Update update = updates.updates.get(a);
-						if (update instanceof TL_update.TL_updateGroupCallParticipants) {
-							TL_update.TL_updateGroupCallParticipants updateGroupCallParticipants = (TL_update.TL_updateGroupCallParticipants) update;
+						TLGen_Update update = updates.updates.get(a);
+						if (update instanceof TLGen_Update_updateGroupCallParticipants) {
+							TLGen_Update_updateGroupCallParticipants updateGroupCallParticipants = (TLGen_Update_updateGroupCallParticipants) update;
 							for (int b = 0, N2 = updateGroupCallParticipants.participants.size(); b < N2; b++) {
 								TLGen_GroupCallParticipant participant = updateGroupCallParticipants.participants.get(b);
 								if (MessageObject.getPeerId(participant.peer) == selfId) {
@@ -2364,8 +2364,8 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 									break;
 								}
 							}
-						} else if (update instanceof TL_update.TL_updateGroupCallConnection) {
-							TL_update.TL_updateGroupCallConnection updateGroupCallConnection = (TL_update.TL_updateGroupCallConnection) update;
+						} else if (update instanceof TLGen_Update_updateGroupCallConnection) {
+							TLGen_Update_updateGroupCallConnection updateGroupCallConnection = (TLGen_Update_updateGroupCallConnection) update;
 							if (!updateGroupCallConnection.presentation) {
 								myParams = updateGroupCallConnection.params;
 							}
@@ -2378,9 +2378,9 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 					AndroidUtilities.runOnUIThread(() -> {
 						if ("JOIN_AS_PEER_INVALID".equals(error.text)) {
 							if (chat != null) {
-								TLRPC.ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(chat.id);
+								TLGen_ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(chat.id);
 								if (chatFull != null) {
-									if (chatFull instanceof TLRPC.TL_chatFull) {
+									if (chatFull instanceof TLGen_ChatFull_chatFull) {
 										chatFull.flags &= ~32768;
 									} else {
 										chatFull.flags &= ~67108864;
@@ -2445,7 +2445,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 
 			chat = null;
 			groupCall = new ChatObject.Call();
-			groupCall.call = new TLRPC.TL_groupCall();
+			groupCall.call = new TLGen_GroupCall_groupCall();
 			groupCall.call.participants_count = 0;
 			groupCall.call.version = 1;
 			groupCall.call.can_start_video = true;
@@ -2462,13 +2462,13 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 			req.random_id = Utilities.random.nextInt();
 			groupCallBottomSheetLatch = new CountDownLatch(1);
 			ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-				if (response instanceof TLRPC.Updates) {
-					final TLRPC.Updates updates = (TLRPC.Updates) response;
+				if (response instanceof TLGen_Updates) {
+					final TLGen_Updates updates = (TLGen_Updates) response;
 					MessagesController.getInstance(currentAccount).putUsers(updates.users, false);
 					MessagesController.getInstance(currentAccount).putChats(updates.chats, false);
 
-					TLRPC.GroupCall groupCall1 = null;
-					for (TL_update.TL_updateGroupCall u : findUpdatesAndRemove(updates, TL_update.TL_updateGroupCall.class)) {
+					TLGen_GroupCall groupCall1 = null;
+					for (TLGen_Update_updateGroupCall u : findUpdatesAndRemove(updates, TLGen_Update_updateGroupCall.class)) {
 						groupCall1 = u.call;
 					}
 
@@ -2484,7 +2484,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 					groupCall.setCall(account, 0, groupCall1);
 					groupCall.loadMembers(true);
 					MessagesController.getInstance(currentAccount).putGroupCall(0, groupCall);
-					conference.inputGroupCall = new TLRPC.TL_inputGroupCall();
+					conference.inputGroupCall = new TLGen_InputGroupCall_inputGroupCall();
 					conference.inputGroupCall.id = groupCall1.id;
 					conference.inputGroupCall.access_hash = groupCall1.access_hash;
 					conference.groupCall = TlUtils.applyGroupCallUpdate(conference.groupCall, groupCall1);
@@ -2510,7 +2510,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 					groupCall.setCall(account, 0, r);
 					groupCall.loadMembers(true);
 					MessagesController.getInstance(currentAccount).putGroupCall(0, groupCall);
-					conference.inputGroupCall = new TLRPC.TL_inputGroupCall();
+					conference.inputGroupCall = new TLGen_InputGroupCall_inputGroupCall();
 					conference.inputGroupCall.id = r.call.id;
 					conference.inputGroupCall.access_hash = r.call.access_hash;
 					conference.groupCall = r.call;
@@ -2550,13 +2550,13 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		if (groupCall == null) {
 			groupCall = new ChatObject.Call();
 			groupCall.isConference = true;
-			groupCall.call = new TLRPC.TL_groupCall();
+			groupCall.call = new TLGen_GroupCall_groupCall();
 			groupCall.call.participants_count = 0;
 			groupCall.call.version = 1;
 			groupCall.call.can_start_video = true;
 			groupCall.call.can_change_join_muted = true;
 			groupCall.call.rtmp_stream = isRtmpStream;
-			if (joinConference instanceof TLRPC.TL_inputGroupCallSlug) {
+			if (joinConference instanceof TLGen_InputGroupCall_inputGroupCallSlug) {
 				groupCall.call.invite_link = "https://t.me/call/" + joinConference.slug;
 			}
 			groupCall.chatId = 0;
@@ -2633,7 +2633,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 				} else if (groupCall != null) {
 					req.call = groupCall.getInputGroupCall();
 				}
-				req.params = new TLRPC.TL_dataJSON();
+				req.params = new TLGen_DataJSON();
 				req.params.data = json;
 				if (!TextUtils.isEmpty(joinHash)) {
 					req.invite_hash = joinHash;
@@ -2642,19 +2642,19 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 				if (groupCallPeer != null) {
 					req.join_as = groupCallPeer;
 				} else {
-					req.join_as = new TLRPC.TL_inputPeerUser();
+					req.join_as = new TLGen_InputPeer_inputPeerUser();
 					req.join_as.user_id = AccountInstance.getInstance(currentAccount).getUserConfig().getClientUserId();
 				}
 				ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
 					if (response != null) {
 						AndroidUtilities.runOnUIThread(() -> mySource[CAPTURE_DEVICE_CAMERA] = ssrc);
-						TLRPC.Updates updates = (TLRPC.Updates) response;
+						TLGen_Updates updates = (TLGen_Updates) response;
 						long selfId = getSelfId();
 
-						final ArrayList<TL_update.TL_updateGroupCallChainBlocks> blockUpdates = findUpdatesAndRemove(updates, TL_update.TL_updateGroupCallChainBlocks.class);
+						final ArrayList<TLGen_Update_updateGroupCallChainBlocks> blockUpdates = findUpdatesAndRemove(updates, TLGen_Update_updateGroupCallChainBlocks.class);
 
-						for (TL_update.TL_updateGroupCall upd : findUpdates(updates, TL_update.TL_updateGroupCall.class)) {
-							final TLRPC.GroupCall groupCall1 = upd.call;
+						for (TLGen_Update_updateGroupCall upd : findUpdates(updates, TLGen_Update_updateGroupCall.class)) {
+							final TLGen_GroupCall groupCall1 = upd.call;
 							if (groupCall != null) {
 								groupCall.setCall(AccountInstance.getInstance(currentAccount), 0, groupCall1);
 							}
@@ -2663,7 +2663,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 							}
 						}
 
-						for (TL_update.TL_updateGroupCallParticipants upd : findUpdates(updates, TL_update.TL_updateGroupCallParticipants.class)) {
+						for (TLGen_Update_updateGroupCallParticipants upd : findUpdates(updates, TLGen_Update_updateGroupCallParticipants.class)) {
 							for (int b = 0, N2 = upd.participants.size(); b < N2; b++) {
 								TLGen_GroupCallParticipant participant = upd.participants.get(b);
 								if (MessageObject.getPeerId(participant.peer) == selfId) {
@@ -2676,7 +2676,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 							}
 						}
 
-						for (TL_update.TL_updateGroupCallConnection upd : findUpdates(updates, TL_update.TL_updateGroupCallConnection.class)) {
+						for (TLGen_Update_updateGroupCallConnection upd : findUpdates(updates, TLGen_Update_updateGroupCallConnection.class)) {
 							if (!upd.presentation) {
 								myParams = upd.params;
 							}
@@ -2686,7 +2686,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 						AndroidUtilities.runOnUIThread(() -> {
 							if (conference == null) return;
 							conference.joined();
-							for (TL_update.TL_updateGroupCallChainBlocks upd : blockUpdates) {
+							for (TLGen_Update_updateGroupCallChainBlocks upd : blockUpdates) {
 								conference.applyUpdate(0, upd, true, null);
 							}
 							conference.forcePoll();
@@ -2707,7 +2707,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 							if (inviteUsersToConference != null && privateCall != null && groupCall != null) {
 								final TL_phone.PhoneCall phoneCall = privateCall;
 								final TL_phone.exportGroupCallInvite req2 = new TL_phone.exportGroupCallInvite();
-								req2.call = new TLRPC.TL_inputGroupCall();
+								req2.call = new TLGen_InputGroupCall_inputGroupCall();
 								req2.call.id = groupCall.call.id;
 								req2.call.access_hash = groupCall.call.access_hash;
 								ConnectionsManager.getInstance(currentAccount).sendRequest(req2, (res2, err2) -> AndroidUtilities.runOnUIThread(() -> {
@@ -2717,10 +2717,10 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 										final String slug = uri.getPathSegments().get(uri.getPathSegments().size() - 1);
 
 										final TL_phone.discardCall dreq = new TL_phone.discardCall();
-										dreq.peer = new TLRPC.TL_inputPhoneCall();
+										dreq.peer = new TLGen_InputPhoneCall();
 										dreq.peer.access_hash = phoneCall.access_hash;
 										dreq.peer.id = phoneCall.id;
-										dreq.reason = new TLRPC.TL_phoneCallDiscardReasonMigrateConferenceCall();
+										dreq.reason = new TLGen_PhoneCallDiscardReason_phoneCallDiscardReasonMigrateConferenceCall();
 										dreq.reason.slug = slug;
 										dreq.duration = (int) (getCallDuration() / 1000);
 										dreq.connection_id = 0;
@@ -2736,30 +2736,30 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 											ireq.user_id = MessagesController.getInstance(currentAccount).getInputUser(userId);
 											ireq.call = req2.call;
 											ConnectionsManager.getInstance(currentAccount).sendRequest(ireq, (ires, ierr) -> {
-												if (ires instanceof TLRPC.Updates) {
-													final TLRPC.Updates updates2 = (TLRPC.Updates) ires;
+												if (ires instanceof TLGen_Updates) {
+													final TLGen_Updates updates2 = (TLGen_Updates) ires;
 													MessagesController.getInstance(currentAccount).processUpdates(updates2, false);
 													AndroidUtilities.runOnUIThread(() -> {
 														int msg_id = 0;
-														if (updates2.update instanceof TL_update.TL_updateNewMessage) {
-															final TL_update.TL_updateNewMessage updateNewMessage = (TL_update.TL_updateNewMessage) updates2.update;
-															if (updateNewMessage.message != null && updateNewMessage.message.action instanceof TLRPC.TL_messageActionConferenceCall) {
+														if (updates2.update instanceof TLGen_Update_updateNewMessage) {
+															final TLGen_Update_updateNewMessage updateNewMessage = (TLGen_Update_updateNewMessage) updates2.update;
+															if (updateNewMessage.message != null && updateNewMessage.message.action instanceof TLGen_MessageAction_messageActionConferenceCall) {
 																msg_id = updateNewMessage.message.id;
 															}
-														} else if (updates2.update instanceof TL_update.TL_updateMessageID) {
-															final TL_update.TL_updateMessageID u = (TL_update.TL_updateMessageID) updates2.update;
+														} else if (updates2.update instanceof TLGen_Update_updateMessageID) {
+															final TLGen_Update_updateMessageID u = (TLGen_Update_updateMessageID) updates2.update;
 															msg_id = u.id;
 														} else if (updates2.updates != null) {
 															for (int i = 0; i < updates2.updates.size(); ++i) {
-																final TLRPC.Update u = updates2.updates.get(i);
-																if (u instanceof TL_update.TL_updateNewMessage) {
-																	final TL_update.TL_updateNewMessage updateNewMessage = (TL_update.TL_updateNewMessage) u;
-																	if (updateNewMessage.message != null && updateNewMessage.message.action instanceof TLRPC.TL_messageActionConferenceCall) {
+																final TLGen_Update u = updates2.updates.get(i);
+																if (u instanceof TLGen_Update_updateNewMessage) {
+																	final TLGen_Update_updateNewMessage updateNewMessage = (TLGen_Update_updateNewMessage) u;
+																	if (updateNewMessage.message != null && updateNewMessage.message.action instanceof TLGen_MessageAction_messageActionConferenceCall) {
 																		msg_id = updateNewMessage.message.id;
 																		break;
 																	}
-																} else if (u instanceof TL_update.TL_updateMessageID) {
-																	msg_id = ((TL_update.TL_updateMessageID) u).id;
+																} else if (u instanceof TLGen_Update_updateMessageID) {
+																	msg_id = ((TLGen_Update_updateMessageID) u).id;
 																	break;
 																}
 															}
@@ -2774,8 +2774,8 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 												}
 												if (invitedCount.incrementAndGet() == totalCount && !restrictedUsers.isEmpty()) {
 													AndroidUtilities.runOnUIThread(() -> {
-														final TL_account.getRequirementsToContact req3 = new TL_account.getRequirementsToContact();
-														ArrayList<TLRPC.User> users2 = new ArrayList<>();
+														final TLMethod_users_getRequirementsToContact req3 = new TLMethod_users_getRequirementsToContact();
+														ArrayList<TLGen_User> users2 = new ArrayList<>();
 														ArrayList<Long> premiumBlockedUsers = new ArrayList<>();
 														ArrayList<Long> premiumInviteBlockedUsers = new ArrayList<>();
 														for (long userId1 : restrictedUsers) {
@@ -2797,9 +2797,9 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 														} else {
 															ConnectionsManager.getInstance(currentAccount).sendRequest(req3, (res3, err3) -> AndroidUtilities.runOnUIThread(() -> {
 																if (res3 instanceof Vector) {
-																	Vector<TL_account.RequirementToContact> result = (Vector<TL_account.RequirementToContact>) res3;
+																	Vector<TLGen_RequirementToContact> result = (Vector<TLGen_RequirementToContact>) res3;
 																	for (int i = 0; i < Math.min(users2.size(), result.objects.size()); ++i) {
-																		if (result.objects.get(i) instanceof TL_account.requirementToContactPremium) {
+																		if (result.objects.get(i) instanceof TLGen_RequirementToContact_requirementToContactPremium) {
 																			premiumBlockedUsers.add(users2.get(i).id);
 																		}
 																	}
@@ -2830,30 +2830,30 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 									req2.user_id = MessagesController.getInstance(currentAccount).getInputUser(userId);
 									req2.video = videoCall;
 									ConnectionsManager.getInstance(currentAccount).sendRequest(req2, (res, err) -> {
-										if (res instanceof TLRPC.Updates) {
-											final TLRPC.Updates updates2 = (TLRPC.Updates) res;
+										if (res instanceof TLGen_Updates) {
+											final TLGen_Updates updates2 = (TLGen_Updates) res;
 											MessagesController.getInstance(currentAccount).processUpdates(updates2, false);
 											AndroidUtilities.runOnUIThread(() -> {
 												int msg_id = 0;
-												if (updates2.update instanceof TL_update.TL_updateNewMessage) {
-													final TL_update.TL_updateNewMessage updateNewMessage = (TL_update.TL_updateNewMessage) updates2.update;
-													if (updateNewMessage.message != null && updateNewMessage.message.action instanceof TLRPC.TL_messageActionConferenceCall) {
+												if (updates2.update instanceof TLGen_Update_updateNewMessage) {
+													final TLGen_Update_updateNewMessage updateNewMessage = (TLGen_Update_updateNewMessage) updates2.update;
+													if (updateNewMessage.message != null && updateNewMessage.message.action instanceof TLGen_MessageAction_messageActionConferenceCall) {
 														msg_id = updateNewMessage.message.id;
 													}
-												} else if (updates2.update instanceof TL_update.TL_updateMessageID) {
-													final TL_update.TL_updateMessageID u = (TL_update.TL_updateMessageID) updates2.update;
+												} else if (updates2.update instanceof TLGen_Update_updateMessageID) {
+													final TLGen_Update_updateMessageID u = (TLGen_Update_updateMessageID) updates2.update;
 													msg_id = u.id;
 												} else if (updates2.updates != null) {
 													for (int i = 0; i < updates2.updates.size(); ++i) {
-														final TLRPC.Update u = updates2.updates.get(i);
-														if (u instanceof TL_update.TL_updateNewMessage) {
-															final TL_update.TL_updateNewMessage updateNewMessage = (TL_update.TL_updateNewMessage) u;
-															if (updateNewMessage.message != null && updateNewMessage.message.action instanceof TLRPC.TL_messageActionConferenceCall) {
+														final TLGen_Update u = updates2.updates.get(i);
+														if (u instanceof TLGen_Update_updateNewMessage) {
+															final TLGen_Update_updateNewMessage updateNewMessage = (TLGen_Update_updateNewMessage) u;
+															if (updateNewMessage.message != null && updateNewMessage.message.action instanceof TLGen_MessageAction_messageActionConferenceCall) {
 																msg_id = updateNewMessage.message.id;
 																break;
 															}
-														} else if (u instanceof TL_update.TL_updateMessageID) {
-															msg_id = ((TL_update.TL_updateMessageID) u).id;
+														} else if (u instanceof TLGen_Update_updateMessageID) {
+															msg_id = ((TLGen_Update_updateMessageID) u).id;
 															break;
 														}
 													}
@@ -2868,8 +2868,8 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 										}
 										if (invitedCount.incrementAndGet() == totalCount && !restrictedUsers.isEmpty()) {
 											AndroidUtilities.runOnUIThread(() -> {
-												final TL_account.getRequirementsToContact req3 = new TL_account.getRequirementsToContact();
-												ArrayList<TLRPC.User> users2 = new ArrayList<>();
+												final TLMethod_users_getRequirementsToContact req3 = new TLMethod_users_getRequirementsToContact();
+												ArrayList<TLGen_User> users2 = new ArrayList<>();
 												ArrayList<Long> premiumBlockedUsers = new ArrayList<>();
 												ArrayList<Long> premiumInviteBlockedUsers = new ArrayList<>();
 												for (long userId1 : restrictedUsers) {
@@ -2891,9 +2891,9 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 												} else {
 													ConnectionsManager.getInstance(currentAccount).sendRequest(req3, (res3, err3) -> AndroidUtilities.runOnUIThread(() -> {
 														if (res3 instanceof Vector) {
-															Vector<TL_account.RequirementToContact> result = (Vector<TL_account.RequirementToContact>) res3;
+															Vector<TLGen_RequirementToContact> result = (Vector<TLGen_RequirementToContact>) res3;
 															for (int i = 0; i < Math.min(users2.size(), result.objects.size()); ++i) {
-																if (result.objects.get(i) instanceof TL_account.requirementToContactPremium) {
+																if (result.objects.get(i) instanceof TLGen_RequirementToContact_requirementToContactPremium) {
 																	premiumBlockedUsers.add(users2.get(i).id);
 																}
 															}
@@ -2982,24 +2982,24 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		mySource[CAPTURE_DEVICE_SCREEN] = 0;
 		final TL_phone.joinGroupCallPresentation req = new TL_phone.joinGroupCallPresentation();
 		req.call = groupCall.getInputGroupCall();
-		req.params = new TLRPC.TL_dataJSON();
+		req.params = new TLGen_DataJSON();
 		req.params.data = json;
 		ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
 			if (response != null) {
 				AndroidUtilities.runOnUIThread(() -> mySource[CAPTURE_DEVICE_SCREEN] = ssrc);
-				TLRPC.Updates updates = (TLRPC.Updates) response;
+				TLGen_Updates updates = (TLGen_Updates) response;
 				AndroidUtilities.runOnUIThread(() -> {
 					if (tgVoip[CAPTURE_DEVICE_SCREEN] != null) {
 						long selfId = getSelfId();
 						for (int a = 0, N = updates.updates.size(); a < N; a++) {
-							TLRPC.Update update = updates.updates.get(a);
-							if (update instanceof TL_update.TL_updateGroupCallConnection) {
-								TL_update.TL_updateGroupCallConnection updateGroupCallConnection = (TL_update.TL_updateGroupCallConnection) update;
+							TLGen_Update update = updates.updates.get(a);
+							if (update instanceof TLGen_Update_updateGroupCallConnection) {
+								TLGen_Update_updateGroupCallConnection updateGroupCallConnection = (TLGen_Update_updateGroupCallConnection) update;
 								if (updateGroupCallConnection.presentation) {
 									tgVoip[CAPTURE_DEVICE_SCREEN].setJoinResponsePayload(updateGroupCallConnection.params.data);
 								}
-							} else if (update instanceof TL_update.TL_updateGroupCallParticipants) {
-								TL_update.TL_updateGroupCallParticipants updateGroupCallParticipants = (TL_update.TL_updateGroupCallParticipants) update;
+							} else if (update instanceof TLGen_Update_updateGroupCallParticipants) {
+								TLGen_Update_updateGroupCallParticipants updateGroupCallParticipants = (TLGen_Update_updateGroupCallParticipants) update;
 								for (int b = 0, N2 = updateGroupCallParticipants.participants.size(); b < N2; b++) {
 									TLGen_GroupCallParticipant participant = updateGroupCallParticipants.participants.get(b);
 									if (MessageObject.getPeerId(participant.peer) == selfId) {
@@ -3008,7 +3008,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 												mySource[CAPTURE_DEVICE_SCREEN] = participant.presentation.audio_source;
 											} else {
 												for (int c = 0, N3 = participant.presentation.source_groups.size(); c < N3; c++) {
-													TLRPC.TL_groupCallParticipantVideoSourceGroup sourceGroup = participant.presentation.source_groups.get(c);
+													TLGen_GroupCallParticipantVideoSourceGroup sourceGroup = participant.presentation.source_groups.get(c);
 													if (sourceGroup.sources.size() > 0) {
 														mySource[CAPTURE_DEVICE_SCREEN] = sourceGroup.sources.get(0);
 													}
@@ -3030,9 +3030,9 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 						groupCall.reloadGroupCall();
 					} else if ("JOIN_AS_PEER_INVALID".equals(error.text)) {
 						if (chat != null) {
-							TLRPC.ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(chat.id);
+							TLGen_ChatFull chatFull = MessagesController.getInstance(currentAccount).getChatFull(chat.id);
 							if (chatFull != null) {
-								if (chatFull instanceof TLRPC.TL_chatFull) {
+								if (chatFull instanceof TLGen_ChatFull_chatFull) {
 									chatFull.flags &= ~32768;
 								} else {
 									chatFull.flags &= ~67108864;
@@ -3249,9 +3249,9 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 			final String logId;
 			if (groupCall != null) {
 				logId = "" + groupCall.call.id;
-			} else if (joinConference instanceof TLRPC.TL_inputGroupCallSlug) {
+			} else if (joinConference instanceof TLGen_InputGroupCall_inputGroupCallSlug) {
 				logId = joinConference.slug;
-			} else if (joinConference instanceof TLRPC.TL_inputGroupCall) {
+			} else if (joinConference instanceof TLGen_InputGroupCall_inputGroupCall) {
 				logId = "" + joinConference.id;
 			} else {
 				logId = "0";
@@ -3280,8 +3280,8 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 					if (uids[a] == 0) {
 						if (chat != null && lastTypingTimeSend < SystemClock.uptimeMillis() - 5000 && levels[a] > 0.1f && voice[a]) {
 							lastTypingTimeSend = SystemClock.uptimeMillis();
-							TLRPC.TL_messages_setTyping req = new TLRPC.TL_messages_setTyping();
-							req.action = new TLRPC.TL_speakingInGroupCallAction();
+							TLMethod_messages_setTyping req = new TLMethod_messages_setTyping();
+							req.action = new TLGen_SendMessageAction_speakingInGroupCallAction();
 							req.peer = MessagesController.getInputPeer(chat);
 							ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
 
@@ -3394,8 +3394,8 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 //					if (uids[a] == 0) {
 ////						if (chat != null && lastTypingTimeSend < SystemClock.uptimeMillis() - 5000 && levels[a] > 0.1f && voice[a]) {
 ////							lastTypingTimeSend = SystemClock.uptimeMillis();
-////							TLRPC.TL_messages_setTyping req = new TLRPC.TL_messages_setTyping();
-////							req.action = new TLRPC.TL_speakingInGroupCallAction();
+////							TLMethod_messages_setTyping req = new TLMethod_messages_setTyping();
+////							req.action = new TLGen_SendMessageAction_speakingInGroupCallAction();
 ////							req.peer = MessagesController.getInputPeer(chat);
 ////							ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
 ////
@@ -3427,9 +3427,9 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 //				if (type != CAPTURE_DEVICE_CAMERA) {
 //					return;
 //				}
-//				TLRPC.TL_upload_getFile req = new TLRPC.TL_upload_getFile();
+//				TLMethod_upload_getFile req = new TLMethod_upload_getFile();
 //				req.limit = 128 * 1024;
-//				TLRPC.TL_inputGroupCallStream inputGroupCallStream = new TLRPC.TL_inputGroupCallStream();
+//				TLGen_InputFileLocation_inputGroupCallStream inputGroupCallStream = new TLGen_InputFileLocation_inputGroupCallStream();
 //				inputGroupCallStream.call = groupCall.getInputGroupCall();
 //				inputGroupCallStream.time_ms = timestamp;
 //				if (duration == 500) {
@@ -3448,7 +3448,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 //						return;
 //					}
 //					if (response != null) {
-//						final TLRPC.TL_upload_file res = (TLRPC.TL_upload_file) response;
+//						final TLGen_upload_File_file res = (TLGen_upload_File_file) response;
 //						tgVoip[type].onStreamPartAvailable(timestamp, res.bytes.buffer, res.bytes.limit(), responseTime, videoChannel, quality);
 //					} else {
 //						int status;
@@ -3735,10 +3735,10 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 			final Instance.Endpoint[] endpoints = new Instance.Endpoint[privateCall.connections.size()];
 			ArrayList<Long> reflectorIds = new ArrayList<>();
 			for (int i = 0; i < endpoints.length; i++) {
-				final TLRPC.PhoneConnection connection = privateCall.connections.get(i);
-				endpoints[i] = new Instance.Endpoint(connection instanceof TLRPC.TL_phoneConnectionWebrtc, connection.id, connection.ip, connection.ipv6, connection.port, endpointType, connection.peer_tag, connection.turn, connection.stun, connection.username, connection.password, connection.tcp);
-				if (connection instanceof TLRPC.TL_phoneConnection) {
-					reflectorIds.add(((TLRPC.TL_phoneConnection) connection).id);
+				final TLGen_PhoneConnection connection = privateCall.connections.get(i);
+				endpoints[i] = new Instance.Endpoint(connection instanceof TLGen_PhoneConnection_phoneConnectionWebrtc, connection.id, connection.ip, connection.ipv6, connection.port, endpointType, connection.peer_tag, connection.turn, connection.stun, connection.username, connection.password, connection.tcp);
+				if (connection instanceof TLGen_PhoneConnection_phoneConnection) {
+					reflectorIds.add(((TLGen_PhoneConnection_phoneConnection) connection).id);
 				}
 			}
 			if (!reflectorIds.isEmpty()) {
@@ -3871,7 +3871,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 			return;
 		}
 		TL_phone.sendSignalingData req = new TL_phone.sendSignalingData();
-		req.peer = new TLRPC.TL_inputPhoneCall();
+		req.peer = new TLGen_InputPhoneCall();
 		req.peer.access_hash = privateCall.access_hash;
 		req.peer.id = privateCall.id;
 		req.data = data;
@@ -4004,8 +4004,8 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		}
 		TL_phone.editGroupCallParticipant req = new TL_phone.editGroupCallParticipant();
 		req.call = groupCall.getInputGroupCall();
-		if (object instanceof TLRPC.User) {
-			TLRPC.User user = (TLRPC.User) object;
+		if (object instanceof TLGen_User) {
+			TLGen_User user = (TLGen_User) object;
 			if (UserObject.isUserSelf(user) && groupCallPeer != null) {
 				req.participant = groupCallPeer;
 			} else {
@@ -4014,8 +4014,8 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 					FileLog.d("edit group call part id = " + req.participant.user_id + " access_hash = " + req.participant.user_id);
 				}
 			}
-		} else if (object instanceof TLRPC.Chat) {
-			TLRPC.Chat chat = (TLRPC.Chat) object;
+		} else if (object instanceof TLGen_Chat) {
+			TLGen_Chat chat = (TLGen_Chat) object;
 			req.participant = MessagesController.getInputPeer(chat);
 			if (BuildVars.LOGS_ENABLED) {
 				FileLog.d("edit group call part id = " + (req.participant.chat_id != 0 ? req.participant.chat_id : req.participant.channel_id)  + " access_hash = " + req.participant.access_hash);
@@ -4043,7 +4043,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		int account = currentAccount;
 		AccountInstance.getInstance(account).getConnectionsManager().sendRequest(req, (response, error) -> {
 			if (response != null) {
-				AccountInstance.getInstance(account).getMessagesController().processUpdates((TLRPC.Updates) response, false);
+				AccountInstance.getInstance(account).getMessagesController().processUpdates((TLGen_Updates) response, false);
 			} else if (error != null) {
 				if ("GROUPCALL_VIDEO_TOO_MUCH".equals(error.text)) {
 					groupCall.reloadGroupCall();
@@ -4625,13 +4625,13 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		dispatchStateChanged(STATE_EXCHANGING_KEYS);
 		AndroidUtilities.runOnUIThread(() -> NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didStartedCall));
 		final MessagesStorage messagesStorage = MessagesStorage.getInstance(currentAccount);
-		TLRPC.TL_messages_getDhConfig req = new TLRPC.TL_messages_getDhConfig();
+		TLMethod_messages_getDhConfig req = new TLMethod_messages_getDhConfig();
 		req.random_length = 256;
 		req.version = messagesStorage.getLastSecretVersion();
 		ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
 			if (error == null) {
-				TLRPC.messages_DhConfig res = (TLRPC.messages_DhConfig) response;
-				if (response instanceof TLRPC.TL_messages_dhConfig) {
+				TLGen_messages_DhConfig res = (TLGen_messages_DhConfig) response;
+				if (response instanceof TLGen_messages_DhConfig_dhConfig) {
 					if (!Utilities.isGoodPrime(res.p, res.g)) {
 						if (BuildVars.LOGS_ENABLED) {
 							FileLog.e("stopping VoIP service, bad prime");
@@ -4671,7 +4671,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 
 				TL_phone.acceptCall req1 = new TL_phone.acceptCall();
 				req1.g_b = g_b_bytes;
-				req1.peer = new TLRPC.TL_inputPhoneCall();
+				req1.peer = new TLGen_InputPhoneCall();
 				req1.peer.id = privateCall.id;
 				req1.peer.access_hash = privateCall.access_hash;
 				req1.protocol = new TL_phone.TL_phoneCallProtocol();
@@ -4736,28 +4736,28 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 			return;
 		}
 		TL_phone.discardCall req = new TL_phone.discardCall();
-		req.peer = new TLRPC.TL_inputPhoneCall();
+		req.peer = new TLGen_InputPhoneCall();
 		req.peer.access_hash = privateCall.access_hash;
 		req.peer.id = privateCall.id;
 		req.duration = (int) (getCallDuration() / 1000);
 		req.connection_id = tgVoip[CAPTURE_DEVICE_CAMERA] != null ? tgVoip[CAPTURE_DEVICE_CAMERA].getPreferredRelayId() : 0;
 		switch (reason) {
 			case DISCARD_REASON_DISCONNECT:
-				req.reason = new TLRPC.TL_phoneCallDiscardReasonDisconnect();
+				req.reason = new TLGen_PhoneCallDiscardReason_phoneCallDiscardReasonDisconnect();
 				break;
 			case DISCARD_REASON_MISSED:
-				req.reason = new TLRPC.TL_phoneCallDiscardReasonMissed();
+				req.reason = new TLGen_PhoneCallDiscardReason_phoneCallDiscardReasonMissed();
 				break;
 			case DISCARD_REASON_LINE_BUSY:
-				req.reason = new TLRPC.TL_phoneCallDiscardReasonBusy();
+				req.reason = new TLGen_PhoneCallDiscardReason_phoneCallDiscardReasonBusy();
 				break;
 			case DISCARD_REASON_CONVERT:
-				req.reason = new TLRPC.TL_phoneCallDiscardReasonMigrateConferenceCall();
+				req.reason = new TLGen_PhoneCallDiscardReason_phoneCallDiscardReasonMigrateConferenceCall();
 				req.reason.slug = "";
 				break;
 			case DISCARD_REASON_HANGUP:
 			default:
-				req.reason = new TLRPC.TL_phoneCallDiscardReasonHangup();
+				req.reason = new TLGen_PhoneCallDiscardReason_phoneCallDiscardReasonHangup();
 				break;
 		}
 		FileLog.e("discardCall " + req.reason);
@@ -4767,8 +4767,8 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 					FileLog.e("error on phone.discardCall: " + error);
 				}
 			} else {
-				if (response instanceof TLRPC.TL_updates) {
-					TLRPC.TL_updates updates = (TLRPC.TL_updates) response;
+				if (response instanceof TLGen_Updates_updates) {
+					TLGen_Updates_updates updates = (TLGen_Updates_updates) response;
 					MessagesController.getInstance(currentAccount).processUpdates(updates, false);
 				}
 				if (BuildVars.LOGS_ENABLED) {
@@ -4852,7 +4852,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		Instance.setGlobalServerConfig(preferences.getString("voip_server_config", "{}"));
 		ConnectionsManager.getInstance(currentAccount).sendRequest(new TL_phone.getCallConfig(), (response, error) -> {
 			if (error == null) {
-				String data = ((TLRPC.TL_dataJSON) response).data;
+				String data = ((TLGen_DataJSON) response).data;
 				Instance.setGlobalServerConfig(data);
 				preferences.edit().putString("voip_server_config", data).commit();
 			}
@@ -4870,10 +4870,10 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 	private void onTgVoipPreStop() {
 		/*if(BuildConfig.DEBUG){
 			String debugLog=controller.getDebugLog();
-			TLRPC.TL_phone_saveCallDebug req=new TLRPC.TL_phone_saveCallDebug();
-			req.debug=new TLRPC.TL_dataJSON();
+			TLMethod_phone_saveCallDebug req=new TLMethod_phone_saveCallDebug();
+			req.debug=new TLGen_DataJSON();
 			req.debug.data=debugLog;
-			req.peer=new TLRPC.TL_inputPhoneCall();
+			req.peer=new TLGen_InputPhoneCall();
 			req.peer.access_hash=call.access_hash;
 			req.peer.id=call.id;
 			ConnectionsManager.getInstance(currentAccount).sendRequest(req, new RequestDelegate(){
@@ -5396,7 +5396,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		return currentState;
 	}
 
-	public TLRPC.InputPeer getGroupCallPeer() {
+	public TLGen_InputPeer getGroupCallPeer() {
 		return groupCallPeer;
 	}
 
@@ -5473,8 +5473,8 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 	public static Bitmap getRoundAvatarBitmap(Context context, int currentAccount, TLObject userOrChat) {
 		Bitmap bitmap = null;
 		try {
-			if (userOrChat instanceof TLRPC.User) {
-				TLRPC.User user = (TLRPC.User) userOrChat;
+			if (userOrChat instanceof TLGen_User) {
+				TLGen_User user = (TLGen_User) userOrChat;
 				if (user.photo != null && user.photo.photo_small != null) {
 					BitmapDrawable img = ImageLoader.getInstance().getImageFromMemory(user.photo.photo_small, null, "50_50");
 					if (img != null) {
@@ -5490,7 +5490,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 					}
 				}
 			} else {
-				TLRPC.Chat chat = (TLRPC.Chat) userOrChat;
+				TLGen_Chat chat = (TLGen_Chat) userOrChat;
 				if (chat != null && chat.photo != null && chat.photo.photo_small != null) {
 					BitmapDrawable img = ImageLoader.getInstance().getImageFromMemory(chat.photo.photo_small, null, "50_50");
 					if (img != null) {
@@ -5512,10 +5512,10 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		if (bitmap == null) {
 			Theme.createDialogsResources(context);
 			AvatarDrawable placeholder;
-			if (userOrChat instanceof TLRPC.User) {
-				placeholder = new AvatarDrawable((TLRPC.User) userOrChat);
+			if (userOrChat instanceof TLGen_User) {
+				placeholder = new AvatarDrawable((TLGen_User) userOrChat);
 			} else {
-				placeholder = new AvatarDrawable((TLRPC.Chat) userOrChat);
+				placeholder = new AvatarDrawable((TLGen_Chat) userOrChat);
 			}
 			bitmap = Bitmap.createBitmap(AndroidUtilities.dp(42), AndroidUtilities.dp(42), Bitmap.Config.ARGB_8888);
 			placeholder.setBounds(0, 0, bitmap.getWidth(), bitmap.getHeight());
@@ -5619,8 +5619,8 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 			builder.setVibrate(new long[0]);
 			builder.setCategory(Notification.CATEGORY_CALL);
 			builder.setFullScreenIntent(PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_MUTABLE), true);
-			if (userOrChat instanceof TLRPC.User) {
-				TLRPC.User user = (TLRPC.User) userOrChat;
+			if (userOrChat instanceof TLGen_User) {
+				TLGen_User user = (TLGen_User) userOrChat;
 				if (!TextUtils.isEmpty(user.phone)) {
 					builder.addPerson("tel:" + user.phone);
 				}
@@ -5650,7 +5650,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 			customView.setTextViewText(R.id.name, name);
 			customView.setViewVisibility(R.id.subtitle, View.GONE);
 			if (UserConfig.getVisibleAccountsCount() > 1) {
-				TLRPC.User self = UserConfig.getInstance(currentAccount).getCurrentUser();
+				TLGen_User self = UserConfig.getInstance(currentAccount).getCurrentUser();
 				customView.setTextViewText(R.id.title, video ? LocaleController.formatString("VoipInVideoCallBrandingWithName", R.string.VoipInVideoCallBrandingWithName, ContactsController.formatName(self.first_name, self.last_name)) : LocaleController.formatString("VoipInCallBrandingWithName", R.string.VoipInCallBrandingWithName, ContactsController.formatName(self.first_name, self.last_name)));
 			} else {
 				customView.setTextViewText(R.id.title, video ? LocaleController.getString(R.string.VoipInVideoCallBranding) : LocaleController.getString(R.string.VoipInCallBranding));
@@ -5740,12 +5740,12 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 				FileLog.d("Discarding failed call");
 			}
 			final TL_phone.discardCall req = new TL_phone.discardCall();
-			req.peer = new TLRPC.TL_inputPhoneCall();
+			req.peer = new TLGen_InputPhoneCall();
 			req.peer.access_hash = privateCall.access_hash;
 			req.peer.id = privateCall.id;
 			req.duration = (int) (getCallDuration() / 1000);
 			req.connection_id = tgVoip[CAPTURE_DEVICE_CAMERA] != null ? tgVoip[CAPTURE_DEVICE_CAMERA].getPreferredRelayId() : 0;
-			req.reason = new TLRPC.TL_phoneCallDiscardReasonDisconnect();
+			req.reason = new TLGen_PhoneCallDiscardReason_phoneCallDiscardReasonDisconnect();
 			FileLog.e("discardCall " + req.reason);
 			ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error1) -> {
 				if (error1 != null) {
@@ -6040,7 +6040,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 	@TargetApi(Build.VERSION_CODES.O)
 	private PhoneAccountHandle addAccountToTelecomManager() {
 		TelecomManager tm = (TelecomManager) getSystemService(TELECOM_SERVICE);
-		TLRPC.User self = UserConfig.getInstance(currentAccount).getCurrentUser();
+		TLGen_User self = UserConfig.getInstance(currentAccount).getCurrentUser();
 		PhoneAccountHandle handle = new PhoneAccountHandle(new ComponentName(this, TelegramConnectionService.class), "" + self.id);
 		PhoneAccount account = new PhoneAccount.Builder(handle, ContactsController.formatName(self.first_name, self.last_name))
 				.setCapabilities(PhoneAccount.CAPABILITY_SELF_MANAGED)
@@ -6177,10 +6177,10 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 	public void processMessageUpdate(MessageObject messageObject) {
 		if (messageObject == null) return;
 		if (messageObject.messageOwner == null) return;
-		if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionConferenceCall) {
+		if (messageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionConferenceCall) {
 			final long dialogId = messageObject.getDialogId();
 			final int msg_id = messageObject.getId();
-			final TLRPC.TL_messageActionConferenceCall action = (TLRPC.TL_messageActionConferenceCall) messageObject.messageOwner.action;
+			final TLGen_MessageAction_messageActionConferenceCall action = (TLGen_MessageAction_messageActionConferenceCall) messageObject.messageOwner.action;
 
 			if (groupCall != null) {
 				final ChatObject.Call.InvitedUser invited = groupCall.invitedUsersMessageIds.get(dialogId);

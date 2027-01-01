@@ -97,8 +97,8 @@ import org.telegram.messenger.utils.tlutils.TlUtils;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.tgnet.tl.TL_keyboard;
-import org.telegram.tgnet.tl.TL_payments;
 import org.telegram.tgnet.tl.TL_stars;
 import org.telegram.tgnet.tl.TL_stories;
 import org.telegram.tgnet.tl.TL_wallet;
@@ -262,7 +262,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
         default void needOpenUserProfile(long uid) {
         }
 
-        default void didPressBotButton(MessageObject messageObject, TL_keyboard.KeyboardButtonProto button) {
+        default void didPressBotButton(MessageObject messageObject, TLGen_KeyboardButton button) {
         }
 
         default void didPressReplyMessage(ChatActionCell cell, int id) {
@@ -274,7 +274,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
         default void didPressReaction(ChatActionCell cell, TLRPC.ReactionCount reaction, boolean longpress, float x, float y) {
         }
 
-        default void needOpenInviteLink(TLRPC.TL_chatInviteExported invite) {
+        default void needOpenInviteLink(TLGen_ExportedChatInvite_chatInviteExported invite) {
         }
 
         default void needShowEffectOverlay(ChatActionCell cell, TLRPC.Document document, TLRPC.VideoSize videoSize) {
@@ -644,7 +644,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
     private int walletSendState = -1;
 
     // On-chain offer card of 777000 (layer 234): button inside the card, ribbon on the gift, ticking countdown.
-    private TLRPC.TL_messageActionStarGiftOnchainOffer onchainOffer;
+    private TLGen_MessageAction_messageActionStarGiftOnchainOffer onchainOffer;
     private boolean onchainOfferPending;
     private int onchainOfferShownRemaining = -1;
     // the button laid out as "Loading…": a confirmed withdrawal, acceptance or decline on its way
@@ -658,7 +658,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
         // a recycled cell doesn't carry the previous message's loading border over to this one
         if (currentMessageObject != messageObject) loadingDrawable = null;
         final boolean walletStateChanged = messageObject.messageOwner != null
-                && messageObject.messageOwner.action instanceof TLRPC.TL_messageActionGramTransfer
+                && messageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionGramTransfer
                 && walletSendState != messageObject.messageOwner.send_state;
         if (!walletStateChanged && currentMessageObject == messageObject && (textLayout == null || TextUtils.equals(textLayout.getText(), messageObject.messageText)) && (hasReplyMessage || messageObject.replyMessageObject == null) && !force && messageObject.type != MessageObject.TYPE_SUGGEST_PHOTO && !messageObject.forceUpdate) {
             return;
@@ -692,7 +692,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
         if (walletActionLayout != null) {
             walletActionLayout.setSurfaceEnabled(hasWalletActionLayout());
         }
-        if (messageObject.messageOwner != null && messageObject.messageOwner.action instanceof TLRPC.TL_messageActionGramTransfer) {
+        if (messageObject.messageOwner != null && messageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionGramTransfer) {
             final MessagesController messagesController = MessagesController.getInstance(currentAccount);
             final long peerDialogId = DialogObject.getPeerDialogId(messageObject.messageOwner.peer_id);
             final String peerUsername = UserObject.isService(peerDialogId)
@@ -700,7 +700,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                 : messageObject.messageOwner.peer_id == null ? null : DialogObject.getName(messagesController.getUserOrChat(peerDialogId));
             walletActionLayout.set(
                 messageObject.isOutOwner(),
-                (TLRPC.TL_messageActionGramTransfer) messageObject.messageOwner.action,
+                (TLGen_MessageAction_messageActionGramTransfer) messageObject.messageOwner.action,
                 peerUsername,
                 messageObject.messageOwner.send_state,
                 messageIdChanged,
@@ -741,7 +741,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
             birthdayLayout = null;
         }
         if (starGiftLayout == null && messageObject.messageOwner != null
-                && messageObject.messageOwner.action instanceof TLRPC.TL_messageActionStarGiftUnique) {
+                && messageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionStarGiftUnique) {
             starGiftLayout = new StarGiftUniqueActionLayout(currentAccount, this, themeDelegate);
             if (isCellAttachedToWindow()) {
                 starGiftLayout.attach();
@@ -767,7 +767,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
             overriddenMaxWidth = 0;
         }
         if (messageObject.isStoryMention()) {
-            TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(messageObject.messageOwner.media.user_id);
+            TLGen_User user = MessagesController.getInstance(currentAccount).getUser(messageObject.messageOwner.media.user_id);
             avatarDrawable.setInfo(currentAccount, user);
             TL_stories.StoryItem storyItem = messageObject.messageOwner.media.storyItem;
             if (storyItem != null && storyItem.noforwards) {
@@ -787,11 +787,11 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                     }
                 }
             }
-            TLRPC.WallPaper wallPaper = null;
-            if (messageObject.currentEvent != null && messageObject.currentEvent.action instanceof TLRPC.TL_channelAdminLogEventActionChangeWallpaper) {
-                wallPaper = ((TLRPC.TL_channelAdminLogEventActionChangeWallpaper) messageObject.currentEvent.action).new_value;
+            TLGen_WallPaper wallPaper = null;
+            if (messageObject.currentEvent != null && messageObject.currentEvent.action instanceof TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeWallpaper) {
+                wallPaper = ((TLGen_ChannelAdminLogEventAction_channelAdminLogEventActionChangeWallpaper) messageObject.currentEvent.action).new_value;
             } else if (messageObject.messageOwner != null && messageObject.messageOwner.action != null) {
-                TLRPC.MessageAction action = messageObject.messageOwner.action;
+                TLGen_MessageAction action = messageObject.messageOwner.action;
                 wallPaper = action.wallpaper;
             }
             if (!TextUtils.isEmpty(ChatThemeController.getWallpaperEmoticon(wallPaper))) {
@@ -829,7 +829,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
             imageReceiver.setRoundRadius((int) (stickerSize / 2f));
             imageReceiver.setAllowStartLottieAnimation(true);
             imageReceiver.setDelegate(null);
-            TLRPC.TL_messageActionSuggestProfilePhoto action = (TLRPC.TL_messageActionSuggestProfilePhoto) messageObject.messageOwner.action;
+            TLGen_MessageAction_messageActionSuggestProfilePhoto action = (TLGen_MessageAction_messageActionSuggestProfilePhoto) messageObject.messageOwner.action;
 
             TLRPC.VideoSize videoSize = FileLoader.getClosestVideoSizeWithSize(action.photo.video_sizes, 1000);
             ImageLocation videoLocation;
@@ -880,8 +880,8 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                 String packName = null;
                 Object parentObject = null;
 
-                if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionNoForwardsRequest) {
-                    final TLRPC.TL_messageActionNoForwardsRequest action = (TLRPC.TL_messageActionNoForwardsRequest) messageObject.messageOwner.action;
+                if (messageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionNoForwardsRequest) {
+                    final TLGen_MessageAction_messageActionNoForwardsRequest action = (TLGen_MessageAction_messageActionNoForwardsRequest) messageObject.messageOwner.action;
                     final long requestTtl = MessagesController.getInstance(currentAccount).config.noForwardsRequestExpirePeriod.get(TimeUnit.SECONDS);
                     offerExpired = action.expired || messageObject.messageOwner.date + requestTtl < ConnectionsManager.getInstance(currentAccount).getCurrentTime();
 
@@ -890,8 +890,8 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                         b.addSharingOfferKeyboard();
                         botInlineButtons = b.build();
                     }
-                } else if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionStarGiftPurchaseOffer) {
-                    final TLRPC.TL_messageActionStarGiftPurchaseOffer action = (TLRPC.TL_messageActionStarGiftPurchaseOffer) messageObject.messageOwner.action;
+                } else if (messageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionStarGiftPurchaseOffer) {
+                    final TLGen_MessageAction_messageActionStarGiftPurchaseOffer action = (TLGen_MessageAction_messageActionStarGiftPurchaseOffer) messageObject.messageOwner.action;
                     final TL_stars.StarGift gift = action.gift;
                     if (gift != null) {
                         document = TlUtils.getGiftDocument(gift);
@@ -908,8 +908,8 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                         b.addGiftOfferKeyboard();
                         botInlineButtons = b.build();
                     }
-                } else if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionStarGiftOnchainOffer) {
-                    final TLRPC.TL_messageActionStarGiftOnchainOffer action = (TLRPC.TL_messageActionStarGiftOnchainOffer) messageObject.messageOwner.action;
+                } else if (messageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionStarGiftOnchainOffer) {
+                    final TLGen_MessageAction_messageActionStarGiftOnchainOffer action = (TLGen_MessageAction_messageActionStarGiftOnchainOffer) messageObject.messageOwner.action;
                     final TL_stars.StarGift gift = action.gift;
                     if (gift != null) {
                         document = TlUtils.getGiftDocument(gift);
@@ -936,9 +936,9 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                             onchainOfferRibbon.setText(9, "#" + LocaleController.formatNumber(((TL_stars.TL_starGiftUnique) gift).num, ','), true);
                         }
                     }
-                } else if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionSetChatTheme) {
-                    final TLRPC.TL_messageActionSetChatTheme action = (TLRPC.TL_messageActionSetChatTheme) messageObject.messageOwner.action;
-                    final TLRPC.TL_chatThemeUniqueGift chatThemeUniqueGift = (TLRPC.TL_chatThemeUniqueGift) action.theme;
+                } else if (messageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionSetChatTheme) {
+                    final TLGen_MessageAction_messageActionSetChatTheme action = (TLGen_MessageAction_messageActionSetChatTheme) messageObject.messageOwner.action;
+                    final TLGen_ChatTheme_chatThemeUniqueGift chatThemeUniqueGift = (TLGen_ChatTheme_chatThemeUniqueGift) action.theme;
                     final TL_stars.StarGift gift = chatThemeUniqueGift.gift;
                     if (gift != null) {
                         document = TlUtils.getGiftDocument(gift);
@@ -948,20 +948,20 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                         cardBackground.setBackdrop(findAttribute(gift.attributes, TL_stars.starGiftAttributeBackdrop.class));
                         cardBackground.setPattern(findAttribute(gift.attributes, TL_stars.starGiftAttributePattern.class));
                     }
-                } else if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionStarGift) {
+                } else if (messageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionStarGift) {
                     parentObject = messageObject;
-                    final TLRPC.TL_messageActionStarGift action = (TLRPC.TL_messageActionStarGift) messageObject.messageOwner.action;
+                    final TLGen_MessageAction_messageActionStarGift action = (TLGen_MessageAction_messageActionStarGift) messageObject.messageOwner.action;
                     if (action.gift != null) {
                         document = action.gift.sticker;
                     }
-                } else if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionStarGiftUnique && ((TLRPC.TL_messageActionStarGiftUnique) messageObject.messageOwner.action).refunded) {
+                } else if (messageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionStarGiftUnique && ((TLGen_MessageAction_messageActionStarGiftUnique) messageObject.messageOwner.action).refunded) {
                     parentObject = messageObject;
-                    final TLRPC.TL_messageActionStarGiftUnique action = (TLRPC.TL_messageActionStarGiftUnique) messageObject.messageOwner.action;
+                    final TLGen_MessageAction_messageActionStarGiftUnique action = (TLGen_MessageAction_messageActionStarGiftUnique) messageObject.messageOwner.action;
                     if (action.gift != null) {
                         document = action.gift.getDocument();
                     }
                 } else {
-                    if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionGiftTon) {
+                    if (messageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionGiftTon) {
                         packName = UserConfig.getInstance(currentAccount).premiumTonStickerPack;
                         if (packName == null) {
                             MediaDataController.getInstance(currentAccount).checkTonGiftStickers();
@@ -985,14 +985,14 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                         String monthsEmoticon;
                         if (messageObject.type == MessageObject.TYPE_GIFT_STARS) {
                             String emoji;
-                            if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionGiftTon) {
+                            if (messageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionGiftTon) {
                                 emoji = StarsIntroActivity.getTonGiftEmoji(messageObject.messageOwner.action.cryptoAmount);
                             } else {
                                 final long stars;
-                                if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionGiftStars) {
-                                    stars = ((TLRPC.TL_messageActionGiftStars) messageObject.messageOwner.action).stars;
+                                if (messageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionGiftStars) {
+                                    stars = ((TLGen_MessageAction_messageActionGiftStars) messageObject.messageOwner.action).stars;
                                 } else {
-                                    stars = ((TLRPC.TL_messageActionPrizeStars) messageObject.messageOwner.action).stars;
+                                    stars = ((TLGen_MessageAction_messageActionPrizeStars) messageObject.messageOwner.action).stars;
                                 }
                                 if (stars <= 1000) {
                                     emoji = "2⃣";
@@ -1003,7 +1003,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                                 }
                             }
                             for (int i = 0; i < set.packs.size(); ++i) {
-                                TLRPC.TL_stickerPack pack = set.packs.get(i);
+                                TLGen_StickerPack pack = set.packs.get(i);
                                 if (TextUtils.equals(pack.emoticon, emoji) && !pack.documents.isEmpty()) {
                                     long documentId = pack.documents.get(0);
                                     for (int j = 0; j < set.documents.size(); ++j) {
@@ -1027,7 +1027,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                             } else {
                                 monthsEmoticon = monthsToEmoticon.get(months);
                             }
-                            for (TLRPC.TL_stickerPack pack : set.packs) {
+                            for (TLGen_StickerPack pack : set.packs) {
                                 if (Objects.equals(pack.emoticon, monthsEmoticon)) {
                                     for (long id : pack.documents) {
                                         for (TLRPC.Document doc : set.documents) {
@@ -1102,8 +1102,8 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                 }
             }
         } else if (messageObject.type == MessageObject.TYPE_COMMUNITY_CHANGED) {
-            final TLRPC.TL_messageActionChangeCommunity action = (TLRPC.TL_messageActionChangeCommunity) messageObject.messageOwner.action;
-            final TLRPC.Chat community = MessagesController.getInstance(currentAccount).getChat(action.community_id);
+            final TLGen_MessageAction_messageActionChangeCommunity action = (TLGen_MessageAction_messageActionChangeCommunity) messageObject.messageOwner.action;
+            final TLGen_Chat community = MessagesController.getInstance(currentAccount).getChat(action.community_id);
 
             imageReceiver.setAllowStartLottieAnimation(true);
             imageReceiver.setDelegate(null);
@@ -1451,7 +1451,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                     textPressed = true;
                     result = true;
                 }
-                if (!result && TlUtils.isInstance(currentMessageObject != null && currentMessageObject.messageOwner != null ? currentMessageObject.messageOwner.action : null, TLRPC.TL_messageActionSuggestedPostRefund.class, TLRPC.TL_messageActionSuggestedPostSuccess.class)) {
+                if (!result && TlUtils.isInstance(currentMessageObject != null && currentMessageObject.messageOwner != null ? currentMessageObject.messageOwner.action : null, TLGen_MessageAction_messageActionSuggestedPostRefund.class, TLGen_MessageAction_messageActionSuggestedPostSuccess.class)) {
                     textPressed = true;
                     result = true;
                 }
@@ -1482,7 +1482,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                     case MotionEvent.ACTION_UP:
                         rippleView.setPressed(textPressed = false);
                         bounce.setPressed(false);
-                        if (delegate != null && messageObject != null && messageObject.replyMessageObject != null && messageObject.messageOwner != null && (TlUtils.isInstance(messageObject.messageOwner.action, TLRPC.TL_messageActionTodoAppendTasks.class, TLRPC.TL_messageActionTodoCompletions.class, TLRPC.TL_messageActionSuggestedPostApproval.class, TLRPC.TL_messageActionSuggestedPostRefund.class, TLRPC.TL_messageActionSuggestedPostSuccess.class))) {
+                        if (delegate != null && messageObject != null && messageObject.replyMessageObject != null && messageObject.messageOwner != null && (TlUtils.isInstance(messageObject.messageOwner.action, TLGen_MessageAction_messageActionTodoAppendTasks.class, TLGen_MessageAction_messageActionTodoCompletions.class, TLGen_MessageAction_messageActionSuggestedPostApproval.class, TLGen_MessageAction_messageActionSuggestedPostRefund.class, TLGen_MessageAction_messageActionSuggestedPostSuccess.class))) {
                             delegate.didPressReplyMessage(this, currentMessageObject.getReplyMsgId());
                         } else if (giftPremiumTextCollapsed && !giftPremiumTextUncollapsed && giftPremiumText != null) {
                             int dy = giftPremiumText.layout.getHeight() - giftPremiumTextCollapsedHeight;
@@ -1531,7 +1531,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                                 playSoundEffect(SoundEffectConstants.CLICK);
                                 final BaseFragment lastFragment = LaunchActivity.getSafeLastFragment();
                                 if (lastFragment != null) {
-                                    new CommunitySheet(lastFragment, ((TLRPC.TL_messageActionChangeCommunity) messageObject.messageOwner.action).community_id)
+                                    new CommunitySheet(lastFragment, ((TLGen_MessageAction_messageActionChangeCommunity) messageObject.messageOwner.action).community_id)
                                         .show();
                                 }
                             } else if (messageObject.type == MessageObject.TYPE_GIFT_THEME_UPDATE) {
@@ -1546,7 +1546,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                             } else if (messageObject.type == MessageObject.TYPE_GIFT_STARS) {
                                 playSoundEffect(SoundEffectConstants.CLICK);
                                 openStarsGiftTransaction();
-                            } else if (messageObject.messageOwner != null && messageObject.messageOwner.action instanceof TLRPC.TL_messageActionSuggestedPostApproval && ((TLRPC.TL_messageActionSuggestedPostApproval) messageObject.messageOwner.action).balance_too_low) {
+                            } else if (messageObject.messageOwner != null && messageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionSuggestedPostApproval && ((TLGen_MessageAction_messageActionSuggestedPostApproval) messageObject.messageOwner.action).balance_too_low) {
                                 playSoundEffect(SoundEffectConstants.CLICK);
                                 openStarsNeedSheet();
                             } else {
@@ -1710,14 +1710,14 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
 
     private void openPremiumGiftChannel() {
         if (delegate != null) {
-            TLRPC.TL_messageActionGiftCode gifCodeAction = (TLRPC.TL_messageActionGiftCode) currentMessageObject.messageOwner.action;
+            TLGen_MessageAction_messageActionGiftCode gifCodeAction = (TLGen_MessageAction_messageActionGiftCode) currentMessageObject.messageOwner.action;
             AndroidUtilities.runOnUIThread(() -> delegate.didOpenPremiumGiftChannel(ChatActionCell.this, gifCodeAction.slug, false));
         }
     }
 
     private boolean isSelfGiftCode() {
-        if (currentMessageObject != null && (currentMessageObject.messageOwner.action instanceof TLRPC.TL_messageActionGiftCode || currentMessageObject.messageOwner.action instanceof TLRPC.TL_messageActionGiftStars)) {
-            if (currentMessageObject.messageOwner.from_id instanceof TLRPC.TL_peerUser) {
+        if (currentMessageObject != null && (currentMessageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionGiftCode || currentMessageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionGiftStars)) {
+            if (currentMessageObject.messageOwner.from_id instanceof TLGen_Peer_peerUser) {
                 return UserObject.isUserSelf(MessagesController.getInstance(currentAccount).getUser(currentMessageObject.messageOwner.from_id.user_id));
             }
         }
@@ -1730,18 +1730,18 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
     }
 
     private boolean isGiftCode() {
-        return currentMessageObject != null && currentMessageObject.messageOwner.action instanceof TLRPC.TL_messageActionGiftCode;
+        return currentMessageObject != null && currentMessageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionGiftCode;
     }
 
     private void openPremiumGiftPreview() {
         final TLRPC.TL_premiumGiftOption giftOption = new TLRPC.TL_premiumGiftOption();
-        final TLRPC.MessageAction action = currentMessageObject.messageOwner.action;
+        final TLGen_MessageAction action = currentMessageObject.messageOwner.action;
         giftOption.amount = action.amount;
         giftOption.months = action.months;
         giftOption.currency = action.currency;
         String slug;
         if (isGiftCode()) {
-            slug = isSelfGiftCode() ? null : ((TLRPC.TL_messageActionGiftCode) currentMessageObject.messageOwner.action).slug;
+            slug = isSelfGiftCode() ? null : ((TLGen_MessageAction_messageActionGiftCode) currentMessageObject.messageOwner.action).slug;
         } else {
             slug = null;
         }
@@ -1752,21 +1752,21 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
 
     private void openStarsGiftTransaction() {
         if (currentMessageObject == null || currentMessageObject.messageOwner == null) return;
-        if (currentMessageObject.messageOwner.action instanceof TLRPC.TL_messageActionGiftStars) {
-            StarsIntroActivity.showTransactionSheet(getContext(), currentAccount, currentMessageObject.messageOwner.date, currentMessageObject.messageOwner.from_id, currentMessageObject.messageOwner.peer_id, (TLRPC.TL_messageActionGiftStars) currentMessageObject.messageOwner.action, avatarStoryParams.resourcesProvider);
-        } else if (currentMessageObject.messageOwner.action instanceof TLRPC.TL_messageActionPrizeStars) {
-            StarsIntroActivity.showTransactionSheet(getContext(), currentAccount, currentMessageObject.messageOwner.date, currentMessageObject.messageOwner.from_id, currentMessageObject.messageOwner.peer_id, (TLRPC.TL_messageActionPrizeStars) currentMessageObject.messageOwner.action, avatarStoryParams.resourcesProvider);
-        } else if (currentMessageObject.messageOwner.action instanceof TLRPC.TL_messageActionGiftTon) {
-            StarsIntroActivity.showTransactionSheet(getContext(), currentAccount, currentMessageObject.messageOwner.date, currentMessageObject.messageOwner.from_id, currentMessageObject.messageOwner.peer_id, (TLRPC.TL_messageActionGiftTon) currentMessageObject.messageOwner.action, avatarStoryParams.resourcesProvider);
-        } else if (currentMessageObject.messageOwner.action instanceof TLRPC.TL_messageActionStarGift) {
-            final TLRPC.TL_messageActionStarGift action = (TLRPC.TL_messageActionStarGift) currentMessageObject.messageOwner.action;
+        if (currentMessageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionGiftStars) {
+            StarsIntroActivity.showTransactionSheet(getContext(), currentAccount, currentMessageObject.messageOwner.date, currentMessageObject.messageOwner.from_id, currentMessageObject.messageOwner.peer_id, (TLGen_MessageAction_messageActionGiftStars) currentMessageObject.messageOwner.action, avatarStoryParams.resourcesProvider);
+        } else if (currentMessageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionPrizeStars) {
+            StarsIntroActivity.showTransactionSheet(getContext(), currentAccount, currentMessageObject.messageOwner.date, currentMessageObject.messageOwner.from_id, currentMessageObject.messageOwner.peer_id, (TLGen_MessageAction_messageActionPrizeStars) currentMessageObject.messageOwner.action, avatarStoryParams.resourcesProvider);
+        } else if (currentMessageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionGiftTon) {
+            StarsIntroActivity.showTransactionSheet(getContext(), currentAccount, currentMessageObject.messageOwner.date, currentMessageObject.messageOwner.from_id, currentMessageObject.messageOwner.peer_id, (TLGen_MessageAction_messageActionGiftTon) currentMessageObject.messageOwner.action, avatarStoryParams.resourcesProvider);
+        } else if (currentMessageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionStarGift) {
+            final TLGen_MessageAction_messageActionStarGift action = (TLGen_MessageAction_messageActionStarGift) currentMessageObject.messageOwner.action;
             if (action.forceIn) return;
 //            StarsIntroActivity.showActionGiftSheet(getContext(), currentAccount, currentMessageObject.getDialogId(), currentMessageObject.isOutOwner(), currentMessageObject.messageOwner.date, currentMessageObject.getId(), action, themeDelegate);
             new StarGiftSheet(getContext(), currentAccount, currentMessageObject.getDialogId(), themeDelegate)
                 .set(currentMessageObject)
                 .show();
-        } else if (currentMessageObject.messageOwner.action instanceof TLRPC.TL_messageActionStarGiftUnique) {
-            final TLRPC.TL_messageActionStarGiftUnique action = (TLRPC.TL_messageActionStarGiftUnique) currentMessageObject.messageOwner.action;
+        } else if (currentMessageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionStarGiftUnique) {
+            final TLGen_MessageAction_messageActionStarGiftUnique action = (TLGen_MessageAction_messageActionStarGiftUnique) currentMessageObject.messageOwner.action;
             if (action.gift.burned) {
                 final BaseFragment lastFragment = LaunchActivity.getSafeLastFragment();
                 if (lastFragment == null) return;
@@ -1778,10 +1778,10 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
             new StarGiftSheet(getContext(), currentAccount, currentMessageObject.getDialogId(), themeDelegate)
                 .set(currentMessageObject)
                 .show();
-        } else if (currentMessageObject.messageOwner.action instanceof TLRPC.TL_messageActionSetChatTheme) {
-            TLRPC.TL_messageActionSetChatTheme action = (TLRPC.TL_messageActionSetChatTheme) currentMessageObject.messageOwner.action;
-            if (action.theme instanceof TLRPC.TL_chatThemeUniqueGift) {
-                TL_stars.StarGift gift = ((TLRPC.TL_chatThemeUniqueGift) action.theme).gift;
+        } else if (currentMessageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionSetChatTheme) {
+            TLGen_MessageAction_messageActionSetChatTheme action = (TLGen_MessageAction_messageActionSetChatTheme) currentMessageObject.messageOwner.action;
+            if (action.theme instanceof TLGen_ChatTheme_chatThemeUniqueGift) {
+                TL_stars.StarGift gift = ((TLGen_ChatTheme_chatThemeUniqueGift) action.theme).gift;
                 if (gift instanceof TL_stars.TL_starGiftUnique) {
                     // no dialog: with the chat's id a gift that is on sale would be bought for the chat's other side
                     new StarGiftSheet(getContext(), currentAccount, 0, themeDelegate)
@@ -1818,19 +1818,19 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
             } else if (url.startsWith("invite") && pressedLink instanceof URLSpanNoUnderline) {
                 URLSpanNoUnderline spanNoUnderline = (URLSpanNoUnderline) pressedLink;
                 TLObject object = spanNoUnderline.getObject();
-                if (object instanceof TLRPC.TL_chatInviteExported) {
-                    TLRPC.TL_chatInviteExported invite = (TLRPC.TL_chatInviteExported) object;
+                if (object instanceof TLGen_ExportedChatInvite_chatInviteExported) {
+                    TLGen_ExportedChatInvite_chatInviteExported invite = (TLGen_ExportedChatInvite_chatInviteExported) object;
                     delegate.needOpenInviteLink(invite);
                 }
             } else if (url.startsWith("game")) {
                 delegate.didPressReplyMessage(this, currentMessageObject.getReplyMsgId());
-                /*TLRPC.KeyboardButton gameButton = null;
+                /*TLGen_KeyboardButton gameButton = null;
                 MessageObject messageObject = currentMessageObject.replyMessageObject;
                 if (messageObject != null && messageObject.messageOwner.reply_markup != null) {
                     for (int a = 0; a < messageObject.messageOwner.reply_markup.rows.size(); a++) {
-                        TLRPC.TL_keyboardButtonRow row = messageObject.messageOwner.reply_markup.rows.get(a);
+                        TLGen_KeyboardButtonRow row = messageObject.messageOwner.reply_markup.rows.get(a);
                         for (int b = 0; b < row.buttons.size(); b++) {
-                            TLRPC.KeyboardButton button = row.buttons.get(b);
+                            TLGen_KeyboardButton button = row.buttons.get(b);
                             if (button instanceof TLRPC.TL_keyboardButtonGame && button.game_id == currentMessageObject.messageOwner.action.game_id) {
                                 gameButton = button;
                                 break;
@@ -1860,7 +1860,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
     private boolean isMessageActionSuggestedPostApproval() {
         return currentMessageObject != null
             && currentMessageObject.messageOwner != null
-            && currentMessageObject.messageOwner.action instanceof TLRPC.TL_messageActionSuggestedPostApproval;
+            && currentMessageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionSuggestedPostApproval;
     }
 
     private void createLayout(CharSequence text, int width) {
@@ -1910,9 +1910,9 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
 
         if (currentMessageObject != null
             && currentMessageObject.messageOwner != null
-            && currentMessageObject.messageOwner.action instanceof TLRPC.TL_messageActionSuggestedPostApproval
-            && !((TLRPC.TL_messageActionSuggestedPostApproval) currentMessageObject.messageOwner.action).rejected
-            && !((TLRPC.TL_messageActionSuggestedPostApproval) currentMessageObject.messageOwner.action).balance_too_low
+            && currentMessageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionSuggestedPostApproval
+            && !((TLGen_MessageAction_messageActionSuggestedPostApproval) currentMessageObject.messageOwner.action).rejected
+            && !((TLGen_MessageAction_messageActionSuggestedPostApproval) currentMessageObject.messageOwner.action).balance_too_low
         ) {
             final CharSequence title = Emoji.replaceEmoji(
                 AndroidUtilities.replaceTags(LocaleController.getString(R.string.SuggestionAgreementReached)),
@@ -2099,7 +2099,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
             } else {
                 additionalHeight -= dp(40);
                 giftPremiumAdditionalHeight -= dp(40);
-                if (currentMessageObject != null && currentMessageObject.messageOwner != null && currentMessageObject.messageOwner.action instanceof TLRPC.TL_messageActionStarGift) {
+                if (currentMessageObject != null && currentMessageObject.messageOwner != null && currentMessageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionStarGift) {
                     additionalHeight -= dp(8);
                     giftPremiumAdditionalHeight -= dp(8);
                 }
@@ -2179,13 +2179,13 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
             || currentMessageObject.type == MessageObject.TYPE_SUGGEST_PHOTO
             || currentMessageObject.type == MessageObject.TYPE_ACTION_WALLPAPER
             || currentMessageObject.isStoryMention()
-            || (currentMessageObject.messageOwner != null && currentMessageObject.messageOwner.action instanceof TLRPC.TL_messageActionSuggestedPostApproval && (((TLRPC.TL_messageActionSuggestedPostApproval) currentMessageObject.messageOwner.action).balance_too_low || ((TLRPC.TL_messageActionSuggestedPostApproval) currentMessageObject.messageOwner.action).rejected));
+            || (currentMessageObject.messageOwner != null && currentMessageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionSuggestedPostApproval && (((TLGen_MessageAction_messageActionSuggestedPostApproval) currentMessageObject.messageOwner.action).balance_too_low || ((TLGen_MessageAction_messageActionSuggestedPostApproval) currentMessageObject.messageOwner.action).rejected));
     }
 
     private boolean hasWalletActionLayout() {
         return currentMessageObject != null
             && currentMessageObject.messageOwner != null
-            && currentMessageObject.messageOwner.action instanceof TLRPC.TL_messageActionGramTransfer;
+            && currentMessageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionGramTransfer;
     }
 
     public boolean playWalletReceiveAnimation(float visibleTop, float visibleBottom, Runnable onEnd) {
@@ -2216,7 +2216,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
         final MessageObject msg = currentMessageObject;
         if (msg == null || msg.messageOwner == null) return;
         final GramWallet wallet = GramWallet.getInstance(currentAccount);
-        final TLRPC.TL_messageActionGramTransfer action = (TLRPC.TL_messageActionGramTransfer) msg.messageOwner.action;
+        final TLGen_MessageAction_messageActionGramTransfer action = (TLGen_MessageAction_messageActionGramTransfer) msg.messageOwner.action;
         final boolean failed = msg.isOutOwner() && msg.messageOwner.send_state == MessageObject.MESSAGE_SEND_STATE_SEND_ERROR;
         final boolean sending = msg.isOutOwner() && msg.messageOwner.send_state == MessageObject.MESSAGE_SEND_STATE_SENDING;
         playSoundEffect(SoundEffectConstants.CLICK);
@@ -2285,7 +2285,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
         MessageObject messageObject = currentMessageObject;
         if (messageObject != null) {
             if (hasWalletActionLayout()) {
-                final TLRPC.TL_messageActionGramTransfer action = (TLRPC.TL_messageActionGramTransfer) messageObject.messageOwner.action;
+                final TLGen_MessageAction_messageActionGramTransfer action = (TLGen_MessageAction_messageActionGramTransfer) messageObject.messageOwner.action;
                 final CharSequence worth = GramWallet.getInstance(currentAccount).formatCurrency(action.amount);
                 if (!TextUtils.isEmpty(worth)) {
                     text = LocaleController.formatSpannable(R.string.WalletTransferWorth, AnimatedEmojiSpan.cloneSpans(messageObject.messageText), worth);
@@ -2339,10 +2339,10 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
         }
         if (currentMessageObject != null && currentMessageObject.messageOwner != null && currentMessageObject.messageOwner.action != null) {
             int iconResId = 0;
-            if (currentMessageObject.messageOwner.action instanceof TLRPC.TL_messageActionTodoAppendTasks) {
+            if (currentMessageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionTodoAppendTasks) {
                 iconResId = R.drawable.mini_checklist_add;
-            } else if (currentMessageObject.messageOwner.action instanceof TLRPC.TL_messageActionTodoCompletions) {
-                final TLRPC.TL_messageActionTodoCompletions action = (TLRPC.TL_messageActionTodoCompletions) currentMessageObject.messageOwner.action;
+            } else if (currentMessageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionTodoCompletions) {
+                final TLGen_MessageAction_messageActionTodoCompletions action = (TLGen_MessageAction_messageActionTodoCompletions) currentMessageObject.messageOwner.action;
                 if (action.incompleted.size() > action.completed.size()) {
                     iconResId = R.drawable.mini_checklist_undone;
                 } else {
@@ -2364,8 +2364,8 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
             textY = 0;
         }
         if (messageObject != null) {
-            if (messageObject.messageOwner != null && messageObject.messageOwner.action instanceof TLRPC.TL_messageActionSuggestedPostApproval && ((TLRPC.TL_messageActionSuggestedPostApproval) messageObject.messageOwner.action).balance_too_low) {
-                final TLRPC.TL_messageActionSuggestedPostApproval approval = (TLRPC.TL_messageActionSuggestedPostApproval) messageObject.messageOwner.action;
+            if (messageObject.messageOwner != null && messageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionSuggestedPostApproval && ((TLGen_MessageAction_messageActionSuggestedPostApproval) messageObject.messageOwner.action).balance_too_low) {
+                final TLGen_MessageAction_messageActionSuggestedPostApproval approval = (TLGen_MessageAction_messageActionSuggestedPostApproval) messageObject.messageOwner.action;
                 final String action = (!ChatObject.canManageMonoForum(currentAccount, messageObject.getDialogId())) ?
                     getString(R.string.StarsBuy) : null;
 
@@ -2376,8 +2376,8 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                 titleHeight = 0;
                 textY = 0;
                 giftRectEmpty = true;
-            } else if (messageObject.messageOwner != null && messageObject.messageOwner.action instanceof TLRPC.TL_messageActionSuggestedPostApproval && ((TLRPC.TL_messageActionSuggestedPostApproval) messageObject.messageOwner.action).rejected) {
-                final TLRPC.TL_messageActionSuggestedPostApproval approval = (TLRPC.TL_messageActionSuggestedPostApproval) messageObject.messageOwner.action;
+            } else if (messageObject.messageOwner != null && messageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionSuggestedPostApproval && ((TLGen_MessageAction_messageActionSuggestedPostApproval) messageObject.messageOwner.action).rejected) {
+                final TLGen_MessageAction_messageActionSuggestedPostApproval approval = (TLGen_MessageAction_messageActionSuggestedPostApproval) messageObject.messageOwner.action;
 
                 createGiftPremiumLayouts(null, null, null, text, false, null, 11, null, giftRectSize, false, true);
                 textLayout = null;
@@ -2392,10 +2392,10 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
             } else if (messageObject.type == MessageObject.TYPE_GIFT_PREMIUM_CHANNEL) {
                 createGiftPremiumChannelLayouts();
             } else if (messageObject.type == MessageObject.TYPE_GIFT_STARS) {
-                final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(currentMessageObject.getDialogId());
+                final TLGen_User user = MessagesController.getInstance(currentAccount).getUser(currentMessageObject.getDialogId());
                 final long stars;
-                if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionGiftStars) {
-                    stars = ((TLRPC.TL_messageActionGiftStars) messageObject.messageOwner.action).stars;
+                if (messageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionGiftStars) {
+                    stars = ((TLGen_MessageAction_messageActionGiftStars) messageObject.messageOwner.action).stars;
                     createGiftPremiumLayouts(
                         formatPluralStringComma("ActionGiftStarsTitle", (int) stars),
                         null,
@@ -2404,11 +2404,11 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                             11, null, giftRectSize,
                         true,
                             false);
-                } else if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionStarGiftUnique && ((TLRPC.TL_messageActionStarGiftUnique) messageObject.messageOwner.action).refunded) {
+                } else if (messageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionStarGiftUnique && ((TLGen_MessageAction_messageActionStarGiftUnique) messageObject.messageOwner.action).refunded) {
                     final long selfId = UserConfig.getInstance(currentAccount).getClientUserId();
-                    final TLRPC.TL_messageActionStarGiftUnique action = (TLRPC.TL_messageActionStarGiftUnique) messageObject.messageOwner.action;
+                    final TLGen_MessageAction_messageActionStarGiftUnique action = (TLGen_MessageAction_messageActionStarGiftUnique) messageObject.messageOwner.action;
                     final long fromId = messageObject.isOutOwner() == !action.upgrade ? selfId : messageObject.getDialogId();
-                    final TLRPC.User fromUser = MessagesController.getInstance(currentAccount).getUser(fromId);
+                    final TLGen_User fromUser = MessagesController.getInstance(currentAccount).getUser(fromId);
                     final SpannableStringBuilder sb = new SpannableStringBuilder();
                     sb.append(LocaleController.getString(action.prepaid_upgrade ? R.string.Gift2ActionUpgradeTitle : R.string.Gift2ActionTitle)).append(" ");
                     if (fromUser != null && fromUser.photo != null) {
@@ -2429,11 +2429,11 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                         true,
                         false
                     );
-                } else if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionStarGift) {
-                    final TLRPC.TL_messageActionStarGift action = (TLRPC.TL_messageActionStarGift) messageObject.messageOwner.action;
+                } else if (messageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionStarGift) {
+                    final TLGen_MessageAction_messageActionStarGift action = (TLGen_MessageAction_messageActionStarGift) messageObject.messageOwner.action;
                     stars = action.convert_stars;
                     final long selfId = UserConfig.getInstance(currentAccount).getClientUserId();
-                    final boolean isForChannel = action.peer != null && (!action.prepaid_upgrade || action.peer instanceof TLRPC.TL_peerChannel);
+                    final boolean isForChannel = action.peer != null && (!action.prepaid_upgrade || action.peer instanceof TLGen_Peer_peerChannel);
                     final boolean self = messageObject.getDialogId() == selfId && !isForChannel;
                     long fromId = messageObject.getFromChatId();
                     if (!action.prepaid_upgrade && action.from_id != null) {
@@ -2556,7 +2556,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                         giftRectSize,
                         true,
                             false);
-                } else if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionGiftTon) {
+                } else if (messageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionGiftTon) {
                     createGiftPremiumLayouts(
                         getString(R.string.ActionGiftTonTitle),
                         null,
@@ -2587,8 +2587,8 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                     titleHeight = 0;
                     textY = 0;
                 }
-            } else if (messageObject.type == MessageObject.TYPE_GIFT_OFFER && messageObject.messageOwner.action instanceof TLRPC.TL_messageActionStarGiftOnchainOffer) {
-                final TLRPC.TL_messageActionStarGiftOnchainOffer action = (TLRPC.TL_messageActionStarGiftOnchainOffer) messageObject.messageOwner.action;
+            } else if (messageObject.type == MessageObject.TYPE_GIFT_OFFER && messageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionStarGiftOnchainOffer) {
+                final TLGen_MessageAction_messageActionStarGiftOnchainOffer action = (TLGen_MessageAction_messageActionStarGiftOnchainOffer) messageObject.messageOwner.action;
                 onchainOfferShownRemaining = OnchainGiftOffers.remainingSeconds(currentAccount, action);
                 onchainOfferShownBusy = onchainOfferSent();
                 final CharSequence button = !onchainOfferPending ? null : onchainOfferShownBusy ? getString(R.string.Loading) :
@@ -2605,7 +2605,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                 textY = 0;
                 giftRectEmpty = false;
             } else if (messageObject.type == MessageObject.TYPE_GIFT_OFFER) {
-                final TLRPC.TL_messageActionStarGiftPurchaseOffer action = (TLRPC.TL_messageActionStarGiftPurchaseOffer) messageObject.messageOwner.action;
+                final TLGen_MessageAction_messageActionStarGiftPurchaseOffer action = (TLGen_MessageAction_messageActionStarGiftPurchaseOffer) messageObject.messageOwner.action;
 
                 SpannableStringBuilder ssb = new SpannableStringBuilder(text);
                 ssb.append("\n\n");
@@ -2648,7 +2648,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                 textY = 0;
                 giftRectEmpty = true;
             } else if (messageObject.type == MessageObject.TYPE_SHARING_OFFER) {
-                final TLRPC.TL_messageActionNoForwardsRequest action = (TLRPC.TL_messageActionNoForwardsRequest) messageObject.messageOwner.action;
+                final TLGen_MessageAction_messageActionNoForwardsRequest action = (TLGen_MessageAction_messageActionNoForwardsRequest) messageObject.messageOwner.action;
 
                 final SpannableStringBuilder ssb = new SpannableStringBuilder();
                 final String userName = DialogObject.getShortName(MessagesController.getInstance(currentAccount).getUser(messageObject.getDialogId()));
@@ -2693,8 +2693,8 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                 textY = 0;
                 giftRectEmpty = true;
             } else if (messageObject.type == MessageObject.TYPE_GIFT_THEME_UPDATE) {
-                final TLRPC.TL_messageActionSetChatTheme action = (TLRPC.TL_messageActionSetChatTheme) messageObject.messageOwner.action;
-                final TLRPC.TL_chatThemeUniqueGift chatThemeUniqueGift = (TLRPC.TL_chatThemeUniqueGift) action.theme;
+                final TLGen_MessageAction_messageActionSetChatTheme action = (TLGen_MessageAction_messageActionSetChatTheme) messageObject.messageOwner.action;
+                final TLGen_ChatTheme_chatThemeUniqueGift chatThemeUniqueGift = (TLGen_ChatTheme_chatThemeUniqueGift) action.theme;
                 final TL_stars.StarGift gift = chatThemeUniqueGift.gift;
                 final String giftTitle = gift.title + " #" + LocaleController.formatNumber(gift.num, ',');
 
@@ -2716,7 +2716,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                 titleHeight = 0;
                 textY = 0;
             } else if (messageObject.type == MessageObject.TYPE_COMMUNITY_CHANGED) {
-                final TLRPC.TL_messageActionChangeCommunity action = (TLRPC.TL_messageActionChangeCommunity) messageObject.messageOwner.action;
+                final TLGen_MessageAction_messageActionChangeCommunity action = (TLGen_MessageAction_messageActionChangeCommunity) messageObject.messageOwner.action;
                 final long peerId = DialogObject.getPeerDialogId(messageObject.messageOwner.peer_id);
                 final boolean isChannel = ChatObject.isChannelAndNotMegaGroup(-peerId, currentAccount);
                 final boolean isBot = peerId > 0;
@@ -2738,10 +2738,10 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
             } else if (messageObject.type == MessageObject.TYPE_GIFT_PREMIUM) {
                 int months;
                 TLRPC.TL_textWithEntities textWithEntities = null;
-                if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionGiftPremium) {
-                    textWithEntities = ((TLRPC.TL_messageActionGiftPremium) messageObject.messageOwner.action).message;
-                } else if (messageObject.messageOwner.action instanceof TLRPC.TL_messageActionGiftCode) {
-                    textWithEntities = ((TLRPC.TL_messageActionGiftCode) messageObject.messageOwner.action).message;
+                if (messageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionGiftPremium) {
+                    textWithEntities = ((TLGen_MessageAction_messageActionGiftPremium) messageObject.messageOwner.action).message;
+                } else if (messageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionGiftCode) {
+                    textWithEntities = ((TLGen_MessageAction_messageActionGiftCode) messageObject.messageOwner.action).message;
                 }
                 CharSequence messageText = null;
                 if (textWithEntities != null && !TextUtils.isEmpty(textWithEntities.text)) {
@@ -2761,12 +2761,12 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                     createGiftPremiumLayouts(formatPluralStringComma("ActionGiftPremiumTitle2Days", messageObject.messageOwner.action.days), null, null, messageText, true, actionName, 11, null, giftRectSize, false, false);
                 }
             } else if (messageObject.type == MessageObject.TYPE_SUGGEST_PHOTO) {
-                TLRPC.TL_messageActionSuggestProfilePhoto actionSuggestProfilePhoto = (TLRPC.TL_messageActionSuggestProfilePhoto) messageObject.messageOwner.action;
+                TLGen_MessageAction_messageActionSuggestProfilePhoto actionSuggestProfilePhoto = (TLGen_MessageAction_messageActionSuggestProfilePhoto) messageObject.messageOwner.action;
                 String description;
-                TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(messageObject.isOutOwner() ? 0 : messageObject.getDialogId());
+                TLGen_User user = MessagesController.getInstance(currentAccount).getUser(messageObject.isOutOwner() ? 0 : messageObject.getDialogId());
                 boolean isVideo = actionSuggestProfilePhoto.video || (actionSuggestProfilePhoto.photo != null && actionSuggestProfilePhoto.photo.video_sizes != null && !actionSuggestProfilePhoto.photo.video_sizes.isEmpty());
                 if (user.id == UserConfig.getInstance(currentAccount).clientUserId) {
-                    TLRPC.User user2 = MessagesController.getInstance(currentAccount).getUser(messageObject.getDialogId());
+                    TLGen_User user2 = MessagesController.getInstance(currentAccount).getUser(messageObject.getDialogId());
                     if (isVideo) {
                         description = formatString(R.string.ActionSuggestVideoFromYouDescription, user2.first_name);
                     } else {
@@ -2792,7 +2792,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                 titleHeight = 0;
                 textY = 0;
             } else if (messageObject.type == MessageObject.TYPE_ACTION_WALLPAPER) {
-                TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(messageObject.isOutOwner() ? 0 : messageObject.getDialogId());
+                TLGen_User user = MessagesController.getInstance(currentAccount).getUser(messageObject.isOutOwner() ? 0 : messageObject.getDialogId());
                 CharSequence description;
                 String action = null;
                 boolean actionClickableAsImage = true;
@@ -2815,12 +2815,12 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                 titleHeight = 0;
                 textY = 0;
             } else if (messageObject.isStoryMention()) {
-                TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(messageObject.messageOwner.media.user_id);
+                TLGen_User user = MessagesController.getInstance(currentAccount).getUser(messageObject.messageOwner.media.user_id);
                 CharSequence description;
                 String action = null;
 
                 if (user.self) {
-                    TLRPC.User user2 = MessagesController.getInstance(currentAccount).getUser(messageObject.getDialogId());
+                    TLGen_User user2 = MessagesController.getInstance(currentAccount).getUser(messageObject.getDialogId());
                     description = AndroidUtilities.replaceTags(formatString(R.string.StoryYouMentionedTitle, user2.first_name));
                 } else {
                     description = AndroidUtilities.replaceTags(formatString(R.string.StoryMentionedTitle, user.first_name));
@@ -2855,9 +2855,9 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
         width -= dp(16);
         giftTitlePaint.setTextSize(dp(14));
         giftTextPaint.setTextSize(dp(13));
-        TLRPC.TL_messageActionGiftCode gifCodeAction = (TLRPC.TL_messageActionGiftCode) currentMessageObject.messageOwner.action;
+        TLGen_MessageAction_messageActionGiftCode gifCodeAction = (TLGen_MessageAction_messageActionGiftCode) currentMessageObject.messageOwner.action;
         int months = gifCodeAction.months;
-        TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-DialogObject.getPeerDialogId(gifCodeAction.boost_peer));
+        TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(-DialogObject.getPeerDialogId(gifCodeAction.boost_peer));
         String from = chat == null ? null : chat.title;
         boolean isPrize = gifCodeAction.via_giveaway;
         CharSequence title = gifCodeAction.unclaimed ?
@@ -2905,7 +2905,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
         giftPremiumButtonWidth = measureLayoutWidth(giftPremiumButtonLayout);
     }
 
-    private CharSequence onchainOfferText(CharSequence text, TLRPC.TL_messageActionStarGiftOnchainOffer action) {
+    private CharSequence onchainOfferText(CharSequence text, TLGen_MessageAction_messageActionStarGiftOnchainOffer action) {
         final CharSequence status = OnchainGiftOffers.cardStatus(currentAccount, action);
         if (status == null) {
             return text;
@@ -2974,12 +2974,12 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
 
     private void openOfferGift() {
         if (currentMessageObject == null || currentMessageObject.messageOwner == null) return;
-        final TLRPC.MessageAction action = currentMessageObject.messageOwner.action;
+        final TLGen_MessageAction action = currentMessageObject.messageOwner.action;
         final TL_stars.StarGift gift;
-        if (action instanceof TLRPC.TL_messageActionStarGiftOnchainOffer) {
-            gift = ((TLRPC.TL_messageActionStarGiftOnchainOffer) action).gift;
-        } else if (action instanceof TLRPC.TL_messageActionStarGiftPurchaseOffer) {
-            gift = ((TLRPC.TL_messageActionStarGiftPurchaseOffer) action).gift;
+        if (action instanceof TLGen_MessageAction_messageActionStarGiftOnchainOffer) {
+            gift = ((TLGen_MessageAction_messageActionStarGiftOnchainOffer) action).gift;
+        } else if (action instanceof TLGen_MessageAction_messageActionStarGiftPurchaseOffer) {
+            gift = ((TLGen_MessageAction_messageActionStarGiftPurchaseOffer) action).gift;
         } else {
             return;
         }
@@ -3179,7 +3179,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                 imageReceiver.setImageCoords((previousWidth - imageSize) / 2f, textY + textHeight + giftRectSize * 0.075f + dp(2), imageSize, imageSize);
             } else if (messageObject.type == MessageObject.TYPE_GIFT_STARS) {
                 imageSize = (int) (stickerSize * 1.1f);
-                if (messageObject.messageOwner != null && !(messageObject.messageOwner.action instanceof TLRPC.TL_messageActionStarGift)) {
+                if (messageObject.messageOwner != null && !(messageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionStarGift)) {
                     imageReceiver.setImageCoords((previousWidth - imageSize) / 2f, textY + textHeight + giftRectSize * 0.075f - dp(22), imageSize, imageSize);
                 } else {
                     imageReceiver.setImageCoords((previousWidth - imageSize) / 2f, textY + textHeight + giftRectSize * 0.075f - dp(12), imageSize, imageSize);
@@ -4213,7 +4213,7 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                         replaceTags(formatString(R.string.GiftOfferRejectConfirmText, DialogObject.getShortName(currentMessageObject.getDialogId()))),
                         getString(R.string.GiftOfferRejectConfirmConfirm), true,
                 () -> {
-                    TL_payments.TL_resolveStarGiftOffer req = new TL_payments.TL_resolveStarGiftOffer();
+                    TLMethod_payments_resolveStarGiftOffer req = new TLMethod_payments_resolveStarGiftOffer();
                     req.offer_msg_id = getMessageObject().getId();
                     req.decline = true;
 
@@ -4230,14 +4230,14 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
                 });
             }
         } else if (button.id == BotInlineKeyboard.ButtonCustom.GIFT_OFFER_ACCEPT) {
-            if (currentMessageObject != null && currentMessageObject.messageOwner != null && currentMessageObject.messageOwner.action instanceof TLRPC.TL_messageActionStarGiftPurchaseOffer) {
-                TLRPC.TL_messageActionStarGiftPurchaseOffer offer = (TLRPC.TL_messageActionStarGiftPurchaseOffer) currentMessageObject.messageOwner.action;
+            if (currentMessageObject != null && currentMessageObject.messageOwner != null && currentMessageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionStarGiftPurchaseOffer) {
+                TLGen_MessageAction_messageActionStarGiftPurchaseOffer offer = (TLGen_MessageAction_messageActionStarGiftPurchaseOffer) currentMessageObject.messageOwner.action;
                 GiftOfferSheet.openOfferAcceptAlert(LaunchActivity.getLastFragment(), getContext(), themeDelegate, currentAccount, currentMessageObject.getDialogId(), currentMessageObject.getId(), offer);
             }
         } else if (button.id == BotInlineKeyboard.ButtonCustom.SHARING_OFFER_DECLINE) {
             final BaseFragment fragment = delegate != null ? delegate.getBaseFragment() : null;
-            if (fragment != null && currentMessageObject != null && currentMessageObject.messageOwner != null && currentMessageObject.messageOwner.action instanceof TLRPC.TL_messageActionNoForwardsRequest) {
-                final TLRPC.TL_messageActionNoForwardsRequest action = (TLRPC.TL_messageActionNoForwardsRequest) currentMessageObject.messageOwner.action;
+            if (fragment != null && currentMessageObject != null && currentMessageObject.messageOwner != null && currentMessageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionNoForwardsRequest) {
+                final TLGen_MessageAction_messageActionNoForwardsRequest action = (TLGen_MessageAction_messageActionNoForwardsRequest) currentMessageObject.messageOwner.action;
                 AlertsCreator.showSimpleConfirmAlert(fragment, getString(action.prev_value ? R.string.SharingOfferDisableCancelTitle : R.string.SharingOfferEnableCancelTitle),
                     getString(action.prev_value ? R.string.SharingOfferDisableCancelText : R.string.SharingOfferEnableCancelText),
                     getString(R.string.SharingOfferCancelYes), false,
@@ -4245,8 +4245,8 @@ public class ChatActionCell extends BaseCell implements DownloadController.FileD
             }
         } else if (button.id == BotInlineKeyboard.ButtonCustom.SHARING_OFFER_ACCEPT) {
             final BaseFragment fragment = delegate != null ? delegate.getBaseFragment() : null;
-            if (fragment != null && currentMessageObject != null && currentMessageObject.messageOwner != null && currentMessageObject.messageOwner.action instanceof TLRPC.TL_messageActionNoForwardsRequest) {
-                final TLRPC.TL_messageActionNoForwardsRequest action = (TLRPC.TL_messageActionNoForwardsRequest) currentMessageObject.messageOwner.action;
+            if (fragment != null && currentMessageObject != null && currentMessageObject.messageOwner != null && currentMessageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionNoForwardsRequest) {
+                final TLGen_MessageAction_messageActionNoForwardsRequest action = (TLGen_MessageAction_messageActionNoForwardsRequest) currentMessageObject.messageOwner.action;
                 AlertsCreator.showSimpleConfirmAlert(fragment, getString(action.new_value ? R.string.SharingOfferDisableCancelTitle : R.string.SharingOfferEnableCancelTitle),
                     getString(action.new_value ? R.string.SharingOfferDisableConfirmText : R.string.SharingOfferEnableConfirmText),
                     getString(R.string.SharingOfferCancelYes), false,

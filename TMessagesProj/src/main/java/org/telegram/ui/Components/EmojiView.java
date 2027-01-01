@@ -123,6 +123,7 @@ import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.RequestDelegate;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
@@ -256,7 +257,7 @@ public class EmojiView extends FrameLayout implements
     private GifLayoutManager gifLayoutManager;
     private GifAdapter gifSearchAdapter;
     private GifSearchPreloader gifSearchPreloader = new GifSearchPreloader();
-    private final Map<String, TLRPC.messages_BotResults> gifCache = new HashMap<>();
+    private final Map<String, TLGen_messages_BotResults> gifCache = new HashMap<>();
     private RecyclerListView.OnItemClickListener gifOnItemClickListener;
     private GifAdapter gifAdapter;
     private SearchField gifSearchField;
@@ -392,9 +393,9 @@ public class EmojiView extends FrameLayout implements
     private ArrayList<TLRPC.Document> recentStickers = new ArrayList<>();
     private ArrayList<TLRPC.Document> favouriteStickers = new ArrayList<>();
     private ArrayList<TLRPC.Document> premiumStickers = new ArrayList<>();
-    private ArrayList<TLRPC.StickerSetCovered> featuredStickerSets = new ArrayList<>();
+    private ArrayList<TLGen_StickerSetCovered> featuredStickerSets = new ArrayList<>();
 
-    private ArrayList<TLRPC.StickerSetCovered> featuredEmojiSets = new ArrayList<>();
+    private ArrayList<TLGen_StickerSetCovered> featuredEmojiSets = new ArrayList<>();
     private ArrayList<Long> keepFeaturedDuplicate = new ArrayList<>();
     private ArrayList<Long> expandedEmojiSets = new ArrayList<>();
     public ArrayList<Long> installedEmojiSets = new ArrayList<>();
@@ -409,9 +410,9 @@ public class EmojiView extends FrameLayout implements
     boolean emojiBanned;
     boolean stickersBanned;
 
-    private TLRPC.StickerSetCovered[] primaryInstallingStickerSets = new TLRPC.StickerSetCovered[10];
-    private LongSparseArray<TLRPC.StickerSetCovered> installingStickerSets = new LongSparseArray<>();
-    private LongSparseArray<TLRPC.StickerSetCovered> removingStickerSets = new LongSparseArray<>();
+    private TLGen_StickerSetCovered[] primaryInstallingStickerSets = new TLGen_StickerSetCovered[10];
+    private LongSparseArray<TLGen_StickerSetCovered> installingStickerSets = new LongSparseArray<>();
+    private LongSparseArray<TLGen_StickerSetCovered> removingStickerSets = new LongSparseArray<>();
 
     private int currentPage;
 
@@ -424,7 +425,7 @@ public class EmojiView extends FrameLayout implements
     private int trendingTabNum = -2;
     private int premiumTabNum = -2;
 
-    private TLRPC.ChatFull info;
+    private TLGen_ChatFull info;
 
     private boolean isLayout;
     private int currentBackgroundType = -1;
@@ -535,15 +536,15 @@ public class EmojiView extends FrameLayout implements
 
         }
 
-        default void onShowStickerSet(TLRPC.StickerSet stickerSet, TLRPC.InputStickerSet inputStickerSet, boolean edit) {
+        default void onShowStickerSet(TLRPC.StickerSet stickerSet, TLGen_InputStickerSet inputStickerSet, boolean edit) {
 
         }
 
-        default void onStickerSetAdd(TLRPC.StickerSetCovered stickerSet) {
+        default void onStickerSetAdd(TLGen_StickerSetCovered stickerSet) {
 
         }
 
-        default void onStickerSetRemove(TLRPC.StickerSetCovered stickerSet) {
+        default void onStickerSetRemove(TLGen_StickerSetCovered stickerSet) {
 
         }
 
@@ -641,7 +642,7 @@ public class EmojiView extends FrameLayout implements
                 }
                 emojiStatus = status;
             }
-            final TLRPC.User user = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
+            final TLGen_User user = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
             final TLRPC.EmojiStatus previousEmojiStatus = user == null ? new TLRPC.TL_emojiStatusEmpty() : user.emoji_status;
             MessagesController.getInstance(currentAccount).updateEmojiStatus(emojiStatus);
 
@@ -702,7 +703,7 @@ public class EmojiView extends FrameLayout implements
             if (!UserConfig.getInstance(UserConfig.selectedAccount).isPremium()) {
                 return null;
             }
-            TLRPC.User user = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
+            TLGen_User user = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
             if (user == null) {
                 return null;
             }
@@ -725,7 +726,7 @@ public class EmojiView extends FrameLayout implements
 
         @Override
         public void editSticker(TLRPC.Document document) {
-            TLRPC.InputStickerSet newSet = null;
+            TLGen_InputStickerSet newSet = null;
             for (int a = 0; a < document.attributes.size(); a++) {
                 TLRPC.DocumentAttribute attribute = document.attributes.get(a);
                 if (attribute instanceof TLRPC.TL_documentAttributeSticker && attribute.stickerset != null) {
@@ -748,7 +749,7 @@ public class EmojiView extends FrameLayout implements
         }
 
         @Override
-        public void openSet(TLRPC.InputStickerSet set, boolean clearsInputField) {
+        public void openSet(TLGen_InputStickerSet set, boolean clearsInputField) {
             if (set == null) {
                 return;
             }
@@ -796,7 +797,7 @@ public class EmojiView extends FrameLayout implements
 
         @Override
         public void deleteSticker(TLRPC.Document document) {
-            TLRPC.TL_stickers_removeStickerFromSet req = new TLRPC.TL_stickers_removeStickerFromSet();
+            TLMethod_stickers_removeStickerFromSet req = new TLMethod_stickers_removeStickerFromSet();
             req.sticker = MediaDataController.getInputStickerSetItem(document, "").document;
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 if (response instanceof TLRPC.TL_messages_stickerSet) {
@@ -1623,7 +1624,7 @@ public class EmojiView extends FrameLayout implements
         }
     }
 
-    public EmojiView(BaseFragment fragment, boolean needAnimatedEmoji, boolean needStickers, boolean needGif, final Context context, boolean needSearch, final TLRPC.ChatFull chatFull, ViewGroup parentView, boolean shouldDrawBackground, Theme.ResourcesProvider resourcesProvider, boolean frozenAtStart) {
+    public EmojiView(BaseFragment fragment, boolean needAnimatedEmoji, boolean needStickers, boolean needGif, final Context context, boolean needSearch, final TLGen_ChatFull chatFull, ViewGroup parentView, boolean shouldDrawBackground, Theme.ResourcesProvider resourcesProvider, boolean frozenAtStart) {
         this(fragment, needAnimatedEmoji, needStickers, needGif, context, needSearch, chatFull, parentView, shouldDrawBackground, resourcesProvider, frozenAtStart, false);
     }
 
@@ -1637,7 +1638,7 @@ public class EmojiView extends FrameLayout implements
     private final GlassSourceColor blurredBackgroundSourceColor;
     private final BlurredBackgroundDrawableViewFactory blurredBackgroundDrawableFactory;
 
-    public EmojiView(BaseFragment fragment, boolean needAnimatedEmoji, boolean needStickers, boolean needGif, final Context context, boolean needSearch, final TLRPC.ChatFull chatFull, ViewGroup parentView, boolean shouldDrawBackground, Theme.ResourcesProvider resourcesProvider, boolean frozenAtStart, boolean glassDesign) {
+    public EmojiView(BaseFragment fragment, boolean needAnimatedEmoji, boolean needStickers, boolean needGif, final Context context, boolean needSearch, final TLGen_ChatFull chatFull, ViewGroup parentView, boolean shouldDrawBackground, Theme.ResourcesProvider resourcesProvider, boolean frozenAtStart, boolean glassDesign) {
         super(context);
         this.shouldDrawBackground = shouldDrawBackground;
         this.fragment = fragment;
@@ -2434,7 +2435,7 @@ public class EmojiView extends FrameLayout implements
                 String query = null;
                 if (stickersGridView.getAdapter() == stickersSearchGridAdapter) {
                     query = stickersSearchGridAdapter.searchQuery;
-                    //TLRPC.StickerSetCovered pack = stickersSearchGridAdapter.positionsToSets.get(position);
+                    //TLGen_StickerSetCovered pack = stickersSearchGridAdapter.positionsToSets.get(position);
                     //if (pack != null) {
                     //    delegate.onShowStickerSet(pack.set, null, false);
                     //    return;
@@ -2538,7 +2539,7 @@ public class EmojiView extends FrameLayout implements
 
                 private void sendReorder() {
                     MediaDataController.getInstance(currentAccount).calcNewHash(MediaDataController.TYPE_IMAGE);
-                    TLRPC.TL_messages_reorderStickerSets req = new TLRPC.TL_messages_reorderStickerSets();
+                    TLMethod_messages_reorderStickerSets req = new TLMethod_messages_reorderStickerSets();
                     req.masks = false;
                     req.emojis = false;
                     for (int a = hasChatStickers ? 1 : 0; a < stickerSets.size(); a++) {
@@ -4030,7 +4031,7 @@ public class EmojiView extends FrameLayout implements
         TextView removeButtonView;
         PremiumButtonView premiumButtonView;
 
-        private TLRPC.InputStickerSet toInstall, toUninstall;
+        private TLGen_InputStickerSet toInstall, toUninstall;
 
         private EmojiPack pack;
         boolean divider;
@@ -4120,7 +4121,7 @@ public class EmojiView extends FrameLayout implements
                 if (toInstall != null) {
                     return;
                 }
-                TLRPC.TL_inputStickerSetID inputStickerSetID = new TLRPC.TL_inputStickerSetID();
+                TLGen_InputStickerSet_inputStickerSetID inputStickerSetID = new TLGen_InputStickerSet_inputStickerSetID();
                 inputStickerSetID.id = pack.set.id;
                 inputStickerSetID.access_hash = pack.set.access_hash;
                 TLRPC.TL_messages_stickerSet stickerSet = MediaDataController.getInstance(currentAccount).getStickerSet(inputStickerSetID, true);
@@ -4156,7 +4157,7 @@ public class EmojiView extends FrameLayout implements
                 if (toUninstall != null) {
                     return;
                 }
-                TLRPC.TL_inputStickerSetID inputStickerSetID = new TLRPC.TL_inputStickerSetID();
+                TLGen_InputStickerSet_inputStickerSetID inputStickerSetID = new TLGen_InputStickerSet_inputStickerSetID();
                 inputStickerSetID.id = pack.set.id;
                 inputStickerSetID.access_hash = pack.set.access_hash;
                 TLRPC.TL_messages_stickerSet stickerSet = MediaDataController.getInstance(currentAccount).getStickerSet(inputStickerSetID, true);
@@ -4440,8 +4441,8 @@ public class EmojiView extends FrameLayout implements
             return;
         }
         emojiPackAlertOpened = true;
-        ArrayList<TLRPC.InputStickerSet> inputStickerSets = new ArrayList<>(1);
-        TLRPC.TL_inputStickerSetID inputStickerSetID = new TLRPC.TL_inputStickerSetID();
+        ArrayList<TLGen_InputStickerSet> inputStickerSets = new ArrayList<>(1);
+        TLGen_InputStickerSet_inputStickerSetID inputStickerSetID = new TLGen_InputStickerSet_inputStickerSetID();
         inputStickerSetID.id = set.id;
         inputStickerSetID.access_hash = set.access_hash;
         inputStickerSets.add(inputStickerSetID);
@@ -4522,10 +4523,10 @@ public class EmojiView extends FrameLayout implements
         }
     }
 
-    private void openTrendingStickers(TLRPC.StickerSetCovered set) {
+    private void openTrendingStickers(TLGen_StickerSetCovered set) {
         final TrendingStickersLayout.Delegate trendingDelegate = new TrendingStickersLayout.Delegate() {
             @Override
-            public void onStickerSetAdd(TLRPC.StickerSetCovered stickerSet, boolean primary) {
+            public void onStickerSetAdd(TLGen_StickerSetCovered stickerSet, boolean primary) {
                 delegate.onStickerSetAdd(stickerSet);
                 if (primary) {
                     updateStickerTabs(true);
@@ -4533,7 +4534,7 @@ public class EmojiView extends FrameLayout implements
             }
 
             @Override
-            public void onStickerSetRemove(TLRPC.StickerSetCovered stickerSet) {
+            public void onStickerSetRemove(TLGen_StickerSetCovered stickerSet) {
                 delegate.onStickerSetRemove(stickerSet);
             }
 
@@ -5693,9 +5694,9 @@ public class EmojiView extends FrameLayout implements
 
         SharedPreferences preferences = MessagesController.getEmojiSettings(currentAccount);
         featuredStickerSets.clear();
-        ArrayList<TLRPC.StickerSetCovered> featured = mediaDataController.getFeaturedStickerSets();
+        ArrayList<TLGen_StickerSetCovered> featured = mediaDataController.getFeaturedStickerSets();
         for (int a = 0, N = featured.size(); a < N; a++) {
-            TLRPC.StickerSetCovered set = featured.get(a);
+            TLGen_StickerSetCovered set = featured.get(a);
             if (mediaDataController.isStickerPackInstalled(set.set.id)) {
                 continue;
             }
@@ -5740,7 +5741,7 @@ public class EmojiView extends FrameLayout implements
         }
         ArrayList<TLRPC.TL_messages_stickerSet> packs = frozenStickerSets;
         for (int i = 0; i < primaryInstallingStickerSets.length; i++) {
-            final TLRPC.StickerSetCovered installingStickerSet = primaryInstallingStickerSets[i];
+            final TLGen_StickerSetCovered installingStickerSet = primaryInstallingStickerSets[i];
             if (installingStickerSet != null) {
                 final TLRPC.TL_messages_stickerSet pack = mediaDataController.getStickerSetById(installingStickerSet.set.id);
                 if (pack != null && pack.set != null && !pack.set.archived) {
@@ -5778,7 +5779,7 @@ public class EmojiView extends FrameLayout implements
 
         if (info != null && (!NekoConfig.hideGroupSticker.Bool())) {
             long hiddenStickerSetId = MessagesController.getEmojiSettings(currentAccount).getLong("group_hide_stickers_" + info.id, -1);
-            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(info.id);
+            TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(info.id);
             if (chat == null || info.stickerset == null || !ChatObject.hasAdminRights(chat)) {
                 groupStickersHidden = hiddenStickerSetId != -1;
             } else if (info.stickerset != null) {
@@ -5813,7 +5814,7 @@ public class EmojiView extends FrameLayout implements
         }
         for (int a = 0; a < stickerSets.size(); a++) {
             if (a == groupStickerPackNum) {
-                TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(info.id);
+                TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(info.id);
                 if (chat == null) {
                     stickerSets.remove(0);
                     a--;
@@ -6218,7 +6219,7 @@ public class EmojiView extends FrameLayout implements
         dragListener = listener;
     }
 
-    public void setChatInfo(TLRPC.ChatFull chatInfo) {
+    public void setChatInfo(TLGen_ChatFull chatInfo) {
         info = chatInfo;
         updateStickerTabs(false);
     }
@@ -6484,7 +6485,7 @@ public class EmojiView extends FrameLayout implements
     private AnimatorSet showStickersBanAnimator;
     private Runnable hideStickersBan;
     public void showStickerBanHint(boolean show, boolean emoji, boolean gif) {
-        TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(currentChatId);
+        TLGen_Chat chat = MessagesController.getInstance(currentAccount).getChat(currentChatId);
         if (chat == null) {
             return;
         }
@@ -6562,7 +6563,7 @@ public class EmojiView extends FrameLayout implements
                     }
                     FeaturedStickerSetInfoCell cell = (FeaturedStickerSetInfoCell) child;
                     ArrayList<Long> unreadStickers = MediaDataController.getInstance(currentAccount).getUnreadStickerSets();
-                    TLRPC.StickerSetCovered stickerSetCovered = cell.getStickerSet();
+                    TLGen_StickerSetCovered stickerSetCovered = cell.getStickerSet();
                     boolean unread = unreadStickers != null && unreadStickers.contains(stickerSetCovered.set.id);
                     boolean forceInstalled = false;
                     for (int i = 0; i < primaryInstallingStickerSets.length; i++) {
@@ -6747,7 +6748,7 @@ public class EmojiView extends FrameLayout implements
                 protected void onDraw(Canvas canvas) {
                     super.onDraw(canvas);
                     if (!emoji) {
-                        TLRPC.StickerSetCovered set = (TLRPC.StickerSetCovered) getTag();
+                        TLGen_StickerSetCovered set = (TLGen_StickerSetCovered) getTag();
                         if (MediaDataController.getInstance(currentAccount).isStickerPackUnread(emoji, set.set.id) && dotPaint != null) {
                             int x = canvas.getWidth() - AndroidUtilities.dp(8);
                             int y = AndroidUtilities.dp(14);
@@ -6766,13 +6767,13 @@ public class EmojiView extends FrameLayout implements
         @Override
         public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
             BackupImageView imageView = (BackupImageView) holder.itemView;
-            TLRPC.StickerSetCovered set = (emoji ? featuredEmojiSets : featuredStickerSets).get(position);
+            TLGen_StickerSetCovered set = (emoji ? featuredEmojiSets : featuredStickerSets).get(position);
             imageView.setTag(set);
 
             ArrayList<TLRPC.Document> setDocuments;
-            if (set instanceof TLRPC.TL_stickerSetFullCovered) {
-                setDocuments = ((TLRPC.TL_stickerSetFullCovered) set).documents;
-            } else if (set instanceof TLRPC.TL_stickerSetNoCovered) {
+            if (set instanceof TLGen_StickerSetCovered_stickerSetFullCovered) {
+                setDocuments = ((TLGen_StickerSetCovered_stickerSetFullCovered) set).documents;
+            } else if (set instanceof TLGen_StickerSetCovered_stickerSetNoCovered) {
                 TLRPC.TL_messages_stickerSet fullSet = MediaDataController.getInstance(currentAccount).getStickerSet(MediaDataController.getInputStickerSet(set.set), false);
                 if (fullSet == null) {
                     setDocuments = null;
@@ -7071,7 +7072,7 @@ public class EmojiView extends FrameLayout implements
                     view = new StickerSetNameCell(context, false, resourcesProvider, glassDesign);
                     ((StickerSetNameCell) view).setOnIconClickListener(v -> {
                         MediaDataController mediaDataController = MediaDataController.getInstance(currentAccount);
-                        ArrayList<TLRPC.StickerSetCovered> featured = mediaDataController.getFeaturedStickerSets();
+                        ArrayList<TLGen_StickerSetCovered> featured = mediaDataController.getFeaturedStickerSets();
                         if (!featured.isEmpty()) {
                             MessagesController.getEmojiSettings(currentAccount).edit().putLong("featured_hidden", featured.get(0).set.id).apply();
                             if (stickersGridAdapter != null) {
@@ -7092,7 +7093,7 @@ public class EmojiView extends FrameLayout implements
                         }
                     });
                     listView.setOnItemClickListener((view1, position) -> {
-                        openTrendingStickers((TLRPC.StickerSetCovered) view1.getTag());
+                        openTrendingStickers((TLGen_StickerSetCovered) view1.getTag());
                     });
                     view = listView;
                     view.setLayoutParams(new RecyclerView.LayoutParams(LayoutHelper.MATCH_PARENT, AndroidUtilities.dp(52)));
@@ -7193,7 +7194,7 @@ public class EmojiView extends FrameLayout implements
                         } else {
                             icon = groupStickerSet != null ? R.drawable.msg_mini_customize : R.drawable.msg_close;
                         }
-                        TLRPC.Chat chat = info != null ? MessagesController.getInstance(currentAccount).getChat(info.id) : null;
+                        TLGen_Chat chat = info != null ? MessagesController.getInstance(currentAccount).getChat(info.id) : null;
                         cell.setText(LocaleController.formatString("CurrentGroupStickers", R.string.CurrentGroupStickers, chat != null ? chat.title : "Group Stickers"), icon);
                     } else {
                         Object object = cache.get(position);
@@ -7273,7 +7274,7 @@ public class EmojiView extends FrameLayout implements
                 } else if (a == -4) {
                     MediaDataController mediaDataController = MediaDataController.getInstance(currentAccount);
                     SharedPreferences preferences = MessagesController.getEmojiSettings(currentAccount);
-                    ArrayList<TLRPC.StickerSetCovered> featured = mediaDataController.getFeaturedStickerSets();
+                    ArrayList<TLGen_StickerSetCovered> featured = mediaDataController.getFeaturedStickerSets();
                     if (!featuredStickerSets.isEmpty() && preferences.getLong("featured_hidden", 0) != featured.get(0).set.id) {
                         cache.put(totalItems++, "trend1");
                         cache.put(totalItems++, "trend2");
@@ -7406,7 +7407,7 @@ public class EmojiView extends FrameLayout implements
         public Long thumbDocumentId;
         public TLRPC.StickerSet set;
         public ArrayList<TLRPC.Document> documents = new ArrayList<>();
-        public TLRPC.InputStickerSet needLoadSet;
+        public TLGen_InputStickerSet needLoadSet;
         public boolean free;
         public boolean enabledForNonPremium;
         public boolean installed;
@@ -7507,15 +7508,15 @@ public class EmojiView extends FrameLayout implements
                         }
                     });
                     listView.setOnItemClickListener((item, position) -> {
-                        if (item.getTag() instanceof TLRPC.StickerSetCovered) {
-                            TLRPC.StickerSetCovered highlightSet = (TLRPC.StickerSetCovered) item.getTag();
-                            ArrayList<TLRPC.InputStickerSet> inputStickerSets = new ArrayList<>();
-                            ArrayList<TLRPC.StickerSetCovered> sets = MediaDataController.getInstance(currentAccount).getFeaturedEmojiSets();
+                        if (item.getTag() instanceof TLGen_StickerSetCovered) {
+                            TLGen_StickerSetCovered highlightSet = (TLGen_StickerSetCovered) item.getTag();
+                            ArrayList<TLGen_InputStickerSet> inputStickerSets = new ArrayList<>();
+                            ArrayList<TLGen_StickerSetCovered> sets = MediaDataController.getInstance(currentAccount).getFeaturedEmojiSets();
                             int highlight = -1;
                             for (int i = 0; i < sets.size(); ++i) {
-                                TLRPC.StickerSetCovered set = sets.get(i);
+                                TLGen_StickerSetCovered set = sets.get(i);
                                 if (set != null && set.set != null) {
-                                    TLRPC.TL_inputStickerSetID inputStickerSet = new TLRPC.TL_inputStickerSetID();
+                                    TLGen_InputStickerSet_inputStickerSetID inputStickerSet = new TLGen_InputStickerSet_inputStickerSetID();
                                     inputStickerSet.id = set.set.id;
                                     inputStickerSet.access_hash = set.set.access_hash;
                                     inputStickerSets.add(inputStickerSet);
@@ -7695,7 +7696,7 @@ public class EmojiView extends FrameLayout implements
 //                                            expandButton.updateInstall(true, true);
 //                                        });
 //                                    });
-//                                    TLRPC.TL_inputStickerSetID inputStickerSetID = new TLRPC.TL_inputStickerSetID();
+//                                    TLGen_InputStickerSet_inputStickerSetID inputStickerSetID = new TLGen_InputStickerSet_inputStickerSetID();
 //                                    inputStickerSetID.id = expandPack.set.id;
 //                                    inputStickerSetID.access_hash = expandPack.set.access_hash;
 //                                    MediaDataController.getInstance(currentAccount).getStickerSet(inputStickerSetID, false);
@@ -7856,16 +7857,16 @@ public class EmojiView extends FrameLayout implements
                 }
             }
             for (int i = 0; i < featuredEmojiSets.size(); ++i) {
-                TLRPC.StickerSetCovered set = featuredEmojiSets.get(i);
+                TLGen_StickerSetCovered set = featuredEmojiSets.get(i);
 //                if (!isPremium && !MessageObject.isPremiumEmojiPack(set) && mediaDataController.isStickerPackInstalled(set.set.id)) {
 //                    continue;
 //                }
                 EmojiPack pack = new EmojiPack();
                 pack.installed = mediaDataController.isStickerPackInstalled(set.set.id);
                 pack.set = set.set;
-                if (set instanceof TLRPC.TL_stickerSetFullCovered) {
-                    pack.documents = ((TLRPC.TL_stickerSetFullCovered) set).documents;
-                } else if (set instanceof TLRPC.TL_stickerSetNoCovered) {
+                if (set instanceof TLGen_StickerSetCovered_stickerSetFullCovered) {
+                    pack.documents = ((TLGen_StickerSetCovered_stickerSetFullCovered) set).documents;
+                } else if (set instanceof TLGen_StickerSetCovered_stickerSetNoCovered) {
                     TLRPC.TL_messages_stickerSet stickerSet = mediaDataController.getStickerSet(MediaDataController.getInputStickerSet(set.set), set.set.hash, true);
                     if (stickerSet != null) {
                         pack.documents = stickerSet.documents;
@@ -8056,10 +8057,10 @@ public class EmojiView extends FrameLayout implements
             ArrayList<Integer> prevRowHashCodes = new ArrayList<>(rowHashCodes);
 
             final MediaDataController mediaDataController = MediaDataController.getInstance(currentAccount);
-            ArrayList<TLRPC.StickerSetCovered> featured = mediaDataController.getFeaturedEmojiSets();
+            ArrayList<TLGen_StickerSetCovered> featured = mediaDataController.getFeaturedEmojiSets();
             featuredEmojiSets.clear();
             for (int a = 0, N = featured.size(); a < N; a++) {
-                TLRPC.StickerSetCovered set = featured.get(a);
+                TLGen_StickerSetCovered set = featured.get(a);
                 if (!mediaDataController.isStickerPackInstalled(set.set.id) || installedEmojiSets.contains(set.set.id)) {
                     featuredEmojiSets.add(set);
                 }
@@ -8112,7 +8113,7 @@ public class EmojiView extends FrameLayout implements
     }
 
     private static class EmojiPackInfo {
-        private final @Nullable TLRPC.StickerSetCovered stickerSetCovered;
+        private final @Nullable TLGen_StickerSetCovered stickerSetCovered;
         private final @Nullable TLRPC.TL_messages_stickerSet stickerSet;
         private final @NonNull TLRPC.StickerSet set;
         private final ArrayList<TLRPC.Document> documents;
@@ -8126,7 +8127,7 @@ public class EmojiView extends FrameLayout implements
             this.firstDocument = documents != null && !documents.isEmpty() ? documents.get(0) : null;
         }
 
-        private EmojiPackInfo(TLRPC.StickerSetCovered stickerSetCovered, ArrayList<TLRPC.Document> documents) {
+        private EmojiPackInfo(TLGen_StickerSetCovered stickerSetCovered, ArrayList<TLRPC.Document> documents) {
             this.stickerSetCovered = stickerSetCovered;
             this.stickerSet = null;
             this.set = stickerSetCovered.set;
@@ -8183,8 +8184,8 @@ public class EmojiView extends FrameLayout implements
 
         private void foundPackListOnClickItem(UItem item, View view, int p, float a, float b) {
             TLRPC.StickerSet set = null;
-            if (item.object instanceof TLRPC.StickerSetCovered) {
-                final TLRPC.StickerSetCovered stickerSet = (TLRPC.StickerSetCovered) item.object;
+            if (item.object instanceof TLGen_StickerSetCovered) {
+                final TLGen_StickerSetCovered stickerSet = (TLGen_StickerSetCovered) item.object;
                 final EmojiPackInfo emojiPackInfo = (EmojiPackInfo) item.object2;
                 if (selectedPackId == stickerSet.set.id) {
                     selectedPackId = 0;
@@ -8383,7 +8384,7 @@ public class EmojiView extends FrameLayout implements
                                     loadingUrl[0] = true;
                                     final AlertDialog progressDialog[] = new AlertDialog[]{new AlertDialog(getContext(), AlertDialog.ALERT_TYPE_SPINNER)};
 
-                                    TLRPC.TL_messages_getEmojiURL req = new TLRPC.TL_messages_getEmojiURL();
+                                    TLMethod_messages_getEmojiURL req = new TLMethod_messages_getEmojiURL();
                                     req.lang_code = lastSearchAlias != null ? lastSearchAlias : lastSearchKeyboardLanguage[0];
                                     int requestId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
                                                 AndroidUtilities.runOnUIThread(() -> {
@@ -8394,8 +8395,8 @@ public class EmojiView extends FrameLayout implements
                                                     }
                                                     progressDialog[0] = null;
 
-                                                    if (response instanceof TLRPC.TL_emojiURL) {
-                                                        Browser.openUrl(getContext(), ((TLRPC.TL_emojiURL) response).url);
+                                                    if (response instanceof TLGen_EmojiURL) {
+                                                        Browser.openUrl(getContext(), ((TLGen_EmojiURL) response).url);
                                                         builder.getDismissRunnable().run();
                                                     }
                                                 });
@@ -8614,11 +8615,11 @@ public class EmojiView extends FrameLayout implements
                             Utilities.doCallbacks(
                                     next -> {
                                         MediaDataController.getInstance(currentAccount).searchStickerSets(true, query, stickers -> {
-                                            for (TLRPC.StickerSetCovered fav : stickers) {
+                                            for (TLGen_StickerSetCovered fav : stickers) {
                                                 ArrayList<TLRPC.Document> documents = null;
-                                                if (fav instanceof TLRPC.TL_stickerSetFullCovered) {
-                                                    documents = ((TLRPC.TL_stickerSetFullCovered) fav).documents;
-                                                } else if (fav instanceof TLRPC.TL_stickerSetNoCovered) {
+                                                if (fav instanceof TLGen_StickerSetCovered_stickerSetFullCovered) {
+                                                    documents = ((TLGen_StickerSetCovered_stickerSetFullCovered) fav).documents;
+                                                } else if (fav instanceof TLGen_StickerSetCovered_stickerSetNoCovered) {
                                                     TLRPC.TL_messages_stickerSet set = MediaDataController.getInstance(currentAccount).getStickerSet(MediaDataController.getInputStickerSet(fav.set), fav.set.hash, true);
                                                     if (set != null) {
                                                         documents = set.documents;
@@ -8664,17 +8665,17 @@ public class EmojiView extends FrameLayout implements
                                             }
                                         }
 
-                                        final ArrayList<TLRPC.StickerSetCovered> favs = MediaDataController.getInstance(currentAccount).getFeaturedEmojiSets();
+                                        final ArrayList<TLGen_StickerSetCovered> favs = MediaDataController.getInstance(currentAccount).getFeaturedEmojiSets();
                                         if (favs != null) {
                                             for (int i = 0; i < favs.size(); ++i) {
-                                                TLRPC.StickerSetCovered fav = favs.get(i);
+                                                TLGen_StickerSetCovered fav = favs.get(i);
                                                 if (fav == null || fav.set == null || fav.set.title == null || addedSets.contains(fav.set.id)) continue;
                                                 final String title = translitSafe(fav.set.title.toLowerCase());
                                                 if (title.startsWith(q) || title.contains(" " + q)) {
                                                     ArrayList<TLRPC.Document> documents = null;
-                                                    if (fav instanceof TLRPC.TL_stickerSetFullCovered) {
-                                                        documents = ((TLRPC.TL_stickerSetFullCovered) fav).documents;
-                                                    } else if (fav instanceof TLRPC.TL_stickerSetNoCovered) {
+                                                    if (fav instanceof TLGen_StickerSetCovered_stickerSetFullCovered) {
+                                                        documents = ((TLGen_StickerSetCovered_stickerSetFullCovered) fav).documents;
+                                                    } else if (fav instanceof TLGen_StickerSetCovered_stickerSetNoCovered) {
                                                         TLRPC.TL_messages_stickerSet set = MediaDataController.getInstance(currentAccount).getStickerSet(MediaDataController.getInputStickerSet(fav.set), fav.set.hash, true);
                                                         if (set != null) {
                                                             documents = set.documents;
@@ -8853,13 +8854,13 @@ public class EmojiView extends FrameLayout implements
         private final int maxRecentRowsCount;
 
         private int reqId;
-        private TLRPC.User bot;
+        private TLGen_User bot;
         private String nextSearchOffset;
         private boolean searchEndReached;
         private boolean lastSearchIsEmoji;
         private String lastSearchImageString;
-        private ArrayList<TLRPC.BotInlineResult> results = new ArrayList<>();
-        private HashMap<String, TLRPC.BotInlineResult> resultsMap = new HashMap<>();
+        private ArrayList<TLGen_BotInlineResult> results = new ArrayList<>();
+        private HashMap<String, TLGen_BotInlineResult> resultsMap = new HashMap<>();
 
         private Runnable searchRunnable;
         private boolean searchingUser;
@@ -9045,12 +9046,12 @@ public class EmojiView extends FrameLayout implements
                 return;
             }
             searchingUser = true;
-            TLRPC.TL_contacts_resolveUsername req = new TLRPC.TL_contacts_resolveUsername();
+            TLMethod_contacts_resolveUsername req = new TLMethod_contacts_resolveUsername();
             req.username = MessagesController.getInstance(currentAccount).gifSearchBot;
             ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
                 if (response != null) {
                     AndroidUtilities.runOnUIThread(() -> {
-                        TLRPC.TL_contacts_resolvedPeer res = (TLRPC.TL_contacts_resolvedPeer) response;
+                        TLGen_contacts_ResolvedPeer res = (TLGen_contacts_ResolvedPeer) response;
                         MessagesController.getInstance(currentAccount).putUsers(res.users, false);
                         MessagesController.getInstance(currentAccount).putChats(res.chats, false);
                         MessagesStorage.getInstance(currentAccount).putUsersAndChats(res.users, res.chats, true, true);
@@ -9136,7 +9137,7 @@ public class EmojiView extends FrameLayout implements
             }
 
             TLObject object = MessagesController.getInstance(currentAccount).getUserOrChat(MessagesController.getInstance(currentAccount).gifSearchBot);
-            if (!(object instanceof TLRPC.User)) {
+            if (!(object instanceof TLGen_User)) {
                 if (searchUser) {
                     searchBotUser();
                     if (!withRecent) {
@@ -9149,7 +9150,7 @@ public class EmojiView extends FrameLayout implements
                 gifSearchField.showProgress(true);
             }
 
-            bot = (TLRPC.User) object;
+            bot = (TLGen_User) object;
             final String key = "gif_search_" + query + "_" + offset;
             final RequestDelegate requestDelegate = (response, error) -> AndroidUtilities.runOnUIThread(() -> processResponse(query, offset, searchUser, isEmoji, cache, key, response));
 
@@ -9176,11 +9177,11 @@ public class EmojiView extends FrameLayout implements
                 reqId = -1;
                 MessagesStorage.getInstance(currentAccount).getBotCache(key, requestDelegate);
             } else {
-                TLRPC.TL_messages_getInlineBotResults req = new TLRPC.TL_messages_getInlineBotResults();
+                TLMethod_messages_getInlineBotResults req = new TLMethod_messages_getInlineBotResults();
                 req.query = query == null ? "" : query;
                 req.bot = MessagesController.getInstance(currentAccount).getInputUser(bot);
                 req.offset = offset;
-                req.peer = new TLRPC.TL_inputPeerEmpty();
+                req.peer = new TLGen_InputPeer_inputPeerEmpty();
                 reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, requestDelegate);
             }
         }
@@ -9191,7 +9192,7 @@ public class EmojiView extends FrameLayout implements
                 return;
             }
             reqId = 0;
-            if (cache && (!(response instanceof TLRPC.messages_BotResults) || ((TLRPC.messages_BotResults) response).results.isEmpty())) {
+            if (cache && (!(response instanceof TLGen_messages_BotResults) || ((TLGen_messages_BotResults) response).results.isEmpty())) {
                 search(query, offset, searchUser, isEmoji, false);
                 return;
             }
@@ -9204,10 +9205,10 @@ public class EmojiView extends FrameLayout implements
                 }
             }
 
-            if (response instanceof TLRPC.messages_BotResults) {
+            if (response instanceof TLGen_messages_BotResults) {
                 int addedCount = 0;
                 int oldCount = results.size();
-                TLRPC.messages_BotResults res = (TLRPC.messages_BotResults) response;
+                TLGen_messages_BotResults res = (TLGen_messages_BotResults) response;
                 if (!gifCache.containsKey(key)) {
                     gifCache.put(key, res);
                 }
@@ -9216,7 +9217,7 @@ public class EmojiView extends FrameLayout implements
                 }
                 nextSearchOffset = res.next_offset;
                 for (int a = 0; a < res.results.size(); a++) {
-                    TLRPC.BotInlineResult result = res.results.get(a);
+                    TLGen_BotInlineResult result = res.results.get(a);
                     if (resultsMap.containsKey(result.id)) {
                         continue;
                     }
@@ -9290,15 +9291,15 @@ public class EmojiView extends FrameLayout implements
             } else {
                 final MessagesController messagesController = MessagesController.getInstance(currentAccount);
                 final TLObject gifSearchBot = messagesController.getUserOrChat(messagesController.gifSearchBot);
-                if (!(gifSearchBot instanceof TLRPC.User)) {
+                if (!(gifSearchBot instanceof TLGen_User)) {
                     return;
                 }
                 loadingKeys.add(key);
-                TLRPC.TL_messages_getInlineBotResults req = new TLRPC.TL_messages_getInlineBotResults();
+                TLMethod_messages_getInlineBotResults req = new TLMethod_messages_getInlineBotResults();
                 req.query = query == null ? "" : query;
-                req.bot = messagesController.getInputUser((TLRPC.User) gifSearchBot);
+                req.bot = messagesController.getInputUser((TLGen_User) gifSearchBot);
                 req.offset = offset;
-                req.peer = new TLRPC.TL_inputPeerEmpty();
+                req.peer = new TLGen_InputPeer_inputPeerEmpty();
                 ConnectionsManager.getInstance(currentAccount).sendRequest(req, requestDelegate, ConnectionsManager.RequestFlagFailOnServerErrors);
             }
         }
@@ -9309,10 +9310,10 @@ public class EmojiView extends FrameLayout implements
             if (gifSearchAdapter.lastSearchIsEmoji && gifSearchAdapter.lastSearchImageString.equals(query)) {
                 gifSearchAdapter.processResponse(query, offset, false, true, cache, key, response);
             } else {
-                if (cache && (!(response instanceof TLRPC.messages_BotResults) || ((TLRPC.messages_BotResults) response).results.isEmpty())) {
+                if (cache && (!(response instanceof TLGen_messages_BotResults) || ((TLGen_messages_BotResults) response).results.isEmpty())) {
                     preload(query, offset, false);
-                } else if (response instanceof TLRPC.messages_BotResults && !gifCache.containsKey(key)) {
-                    gifCache.put(key, (TLRPC.messages_BotResults) response);
+                } else if (response instanceof TLGen_messages_BotResults && !gifCache.containsKey(key)) {
+                    gifCache.put(key, (TLGen_messages_BotResults) response);
                 }
             }
         }
@@ -9687,7 +9688,7 @@ public class EmojiView extends FrameLayout implements
             ArrayList<TLRPC.DocumentAttribute> attributes;
             if (gifGridView.getAdapter() == gifAdapter) {
                 if (i > gifAdapter.recentItemsCount) {
-                    TLRPC.BotInlineResult result = gifAdapter.results.get(i - gifAdapter.recentItemsCount - 1);
+                    TLGen_BotInlineResult result = gifAdapter.results.get(i - gifAdapter.recentItemsCount - 1);
                     document = result.document;
                     if (document != null) {
                         attributes = document.attributes;
@@ -9705,7 +9706,7 @@ public class EmojiView extends FrameLayout implements
                     attributes = document.attributes;
                 }
             } else if (!gifSearchAdapter.results.isEmpty()) {
-                TLRPC.BotInlineResult result = gifSearchAdapter.results.get(i);
+                TLGen_BotInlineResult result = gifSearchAdapter.results.get(i);
                 document = result.document;
                 if (document != null) {
                     attributes = document.attributes;
@@ -9977,8 +9978,8 @@ public class EmojiView extends FrameLayout implements
                     }
                 }
 
-                ArrayList<TLRPC.StickerSetCovered> covers = MediaDataController.getInstance(currentAccount).getFeaturedStickerSets();
-                for (TLRPC.StickerSetCovered set : covers) {
+                ArrayList<TLGen_StickerSetCovered> covers = MediaDataController.getInstance(currentAccount).getFeaturedStickerSets();
+                for (TLGen_StickerSetCovered set : covers) {
                     if (set.cover != null && !added.contains(set.cover.id) && MessageObject.isPremiumSticker(set.cover)) {
                         added.add(set.cover.id);
                         stickers.add(set.cover);
@@ -10043,11 +10044,11 @@ public class EmojiView extends FrameLayout implements
 
             private void searchStickerSetsByName(Runnable finished) {
                 MediaDataController.getInstance(currentAccount).searchStickerSets(false, query, stickers -> {
-                    for (TLRPC.StickerSetCovered fav : stickers) {
+                    for (TLGen_StickerSetCovered fav : stickers) {
                         ArrayList<TLRPC.Document> documents = null;
-                        if (fav instanceof TLRPC.TL_stickerSetFullCovered) {
-                            documents = ((TLRPC.TL_stickerSetFullCovered) fav).documents;
-                        } else if (fav instanceof TLRPC.TL_stickerSetNoCovered) {
+                        if (fav instanceof TLGen_StickerSetCovered_stickerSetFullCovered) {
+                            documents = ((TLGen_StickerSetCovered_stickerSetFullCovered) fav).documents;
+                        } else if (fav instanceof TLGen_StickerSetCovered_stickerSetNoCovered) {
                             TLRPC.TL_messages_stickerSet set = MediaDataController.getInstance(currentAccount).getStickerSet(MediaDataController.getInputStickerSet(fav.set), fav.set.hash, true);
                             if (set != null) {
                                 documents = set.documents;
@@ -10091,7 +10092,7 @@ public class EmojiView extends FrameLayout implements
 
             private void searchStickers(Runnable finished) {
                 if (Emoji.fullyConsistsOfEmojis(searchQuery)) {
-                    final TLRPC.TL_messages_getStickers req2 = new TLRPC.TL_messages_getStickers();
+                    final TLMethod_messages_getStickers req2 = new TLMethod_messages_getStickers();
                     req2.emoticon = query;
                     req2.hash = 0;
                     reqId2 = ConnectionsManager.getInstance(currentAccount).sendRequest(req2, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
@@ -10101,11 +10102,11 @@ public class EmojiView extends FrameLayout implements
 
                         reqId2 = 0;
                         if (req2.emoticon.equals(query)) {
-                            if (!(response instanceof TLRPC.TL_messages_stickers)) {
+                            if (!(response instanceof TLGen_messages_Stickers_stickers)) {
                                 finished.run();
                                 return;
                             }
-                            TLRPC.TL_messages_stickers res = (TLRPC.TL_messages_stickers) response;
+                            TLGen_messages_Stickers_stickers res = (TLGen_messages_Stickers_stickers) response;
                             int oldCount = emojiStickersArray2.size();
                             for (int a = 0, size = res.stickers.size(); a < size; a++) {
                                 TLRPC.Document document = res.stickers.get(a);
@@ -10224,8 +10225,8 @@ public class EmojiView extends FrameLayout implements
 
         private void foundPackListOnClickItem(UItem item, View view, int p, float a, float b) {
             TLRPC.StickerSet set = null;
-            if (item.object instanceof TLRPC.StickerSetCovered) {
-                final TLRPC.StickerSetCovered stickerSet = (TLRPC.StickerSetCovered) item.object;
+            if (item.object instanceof TLGen_StickerSetCovered) {
+                final TLGen_StickerSetCovered stickerSet = (TLGen_StickerSetCovered) item.object;
                 final EmojiPackInfo emojiPackInfo = (EmojiPackInfo) item.object2;
                 if (selectedPackId == stickerSet.set.id) {
                     selectedPackId = 0;
@@ -10371,7 +10372,7 @@ public class EmojiView extends FrameLayout implements
             if (object != null) {
                 if (object instanceof TLRPC.Document) {
                     return 0;
-                } else if (object instanceof TLRPC.StickerSetCovered) {
+                } else if (object instanceof TLGen_StickerSetCovered) {
                     return 3;
                 } else {
                     return 2;
@@ -10402,7 +10403,7 @@ public class EmojiView extends FrameLayout implements
                     view = new FeaturedStickerSetInfoCell(context, 17, false, true, resourcesProvider);
                     ((FeaturedStickerSetInfoCell) view).setAddOnClickListener(v -> {
                         FeaturedStickerSetInfoCell parent1 = (FeaturedStickerSetInfoCell) v.getParent();
-                        TLRPC.StickerSetCovered pack = parent1.getStickerSet();
+                        TLGen_StickerSetCovered pack = parent1.getStickerSet();
                         if (installingStickerSets.indexOfKey(pack.set.id) >= 0 || removingStickerSets.indexOfKey(pack.set.id) >= 0) {
                             return;
                         }
@@ -10525,7 +10526,7 @@ public class EmojiView extends FrameLayout implements
                     break;
                 }
                 case 3: {
-                    TLRPC.StickerSetCovered stickerSetCovered = (TLRPC.StickerSetCovered) cache.get(position);
+                    TLGen_StickerSetCovered stickerSetCovered = (TLGen_StickerSetCovered) cache.get(position);
                     FeaturedStickerSetInfoCell cell = (FeaturedStickerSetInfoCell) holder.itemView;
                     boolean installing = installingStickerSets.indexOfKey(stickerSetCovered.set.id) >= 0;
                     boolean removing = removingStickerSets.indexOfKey(stickerSetCovered.set.id) >= 0;
@@ -10812,8 +10813,8 @@ public class EmojiView extends FrameLayout implements
             final FoundStickerPackCell cell = (FoundStickerPackCell) view;
             if (item.object instanceof TLRPC.TL_messages_stickerSet) {
                 cell.setPack((TLRPC.TL_messages_stickerSet) item.object);
-            } else if (item.object instanceof TLRPC.StickerSetCovered) {
-                cell.setPack((TLRPC.StickerSetCovered) item.object, ((EmojiPackInfo) item.object2).firstDocument);
+            } else if (item.object instanceof TLGen_StickerSetCovered) {
+                cell.setPack((TLGen_StickerSetCovered) item.object, ((EmojiPackInfo) item.object2).firstDocument);
             }
             cell.setSelected(item.checked, false);
         }
@@ -10827,7 +10828,7 @@ public class EmojiView extends FrameLayout implements
             return item;
         }
 
-        public static UItem of(TLRPC.StickerSetCovered pack, EmojiPackInfo emojiPackInfo, boolean isSelected) {
+        public static UItem of(TLGen_StickerSetCovered pack, EmojiPackInfo emojiPackInfo, boolean isSelected) {
             final UItem item = UItem.ofFactory(FoundStickerPackFactory.class);
             item.id = Long.hashCode(pack.set.id + 1);
             item.longValue = pack.set.id;
