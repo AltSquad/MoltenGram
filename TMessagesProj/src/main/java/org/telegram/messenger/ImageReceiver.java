@@ -38,6 +38,7 @@ import androidx.annotation.Keep;
 
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.AnimatedEmojiSpan;
 import org.telegram.ui.Components.AnimatedFileDrawable;
@@ -440,8 +441,8 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
             }
             applyRoundRadiusInternal();
         }
-        if (object instanceof TLRPC.User) {
-            TLRPC.User user = (TLRPC.User) object;
+        if (object instanceof TLGen_User) {
+            TLGen_User user = (TLGen_User) object;
             oePeerId = user.id;
             if (UserObject.isUserSelf(user)) {
                 oePeerType = app.exteraless.appearance.Md3AvatarShapes.PEER_TYPE_SELF;
@@ -450,15 +451,15 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
             } else {
                 oePeerType = app.exteraless.appearance.Md3AvatarShapes.PEER_TYPE_USER;
             }
-        } else if (object instanceof TLRPC.Chat) {
-            TLRPC.Chat chat = (TLRPC.Chat) object;
+        } else if (object instanceof TLGen_Chat) {
+            TLGen_Chat chat = (TLGen_Chat) object;
             oePeerId = chat.id;
             if (ChatObject.isChannel(chat) && !chat.megagroup) {
                 oePeerType = app.exteraless.appearance.Md3AvatarShapes.PEER_TYPE_CHANNEL;
             } else {
                 oePeerType = app.exteraless.appearance.Md3AvatarShapes.PEER_TYPE_GROUP;
             }
-        } else if (object instanceof TLRPC.ChatInvite) {
+        } else if (object instanceof TLGen_ChatInvite) {
             oePeerType = app.exteraless.appearance.Md3AvatarShapes.PEER_TYPE_GROUP;
         } else if (avatarDrawable instanceof AvatarDrawable) {
             AvatarDrawable ad = (AvatarDrawable) avatarDrawable;
@@ -475,14 +476,14 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
         ImageLocation videoLocation = null;
         TLRPC.VideoSize vectorImageMarkup = null;
         boolean isPremium = false;
-        if (object instanceof TLRPC.User) {
-            TLRPC.User user = (TLRPC.User) object;
+        if (object instanceof TLGen_User) {
+            TLGen_User user = (TLGen_User) object;
             isPremium = user.premium;
             if (user.photo != null) {
                 strippedBitmap = user.photo.strippedBitmap;
                 hasStripped = user.photo.stripped_thumb != null;
                 if (vectorType == VectorAvatarThumbDrawable.TYPE_STATIC) {
-                    final TLRPC.UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(user.id);
+                    final TLGen_UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(user.id);
                     if (userFull != null) {
                         TLRPC.Photo photo = user.photo.personal ? userFull.personal_photo : userFull.profile_photo;
                         if (photo != null) {
@@ -491,7 +492,7 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                     }
                 }
                 if (NaConfig.INSTANCE.getPremiumItemVideoAvatar().Bool() && vectorImageMarkup == null && animationEnabled && MessagesController.getInstance(currentAccount).isPremiumUser(user) && user.photo.has_video && LiteMode.isEnabled(LiteMode.FLAG_AUTOPLAY_VIDEOS)) {
-                    final TLRPC.UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(user.id);
+                    final TLGen_UserFull userFull = MessagesController.getInstance(currentAccount).getUserFull(user.id);
                     if (userFull == null) {
                         MessagesController.getInstance(currentAccount).loadFullUser(user, currentGuid, false);
                     } else {
@@ -518,8 +519,8 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                     }
                 }
             }
-        } else if (object instanceof TLRPC.Chat) {
-            TLRPC.Chat chat = (TLRPC.Chat) object;
+        } else if (object instanceof TLGen_Chat) {
+            TLGen_Chat chat = (TLGen_Chat) object;
             if (chat.photo != null) {
                 strippedBitmap = chat.photo.strippedBitmap;
                 hasStripped = chat.photo.stripped_thumb != null;
