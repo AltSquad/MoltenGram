@@ -896,7 +896,7 @@ public class UsernameAssign {
             adapter.update(false);
         }
 
-        @Override
+        /* @Override */
         protected int getBulletinBottomOffset() {
             return AndroidUtilities.navigationBarHeight;
         }

@@ -427,7 +427,7 @@ public class NewsSettingsActivity extends UniversalFragment implements Notificat
             TLMethod_feed_setInterestCategories req = new TLMethod_feed_setInterestCategories();
             req.category_ids.addAll(interests);
             ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                final boolean ok = response == TLGen_Bool.boolTrue;
+                final boolean ok = (response instanceof org.telegram.tgnet.TLEnumObject && ((org.telegram.tgnet.TLEnumObject<?>) response).value == TLGen_Bool.boolTrue);
                 if (ok) NewsSettings.setSelectedInterests(account, req.category_ids);
                 done.run(ok);
             }));

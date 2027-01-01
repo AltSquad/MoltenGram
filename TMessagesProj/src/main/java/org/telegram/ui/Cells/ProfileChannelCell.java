@@ -359,7 +359,7 @@ public class ProfileChannelCell extends FrameLayout implements Theme.Colorable {
                     for (int i = 10; i >= 0; --i) {
                         final int id = message_id - i;
                         if (id >= 0)
-                            req.id.add(id);
+                            req.id.add(org.telegram.messenger.MessagesController.getInputMessage(id));
                     }
                     ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, err) -> AndroidUtilities.runOnUIThread(() -> {
                         if (response instanceof TLGen_messages_Messages) {

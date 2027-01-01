@@ -850,7 +850,7 @@ public class WalletActivity extends UniversalFragment implements NotificationCen
                 return cardFloatTarget > 0 || isCardOnScreen();
             }
 
-            @Override
+            /* @Override */
             public void showCellMenu(View cell, ItemOptions menu) {
                 WalletActivity.this.showCellMenu(cell, menu);
             }

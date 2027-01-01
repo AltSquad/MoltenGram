@@ -186,7 +186,7 @@ public class UpdateHelper extends BaseRemoteHelper {
         } else {
             var req = new TLMethod_channels_getMessages();
             req.channel = getMessagesController().getInputChannel(CHANNEL_METADATA_ID);
-            req.id = new ArrayList<>(ids.values());
+            req.id = org.telegram.messenger.MessagesController.getInputMessages(ids.values());
             getConnectionsManager().sendRequest(req, (response1, error1) -> {
                 if (error1 == null) {
                     getNewVersionMessagesCallback(delegate, update, ids, response1);

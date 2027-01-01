@@ -355,7 +355,7 @@ public class NekoExperimentalSettingsActivity extends BaseNekoXSettingsActivity 
             getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 progressDialog.dismiss();
                 if (error == null) {
-                    if (response == TLGen_Bool.boolTrue && view instanceof TextCheckCell) {
+                    if ((response instanceof org.telegram.tgnet.TLEnumObject && ((org.telegram.tgnet.TLEnumObject<?>) response).value == TLGen_Bool.boolTrue) && view instanceof TextCheckCell) {
                         ((TextCheckCell) view).setChecked(sensitiveEnabled);
                     }
                 } else {

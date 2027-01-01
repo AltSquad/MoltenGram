@@ -16,6 +16,7 @@ package com.exteragram.messenger.export.api;
 
 import org.telegram.tgnet.InputSerializedData;
 import org.telegram.tgnet.OutputSerializedData;
+import org.telegram.tgnet.TLMethod;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLParseException;
 import org.telegram.tgnet.TLRPC;
@@ -54,7 +55,7 @@ public final class TakeoutRequests {
         }
     }
 
-    public static class TL_account_initTakeoutSession extends TLObject {
+    public static class TL_account_initTakeoutSession extends TLMethod<TLObject> {
         public static final int constructor = 0x8ef3eab0;
 
         public int flags;
@@ -87,7 +88,7 @@ public final class TakeoutRequests {
         }
     }
 
-    public static class TL_account_finishTakeoutSession extends TLObject {
+    public static class TL_account_finishTakeoutSession extends TLMethod<TLObject> {
         public static final int constructor = 0x1d2652ee;
 
         public int flags;
@@ -95,7 +96,7 @@ public final class TakeoutRequests {
 
         @Override
         public TLObject deserializeResponse(InputSerializedData stream, int constructor, boolean exception) {
-            return TLGen_Bool.TLdeserialize(stream, constructor, exception);
+            return new org.telegram.tgnet.TLEnumObject<>(TLGen_Bool.TLdeserialize(stream, constructor, exception));
         }
 
         @Override
@@ -106,7 +107,7 @@ public final class TakeoutRequests {
         }
     }
 
-    public static class TL_invokeWithTakeout extends TLObject {
+    public static class TL_invokeWithTakeout extends TLMethod<TLObject> {
         public static final int constructor = 0xaca9fd2e;
 
         public long takeout_id;
@@ -114,7 +115,7 @@ public final class TakeoutRequests {
 
         @Override
         public TLObject deserializeResponse(InputSerializedData stream, int constructor, boolean exception) {
-            return query.deserializeResponse(stream, constructor, exception);
+            return ((TLMethod<?>) query).deserializeResponse(stream, constructor, exception);
         }
 
         @Override
@@ -125,7 +126,7 @@ public final class TakeoutRequests {
         }
     }
 
-    public static class TL_invokeWithMessagesRange extends TLObject {
+    public static class TL_invokeWithMessagesRange extends TLMethod<TLObject> {
         public static final int constructor = 0x365275f2;
 
         public TLGen_MessageRange range;
@@ -133,7 +134,7 @@ public final class TakeoutRequests {
 
         @Override
         public TLObject deserializeResponse(InputSerializedData stream, int constructor, boolean exception) {
-            return query.deserializeResponse(stream, constructor, exception);
+            return ((TLMethod<?>) query).deserializeResponse(stream, constructor, exception);
         }
 
         @Override
@@ -144,7 +145,7 @@ public final class TakeoutRequests {
         }
     }
 
-    public static class TL_messages_getSplitRanges extends TLObject {
+    public static class TL_messages_getSplitRanges extends TLMethod<TLObject> {
         public static final int constructor = 0x1cff7e08;
 
         @Override
@@ -158,7 +159,7 @@ public final class TakeoutRequests {
         }
     }
 
-    public static class TL_channels_getLeftChannels extends TLObject {
+    public static class TL_channels_getLeftChannels extends TLMethod<TLObject> {
         public static final int constructor = 0x8341ecc0;
 
         public int offset;
@@ -175,7 +176,7 @@ public final class TakeoutRequests {
         }
     }
 
-    public static class TL_contacts_getSaved extends TLObject {
+    public static class TL_contacts_getSaved extends TLMethod<TLObject> {
         public static final int constructor = 0x82f1e39f;
 
         @Override

@@ -50,7 +50,7 @@ public class ReactionFilter {
     }
 
     public static boolean hasUnreadReactions(int currentAccount, TLRPC.Message message) {
-        return message != null && hasUnreadReactions(currentAccount, MessageObject.getDialogId(message), message.reactions);
+        return message != null && message.reactions instanceof TLGen_MessageReactions_messageReactions && hasUnreadReactions(currentAccount, MessageObject.getDialogId(message), (TLGen_MessageReactions_messageReactions) message.reactions);
     }
 
     public static boolean hasUnreadReactions(int currentAccount, long dialogId, TLGen_MessageReactions_messageReactions reactions) {
@@ -76,7 +76,7 @@ public class ReactionFilter {
     }
 
     public static boolean hasReactions(int currentAccount, TLRPC.Message message) {
-        return message != null && hasReactions(currentAccount, MessageObject.getDialogId(message), message.reactions);
+        return message != null && message.reactions instanceof TLGen_MessageReactions_messageReactions && hasReactions(currentAccount, MessageObject.getDialogId(message), (TLGen_MessageReactions_messageReactions) message.reactions);
     }
 
     public static boolean hasReactions(int currentAccount, long dialogId, TLGen_MessageReactions_messageReactions reactions) {

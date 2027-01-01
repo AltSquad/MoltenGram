@@ -173,7 +173,7 @@ public class AyuGhostUtils {
         }
 
         AyuState.setAllowReadPacket(true, 1);
-        getConnectionsManager().sendRequest(req, (response, error) -> {
+        getConnectionsManager().sendRequest((org.telegram.tgnet.TLMethod<?>) req, (response, error) -> {
             if (error == null) {
                 if (response instanceof TLGen_messages_AffectedMessages res) {
                     getMessagesController().processNewDifferenceParams(-1, res.pts, -1, res.pts_count);
@@ -225,7 +225,7 @@ public class AyuGhostUtils {
         }
 
         AyuState.setAllowReadPacket(true, 1);
-        getConnectionsManager().sendRequest(req, (response, error) -> {
+        getConnectionsManager().sendRequest((org.telegram.tgnet.TLMethod<?>) req, (response, error) -> {
             if (error == null) {
                 if (response instanceof TLGen_messages_AffectedMessages res) {
                     getMessagesController().processNewDifferenceParams(-1, res.pts, -1, res.pts_count);

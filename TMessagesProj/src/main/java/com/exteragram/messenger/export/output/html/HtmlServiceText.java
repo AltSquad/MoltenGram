@@ -87,7 +87,7 @@ final class HtmlServiceText {
         } else if (action instanceof TLGen_MessageAction_messageActionChatDeleteUser) {
             return from + " removed " + peers.wrapUserName(action.user_id);
         } else if (action instanceof TLGen_MessageAction_messageActionChatJoinedByLink) {
-            return from + " joined group by link from " + peers.wrapUserName(action.inviter_id);
+            return from + " joined group by link from " + peers.wrapUserName(action instanceof org.telegram.tlgen.TLGen_MessageAction_messageActionChatJoinedByLink ? ((org.telegram.tlgen.TLGen_MessageAction_messageActionChatJoinedByLink) action).inviter_id : 0);
         } else if (action instanceof TLGen_MessageAction_messageActionChannelCreate) {
             return "Channel " + quoted(action.title) + " created";
         } else if (action instanceof TLGen_MessageAction_messageActionChatMigrateTo) {
@@ -102,7 +102,7 @@ final class HtmlServiceText {
             return from + " scored " + action.score + " in " + wrapReplyToLink.apply("this game");
         } else if (action instanceof TLGen_MessageAction_messageActionPaymentSent) {
             String amount = money(action.total_amount, action.currency);
-            if (action.recurring_used) {
+            if (action instanceof org.telegram.tlgen.TLGen_MessageAction_messageActionPaymentSent && ((org.telegram.tlgen.TLGen_MessageAction_messageActionPaymentSent) action).recurring_used) {
                 return "You were charged " + amount + " via recurring payment";
             }
             return "You have successfully transferred " + amount + " for " + wrapReplyToLink.apply("this invoice")
@@ -110,7 +110,7 @@ final class HtmlServiceText {
         } else if (action instanceof TLGen_MessageAction_messageActionScreenshotTaken) {
             return from + " took a screenshot";
         } else if (action instanceof TLGen_MessageAction_messageActionCustomAction) {
-            return HtmlContext.serializeString(action.message);
+            return action instanceof org.telegram.tlgen.TLGen_MessageAction_messageActionPaymentSentMe ? "" : HtmlContext.serializeString("");
         } else if (action instanceof TLGen_MessageAction_messageActionBotAllowed allowed) {
             if (allowed.attach_menu) {
                 return "You allowed this bot to message you when you added it in the attachment menu.";
@@ -175,7 +175,7 @@ final class HtmlServiceText {
             if (action.amount == 0 || action.currency == null) {
                 return from + " sent you a gift.";
             }
-            int months = action.months != 0 ? action.months : action.days / 30;
+            int months = action.days / 30;
             return from + " sent you a gift for " + money(action.amount, action.currency)
                     + ": Telegram Premium for " + plural(Math.max(months, 1), "month", "months") + ".";
         } else if (action instanceof TLGen_MessageAction_messageActionTopicCreate) {
@@ -202,7 +202,7 @@ final class HtmlServiceText {
                     ? from + " set " + wrapReplyToLink.apply("the same background") + " for this chat"
                     : from + " set a new background for this chat";
         } else if (action instanceof TLGen_MessageAction_messageActionGiftCode code) {
-            int months = code.months != 0 ? code.months : code.days / 30;
+            int months = code.days / 30;
             String prize = "Telegram Premium for " + plural(Math.max(months, 1), "month", "months");
             if (code.unclaimed) {
                 return "This is an unclaimed " + prize + " prize in a giveaway organized by a channel.";

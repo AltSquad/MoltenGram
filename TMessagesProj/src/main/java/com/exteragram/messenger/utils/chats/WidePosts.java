@@ -637,7 +637,7 @@ public final class WidePosts {
         public int load(int messageId, BooleanSupplier cancelled) {
             TLMethod_channels_getMessages req = new TLMethod_channels_getMessages();
             req.channel = MessagesController.getInputChannel(channel);
-            req.id.add(messageId);
+            req.id.add(org.telegram.messenger.MessagesController.getInputMessage(messageId));
             return ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) ->
                     AndroidUtilities.runOnUIThread(() -> NotificationCenter.getInstance(currentAccount).doOnIdle(() -> {
                         if (cancelled != null && cancelled.getAsBoolean()) {

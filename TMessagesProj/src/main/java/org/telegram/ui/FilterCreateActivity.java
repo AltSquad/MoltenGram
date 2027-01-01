@@ -1185,7 +1185,7 @@ public class FilterCreateActivity extends BaseFragment implements NotificationCe
         req.filter.title.text = newFilterName;
         req.filter.title.entities = newFilterNameEntities;
         if (newFilterEmoticon != null) {
-            req.filter.emoticon = newFilterEmoticon;
+            if (req.filter instanceof org.telegram.tlgen.TLGen_DialogFilter_dialogFilter) ((org.telegram.tlgen.TLGen_DialogFilter_dialogFilter) req.filter).emoticon = newFilterEmoticon;
             req.filter.flags |= ConnectionsManager.FileTypeVideo;
         }
         req.filter.title_noanimate = newFilterNoanimate;

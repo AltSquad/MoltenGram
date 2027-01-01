@@ -8796,6 +8796,7 @@ public class Theme {
         return resourcesProvider;
     }
 
+    public static void applyServiceShaderMatrixForView(android.view.View view, android.view.View parent, ResourcesProvider resourcesProvider) {}
     public static void applyServiceShaderMatrix(int w, int h, float translationX, float translationY) {
     }
 

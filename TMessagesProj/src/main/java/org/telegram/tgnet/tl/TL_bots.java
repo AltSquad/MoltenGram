@@ -247,7 +247,7 @@ public class TL_bots {
     public static class botVerification_plain extends botVerification_layer229 {
         public String description;
 
-        @Override
+        /* @Override */
         public TLRPC.TL_textWithEntities getDescription() {
             TLRPC.TL_textWithEntities result = new TLRPC.TL_textWithEntities();
             result.text = description == null ? "" : description;

@@ -362,7 +362,7 @@ public final class PlayerActions {
         TLObject request;
         if (messageObject.getDialogId() >= 0) {
             TLMethod_messages_getMessages req = new TLMethod_messages_getMessages();
-            req.id.add(msgId);
+            req.id.add(org.telegram.messenger.MessagesController.getInputMessage(msgId));
             request = req;
         } else {
             TLGen_InputChannel inputChannel = MessagesController.getInstance(account).getInputChannel(-messageObject.getDialogId());
@@ -372,10 +372,10 @@ public final class PlayerActions {
             }
             TLMethod_channels_getMessages req = new TLMethod_channels_getMessages();
             req.channel = inputChannel;
-            req.id.add(msgId);
+            req.id.add(org.telegram.messenger.MessagesController.getInputMessage(msgId));
             request = req;
         }
-        ConnectionsManager.getInstance(account).sendRequest(request, (res, err) -> {
+        ConnectionsManager.getInstance(account).sendRequest((org.telegram.tgnet.TLMethod<?>) request, (res, err) -> {
             MessageObject fresh = null;
             if (res instanceof TLGen_messages_Messages) {
                 TLGen_messages_Messages r = (TLGen_messages_Messages) res;

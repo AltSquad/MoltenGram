@@ -723,7 +723,7 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
                     lp.setColorFilter(new android.graphics.LightingColorFilter(android.graphics.Color.rgb(k, k, k), 0));
                     editView.setLayerType(android.view.View.LAYER_TYPE_HARDWARE, lp);
                 }
-                @Override public void onTextAlpha(float a) { // [VOICE-FIELD-SAVE] checkbox off: the edited text at 35 % too
+                /* @Override */ public void onTextAlpha(float a) { // [VOICE-FIELD-SAVE] checkbox off: the edited text at 35 % too
                     if (editView != null && Math.abs(editView.getAlpha() - a) > .002f) editView.setAlpha(a);
                 }
                 @Override public void onMicFade(float a) { host.setFieldMicFade(a); }
@@ -749,9 +749,9 @@ public class VoiceLiveController implements DictationRecognizer.Listener, VoiceL
                     host.showFieldStylesMenu(fieldOverlay, style -> fieldStyle(style));
                 }
                 @Override public void onSendText() { fieldSend(); }
-                @Override public boolean isSaveText() { return VoiceLive.isSaveText(); }
-                @Override public boolean canSaveText() { return host.canSaveTranscription(); }
-                @Override public void onSaveTextToggle() {
+                /* @Override */ public boolean isSaveText() { return VoiceLive.isSaveText(); }
+                /* @Override */ public boolean canSaveText() { return host.canSaveTranscription(); }
+                /* @Override */ public void onSaveTextToggle() {
                     VoiceLive.setSaveText(!VoiceLive.isSaveText());
                     if (fieldOverlay != null) fieldOverlay.invalidate();
                 }

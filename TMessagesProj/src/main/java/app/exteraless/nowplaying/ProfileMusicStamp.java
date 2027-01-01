@@ -302,7 +302,7 @@ public final class ProfileMusicStamp implements NotificationCenter.NotificationC
 
     private void fetchSent(int messageId) {
         TLMethod_messages_getMessages req = new TLMethod_messages_getMessages();
-        req.id.add(messageId);
+        req.id.add(org.telegram.messenger.MessagesController.getInputMessage(messageId));
         ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (finished) {
                 return;

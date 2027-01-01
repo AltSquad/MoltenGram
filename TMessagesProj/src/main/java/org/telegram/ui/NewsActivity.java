@@ -1957,7 +1957,7 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
         int id = getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (destroyed) return;
             savingCategories = false;
-            if (response == TLGen_Bool.boolTrue) {
+            if ((response instanceof org.telegram.tgnet.TLEnumObject && ((org.telegram.tgnet.TLEnumObject<?>) response).value == TLGen_Bool.boolTrue)) {
                 savedCategories.clear();
                 savedCategories.addAll(req.category_ids);
                 NewsSettings.setSelectedInterests(currentAccount, req.category_ids);

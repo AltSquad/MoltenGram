@@ -251,7 +251,7 @@ public class ReactedHeaderView extends FrameLayout {
                 } else {
                     visibleReactions = ReactionFilter.getPeerReactions(currentAccount, message.getDialogId(), list.reactions);
                     int hiddenCount = list.reactions.size() - visibleReactions.size();
-                    var result = ReactionFilter.getReactionCountResult(currentAccount, message.getDialogId(), message.messageOwner.reactions);
+                    var result = message.messageOwner.reactions instanceof org.telegram.tlgen.TLGen_MessageReactions_messageReactions ? ReactionFilter.getReactionCountResult(currentAccount, message.getDialogId(), (org.telegram.tlgen.TLGen_MessageReactions_messageReactions) message.messageOwner.reactions) : null;
                     visibleReactionCounts = result.counts();
                     int visibleReactionsCount = result.totalCount();
                     boolean useServerVisibleCount = visibleReactionsCount == 0 && (message.messageOwner.reactions == null || message.messageOwner.reactions.results == null || message.messageOwner.reactions.results.isEmpty());

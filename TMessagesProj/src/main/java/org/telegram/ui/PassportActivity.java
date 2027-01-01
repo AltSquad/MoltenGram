@@ -2570,7 +2570,7 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
         updateManageVisibility();
     }
 
-    private boolean hasNotValueForType(Class<? extends TLGen_SecureValueType> type) {
+    private boolean hasNotValueForType(TLGen_SecureValueType type) {
         for (int a = 0, count = currentForm.values.size(); a < count; a++) {
             if (currentForm.values.get(a).type.getClass() == type) {
                 return false;
@@ -2580,76 +2580,76 @@ public class PassportActivity extends BaseFragment implements NotificationCenter
     }
 
     private boolean hasUnfilledValues() {
-        return hasNotValueForType(TLGen_SecureValueType.secureValueTypePhone.class) ||
-                hasNotValueForType(TLGen_SecureValueType.secureValueTypeEmail.class) ||
-                hasNotValueForType(TLGen_SecureValueType.secureValueTypePersonalDetails.class) ||
-                hasNotValueForType(TLGen_SecureValueType.secureValueTypePassport.class) ||
-                hasNotValueForType(TLGen_SecureValueType.secureValueTypeInternalPassport.class) ||
-                hasNotValueForType(TLGen_SecureValueType.secureValueTypeIdentityCard.class) ||
-                hasNotValueForType(TLGen_SecureValueType.secureValueTypeDriverLicense.class) ||
-                hasNotValueForType(TLGen_SecureValueType.secureValueTypeAddress.class) ||
-                hasNotValueForType(TLGen_SecureValueType.secureValueTypeUtilityBill.class) ||
-                hasNotValueForType(TLGen_SecureValueType.secureValueTypePassportRegistration.class) ||
-                hasNotValueForType(TLGen_SecureValueType.secureValueTypeTemporaryRegistration.class) ||
-                hasNotValueForType(TLGen_SecureValueType.secureValueTypeBankStatement.class) ||
-                hasNotValueForType(TLGen_SecureValueType.secureValueTypeRentalAgreement.class);
+        return hasNotValueForType(TLGen_SecureValueType.secureValueTypePhone) ||
+                hasNotValueForType(TLGen_SecureValueType.secureValueTypeEmail) ||
+                hasNotValueForType(TLGen_SecureValueType.secureValueTypePersonalDetails) ||
+                hasNotValueForType(TLGen_SecureValueType.secureValueTypePassport) ||
+                hasNotValueForType(TLGen_SecureValueType.secureValueTypeInternalPassport) ||
+                hasNotValueForType(TLGen_SecureValueType.secureValueTypeIdentityCard) ||
+                hasNotValueForType(TLGen_SecureValueType.secureValueTypeDriverLicense) ||
+                hasNotValueForType(TLGen_SecureValueType.secureValueTypeAddress) ||
+                hasNotValueForType(TLGen_SecureValueType.secureValueTypeUtilityBill) ||
+                hasNotValueForType(TLGen_SecureValueType.secureValueTypePassportRegistration) ||
+                hasNotValueForType(TLGen_SecureValueType.secureValueTypeTemporaryRegistration) ||
+                hasNotValueForType(TLGen_SecureValueType.secureValueTypeBankStatement) ||
+                hasNotValueForType(TLGen_SecureValueType.secureValueTypeRentalAgreement);
     }
 
     private void openAddDocumentAlert() {
         ArrayList<CharSequence> values = new ArrayList<>();
-        final ArrayList<Class<? extends TLGen_SecureValueType>> types = new ArrayList<>();
+        final ArrayList<TLGen_SecureValueType> types = new ArrayList<>();
 
-        if (hasNotValueForType(TLGen_SecureValueType.secureValueTypePhone.class)) {
+        if (hasNotValueForType(TLGen_SecureValueType.secureValueTypePhone)) {
             values.add(LocaleController.getString(R.string.ActionBotDocumentPhone));
-            types.add(TLGen_SecureValueType.secureValueTypePhone.class);
+            types.add(TLGen_SecureValueType.secureValueTypePhone);
         }
-        if (hasNotValueForType(TLGen_SecureValueType.secureValueTypeEmail.class)) {
+        if (hasNotValueForType(TLGen_SecureValueType.secureValueTypeEmail)) {
             values.add(LocaleController.getString(R.string.ActionBotDocumentEmail));
-            types.add(TLGen_SecureValueType.secureValueTypeEmail.class);
+            types.add(TLGen_SecureValueType.secureValueTypeEmail);
         }
-        if (hasNotValueForType(TLGen_SecureValueType.secureValueTypePersonalDetails.class)) {
+        if (hasNotValueForType(TLGen_SecureValueType.secureValueTypePersonalDetails)) {
             values.add(LocaleController.getString(R.string.ActionBotDocumentIdentity));
-            types.add(TLGen_SecureValueType.secureValueTypePersonalDetails.class);
+            types.add(TLGen_SecureValueType.secureValueTypePersonalDetails);
         }
-        if (hasNotValueForType(TLGen_SecureValueType.secureValueTypePassport.class)) {
+        if (hasNotValueForType(TLGen_SecureValueType.secureValueTypePassport)) {
             values.add(LocaleController.getString(R.string.ActionBotDocumentPassport));
-            types.add(TLGen_SecureValueType.secureValueTypePassport.class);
+            types.add(TLGen_SecureValueType.secureValueTypePassport);
         }
-        if (hasNotValueForType(TLGen_SecureValueType.secureValueTypeInternalPassport.class)) {
+        if (hasNotValueForType(TLGen_SecureValueType.secureValueTypeInternalPassport)) {
             values.add(LocaleController.getString(R.string.ActionBotDocumentInternalPassport));
-            types.add(TLGen_SecureValueType.secureValueTypeInternalPassport.class);
+            types.add(TLGen_SecureValueType.secureValueTypeInternalPassport);
         }
-        if (hasNotValueForType(TLGen_SecureValueType.secureValueTypePassportRegistration.class)) {
+        if (hasNotValueForType(TLGen_SecureValueType.secureValueTypePassportRegistration)) {
             values.add(LocaleController.getString(R.string.ActionBotDocumentPassportRegistration));
-            types.add(TLGen_SecureValueType.secureValueTypePassportRegistration.class);
+            types.add(TLGen_SecureValueType.secureValueTypePassportRegistration);
         }
-        if (hasNotValueForType(TLGen_SecureValueType.secureValueTypeTemporaryRegistration.class)) {
+        if (hasNotValueForType(TLGen_SecureValueType.secureValueTypeTemporaryRegistration)) {
             values.add(LocaleController.getString(R.string.ActionBotDocumentTemporaryRegistration));
-            types.add(TLGen_SecureValueType.secureValueTypeTemporaryRegistration.class);
+            types.add(TLGen_SecureValueType.secureValueTypeTemporaryRegistration);
         }
-        if (hasNotValueForType(TLGen_SecureValueType.secureValueTypeIdentityCard.class)) {
+        if (hasNotValueForType(TLGen_SecureValueType.secureValueTypeIdentityCard)) {
             values.add(LocaleController.getString(R.string.ActionBotDocumentIdentityCard));
-            types.add(TLGen_SecureValueType.secureValueTypeIdentityCard.class);
+            types.add(TLGen_SecureValueType.secureValueTypeIdentityCard);
         }
-        if (hasNotValueForType(TLGen_SecureValueType.secureValueTypeDriverLicense.class)) {
+        if (hasNotValueForType(TLGen_SecureValueType.secureValueTypeDriverLicense)) {
             values.add(LocaleController.getString(R.string.ActionBotDocumentDriverLicence));
-            types.add(TLGen_SecureValueType.secureValueTypeDriverLicense.class);
+            types.add(TLGen_SecureValueType.secureValueTypeDriverLicense);
         }
-        if (hasNotValueForType(TLGen_SecureValueType.secureValueTypeAddress.class)) {
+        if (hasNotValueForType(TLGen_SecureValueType.secureValueTypeAddress)) {
             values.add(LocaleController.getString(R.string.ActionBotDocumentAddress));
-            types.add(TLGen_SecureValueType.secureValueTypeAddress.class);
+            types.add(TLGen_SecureValueType.secureValueTypeAddress);
         }
-        if (hasNotValueForType(TLGen_SecureValueType.secureValueTypeUtilityBill.class)) {
+        if (hasNotValueForType(TLGen_SecureValueType.secureValueTypeUtilityBill)) {
             values.add(LocaleController.getString(R.string.ActionBotDocumentUtilityBill));
-            types.add(TLGen_SecureValueType.secureValueTypeUtilityBill.class);
+            types.add(TLGen_SecureValueType.secureValueTypeUtilityBill);
         }
-        if (hasNotValueForType(TLGen_SecureValueType.secureValueTypeBankStatement.class)) {
+        if (hasNotValueForType(TLGen_SecureValueType.secureValueTypeBankStatement)) {
             values.add(LocaleController.getString(R.string.ActionBotDocumentBankStatement));
-            types.add(TLGen_SecureValueType.secureValueTypeBankStatement.class);
+            types.add(TLGen_SecureValueType.secureValueTypeBankStatement);
         }
-        if (hasNotValueForType(TLGen_SecureValueType.secureValueTypeRentalAgreement.class)) {
+        if (hasNotValueForType(TLGen_SecureValueType.secureValueTypeRentalAgreement)) {
             values.add(LocaleController.getString(R.string.ActionBotDocumentRentalAgreement));
-            types.add(TLGen_SecureValueType.secureValueTypeRentalAgreement.class);
+            types.add(TLGen_SecureValueType.secureValueTypeRentalAgreement);
         }
 
         if (getParentActivity() == null || values.isEmpty()) {

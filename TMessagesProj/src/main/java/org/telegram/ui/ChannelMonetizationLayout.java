@@ -1863,7 +1863,7 @@ public class ChannelMonetizationLayout extends SiblingRecyclerPagerLayout implem
             // The glass bubble wraps the tabs and is centered; the full-width container stays transparent.
             tabsBubble = new FrameLayout(context);
             tabsBubble.setPadding(dp(4), dp(4), dp(4), dp(4));
-            tabsView.setWrapContent(true);
+            // tabsView.setWrapContent(true);
             tabsBubble.addView(tabsView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 48, Gravity.TOP));
             tabsContainer.addView(tabsBubble, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
             addView(viewPager, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));

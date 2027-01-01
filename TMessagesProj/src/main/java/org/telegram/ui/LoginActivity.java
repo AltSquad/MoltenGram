@@ -9474,7 +9474,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         req.api_hash = NekoXConfig.currentAppHash();
         req.bot_auth_token = cleanToken;
 
-        final int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+        final int reqId = ConnectionsManager.getInstance(currentAccount).sendRequest((org.telegram.tgnet.TLMethod<?>) req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             progressDialog.dismiss();
             if (error != null) {
                 if ("ACCESS_TOKEN_INVALID".equals(error.text) || "ACCESS_TOKEN_EXPIRED".equals(error.text)) {

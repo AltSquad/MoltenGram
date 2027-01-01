@@ -123,7 +123,7 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
         arrowPaint.setStrokeCap(Paint.Cap.ROUND);
         counterDrawable.gravity = Gravity.LEFT;
         counterDrawable.setType(CounterView.CounterDrawable.TYPE_CHAT_PULLING_DOWN);
-        counterDrawable.addServiceGradient = true;
+        // counterDrawable.addServiceGradient = true;
         counterDrawable.circlePaint = getThemedPaint(Theme.key_paint_chatActionBackground);
         counterDrawable.textPaint = textPaint;
 

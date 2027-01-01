@@ -237,7 +237,7 @@ final class JsonMessageSerializer {
         } else if (action instanceof TLGen_MessageAction_messageActionChatJoinedByLink) {
             pushActor();
             pushAction("join_group_by_link");
-            pushBare("inviter", wrapUserName(action.inviter_id));
+            if (action instanceof org.telegram.tlgen.TLGen_MessageAction_messageActionChatJoinedByLink) pushBare("inviter", wrapUserName(((org.telegram.tlgen.TLGen_MessageAction_messageActionChatJoinedByLink) action).inviter_id));
         } else if (action instanceof TLGen_MessageAction_messageActionChannelCreate) {
             pushActor();
             pushAction("create_channel");
@@ -266,7 +266,7 @@ final class JsonMessageSerializer {
             push("amount", action.total_amount);
             push("currency", action.currency);
             pushReplyToMsgId("invoice_message_id");
-            if (action.recurring_used) {
+            if (action instanceof org.telegram.tlgen.TLGen_MessageAction_messageActionPaymentSent && ((org.telegram.tlgen.TLGen_MessageAction_messageActionPaymentSent) action).recurring_used) {
                 push("recurring", "used");
             } else if (action.recurring_init) {
                 push("recurring", "init");
@@ -291,7 +291,7 @@ final class JsonMessageSerializer {
             pushAction("take_screenshot");
         } else if (action instanceof TLGen_MessageAction_messageActionCustomAction) {
             pushActor();
-            push("information_text", action.message);
+            if (action instanceof org.telegram.tlgen.TLGen_MessageAction_messageActionBotAllowed) push("information_text", "");
         } else if (action instanceof TLGen_MessageAction_messageActionBotAllowed allowed) {
             if (allowed.attach_menu) {
                 pushAction("attach_menu_bot_allowed");
@@ -366,8 +366,8 @@ final class JsonMessageSerializer {
             }
             if (action.days != 0) {
                 push("days", action.days);
-            } else if (action.months != 0) {
-                push("months", action.months);
+            } else if (action.days != 0) {
+                push("months", action.days / 30);
             }
         } else if (action instanceof TLGen_MessageAction_messageActionTopicCreate) {
             pushActor();

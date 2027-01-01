@@ -7,6 +7,13 @@
  */
 
 package org.telegram.messenger;
+import org.telegram.tlgen.TLGen_MessageReactions_messageReactions;
+import org.telegram.tlgen.TLGen_ExportedChatInvite_chatInviteExported;
+import org.telegram.tlgen.TLGen_InputMessage_inputMessageID;
+import org.telegram.tlgen.TLGen_InputMessage;
+import org.telegram.tgnet.TLEnumObject;
+import org.telegram.tlgen.TLGen_Update_updateUserPhoto;
+import org.telegram.tlgen.TLGen_PhoneCall;
 
 import org.telegram.messenger.simbinding.SimBindController;
 import static org.telegram.messenger.AndroidUtilities.dp;
@@ -161,6 +168,36 @@ import com.radolyn.ayugram.utils.AyuState;
 import com.radolyn.ayugram.utils.LastSeenHelper;
 
 public class MessagesController extends BaseController implements NotificationCenter.NotificationCenterDelegate {
+    
+    private AgentController agentController;
+    public AgentController getAgentController() {
+        if (agentController == null) {
+            agentController = new AgentController(currentAccount);
+        }
+        return agentController;
+    }
+
+    public void loadAppConfigBeforeLogin() {
+    }
+
+    public static TLGen_InputMessage getInputMessage(int id) {
+        TLGen_InputMessage_inputMessageID res = new TLGen_InputMessage_inputMessageID();
+        res.id = id;
+        return res;
+    }
+
+    public static ArrayList<TLGen_InputMessage> getInputMessages(java.util.Collection<Integer> ids) {
+        ArrayList<TLGen_InputMessage> res = new ArrayList<>(ids != null ? ids.size() : 0);
+        if (ids != null) {
+            for (Integer id : ids) {
+                if (id != null) {
+                    res.add(getInputMessage(id));
+                }
+            }
+        }
+        return res;
+    }
+
 
     public int lastKnownSessionsCount;
     private final ConcurrentHashMap<Long, TLGen_Chat> chats = new ConcurrentHashMap<>(100, 1.0f, 2);
@@ -1885,7 +1922,7 @@ public class MessagesController extends BaseController implements NotificationCe
 
 
     private void sendLoadPeersRequest(TLObject req, ArrayList<TLObject> requests, TLGen_messages_Dialogs pinnedDialogs, TLGen_messages_Dialogs pinnedRemoteDialogs, ArrayList<TLGen_User> users, ArrayList<TLGen_Chat> chats, ArrayList<DialogFilter> filtersToSave, SparseArray<DialogFilter> filtersToDelete, ArrayList<Integer> filtersOrder, HashMap<Integer, HashSet<Long>> filterDialogRemovals, HashSet<Integer> filtersUnreadCounterReset, Runnable onDone) {
-        getConnectionsManager().sendRequest(req, (response, error) -> {
+        getConnectionsManager().sendRequest((org.telegram.tgnet.TLMethod<?>) req, (response, error) -> {
             if (response instanceof TLGen_messages_Chats_chats) {
                 TLGen_messages_Chats_chats res = (TLGen_messages_Chats_chats) response;
                 chats.addAll(res.chats);
@@ -2553,7 +2590,7 @@ public class MessagesController extends BaseController implements NotificationCe
         getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_EMOJI_STATUS);
         if (UserConfig.getInstance(currentAccount).isPremium() || !myself || (isCollectibleRequest && !fallbackHandled)) {
             final TLRPC.EmojiStatus targetStatus = new_emoji_status;
-            getConnectionsManager().sendRequest(r, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            getConnectionsManager().sendRequest((org.telegram.tgnet.TLMethod<?>) r, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 if (error != null && myself && isCollectibleRequest && !UserConfig.getInstance(currentAccount).isPremium()
                         && app.exteraless.chats.CustomEmojiStatusHelper.isEnabled()) {
                     long docId = DialogObject.getEmojiStatusDocumentId(targetStatus);
@@ -2572,7 +2609,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 }
             }));
         } else if (myself && isClearRequest) {
-            getConnectionsManager().sendRequest(r, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+            getConnectionsManager().sendRequest((org.telegram.tgnet.TLMethod<?>) r, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                 endSelfEdit();
                 if (onDone != null) {
                     onDone.run();
@@ -4361,7 +4398,8 @@ public class MessagesController extends BaseController implements NotificationCe
                                 req2.slug = info != null && !TextUtils.isEmpty(info.slug) ? info.slug : "";
                                 req2.title = n;
                                 if (settings != null) {
-                                    req2.settings = settings;
+                                    req2.settings = new ArrayList<>();
+                                    req2.settings.add(settings);
                                 }
                                 getConnectionsManager().sendRequest(req2, (response1, error1) -> AndroidUtilities.runOnUIThread(() -> {
                                     if (response1 instanceof TLRPC.TL_theme) {
@@ -4386,7 +4424,8 @@ public class MessagesController extends BaseController implements NotificationCe
                                 req2.document = inputDocument;
 
                                 if (settings != null) {
-                                    req2.settings = settings;
+                                    req2.settings = new ArrayList<>();
+                                    req2.settings.add(settings);
                                 }
 
                                 req2.format = "android";
@@ -5778,7 +5817,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 reloadDialogsReadValue(null, dialogId);
             }
         }
-        int reqId = getConnectionsManager().sendRequest(request, (response, error) -> {
+        int reqId = getConnectionsManager().sendRequest((org.telegram.tgnet.TLMethod<?>) request, (response, error) -> {
             if (error == null) {
                 TLGen_messages_ChatFull res = (TLGen_messages_ChatFull) response;
                 getMessagesStorage().putUsersAndChats(res.users, res.chats, true, true);
@@ -5844,7 +5883,9 @@ public class MessagesController extends BaseController implements NotificationCe
                             getNotificationCenter().postNotificationName(NotificationCenter.blockedUsersDidLoad);
                         }
                     }
-                    exportedChats.put(chatId, res.full_chat.exported_invite);
+                    if (res.full_chat.exported_invite instanceof TLGen_ExportedChatInvite_chatInviteExported) {
+                        exportedChats.put(chatId, (TLGen_ExportedChatInvite_chatInviteExported) res.full_chat.exported_invite);
+                    }
                     loadingFullChats.remove(chatId);
                     loadedFullChats.put(chatId,  System.currentTimeMillis());
 
@@ -6013,11 +6054,11 @@ public class MessagesController extends BaseController implements NotificationCe
         if (ChatObject.isChannel(chat)) {
             TLMethod_channels_getMessages req = new TLMethod_channels_getMessages();
             req.channel = getInputChannel(chat);
-            req.id = result;
+            req.id = getInputMessages(result);
             request = req;
         } else {
             TLMethod_messages_getMessages req = new TLMethod_messages_getMessages();
-            req.id = result;
+            req.id = getInputMessages(result);
             request = req;
         }
         ArrayList<Integer> arrayList = reloadingMessages.get(dialogId);
@@ -6036,7 +6077,7 @@ public class MessagesController extends BaseController implements NotificationCe
             reloadingMessages.put(dialogId, arrayList);
         }
         arrayList.addAll(result);
-        getConnectionsManager().sendRequest(request, (response, error) -> {
+        getConnectionsManager().sendRequest((org.telegram.tgnet.TLMethod<?>) request, (response, error) -> {
             if (error == null) {
                 TLGen_messages_Messages messagesRes = (TLGen_messages_Messages) response;
 
@@ -6341,7 +6382,7 @@ public class MessagesController extends BaseController implements NotificationCe
         }
         getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             // the method is idempotent: any Bool answer means the chat is no longer marked
-            final boolean ok = error == null && response instanceof TLGen_Bool;
+            final boolean ok = error == null && response instanceof TLEnumObject;
             if (ok) {
                 final SharedPreferences.Editor editor = notificationsPreferences.edit();
                 putDialogSpam(editor, dialogId, false);
@@ -7537,7 +7578,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 newTaskId = getMessagesStorage().createPendingTask(data);
             }
 
-            getConnectionsManager().sendRequest(req, (response, error) -> getMessagesStorage().removePendingTask(newTaskId));
+            getConnectionsManager().sendRequest((org.telegram.tgnet.TLMethod<?>) req, (response, error) -> getMessagesStorage().removePendingTask(newTaskId));
         }
         if ((info.isColor() || info.gradientColor2 != 0) && info.wallpaperId <= 0) {
             TLGen_WallPaper wallPaper;
@@ -11240,7 +11281,7 @@ public class MessagesController extends BaseController implements NotificationCe
             getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 loadingNotificationSignUpSettings = false;
                 SharedPreferences.Editor editor = notificationsPreferences.edit();
-                enableJoined = response == TLGen_Bool.boolFalse;
+                enableJoined = (response instanceof TLEnumObject && ((TLEnumObject<?>) response).value == TLGen_Bool.boolFalse);
                 editor.putBoolean("EnableContactJoined", enableJoined);
                 editor.commit();
                 getUserConfig().notificationsSignUpSettingsLoaded = true;
@@ -13024,7 +13065,7 @@ public class MessagesController extends BaseController implements NotificationCe
         }
         final String key = dialogId + "_" + messageId;
         pendingReactionReads.merge(key, 1, Integer::sum);
-        getConnectionsManager().sendRequest(request, (response, error) -> {
+        getConnectionsManager().sendRequest((org.telegram.tgnet.TLMethod<?>) request, (response, error) -> {
             pendingReactionReads.computeIfPresent(key, (k, v) -> v > 1 ? v - 1 : null);
             if (response instanceof TLGen_messages_AffectedMessages) {
                 TLGen_messages_AffectedMessages res = (TLGen_messages_AffectedMessages) response;
@@ -13054,7 +13095,7 @@ public class MessagesController extends BaseController implements NotificationCe
             return null;
         }
         final SerializedData data = new SerializedData(bytes);
-        final TLGen_MessageReactions_messageReactions reactions = TLGen_MessageReactions.TLdeserialize(data, data.readInt32(false), false);
+        final TLGen_MessageReactions_messageReactions reactions = (TLGen_MessageReactions_messageReactions) TLGen_MessageReactions.TLdeserialize(data, data.readInt32(false), false);
         data.cleanup();
         return reactions;
     }
@@ -13249,7 +13290,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 request.max_id = task.maxId;
                 req = request;
             }
-            getConnectionsManager().sendRequest(req, (response, error) -> {
+            getConnectionsManager().sendRequest((org.telegram.tgnet.TLMethod<?>) req, (response, error) -> {
                 if (error == null) {
                     if (response instanceof TLGen_messages_AffectedMessages) {
                         TLGen_messages_AffectedMessages res = (TLGen_messages_AffectedMessages) response;
@@ -13555,7 +13596,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 loadFullChat(communityId, 0, true);
             }
             if (callback != null) {
-                callback.run(res, err);
+                callback.run(res != null ? res.value : null, err);
             }
         });
     }
@@ -13573,7 +13614,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 loadFullChat(communityId, 0, true);
             }
             if (callback != null) {
-                callback.run(res, err);
+                callback.run(res != null ? res.value : null, err);
             }
         });
     }
@@ -13589,7 +13630,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 loadFullChat(communityId, 0, true);
             }
             if (callback != null) {
-                callback.run(res, err);
+                callback.run(res != null ? res.value : null, err);
             }
         });
     }
@@ -13667,7 +13708,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 }
             }
 
-            if (res == TLGen_Bool.boolTrue) {
+            if ((res != null && res.value == TLGen_Bool.boolTrue)) {
                 if (dialogId > 0) {
                     TLGen_User currentUser = getUser(dialogId);
                     if (currentUser != null) {
@@ -13684,7 +13725,7 @@ public class MessagesController extends BaseController implements NotificationCe
             }
 
             loadFullChat(communityId, 0, true);
-            callback.run(res, err);
+            callback.run(res != null ? res.value : null, err);
         });
     }
 
@@ -13968,7 +14009,7 @@ public class MessagesController extends BaseController implements NotificationCe
         req.peer = getInputPeer(chatId);
         req.send_as = getInputPeer(newPeer);
         getConnectionsManager().sendRequest(req, (response, error) -> {
-            if (response == TLGen_Bool.boolTrue) {
+            if ((response instanceof TLEnumObject && ((TLEnumObject<?>) response).value == TLGen_Bool.boolTrue)) {
                 TLGen_ChatFull full = getChatFull(-chatId);
                 if (full == null) loadFullChat(-chatId, 0, true);
             } else if (error != null && error.code == 400) {
@@ -14144,7 +14185,7 @@ public class MessagesController extends BaseController implements NotificationCe
         req.peer = getInputPeer(-chatId);
         req.about = about;
         getConnectionsManager().sendRequest(req, (response, error) -> {
-            if (response == TLGen_Bool.boolTrue && info != null) {
+            if ((response instanceof TLEnumObject && ((TLEnumObject<?>) response).value == TLGen_Bool.boolTrue) && info != null) {
                 AndroidUtilities.runOnUIThread(() -> {
                     info.about = about;
                     getMessagesStorage().updateChatInfo(info, false);
@@ -14159,7 +14200,7 @@ public class MessagesController extends BaseController implements NotificationCe
         req.channel = getInputChannel(chatId);
         req.username = userName;
         getConnectionsManager().sendRequest(req, (response, error) -> {
-            if (response == TLGen_Bool.boolTrue || error != null && "USERNAME_NOT_MODIFIED".equals(error.text)) {
+            if ((response instanceof TLEnumObject && ((TLEnumObject<?>) response).value == TLGen_Bool.boolTrue) || error != null && "USERNAME_NOT_MODIFIED".equals(error.text)) {
                 AndroidUtilities.runOnUIThread(() -> {
                     TLGen_Chat chat = getChat(chatId);
                     boolean hasMain = false;
@@ -14376,7 +14417,7 @@ public class MessagesController extends BaseController implements NotificationCe
             request = req;
         }
 
-        getConnectionsManager().sendRequest(request, (response, error) -> {
+        getConnectionsManager().sendRequest((org.telegram.tgnet.TLMethod<?>) request, (response, error) -> {
             if (isChannel && inputUser instanceof TLGen_InputUser_inputUserSelf) {
                 AndroidUtilities.runOnUIThread(() -> joiningToChannels.remove(chatId));
             }
@@ -14576,7 +14617,7 @@ public class MessagesController extends BaseController implements NotificationCe
             if (forceDelete) {
                 TLMethod_messages_deleteChat req = new TLMethod_messages_deleteChat();
                 req.chat_id = chatId;
-                getConnectionsManager().sendRequest(req, (response, error) -> {
+                getConnectionsManager().sendRequest((org.telegram.tgnet.TLMethod<?>) req, (response, error) -> {
                 });
                 return;
             }
@@ -14589,7 +14630,7 @@ public class MessagesController extends BaseController implements NotificationCe
         if (self) {
             deleteDialog(-chatId, 0, revoke);
         }
-        getConnectionsManager().sendRequest(request, (response, error) -> {
+        getConnectionsManager().sendRequest((org.telegram.tgnet.TLMethod<?>) request, (response, error) -> {
             if (error != null) {
                 return;
             }
@@ -14659,7 +14700,7 @@ public class MessagesController extends BaseController implements NotificationCe
             if (forceDelete) {
                 TLMethod_messages_deleteChat req = new TLMethod_messages_deleteChat();
                 req.chat_id = chatId;
-                getConnectionsManager().sendRequest(req, (response, error) -> {
+                getConnectionsManager().sendRequest((org.telegram.tgnet.TLMethod<?>) req, (response, error) -> {
 
                 });
                 return;
@@ -14673,7 +14714,7 @@ public class MessagesController extends BaseController implements NotificationCe
         if (UserObject.isUserSelf(user)) {
             deleteDialog(-chatId, 0, revoke);
         }
-        getConnectionsManager().sendRequest(request, (response, error) -> {
+        getConnectionsManager().sendRequest((org.telegram.tgnet.TLMethod<?>) request, (response, error) -> {
             if (error != null) {
                 return;
             }
@@ -14704,7 +14745,7 @@ public class MessagesController extends BaseController implements NotificationCe
             req.title = title;
             request = req;
         }
-        getConnectionsManager().sendRequest(request, (response, error) -> {
+        getConnectionsManager().sendRequest((org.telegram.tgnet.TLMethod<?>) request, (response, error) -> {
             if (error != null) {
                 return;
             }
@@ -14751,7 +14792,7 @@ public class MessagesController extends BaseController implements NotificationCe
             req.photo = inputChatPhoto;
             request = req;
         }
-        getConnectionsManager().sendRequest(request, (response, error) -> {
+        getConnectionsManager().sendRequest((org.telegram.tgnet.TLMethod<?>) request, (response, error) -> {
             if (error != null) {
                 return;
             }
@@ -14939,7 +14980,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     return;
                 }
                 boolean currentToken = pushType == SharedConfig.pushType && regid.equals(SharedConfig.pushString);
-                if (response == TLGen_Bool.boolTrue && currentToken) {
+                if ((response instanceof TLEnumObject && ((TLEnumObject<?>) response).value == TLGen_Bool.boolTrue) && currentToken) {
                     FileLog.d("account " + currentAccount + " registered for push, push type: " + pushType);
                     getUserConfig().registeredForPush = true;
                     getUserConfig().saveConfig(false);
@@ -17849,8 +17890,8 @@ public class MessagesController extends BaseController implements NotificationCe
                     updatesOnMainThread = new ArrayList<>();
                 }
                 updatesOnMainThread.add(baseUpdate);
-            } else if (baseUpdate instanceof TL_update.TL_updateUserPhoto) {
-                TL_update.TL_updateUserPhoto update = (TL_update.TL_updateUserPhoto) baseUpdate;
+            } else if (baseUpdate instanceof TLGen_Update_updateUserPhoto) {
+                TLGen_Update_updateUserPhoto update = (TLGen_Update_updateUserPhoto) baseUpdate;
                 interfaceUpdateMask |= UPDATE_MASK_AVATAR;
                 getMessagesStorage().clearUserPhotos(update.user_id);
                 if (dialogPhotos.get(update.user_id) != null) {
@@ -18404,14 +18445,14 @@ public class MessagesController extends BaseController implements NotificationCe
                 long dialogId = MessageObject.getPeerId(update.peer);
 
                 ignorePendingReadReactions(dialogId, update.msg_id, update.reactions);
-                rememberReactionsUpdate(dialogId, update.msg_id, update.reactions);
+                if (update.reactions instanceof TLGen_MessageReactions_messageReactions) rememberReactionsUpdate(dialogId, update.msg_id, (TLGen_MessageReactions_messageReactions) update.reactions);
                 if (NaConfig.INSTANCE.getSaveLocalLastSeen().Bool()) {
-                    LastSeenHelper.saveLastSeenFromMessageReactions(update.reactions, getUserConfig().getClientUserId());
+                    if (update.reactions instanceof TLGen_MessageReactions_messageReactions) LastSeenHelper.saveLastSeenFromMessageReactions((TLGen_MessageReactions_messageReactions) update.reactions, getUserConfig().getClientUserId());
                 }
 
                 if (update.updateUnreadState) {
                     SparseBooleanArray sparseBooleanArray = new SparseBooleanArray();
-                    sparseBooleanArray.put(update.msg_id, ReactionFilter.hasUnreadReactions(currentAccount, dialogId, update.reactions));
+                    sparseBooleanArray.put(update.msg_id, (update.reactions instanceof TLGen_MessageReactions_messageReactions && ReactionFilter.hasUnreadReactions(currentAccount, dialogId, (TLGen_MessageReactions_messageReactions) update.reactions)));
                     final long topicId = isMonoForum(dialogId) && ChatObject.canManageMonoForum(currentAccount, dialogId) ? DialogObject.getPeerDialogId(update.saved_peer_id) : update.top_msg_id;
                     if (BuildVars.DEBUG_PRIVATE_VERSION) {
                         FileLog.d("check reactions for " + dialogId + " " + topicId);
@@ -18934,8 +18975,8 @@ public class MessagesController extends BaseController implements NotificationCe
                             order = null;
                         }
                         loadPinnedDialogs(update.folder_id, 0, order);
-                    } else if (baseUpdate instanceof TL_update.TL_updateUserPhoto) {
-                        TL_update.TL_updateUserPhoto update = (TL_update.TL_updateUserPhoto) baseUpdate;
+                    } else if (baseUpdate instanceof TLGen_Update_updateUserPhoto) {
+                        TLGen_Update_updateUserPhoto update = (TLGen_Update_updateUserPhoto) baseUpdate;
                         TLGen_User currentUser = getUser(update.user_id);
                         if (currentUser != null) {
                             currentUser.photo = update.photo;
@@ -19336,7 +19377,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         }
                     } else if (baseUpdate instanceof TLGen_Update_updatePhoneCall) {
                         TLGen_Update_updatePhoneCall upd = (TLGen_Update_updatePhoneCall) baseUpdate;
-                        TLGen_phone_PhoneCall call = upd.phone_call;
+                        TLGen_PhoneCall call = upd.phone_call;
                         VoIPService svc = VoIPService.getSharedInstance();
                         if (BuildVars.LOGS_ENABLED) {
                             FileLog.d("Received call in update: " + call);
@@ -21838,16 +21879,16 @@ public class MessagesController extends BaseController implements NotificationCe
                 }
                 if (did > 0 || !ChatObject.isChannel(chat)) {
                     TLMethod_messages_getMessages request = new TLMethod_messages_getMessages();
-                    request.id.add(originalMessage.getId());
+                    request.id.add(getInputMessage(originalMessage.getId()));
                     req = request;
                 } else {
                     chat = getChat(-did);
                     TLMethod_channels_getMessages request = new TLMethod_channels_getMessages();
                     request.channel = getInputChannel(chat);
-                    request.id.add(originalMessage.getId());
+                    request.id.add(getInputMessage(originalMessage.getId()));
                     req = request;
                 }
-                int reqId = getConnectionsManager().sendRequest(req, (response, error) -> {
+                int reqId = getConnectionsManager().sendRequest((org.telegram.tgnet.TLMethod<?>) req, (response, error) -> {
                     if (response != null) {
                         AndroidUtilities.runOnUIThread(() -> {
                             try {
@@ -22870,7 +22911,7 @@ public class MessagesController extends BaseController implements NotificationCe
             req = r;
         }
         cachedChannelRecommendations.put(dialogId, null);
-        getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+        getConnectionsManager().sendRequest((org.telegram.tgnet.TLMethod<?>) req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
             if (res instanceof TLGen_messages_Chats) {
                 ArrayList<TLGen_Chat> chats = ((TLGen_messages_Chats) res).chats;
                 putChats(chats, false);
@@ -24540,7 +24581,7 @@ public class MessagesController extends BaseController implements NotificationCe
 
     private static void deleteWebBrowserExceptionFromList(ArrayList<TLGen_WebDomainException> list, TLGen_WebDomainException exception) {
         for (int a = 0, N = list.size(); a < N; a++) {
-            if (TLGen_WebDomainException.equalsByDomain(list.get(a), exception)) {
+            if (java.util.Objects.equals(list.get(a).domain, exception.domain)) {
                 list.remove(a);
                 a--;
                 N--;
@@ -24688,10 +24729,10 @@ public class MessagesController extends BaseController implements NotificationCe
                 }
                 String currentToken = NaConfig.getPreferences().getString(NaConfig.INSTANCE.getPushServiceTypeUnifiedSimple().getKey(), "");
                 boolean currentRegistration = token.equals(currentToken);
-                if (response == TLGen_Bool.boolTrue && currentRegistration) {
+                if ((response instanceof TLEnumObject && ((TLEnumObject<?>) response).value == TLGen_Bool.boolTrue) && currentRegistration) {
                     FileLog.d("account " + currentAccount + " registered simple push");
                     registeredSimplePushToken = token;
-                } else if (!(response == TLGen_Bool.boolTrue)) {
+                } else if (!((response instanceof TLEnumObject && ((TLEnumObject<?>) response).value == TLGen_Bool.boolTrue))) {
                     FileLog.e("account " + currentAccount + " simple push registration failed: " + error);
                 }
                 registeringSimplePush = false;

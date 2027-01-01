@@ -482,7 +482,7 @@ public class TwoStepVerificationActivity extends BaseFragment implements Notific
         builder.setPositiveButton(getString(R.string.CancelPasswordResetYes), (dialog, which) -> {
             TLMethod_account_declinePasswordReset req = new TLMethod_account_declinePasswordReset();
             getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                if (response == TLGen_Bool.boolTrue) {
+                if ((response instanceof org.telegram.tgnet.TLEnumObject && ((org.telegram.tgnet.TLEnumObject<?>) response).value == TLGen_Bool.boolTrue)) {
                     currentPassword.pending_reset_date = 0;
                     updateBottomButton();
                 }
@@ -971,7 +971,7 @@ public class TwoStepVerificationActivity extends BaseFragment implements Notific
                     return;
                 }
                 needHideProgress();
-                if (error == null && response == TLGen_Bool.boolTrue) {
+                if (error == null && (response instanceof org.telegram.tgnet.TLEnumObject && ((org.telegram.tgnet.TLEnumObject<?>) response).value == TLGen_Bool.boolTrue)) {
                     currentPassword = null;
                     currentPasswordHash = new byte[0];
                     NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.didRemoveTwoStepPassword);

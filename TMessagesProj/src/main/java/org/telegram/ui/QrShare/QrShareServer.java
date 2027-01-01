@@ -352,12 +352,15 @@ final class QrShareServer implements NotificationCenter.NotificationCenterDelega
             if (mode == QrShareView.FEE_PAID || temporary != (mode == QrShareView.FEE_TIMER)) {
                 return;
             }
-            if (!isTemporary(res)) {
-                getPrefs().edit().putString(PREF_NO_PAID_TOKEN, res.token).putString(PREF_NO_PAID_URL, res.url).apply();
+            if (!(res instanceof TLGen_ExportedNoPaidMessagesToken_exportedNoPaidMessagesToken tok)) {
+                return;
             }
-            token = res;
+            if (!isTemporary(tok)) {
+                getPrefs().edit().putString(PREF_NO_PAID_TOKEN, tok.token).putString(PREF_NO_PAID_URL, tok.url).apply();
+            }
+            token = tok;
             tokenTime = SystemClock.elapsedRealtime();
-            view.setFreeLink(getFreeLink(res));
+            view.setFreeLink(getFreeLink(tok));
         });
     }
 

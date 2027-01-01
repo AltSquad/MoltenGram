@@ -397,7 +397,7 @@ public final class PluginServices {
         final int[] reqIdHolder = new int[]{0};
         boolean deferred = SensitiveActionGuard.interceptIfNeeded(owner, request, allowed -> {
             if (allowed) {
-                reqIdHolder[0] = ConnectionsManager.getInstance(account).sendRequest(request, delegate);
+                reqIdHolder[0] = ConnectionsManager.getInstance(account).sendRequest((org.telegram.tgnet.TLMethod<?>) request, delegate);
             } else if (delegate != null) {
                 org.telegram.tgnet.TLRPC.TL_error err = new org.telegram.tgnet.TLRPC.TL_error();
                 err.code = 403;
@@ -432,7 +432,7 @@ public final class PluginServices {
         final int[] reqIdHolder = new int[]{0};
         boolean deferred = SensitiveActionGuard.interceptIfNeeded(owner, request, allowed -> {
             if (allowed) {
-                reqIdHolder[0] = ConnectionsManager.getInstance(account).sendRequest(request, delegate);
+                reqIdHolder[0] = ConnectionsManager.getInstance(account).sendRequest((org.telegram.tgnet.TLMethod<?>) request, delegate);
             } else {
                 org.telegram.tgnet.TLRPC.TL_error err = new org.telegram.tgnet.TLRPC.TL_error();
                 err.code = 403;

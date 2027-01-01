@@ -309,7 +309,7 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
 
     /**
      * Удаление аккаунта: подтверждение с обратным отсчётом, затем
-     * TLMethod_account_deleteAccount и локальный выход.
+     * TLMethod_account_deleteAccount_layer142 и локальный выход.
      */
     private void showDeleteAccountDialog() {
         if (getParentActivity() == null) {
@@ -368,7 +368,7 @@ public class OpenExteraOtherActivity extends BaseNekoSettingsActivity {
         progressDialog.show();
         // Пауза exteraGram перед запросом: спиннер успевает появиться, а не мигнуть.
         AndroidUtilities.runOnUIThread(() -> {
-            TLMethod_account_deleteAccount req = new TLMethod_account_deleteAccount();
+            TLMethod_account_deleteAccount_layer142 req = new TLMethod_account_deleteAccount_layer142();
             req.reason = "openExtera";
             getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                 try {

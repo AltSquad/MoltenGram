@@ -27,6 +27,8 @@ import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 public class GroupCallMessagesController extends BaseController {
+    private final java.util.HashSet<String> sentMessageIds = new java.util.HashSet<>();
+
 
     public interface CallMessageListener {
         void onNewGroupCallMessage(long callId, GroupCallMessage message);

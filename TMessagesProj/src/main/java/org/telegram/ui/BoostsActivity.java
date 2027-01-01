@@ -170,7 +170,7 @@ public class BoostsActivity extends GradientHeaderActivity implements Notificati
                 case HEADER_VIEW_TYPE_TABS:
                     boostsTabs = new ScrollSlidingTextTabStrip(getContext(), resourceProvider);
                     boostsTabs.setColors(Theme.key_profile_tabSelectedLine, Theme.key_profile_tabSelectedText, Theme.key_profile_tabText, Theme.key_profile_tabSelector);
-                    boostsTabs.setCompactPills(true);
+                    // boostsTabs.setCompactPills(true);
                     FrameLayout frameLayoutWrapper = new FrameLayout(getContext()) {
                         private final Paint dividerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 

@@ -281,13 +281,13 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 	private boolean switchingStream;
 	private boolean switchingAccount;
 
-	public TLGen_phone_PhoneCall privateCall;
+	public TLGen_PhoneCall privateCall;
 	public static final int MAX_PARTICIPANT_VOLUME = 20000;
 	public static final int MAX_LOCAL_PARTICIPANT_VOLUME = 40000;
 	private final LongSparseArray<Integer> localParticipantVolumes = new LongSparseArray<>();
 	public ChatObject.Call groupCall;
 
-    public TLGen_phone_PhoneCall getPrivateCall() {
+    public TLGen_PhoneCall getPrivateCall() {
         return privateCall;
     }
 
@@ -375,7 +375,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 	private long keyFingerprint;
 	private boolean forceRating;
 
-	public static TLGen_phone_PhoneCall callIShouldHavePutIntoIntent;
+	public static TLGen_PhoneCall callIShouldHavePutIntoIntent;
 
 	public static NativeInstance.AudioLevelsCallback audioLevelsCallback;
 
@@ -385,7 +385,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 	private long lastTypingTimeSend;
 
 	private boolean endCallAfterRequest;
-	private ArrayList<TLGen_phone_PhoneCall> pendingUpdates = new ArrayList<>();
+	private ArrayList<TLGen_PhoneCall> pendingUpdates = new ArrayList<>();
 	private Runnable delayedStartOutgoingCall;
 
 	private boolean startedRinging;
@@ -1187,7 +1187,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 							return;
 						}
 						if (pendingUpdates.size() > 0 && privateCall != null) {
-							for (TLGen_phone_PhoneCall call : pendingUpdates) {
+							for (TLGen_PhoneCall call : pendingUpdates) {
 								onCallUpdated(call);
 							}
 							pendingUpdates.clear();
@@ -1957,7 +1957,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 		AndroidUtilities.runOnUIThread(this::updateBroadcastVideoRequests);
 	}
 
-	public void onCallUpdated(TLGen_phone_PhoneCall phoneCall) {
+	public void onCallUpdated(TLGen_PhoneCall phoneCall) {
 		if (user == null) {
 			return;
 		}
@@ -2037,7 +2037,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 			} else {
 				callEnded();
 			}
-		} else if (phoneCall instanceof TLGen_phone_PhoneCall && authKey == null) {
+		} else if (phoneCall instanceof TLGen_PhoneCall_phoneCallAccepted && authKey == null) {
 			if (phoneCall.g_a_or_b == null) {
 				if (BuildVars.LOGS_ENABLED) {
 					FileLog.w("stopping VoIP service, Ga == null");
@@ -2700,7 +2700,7 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 							AndroidUtilities.runOnUIThread(destroyConvertingRunnable, 5000);
 
 							if (inviteUsersToConference != null && privateCall != null && groupCall != null) {
-								final TLGen_phone_PhoneCall phoneCall = privateCall;
+								final TLGen_PhoneCall phoneCall = privateCall;
 								final TLMethod_phone_exportGroupCallInvite req2 = new TLMethod_phone_exportGroupCallInvite();
 								req2.call = new TLGen_InputGroupCall_inputGroupCall();
 								req2.call.id = groupCall.call.id;

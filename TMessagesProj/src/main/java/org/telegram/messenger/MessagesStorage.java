@@ -4264,9 +4264,11 @@ public class MessagesStorage extends BaseController {
                             changed = true;
                             filter.title_noanimate= newFilter.title_noanimate;
                         }
-                        if (!TextUtils.equals(filter.emoticon, newFilter.emoticon)) {
+                        String _fEm = filter instanceof org.telegram.tlgen.TLGen_DialogFilter_dialogFilter ? ((org.telegram.tlgen.TLGen_DialogFilter_dialogFilter) filter).emoticon : null;
+                String _nfEm = newFilter instanceof org.telegram.tlgen.TLGen_DialogFilter_dialogFilter ? ((org.telegram.tlgen.TLGen_DialogFilter_dialogFilter) newFilter).emoticon : null;
+                if (!TextUtils.equals(_fEm, _nfEm)) {
                             changed = true;
-                            filter.emoticon = newFilter.emoticon;
+                            if (newFilter instanceof org.telegram.tlgen.TLGen_DialogFilter_dialogFilter) filter.emoticon = ((org.telegram.tlgen.TLGen_DialogFilter_dialogFilter) newFilter).emoticon;
                         }
                         final int remoteColor = (newFilter.flags & 134217728) != 0 ? newFilter.color : -1;
                         final int color;
@@ -4415,7 +4417,7 @@ public class MessagesStorage extends BaseController {
                         filter.id = newFilter.id;
                         filter.flags = newFlags;
                         filter.name = newFilter.title.text;
-                        filter.emoticon = newFilter.emoticon;
+                        if (newFilter instanceof org.telegram.tlgen.TLGen_DialogFilter_dialogFilter) filter.emoticon = ((org.telegram.tlgen.TLGen_DialogFilter_dialogFilter) newFilter).emoticon;
                         filter.entities = newFilter.title.entities;
                         filter.title_noanimate = newFilter.title_noanimate;
                         int remoteColor = (newFilter.flags & 134217728) != 0 ? newFilter.color : -1;
@@ -6312,7 +6314,7 @@ public class MessagesStorage extends BaseController {
                                     pastReactions = message.reactions;
                                     topicId = MessageObject.getSavedDialogId(selfId, message);
                                 }
-                                MessageObject.updateReactions(message, reactions);
+                                if (reactions instanceof org.telegram.tlgen.TLGen_MessageReactions_messageReactions) MessageObject.updateReactions(message, (org.telegram.tlgen.TLGen_MessageReactions_messageReactions) reactions);
                                 SQLitePreparedStatement state;
                                 if (i == 0) {
                                     state = database.executeFast("UPDATE messages_v2 SET data = ? WHERE mid = ? AND uid = ?");

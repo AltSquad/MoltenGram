@@ -1149,7 +1149,7 @@ public class FiltersSetupActivity extends BaseFragment implements NotificationCe
                         if (suggested.filter.exclude_muted) {
                             filter.flags |= MessagesController.DIALOG_FILTER_FLAG_EXCLUDE_MUTED;
                         }
-                        filter.emoticon = TextUtils.isEmpty(suggested.filter.emoticon) ? FolderIconHelper.getEmoticonFromFlags(filter.flags).second : suggested.filter.emoticon;
+                        if (filter instanceof org.telegram.tlgen.TLGen_DialogFilter_dialogFilter && suggested.filter instanceof org.telegram.tlgen.TLGen_DialogFilter_dialogFilter) { String _sem = ((org.telegram.tlgen.TLGen_DialogFilter_dialogFilter) suggested.filter).emoticon; ((org.telegram.tlgen.TLGen_DialogFilter_dialogFilter) filter).emoticon = TextUtils.isEmpty(_sem) ? FolderIconHelper.getEmoticonFromFlags(filter.flags).second : _sem; }
                         FilterCreateActivity.saveFilterToServer(filter, filter.flags, filter.emoticon, filter.name, filter.entities, filter.title_noanimate, filter.color, filter.alwaysShow, filter.neverShow, filter.pinnedDialogs, true, true, true, true, true, FiltersSetupActivity.this, () -> {
                             getMessagesController().suggestedFilters.remove(suggested);
                             getNotificationCenter().postNotificationName(NotificationCenter.dialogFiltersUpdated);

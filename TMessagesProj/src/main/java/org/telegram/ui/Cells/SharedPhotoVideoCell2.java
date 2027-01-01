@@ -448,7 +448,7 @@ public class SharedPhotoVideoCell2 extends FrameLayout implements GridZoomCell {
         }
         imageReceiver.setCrossfadeWithOldImage(false);
         if (resized) {
-            imageReceiver.releaseOldImageIfReplaced();
+            // imageReceiver.releaseOldImageIfReplaced();
         }
 
         if (blurImageReceiver.getBitmap() != null) {

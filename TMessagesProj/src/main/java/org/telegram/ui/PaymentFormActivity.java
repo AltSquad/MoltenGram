@@ -395,7 +395,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
 
     public PaymentFormActivity(TLGen_payments_PaymentReceipt receipt) {
         currentStep = STEP_RECEIPT;
-        paymentForm = new TLGen_payments_PaymentForm();
+        paymentForm = new org.telegram.tlgen.TLGen_payments_PaymentForm_payments_paymentForm();
         paymentReceipt = receipt;
         paymentForm.bot_id = receipt.bot_id;
         paymentForm.invoice = receipt.invoice;
@@ -3727,7 +3727,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
                         delegate.currentPasswordUpdated(currentPassword);
                         finishFragment();
                     } else {
-                        if (error == null && response == TLGen_Bool.boolTrue) {
+                        if (error == null && (response instanceof org.telegram.tgnet.TLEnumObject && ((org.telegram.tgnet.TLEnumObject<?>) response).value == TLGen_Bool.boolTrue)) {
                             if (getParentActivity() == null) {
                                 return;
                             }
@@ -4000,7 +4000,7 @@ public class PaymentFormActivity extends BaseFragment implements NotificationCen
         validateRequest.info = paymentForm.saved_info;
 
         TLObject req = validateRequest;
-        ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
+        ConnectionsManager.getInstance(currentAccount).sendRequest((org.telegram.tgnet.TLMethod<?>) req, (response, error) -> {
             if (response instanceof TLGen_payments_ValidatedRequestedInfo) {
                 AndroidUtilities.runOnUIThread(() -> {
                     requestedInfo = (TLGen_payments_ValidatedRequestedInfo) response;

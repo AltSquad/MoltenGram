@@ -242,7 +242,7 @@ public class AyuMessagesController {
         }
 
         if (msg != null && msg.reactions != null) {
-            processDeletedReactions(fakeMsgId, msg.reactions);
+            if (msg.reactions instanceof org.telegram.tlgen.TLGen_MessageReactions_messageReactions) processDeletedReactions(fakeMsgId, (org.telegram.tlgen.TLGen_MessageReactions_messageReactions) msg.reactions);
         }
     }
 

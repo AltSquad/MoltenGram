@@ -10000,7 +10000,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                 if (!(holder.itemView instanceof ManageChatTextCell)) return;
                 ManageChatTextCell cell = (ManageChatTextCell) holder.itemView;
                 TLGen_User user = profileActivity.getMessagesController().getUser(getUserId());
-                cell.setText(LocaleController.formatString(R.string.CreateGroup, UserObject.getFirstName(user)), null, R.drawable.msg_groups_create, true);
+                cell.setText(LocaleController.formatString(R.string.CreateNewGroup, UserObject.getFirstName(user)), null, R.drawable.msg_groups_create, true);
             }
         }
 

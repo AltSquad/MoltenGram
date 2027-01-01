@@ -1491,7 +1491,7 @@ public class TwoStepVerificationSetupActivity extends BaseFragment {
                 TLMethod_auth_checkRecoveryPassword req = new TLMethod_auth_checkRecoveryPassword();
                 req.code = code;
                 ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                    if (response == TLGen_Bool.boolTrue) {
+                    if ((response instanceof org.telegram.tgnet.TLEnumObject && ((org.telegram.tgnet.TLEnumObject<?>) response).value == TLGen_Bool.boolTrue)) {
                         animateSuccess(()->{
                             TwoStepVerificationSetupActivity fragment = new TwoStepVerificationSetupActivity(currentAccount, TYPE_CREATE_PASSWORD_STEP_1, currentPassword);
                             fragment.fromRegistration = fromRegistration;
@@ -1919,7 +1919,7 @@ public class TwoStepVerificationSetupActivity extends BaseFragment {
                     return;
                 }
                 needHideProgress();
-                if (error == null && (response == TLGen_Bool.boolTrue || response instanceof TLGen_auth_Authorization)) {
+                if (error == null && ((response instanceof org.telegram.tgnet.TLEnumObject && ((org.telegram.tgnet.TLEnumObject<?>) response).value == TLGen_Bool.boolTrue) || response instanceof TLGen_auth_Authorization)) {
                     getMessagesController().removeSuggestion(0, "VALIDATE_PASSWORD");
                     if (clear) {
                         for (int a = 0, N = fragmentsToClose.size(); a < N; a++) {
@@ -2052,14 +2052,14 @@ public class TwoStepVerificationSetupActivity extends BaseFragment {
                             requestDelegate.run(null, error);
                         }
                     }
-                    ConnectionsManager.getInstance(currentAccount).sendRequest(request, requestDelegate, ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagWithoutLogin);
+                    ConnectionsManager.getInstance(currentAccount).sendRequest((org.telegram.tgnet.TLMethod<?>) request, requestDelegate, ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagWithoutLogin);
                 } else {
                     TLRPC.TL_error error = new TLRPC.TL_error();
                     error.text = "PASSWORD_HASH_INVALID";
                     requestDelegate.run(null, error);
                 }
             } else {
-                ConnectionsManager.getInstance(currentAccount).sendRequest(request, requestDelegate, ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagWithoutLogin);
+                ConnectionsManager.getInstance(currentAccount).sendRequest((org.telegram.tgnet.TLMethod<?>) request, requestDelegate, ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagWithoutLogin);
             }
         });
     }

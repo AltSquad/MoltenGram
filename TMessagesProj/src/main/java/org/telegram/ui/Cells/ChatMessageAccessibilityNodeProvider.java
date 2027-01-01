@@ -352,7 +352,7 @@ class ChatMessageAccessibilityNodeProvider extends AccessibilityNodeProvider {
                     sb.append(formatPluralString("AccDescrNumberOfReplies", cell.getRepliesCount()));
                 }
                 if (cell.currentMessageObject.messageOwner.reactions != null && cell.currentMessageObject.messageOwner.reactions.results != null) {
-                    var visibleReactionCounts = ReactionFilter.getReactionCounts(cell.currentAccount, cell.currentMessageObject.getDialogId(), cell.currentMessageObject.messageOwner.reactions);
+                    var visibleReactionCounts = cell.currentMessageObject.messageOwner.reactions instanceof org.telegram.tlgen.TLGen_MessageReactions_messageReactions ? ReactionFilter.getReactionCounts(cell.currentAccount, cell.currentMessageObject.getDialogId(), (org.telegram.tlgen.TLGen_MessageReactions_messageReactions) cell.currentMessageObject.messageOwner.reactions) : new java.util.ArrayList<>();
                     if (visibleReactionCounts.size() == 1) {
                         TLRPC.ReactionCount reaction = visibleReactionCounts.get(0);
                         String emoticon = reaction.reaction instanceof TLRPC.TL_reactionEmoji ? ((TLRPC.TL_reactionEmoji) reaction.reaction).emoticon : "";
@@ -361,7 +361,7 @@ class ChatMessageAccessibilityNodeProvider extends AccessibilityNodeProvider {
                             boolean isMe = false;
                             String userName = "";
                             if (cell.currentMessageObject.messageOwner.reactions.recent_reactions != null && cell.currentMessageObject.messageOwner.reactions.recent_reactions.size() == 1) {
-                                TLGen_MessagePeerReaction recentReaction = ReactionFilter.getFirstReaction(cell.currentAccount, cell.currentMessageObject.getDialogId(), cell.currentMessageObject.messageOwner.reactions);
+                                TLGen_MessagePeerReaction recentReaction = cell.currentMessageObject.messageOwner.reactions instanceof org.telegram.tlgen.TLGen_MessageReactions_messageReactions ? ReactionFilter.getFirstReaction(cell.currentAccount, cell.currentMessageObject.getDialogId(), (org.telegram.tlgen.TLGen_MessageReactions_messageReactions) cell.currentMessageObject.messageOwner.reactions) : null;
                                 if (recentReaction != null) {
                                     TLGen_User user = MessagesController.getInstance(cell.currentAccount).getUser(MessageObject.getPeerId(recentReaction.peer_id));
                                     isMe = UserObject.isUserSelf(user);

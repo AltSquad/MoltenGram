@@ -636,12 +636,12 @@ public class StoriesController {
         if (!canPreloadStories) {
             return;
         }
-        boolean isVideo = storyItem.media != null && MessageObject.isVideoDocument(storyItem.media.getDocument());
+        boolean isVideo = storyItem.media != null && MessageObject.isVideoDocument(storyItem.media.document);
         storyItem.dialogId = dialogId;
         if (isVideo) {
-            TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(storyItem.media.getDocument().thumbs, 1000);
+            TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(storyItem.media.document.thumbs, 1000);
             FileLoader.getInstance(currentAccount).loadFile(getStoryVideoDocument(currentAccount, storyItem), storyItem, FileLoader.PRIORITY_LOW, 1);
-            FileLoader.getInstance(currentAccount).loadFile(ImageLocation.getForDocument(size, storyItem.media.getDocument()), storyItem, "jpg", FileLoader.PRIORITY_LOW, 1);
+            FileLoader.getInstance(currentAccount).loadFile(ImageLocation.getForDocument(size, storyItem.media.document), storyItem, "jpg", FileLoader.PRIORITY_LOW, 1);
         } else {
             TLRPC.Photo photo = storyItem.media == null ? null : storyItem.media.photo;
             if (photo != null && photo.sizes != null) {
@@ -695,7 +695,7 @@ public class StoriesController {
                     }
                 }
                 if (!found) {
-                    TLGen_PeerStories peerStories = new TLGen_PeerStories();
+                    TLGen_PeerStories peerStories = new TLGen_PeerStories_peerStories();
                     peerStories.peer = MessagesController.getInstance(currentAccount).getPeer(dialogId);
                     putToAllStories(dialogId, peerStories);
                     dialogListStories.add(0, peerStories);
@@ -953,7 +953,7 @@ public class StoriesController {
                     FileLog.d("StoriesController can't add user cause is not contact");
                     return;
                 }
-                currentUserStory = new TLGen_PeerStories();
+                currentUserStory = new TLGen_PeerStories_peerStories();
                 currentUserStory.peer = updateStory.peer;
                 currentUserStory.stories.add(updateStory.story);
                 FileLog.d("StoriesController add new user with story id=" + updateStory.story.id);
@@ -986,7 +986,7 @@ public class StoriesController {
             }
             if (userFull.stories == null) {
                 if (!addIfNotFound) return;
-                userFull.stories = new TLGen_PeerStories();
+                userFull.stories = new TLGen_PeerStories_peerStories();
                 userFull.stories.peer = MessagesController.getInstance(currentAccount).getPeer(dialogId);
                 userFull.stories.max_read_id = getMaxStoriesReadId(dialogId);
             }
@@ -998,7 +998,7 @@ public class StoriesController {
             }
             if (chatFull.stories == null) {
                 if (!addIfNotFound) return;
-                chatFull.stories = new TLGen_PeerStories();
+                chatFull.stories = new TLGen_PeerStories_peerStories();
                 chatFull.stories.peer = MessagesController.getInstance(currentAccount).getPeer(dialogId);
                 chatFull.stories.max_read_id = getMaxStoriesReadId(dialogId);
             }
@@ -2555,7 +2555,7 @@ public class StoriesController {
                 error.text = "FORCED_TO_FAIL";
                 requestDelegate.run(null, error);
             } else {
-                currentRequest = ConnectionsManager.getInstance(currentAccount).sendRequest(req, requestDelegate, ConnectionsManager.RequestFlagInvokeAfter);
+                currentRequest = ConnectionsManager.getInstance(currentAccount).sendRequest((org.telegram.tgnet.TLMethod<?>) req, requestDelegate, ConnectionsManager.RequestFlagInvokeAfter);
             }
         }
 
@@ -2836,7 +2836,7 @@ public class StoriesController {
 
             loading = true;
 
-            this.reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(reqObj, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+            this.reqId = ConnectionsManager.getInstance(currentAccount).sendRequest((org.telegram.tgnet.TLMethod<?>) reqObj, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                 this.reqId = 0;
                 this.loading = false;
                 this.loaded = true;
@@ -3877,7 +3877,7 @@ public class StoriesController {
             FileLog.d("StoriesList " + type + "{"+ dialogId +"} load");
 
             loading = true;
-            reqId = ConnectionsManager.getInstance(currentAccount).sendRequest(request, (response, err) -> {
+            reqId = ConnectionsManager.getInstance(currentAccount).sendRequest((org.telegram.tgnet.TLMethod<?>) request, (response, err) -> {
                 if (response instanceof TLGen_stories_Stories) {
                     ArrayList<MessageObject> newMessageObjects = new ArrayList<>();
                     TLGen_stories_Stories stories = (TLGen_stories_Stories) response;
@@ -4511,7 +4511,7 @@ public class StoriesController {
                 unblockReq.id = inputPeer;
                 req = unblockReq;
             }
-            ConnectionsManager.getInstance(currentAccount).sendRequest(req, null);
+            ConnectionsManager.getInstance(currentAccount).sendRequest((org.telegram.tgnet.TLMethod<?>) req, null);
         }
 
         NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.storiesBlocklistUpdate);
@@ -4537,7 +4537,7 @@ public class StoriesController {
         tl_stories_canSendStory.peer = MessagesController.getInstance(currentAccount).getInputPeer(UserConfig.getInstance(currentAccount).getClientUserId());
         ConnectionsManager.getInstance(currentAccount).sendRequest(tl_stories_canSendStory, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
             storyLimitFetched = true;
-            if (res == TLGen_Bool.boolTrue) {
+            if ((res instanceof org.telegram.tgnet.TLEnumObject && ((org.telegram.tgnet.TLEnumObject<?>) res).value == TLGen_Bool.boolTrue)) {
                 storyLimitCached = null;
                 NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.storiesLimitUpdate);
             } else if (res instanceof TLGen_stories_CanSendStoryCount) {

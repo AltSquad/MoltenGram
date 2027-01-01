@@ -108,7 +108,7 @@ public class StoriesStorage {
                     cursor.dispose();
                     cursor = null;
                     TLGen_PeerStories userStories;
-                    userStories = new TLGen_PeerStories();
+                    userStories = new TLGen_PeerStories_peerStories();
                     userStories.stories = storyItems;
                     userStories.max_read_id = maxReadId;
                     userStories.peer = MessagesController.getInstance(currentAccount).getPeer(dialogId);
@@ -386,7 +386,7 @@ public class StoriesStorage {
             }
             cursor.dispose();
             cursor = null;
-            userStories = new TLGen_PeerStories();
+            userStories = new TLGen_PeerStories_peerStories();
             userStories.max_read_id = maxReadId;
             userStories.stories = storyItems;
             userStories.peer = MessagesController.getInstance(currentAccount).getPeer(dialogId);

@@ -2739,7 +2739,7 @@ public class PluginStoreActivity extends BaseFragment {
         if (msgId > 0) {
             TLMethod_channels_getMessages getReq = new TLMethod_channels_getMessages();
             getReq.channel = MessagesController.getInstance(currentAccount).getInputChannel(chat);
-            getReq.id.add(msgId);
+            getReq.id.add(org.telegram.messenger.MessagesController.getInputMessage(msgId));
             ConnectionsManager.getInstance(currentAccount).sendRequest(getReq, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                 if (res instanceof TLGen_messages_Messages) {
                     TLGen_messages_Messages mRes = (TLGen_messages_Messages) res;

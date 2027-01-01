@@ -1,4 +1,11 @@
 package org.telegram.tgnet;
+import android.os.SystemClock;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.telegram.messenger.simbinding.SimBindController;
 import android.annotation.SuppressLint;
@@ -150,6 +157,16 @@ public class ConnectionsManager extends BaseController {
     private static AsyncTask currentTask;
 
     public static final int CPU_COUNT = Runtime.getRuntime().availableProcessors();
+    private static final int CORE_POOL_SIZE = Math.max(2, Math.min(CPU_COUNT - 1, 4));
+    private static final int MAXIMUM_POOL_SIZE = CPU_COUNT * 2 + 1;
+    private static final int KEEP_ALIVE_SECONDS = 30;
+    private static final BlockingQueue<Runnable> sPoolWorkQueue = new LinkedBlockingQueue<>(128);
+    private static final ThreadFactory sThreadFactory = new ThreadFactory() {
+        private final AtomicInteger mCount = new AtomicInteger(1);
+        public Thread newThread(Runnable r) { return new Thread(r, "DnsTask #" + mCount.getAndIncrement()); }
+    };
+    private static final ThreadPoolExecutor DNS_THREAD_POOL_EXECUTOR;
+    private static final java.util.concurrent.ConcurrentHashMap<String, ResolveHostByNameTask> resolvingHostnameTasks = new java.util.concurrent.ConcurrentHashMap<>();
 
     private boolean forceTryIpV6;
 
@@ -498,7 +515,7 @@ public class ConnectionsManager extends BaseController {
         // --- exteraless plugins ---
 
         try {
-            final TLObject normalizedObject = FeedRequestNormalizer.normalize(currentAccount, pluginRequest);
+            final TLMethod<?> normalizedObject = (TLMethod<?>) FeedRequestNormalizer.normalize(currentAccount, pluginRequest);
             NativeByteBuffer buffer = new NativeByteBuffer(normalizedObject.getObjectSize());
             normalizedObject.serializeToStream(buffer);
             normalizedObject.freeResources();
@@ -550,7 +567,7 @@ public class ConnectionsManager extends BaseController {
                             FileLog.d("Cleanup keys for " + currentAccount + " because of CONNECTION_NOT_INITED");
                         }
                         cleanup(true);
-                        sendRequest(normalizedObject, onComplete, onCompleteTimestamp, onQuickAck, onWriteToSocket, flags, datacenterId, connectionType, immediate);
+                        sendRequest((org.telegram.tgnet.TLMethod<?>) normalizedObject, onComplete, onCompleteTimestamp, onQuickAck, onWriteToSocket, flags, datacenterId, connectionType, immediate);
                         return;
                     }
                     if (resp != null) {
@@ -857,7 +874,7 @@ public class ConnectionsManager extends BaseController {
         pushConnectionEnabled = enablePushConnection;
         // Server config: the account's sessions run on the Rust MTProto engine (jni/tgnet/EngineHost.h).
         // Read at each account's first init, so a change takes effect after a restart.
-        native_setRustEngine(currentAccount, isMtprotoEngineEnabled(currentAccount));
+        // native_setRustEngine(currentAccount, isMtprotoEngineEnabled(currentAccount));
         native_init(currentAccount, version, layer, apiId, deviceModel, systemVersion, appVersion, langCode, systemLangCode, configPath, logPath, regId, cFingerprint, installer, packageId, timezoneOffset, userId, userPremium, enablePushConnection, ApplicationLoader.isNetworkOnline(), ApplicationLoader.getCurrentNetworkType(), SharedConfig.measureDevicePerformanceClass());
         setDownloadSpeedBoost(app.exteraless.general.GeneralConfig.INSTANCE.downloadSpeedBoost());
         checkConnection();
@@ -881,7 +898,7 @@ public class ConnectionsManager extends BaseController {
     }
 
     private static boolean isMtprotoEngineEnabled(int account) {
-        return org.telegram.messenger.AppGlobalConfig.mtprotoEngineAtStart(account);
+        return false;
     }
 
     public static synchronized void setLangCode(String langCode) {

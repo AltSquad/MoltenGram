@@ -198,7 +198,7 @@ public class AiAlways {
     public static boolean same(Setting a, Setting b) {
         if (a == null || b == null) return a == b;
         return a.tab == b.tab && a.proofread == b.proofread && a.emojify == b.emojify && TextUtils.equals(a.lang, b.lang)
-            && TLGen_InputAiComposeTone.equals(normalizeTone(a.tone), normalizeTone(b.tone));
+            && java.util.Objects.equals(normalizeTone(a.tone), normalizeTone(b.tone));
     }
 
     // ---------------------------------------------------------------- the rewrite (the sheet's own request)

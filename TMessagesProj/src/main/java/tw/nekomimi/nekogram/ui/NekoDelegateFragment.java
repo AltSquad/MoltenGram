@@ -138,7 +138,7 @@ public abstract class NekoDelegateFragment extends BaseFragment implements Notif
         private void updateGlassBackgroundSourceSize() {
             GlassSource source = glassBackgroundSourceWallpaper.getSource();
             if (source instanceof GlassSourceBitmap bitmapSource) {
-                bitmapSource.setParentSize(getMeasuredWidth(), getMeasuredHeight(), 0);
+                bitmapSource.setParentSize(getMeasuredWidth(), getMeasuredHeight());
             }
         }
 

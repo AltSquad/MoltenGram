@@ -2987,7 +2987,7 @@ public class NotificationsController extends BaseController implements Notificat
                             if (from == null) {
                                 msg = LocaleController.getString(R.string.BoostingReceivedGiftNoName);
                             } else {
-                                msg = LocaleController.formatString(R.string.NotificationMessageGiftCode, from, LocaleController.formatPluralString("Months", giftCode.months));
+                                msg = LocaleController.formatString(R.string.NotificationMessageGiftCode, from, LocaleController.formatPluralString("Months", (giftCode.days / 30)));
                             }
                         } else if (messageObject.messageOwner.action instanceof TLGen_MessageAction_messageActionChatJoinedByLink) {
                             msg = LocaleController.formatString(R.string.NotificationInvitedToGroupByLink, name, getTitle(chat));

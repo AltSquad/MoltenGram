@@ -156,7 +156,7 @@ public class PasskeysActivity extends BaseFragment {
                         final TLMethod_account_deletePasskey req = new TLMethod_account_deletePasskey();
                         req.id = id;
                         ConnectionsManager.getInstance(currentAccount).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (res, err) -> {
-                            if (res == TLGen_Bool.boolFalse) {
+                            if ((res != null && res.value == TLGen_Bool.boolFalse)) {
                                 BulletinFactory.of(this).showForError("FALSE");
                                 passkeys.add(Utilities.clamp(index, passkeys.size(), 0), passkey);
                                 listView.adapter.update(true);

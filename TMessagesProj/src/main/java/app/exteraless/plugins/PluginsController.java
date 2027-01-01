@@ -2471,7 +2471,7 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
                 return r;
             }
             if (r.strategy != HookResult.Strategy.DEFAULT) {
-                Object replacement = r.replacement(org.telegram.tgnet.TLGen_Update.class);
+                Object replacement = r.replacement(org.telegram.tlgen.TLGen_Update.class);
                 if (replacement != null) {
                     update = replacement;
                 }
@@ -2502,7 +2502,7 @@ public class PluginsController extends com.exteragram.messenger.plugins.PluginsC
                 return r;
             }
             if (r.strategy != HookResult.Strategy.DEFAULT) {
-                Object replacement = r.replacement(org.telegram.tgnet.TLGen_Updates.class);
+                Object replacement = r.replacement(org.telegram.tlgen.TLGen_Updates.class);
                 if (replacement != null) {
                     updates = replacement;
                 }

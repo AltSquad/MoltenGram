@@ -450,11 +450,11 @@ public class PluginStoreSettingsActivity extends BaseNekoSettingsActivity {
 
                 String cleanChannel = PluginStoreConfig.parseChannelInput(channel);
                 final String targetUsername = cleanChannel;
-                org.telegram.tgnet.TLMethod_contacts_resolveUsername req = new org.telegram.tgnet.TLMethod_contacts_resolveUsername();
+                org.telegram.tlgen.TLMethod_contacts_resolveUsername req = new org.telegram.tlgen.TLMethod_contacts_resolveUsername();
                 req.username = targetUsername;
                 org.telegram.tgnet.ConnectionsManager.getInstance(currentAccount).sendRequest(req, (res, err) -> org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
-                    if (res instanceof org.telegram.tgnet.TLGen_contacts_ResolvedPeer) {
-                        org.telegram.tgnet.TLGen_contacts_ResolvedPeer peer = (org.telegram.tgnet.TLGen_contacts_ResolvedPeer) res;
+                    if (res instanceof org.telegram.tlgen.TLGen_contacts_ResolvedPeer) {
+                        org.telegram.tlgen.TLGen_contacts_ResolvedPeer peer = (org.telegram.tlgen.TLGen_contacts_ResolvedPeer) res;
                         MessagesController.getInstance(currentAccount).putUsers(peer.users, false);
                         MessagesController.getInstance(currentAccount).putChats(peer.chats, false);
                         org.telegram.messenger.MessagesStorage.getInstance(currentAccount).putUsersAndChats(peer.users, peer.chats, true, true);

@@ -1,4 +1,6 @@
 package org.telegram.ui.Stories;
+import org.telegram.tlgen.TLGen_PeerStories;
+import org.telegram.tlgen.TLGen_StoryViews_storyViews;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.lerp;
@@ -294,7 +296,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
     ActionBarMenuSubItem editStoryItem;
     CustomPopupMenu popupMenu;
 
-    TLGen_stories_PeerStories userStories;
+    TLGen_PeerStories userStories;
     final ArrayList<TL_stories.StoryItem> storyItems;
     final ArrayList<StoriesController.UploadingStory> uploadingStories;
     final SharedResources sharedResources;
@@ -2710,7 +2712,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
         }
         if (isChannel && counterChanged) {
             if (currentStory.storyItem.views == null) {
-                currentStory.storyItem.views = new TLGen_stories_StoryViews();
+                currentStory.storyItem.views = new TLGen_StoryViews_storyViews();
             }
             currentStory.storyItem.views.reactions_count += added ? 1 : -1;
             if (currentStory.storyItem.views.reactions_count < 0) {
@@ -5095,7 +5097,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                 currentStory.editingSourceItem = storyItem;
                 allowShare = allowRepost = allowShareLink = false;
             } else {
-                boolean isVideo = storyItem.media != null && MessageObject.isVideoDocument(storyItem.media.getDocument());
+                boolean isVideo = storyItem.media != null && MessageObject.isVideoDocument(storyItem.media.document);
                 Drawable thumbDrawable = null;
                 storyItem.dialogId = dialogId;
                 imageReceiver.setCrossfadeWithOldImage(wasEditing);
@@ -5109,7 +5111,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                     }
                     if (isVideo) {
                         if (storyItem.media != null) {
-                            thumbDrawable = ImageLoader.createStripedBitmap(storyItem.media.getDocument().thumbs);
+                            thumbDrawable = ImageLoader.createStripedBitmap(storyItem.media.document.thumbs);
                         }
                         if (storyItem.firstFramePath != null && ImageLoader.getInstance().isInMemCache(ImageLocation.getForPath(storyItem.firstFramePath).getKey(null, null, false) + "@" + filter, false)) {
                             imageReceiver.setImage(null, null, ImageLocation.getForPath(storyItem.firstFramePath), filter, null, null, thumbDrawable, 0, null, null, 0);
@@ -5133,11 +5135,11 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                     }
                     storyItem.dialogId = dialogId;
                     if (isVideo) {
-                        TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(storyItem.media.getDocument().thumbs, 1000);
+                        TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(storyItem.media.document.thumbs, 1000);
                         if (thumbDrawable == null) {
-                            thumbDrawable = ImageLoader.createStripedBitmap(storyItem.media.getDocument().thumbs);
+                            thumbDrawable = ImageLoader.createStripedBitmap(storyItem.media.document.thumbs);
                         }
-                        imageReceiver.setImage(null, null, ImageLocation.getForDocument(StoriesController.getStoryVideoDocument(currentAccount, storyItem)), filter + "_pframe", ImageLocation.getForDocument(size, storyItem.media.getDocument()), filter, thumbDrawable, 0, null, storyItem, 0);
+                        imageReceiver.setImage(null, null, ImageLocation.getForDocument(StoriesController.getStoryVideoDocument(currentAccount, storyItem)), filter + "_pframe", ImageLocation.getForDocument(size, storyItem.media.document), filter, thumbDrawable, 0, null, storyItem, 0);
                     } else {
                         TLRPC.Photo photo = storyItem.media != null ? storyItem.media.photo : null;
                         if (photo != null && photo.sizes != null) {
@@ -5844,7 +5846,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                 storyItem.dialogId = dialogId;
                 setStoryImage(storyItem, imageReceiver, filter);
 
-                boolean isVideo = storyItem.media != null && MessageObject.isVideoDocument(storyItem.media.getDocument());
+                boolean isVideo = storyItem.media != null && MessageObject.isVideoDocument(storyItem.media.document);
                 if (isVideo) {
                     TLRPC.Document document = StoriesController.getStoryVideoDocument(currentAccount, storyItem);
                     if (storyItem.fileReference == 0) {
@@ -5899,7 +5901,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
             setStoryImage(editingStory, imageReceiver, filter);
             return;
         }
-        boolean isVideo = storyItem.media != null && MessageObject.isVideoDocument(storyItem.media.getDocument());
+        boolean isVideo = storyItem.media != null && MessageObject.isVideoDocument(storyItem.media.document);
 
         if (storyItem.attachPath != null) {
             if (storyItem.media == null) {
@@ -5912,8 +5914,8 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
             }
         } else {
             if (isVideo) {
-                TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(storyItem.media.getDocument().thumbs, 1000);
-                imageReceiver.setImage(ImageLocation.getForDocument(StoriesController.getStoryVideoDocument(currentAccount, storyItem)), filter + "_pframe", ImageLocation.getForDocument(size, storyItem.media.getDocument()), filter, null, null, null, 0, null, storyItem, 0);
+                TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(storyItem.media.document.thumbs, 1000);
+                imageReceiver.setImage(ImageLocation.getForDocument(StoriesController.getStoryVideoDocument(currentAccount, storyItem)), filter + "_pframe", ImageLocation.getForDocument(size, storyItem.media.document), filter, null, null, null, 0, null, storyItem, 0);
             } else {
                 TLRPC.Photo photo = storyItem.media != null ? storyItem.media.photo : null;
                 if (photo != null && photo.sizes != null) {
@@ -5961,7 +5963,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
         if (storyItem != null) {
             if (isChannel) {
                 if (storyItem.views == null) {
-                    storyItem.views = new TLGen_stories_StoryViews();
+                    storyItem.views = new TLGen_StoryViews_storyViews();
                 }
                 if (storyItem.views.views_count <= 0) {
                     storyItem.views.views_count = 1;
@@ -7066,8 +7068,8 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
             if (uploadingStory != null) {
                 return uploadingStory.isVideo;
             }
-            if (storyItem != null && storyItem.media != null && storyItem.media.getDocument() != null) {
-                final TLRPC.Document document = storyItem.media.getDocument();
+            if (storyItem != null && storyItem.media != null && storyItem.media.document != null) {
+                final TLRPC.Document document = storyItem.media.document;
                 if (MessageObject.isVideoDocument(document)) {
                     return true;
                 }
@@ -7112,7 +7114,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
         }
 
         public void checkSendView() {
-            TLGen_stories_PeerStories userStories = PeerStoriesView.this.userStories;
+            TLGen_PeerStories userStories = PeerStoriesView.this.userStories;
             if (userStories == null) {
                 userStories = storiesController.getStories(dialogId);
                 if (userStories == null) {
@@ -7157,7 +7159,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                 return false;
             }
             TLRPC.Document document;
-            if (storyItem != null && storyItem.media != null && (document = storyItem.media.getDocument()) != null) {
+            if (storyItem != null && storyItem.media != null && (document = storyItem.media.document) != null) {
                 for (int i = 0; i < document.attributes.size(); i++) {
                     TLRPC.DocumentAttribute attribute = document.attributes.get(i);
                     if (attribute instanceof TLRPC.TL_documentAttributeVideo && attribute.nosound) {
@@ -7201,7 +7203,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                 return new File(getLocalPath());
             }
             if (storyItem != null) {
-                if (storyItem.media != null && storyItem.media.getDocument() != null) {
+                if (storyItem.media != null && storyItem.media.document != null) {
                     // the viewer may have loaded the original or another quality: use whichever is on disk
                     FileLoader fileLoader = FileLoader.getInstance(currentAccount);
                     File file = fileLoader.getPathToAttach(StoriesController.getStoryVideoDocument(currentAccount, storyItem));
@@ -7216,7 +7218,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                             return file;
                         }
                     }
-                    return fileLoader.getPathToAttach(storyItem.media.getDocument());
+                    return fileLoader.getPathToAttach(storyItem.media.document);
                 } else if (storyItem.media != null && storyItem.media.photo != null) {
                     TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(storyItem.media.photo.sizes, Integer.MAX_VALUE);
                     File file = FileLoader.getInstance(currentAccount).getPathToAttach(size, true);
@@ -8198,7 +8200,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                         storiesLikeButton.setReaction(visibleReaction);
                         if (isChannel && currentStory.storyItem.sent_reaction == null) {
                             if (currentStory.storyItem.views == null) {
-                                currentStory.storyItem.views = new TLGen_stories_StoryViews();
+                                currentStory.storyItem.views = new TLGen_StoryViews_storyViews();
                             }
                             currentStory.storyItem.views.reactions_count++;
                             ReactionsUtils.applyForStoryViews(null, currentStory.storyItem.sent_reaction, currentStory.storyItem.views);

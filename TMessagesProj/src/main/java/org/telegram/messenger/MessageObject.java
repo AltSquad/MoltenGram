@@ -4265,6 +4265,20 @@ public class MessageObject {
         }
     }
 
+    
+    public static int getGiftPremiumMonths(TLGen_MessageAction action) {
+        if (action == null) return 0;
+        if (action.days > 0) return action.days / 30;
+        return 0;
+    }
+
+    public static void keepViaBot(TLRPC.Message oldMessage, TLRPC.Message newMessage) {
+        if (oldMessage != null && newMessage != null && newMessage.via_bot_id == 0 && oldMessage.via_bot_id != 0) {
+            newMessage.via_bot_id = oldMessage.via_bot_id;
+            newMessage.via_bot_name = oldMessage.via_bot_name;
+        }
+    }
+
     public static void updateReactions(TLRPC.Message message, TLGen_MessageReactions_messageReactions reactions) {
         if (message == null || reactions == null) {
             return;

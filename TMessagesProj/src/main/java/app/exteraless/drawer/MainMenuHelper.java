@@ -506,7 +506,7 @@ public final class MainMenuHelper {
             return Collections.emptyList();
         }
         final ArrayList<AttachMenuBotInfo> result = new ArrayList<>();
-        for (TLGen_AttachMenuBot_attachMenuBot bot : attachMenuBots.bots) {
+        for (org.telegram.tlgen.TLGen_AttachMenuBot bot : attachMenuBots.bots) {
             if (!bot.show_in_side_menu) {
                 continue;
             }

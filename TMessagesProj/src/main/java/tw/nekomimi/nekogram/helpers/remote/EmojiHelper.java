@@ -918,8 +918,8 @@ public class EmojiHelper extends BaseRemoteHelper implements NotificationCenter.
 
             var req = new TLMethod_channels_getMessages();
             req.channel = getMessagesController().getInputChannel(getMetadataChannelId());
-            req.id.addAll(previews.values());
-            req.id.addAll(files.values());
+            req.id.addAll(org.telegram.messenger.MessagesController.getInputMessages(previews.values()));
+            req.id.addAll(org.telegram.messenger.MessagesController.getInputMessages(files.values()));
             getConnectionsManager().sendRequest(req, (response1, error1) -> {
                 if (error1 == null) {
                     getNewVersionMessagesCallback(delegate, packs, response1);

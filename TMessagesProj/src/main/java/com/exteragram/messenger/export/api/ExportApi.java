@@ -254,7 +254,7 @@ public class ExportApi {
 
     private int send(TLObject request, int datacenterId, int connectionType, int flags, ResponseCallback done, FailCallback fail) {
         int[] token = new int[1];
-        token[0] = ConnectionsManager.getInstance(account).sendRequest(request, (response, error) -> {
+        token[0] = ConnectionsManager.getInstance(account).sendRequest((org.telegram.tgnet.TLMethod<?>) request, (response, error) -> {
             if (response != null) {
                 response.disableFree = true;
             }
@@ -478,7 +478,7 @@ public class ExportApi {
 
     private void requestProfileMusicCount() {
         mainRequest(savedMusicRequest(0, 0), response -> {
-            if (!(response instanceof TLGen_users_SavedMusic_users_savedMusic music)) {
+            if (!(response instanceof org.telegram.tlgen.TLGen_users_SavedMusic_users_savedMusic music)) {
                 error("Unexpected profile music response.");
                 return;
             }
@@ -966,7 +966,7 @@ public class ExportApi {
         profileMusicProcess.handleSlice = slice;
         profileMusicProcess.finish = finish;
         mainRequest(savedMusicRequest(0, PROFILE_MUSIC_SLICE_LIMIT), response -> {
-            if (!profileMusicProcess.start.run(response instanceof TLRPC.TL_savedMusic music ? music.count : 0)) {
+            if (!profileMusicProcess.start.run(response instanceof org.telegram.tlgen.TLGen_users_SavedMusic_users_savedMusic music ? music.count : 0)) {
                 return;
             }
             handleProfileMusicSlice(response);
@@ -975,7 +975,7 @@ public class ExportApi {
 
     private void handleProfileMusicSlice(TLObject response) {
         ArrayList<ExportData.Message> slice = new ArrayList<>();
-        if (response instanceof TLRPC.TL_savedMusic music) {
+        if (response instanceof org.telegram.tlgen.TLGen_users_SavedMusic_users_savedMusic music) {
             if (music.documents.size() < PROFILE_MUSIC_SLICE_LIMIT) {
                 profileMusicProcess.lastSlice = true;
             }
@@ -1139,7 +1139,7 @@ public class ExportApi {
         channel.channel_id = input.channel_id;
         channel.access_hash = input.access_hash;
         rootRequest.channel = channel;
-        rootRequest.id.add(topicRootId);
+        rootRequest.id.add(org.telegram.messenger.MessagesController.getInputMessage(topicRootId));
         mainRequest(rootRequest, rootResponse -> {
             ExportData.MessagesSlice root = rootResponse instanceof TLGen_messages_Messages messages && !(rootResponse instanceof TLGen_messages_Messages_messagesNotModified)
                     ? ExportParser.parseMessagesSlice(chatProcess.context, messages, info.relativePath)
@@ -1789,11 +1789,11 @@ public class ExportApi {
                     channel.channel_id = peer.channel_id;
                     request.channel = channel;
                 }
-                request.id.add(origin.messageId());
+                request.id.add(org.telegram.messenger.MessagesController.getInputMessage(origin.messageId()));
                 fileProcess.requestId = mainRequest(request, extract, unavailable);
             } else {
                 TLMethod_messages_getMessages request = new TLMethod_messages_getMessages();
-                request.id.add(origin.messageId());
+                request.id.add(org.telegram.messenger.MessagesController.getInputMessage(origin.messageId()));
                 fileProcess.requestId = splitRequest(origin.split(), request, extract, unavailable);
             }
         }
@@ -1828,7 +1828,7 @@ public class ExportApi {
             TakeoutRequests.TL_invokeWithTakeout wrapper = new TakeoutRequests.TL_invokeWithTakeout();
             wrapper.takeout_id = takeoutId;
             wrapper.query = request;
-            connectionsManager.sendRequest(wrapper, (response, error) -> {
+            connectionsManager.sendRequest((org.telegram.tgnet.TLMethod<?>) wrapper, (response, error) -> {
             });
             takeoutId = null;
         }

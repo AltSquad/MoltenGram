@@ -306,7 +306,7 @@ public class SimBindActivity extends BaseFragment implements NotificationCenter.
         }
         final TLMethod_account_requestSimBind req = new TLMethod_account_requestSimBind();
         req.settings = new TLGen_CodeSettings();
-        req.settings.allow_app_hash = PushListenerController.GooglePushListenerServiceProvider.INSTANCE.hasServices();
+        req.settings.allow_app_hash = PushListenerController.getProvider().hasServices();
         final SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE);
         if (req.settings.allow_app_hash) {
             preferences.edit().putString("sms_hash", BuildVars.getSmsHash()).apply();

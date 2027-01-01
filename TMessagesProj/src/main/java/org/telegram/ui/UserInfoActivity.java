@@ -763,7 +763,7 @@ public class UserInfoActivity extends UniversalFragment implements NotificationC
         final int[] requestsReceived = new int[] { 0 };
         for (int i = 0; i < requests.size(); ++i) {
             final TLObject req = requests.get(i);
-            getConnectionsManager().sendRequest(req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
+            getConnectionsManager().sendRequest((org.telegram.tgnet.TLMethod<?>) req, (res, err) -> AndroidUtilities.runOnUIThread(() -> {
                 if (err != null) {
                     doneButton.setLoading(false, true);
                     if (req instanceof TLMethod_account_updateBirthday && err.text != null && err.text.startsWith("FLOOD_WAIT_")) {
@@ -788,7 +788,7 @@ public class UserInfoActivity extends UniversalFragment implements NotificationC
                         userFull.birthday = oldBirthday;
                         getMessagesStorage().updateUserInfo(userFull, false);
                     }
-                } else if (res == TLGen_Bool.boolFalse) {
+                } else if ((res instanceof org.telegram.tgnet.TLEnumObject && ((org.telegram.tgnet.TLEnumObject<?>) res).value == TLGen_Bool.boolFalse)) {
                     doneButton.setLoading(false, true);
                     BulletinFactory.of(this).createErrorBulletin(LocaleController.getString(R.string.UnknownError)).show();
                 } else {
