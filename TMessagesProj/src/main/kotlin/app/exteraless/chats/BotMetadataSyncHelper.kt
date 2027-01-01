@@ -402,7 +402,7 @@ object BotMetadataSyncHelper {
                 callback?.invoke(false, error)
                 return@sendRequest
             }
-            val ok = response == TLGen_Bool.boolTrue
+            val ok = (response as Any?) == TLGen_Bool.boolTrue || response?.javaClass?.simpleName == "TL_boolTrue" || response?.javaClass?.simpleName == "boolTrue"
             if (ok) {
                 val seed = parseSeedFromUsername(ownerUserId, botUser.username)
                     ?: getSavedSelfBotSeed(ownerUserId) ?: 0
