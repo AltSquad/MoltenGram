@@ -14,6 +14,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.UserObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.CubicBezierInterpolator;
@@ -36,7 +37,7 @@ public final class MoltenBadgeHint {
     private boolean held;
     private final Runnable hideHint = this::hide;
 
-    public static boolean hasNumber(@Nullable TLRPC.User user) {
+    public static boolean hasNumber(@Nullable TLGen_User user) {
         if (user == null) {
             return false;
         }
@@ -47,7 +48,7 @@ public final class MoltenBadgeHint {
     public void set(
             @Nullable FrameLayout container,
             int currentAccount,
-            @Nullable TLRPC.User user,
+            @Nullable TLGen_User user,
             @Nullable Runnable onClick
     ) {
         final long newUserId = user != null ? user.id : 0;
@@ -173,7 +174,7 @@ public final class MoltenBadgeHint {
         return AndroidUtilities.computePerceivedBrightness(backgroundColor) > .721f ? Color.BLACK : Color.WHITE;
     }
 
-    public static int resolveBackgroundColor(int currentAccount, @Nullable TLRPC.User user) {
+    public static int resolveBackgroundColor(int currentAccount, @Nullable TLGen_User user) {
         if (user != null && user.emoji_status instanceof TLRPC.TL_emojiStatusCollectible) {
             TLRPC.TL_emojiStatusCollectible status = (TLRPC.TL_emojiStatusCollectible) user.emoji_status;
             return Theme.blendOver(status.center_color | 0xFF000000, Theme.multAlpha(status.pattern_color | 0xFF000000, .5f));

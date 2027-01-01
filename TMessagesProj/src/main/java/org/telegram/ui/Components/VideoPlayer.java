@@ -172,6 +172,11 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
         boolean needUpdate();
     }
 
+    public interface AudioPcmListener {
+        void onPcmFlush(int sampleRate, int channelCount, int encoding);
+        void onPcm(java.nio.ByteBuffer buffer);
+    }
+
     public static final class ExternalSubtitle {
 
         public final Uri uri;
@@ -238,6 +243,7 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
 
     private VideoPlayerDelegate delegate;
     private AudioVisualizerDelegate audioVisualizerDelegate;
+    private AudioPcmListener audioPcmListener;
     private int lastReportedPlaybackState;
     private boolean lastReportedPlayWhenReady;
 
@@ -1857,6 +1863,10 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
         setPlayWhenReady(playWhenReady);
         activePlayers.add(playerId);
         return true;
+    }
+
+    public void setAudioPcmListener(AudioPcmListener listener) {
+        this.audioPcmListener = listener;
     }
 
     public void setAudioVisualizerDelegate(AudioVisualizerDelegate audioVisualizerDelegate) {

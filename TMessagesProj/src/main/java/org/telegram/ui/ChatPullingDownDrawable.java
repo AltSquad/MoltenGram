@@ -34,6 +34,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.AvatarDrawable;
@@ -70,7 +71,7 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
     int layout2Width;
 
     private final ImageReceiver imageReceiver;
-    TLRPC.Chat nextChat;
+    TLGen_Chat nextChat;
     TLRPC.TL_forumTopic nextTopic;
     private long lastWidthTopicId = 0L;
 
@@ -134,7 +135,7 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
         xRefPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));
     }
 
-    public void updateDialog(TLRPC.Chat chat) {
+    public void updateDialog(TLGen_Chat chat) {
         if (chat == null) {
             updateDialog();
             return;
@@ -151,7 +152,7 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
         imageReceiver.setImage(ImageLocation.getForChat(nextChat, ImageLocation.TYPE_SMALL), "50_50", avatarDrawable, null, UserConfig.getInstance(0).getCurrentUser(), 0);
         MessagesController.getInstance(currentAccount).ensureMessagesLoaded(-chat.id, 0, null);
 
-        TLRPC.Dialog dialog = MessagesController.getInstance(currentAccount).getDialog(-chat.id);
+        TLGen_Dialog dialog = MessagesController.getInstance(currentAccount).getDialog(-chat.id);
         final int count = dialog == null ? 0 : dialog.unread_count;
         counterDrawable.setCount(count, false);
         visibleCounterDrawable = count > 0;
@@ -163,7 +164,7 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
     public void updateDialog() {
         recommendedChannel = false;
         nextTopic = null;
-        TLRPC.Dialog dialog = getNextUnreadDialog(currentDialog, folderId, filterId, true, params);
+        TLGen_Dialog dialog = getNextUnreadDialog(currentDialog, folderId, filterId, true, params);
         if (dialog != null) {
             nextDialogId = dialog.id;
             drawFolderBackground = params[0] == 1;
@@ -665,7 +666,7 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
         if (nextDialogId != 0) {
-            TLRPC.Dialog dialog = MessagesController.getInstance(currentAccount).dialogs_dict.get(nextDialogId);
+            TLGen_Dialog dialog = MessagesController.getInstance(currentAccount).dialogs_dict.get(nextDialogId);
             if (dialog != null) {
                 final int count = dialog.unread_count;
                 counterDrawable.setCount(count, true);
@@ -678,18 +679,18 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
     }
 
 
-    public static TLRPC.Dialog getNextUnreadDialog(long currentDialogId, int folderId, int filterId) {
+    public static TLGen_Dialog getNextUnreadDialog(long currentDialogId, int folderId, int filterId) {
         return getNextUnreadDialog(currentDialogId, folderId, filterId, true, null);
     }
 
-    public static TLRPC.Dialog getNextUnreadDialog(long currentDialogId, int folderId, int filterId, boolean searchNext, int[] params) {
+    public static TLGen_Dialog getNextUnreadDialog(long currentDialogId, int folderId, int filterId, boolean searchNext, int[] params) {
         MessagesController messagesController = AccountInstance.getInstance(UserConfig.selectedAccount).getMessagesController();
         if (params != null) {
             params[0] = 0;
             params[1] = folderId;
             params[2] = filterId;
         }
-        ArrayList<TLRPC.Dialog> dialogs;
+        ArrayList<TLGen_Dialog> dialogs;
         if (filterId != 0) {
             MessagesController.DialogFilter filter = messagesController.dialogFiltersById.get(filterId);
             if (filter == null) {
@@ -703,8 +704,8 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
             return null;
         }
         for (int i = 0; i < dialogs.size(); i++) {
-            TLRPC.Dialog dialog = dialogs.get(i);
-            TLRPC.Chat chat = messagesController.getChat(-dialog.id);
+            TLGen_Dialog dialog = dialogs.get(i);
+            TLGen_Chat chat = messagesController.getChat(-dialog.id);
             if (chat != null && dialog.id != currentDialogId && dialog.unread_count > 0 && DialogObject.isChannel(dialog) && !chat.megagroup && !messagesController.isPromoDialog(dialog.id, false)) {
                 String reason = messagesController.getRestrictionReason(chat.restriction_reason);
                 if (reason == null) {
@@ -718,7 +719,7 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
                 for (int i = 0; i < messagesController.dialogFilters.size(); i++) {
                     int newFilterId = messagesController.dialogFilters.get(i).id;
                     if (filterId != newFilterId) {
-                        TLRPC.Dialog dialog = getNextUnreadDialog(currentDialogId, folderId, newFilterId, false, params);
+                        TLGen_Dialog dialog = getNextUnreadDialog(currentDialogId, folderId, newFilterId, false, params);
                         if (dialog != null) {
                             if (params != null) {
                                 params[0] = 1;
@@ -732,7 +733,7 @@ public class ChatPullingDownDrawable implements NotificationCenter.NotificationC
             for (int i = 0; i < messagesController.dialogsByFolder.size(); i++) {
                 int newFolderId = messagesController.dialogsByFolder.keyAt(i);
                 if (folderId != newFolderId) {
-                    TLRPC.Dialog dialog = getNextUnreadDialog(currentDialogId, newFolderId, 0, false, params);
+                    TLGen_Dialog dialog = getNextUnreadDialog(currentDialogId, newFolderId, 0, false, params);
                     if (dialog != null) {
                         if (params != null) {
                             params[0] = 1;

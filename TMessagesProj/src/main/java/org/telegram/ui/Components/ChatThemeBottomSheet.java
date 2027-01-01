@@ -58,6 +58,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.ResultCallback;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tlgen.*;
 import org.telegram.tgnet.tl.TL_account;
 import org.telegram.tgnet.tl.TL_stars;
 import org.telegram.tgnet.tl.TL_stories;
@@ -95,7 +96,7 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
     private final BackDrawable backButtonDrawable;
     private TextView cancelOrResetTextView;
     private TextView themeHintTextView;
-    private TLRPC.WallPaper currentWallpaper;
+    private TLGen_WallPaper currentWallpaper;
     private FrameLayout rootLayout;
     private final Adapter adapter;
     private final ChatActivity.ThemeDelegate themeDelegate;
@@ -388,7 +389,7 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
         }
         isLightDarkChangeAnimation = false;
         chatActivity.forceDisallowApplyWallpeper = false;
-        TLRPC.WallPaper wallpaper = hasChanges() ? null : currentWallpaper;
+        TLGen_WallPaper wallpaper = hasChanges() ? null : currentWallpaper;
         if (selectedItem.chatTheme.showAsDefaultStub) {
             themeDelegate.setCurrentTheme(null, wallpaper, true, forceDark);
         } else {
@@ -401,7 +402,7 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
 
     private ColoredImageSpan lockSpan;
     private void updateState(boolean animated) {
-        TLRPC.Chat chat = chatActivity.getCurrentChat();
+        TLGen_Chat chat = chatActivity.getCurrentChat();
         if (chat != null) {
             checkBoostsLevel();
         }
@@ -458,7 +459,7 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
     }
 
     private boolean checkingBoostsLevel = false, checkedBoostsLevel = false;
-    private TL_stories.TL_premium_boostsStatus boostsStatus;
+    private TLGen_premium_BoostsStatus boostsStatus;
     private void checkBoostsLevel() {
         if (chatActivity == null || checkingBoostsLevel || checkedBoostsLevel || boostsStatus != null) {
             return;
@@ -614,7 +615,7 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
             if (!initialCustomThemes) {
                 app.exteraless.appearance.AppearanceConfig.customThemes.setConfigBool(false);
             }
-            TLRPC.WallPaper wallpaper = themeDelegate.getCurrentWallpaper();
+            TLGen_WallPaper wallpaper = themeDelegate.getCurrentWallpaper();
             if (wallpaper == null) {
                 wallpaper = currentWallpaper;
             }
@@ -907,7 +908,7 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
             setForceDark(isDark, true);
             if (selectedItem != null) {
                 isLightDarkChangeAnimation = true;
-                TLRPC.WallPaper wallpaper = hasChanges() ? null : themeDelegate.getCurrentWallpaper();
+                TLGen_WallPaper wallpaper = hasChanges() ? null : themeDelegate.getCurrentWallpaper();
                 if (selectedItem.chatTheme.showAsDefaultStub) {
                     themeDelegate.setCurrentTheme(null, wallpaper, false, isDark);
                 } else {
@@ -1127,7 +1128,7 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
                 limitReachedBottomSheet.setBoostsStats(boostsStatus, true);
                 limitReachedBottomSheet.setDialogId(chatActivity.getDialogId());
                 limitReachedBottomSheet.showStatisticButtonInLink(() -> {
-                    TLRPC.Chat chat = chatActivity.getMessagesController().getChat(-chatActivity.getDialogId());
+                    TLGen_Chat chat = chatActivity.getMessagesController().getChat(-chatActivity.getDialogId());
                     showAsSheet(StatisticActivity.create(chat));
                 });
                 limitReachedBottomSheet.show();
@@ -1138,7 +1139,7 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
         EmojiThemes newTheme = selectedItem.chatTheme;
         if (selectedItem != null && newTheme != currentTheme) {
             EmojiThemes chatTheme = selectedItem.chatTheme;
-            TLRPC.ChatTheme tlChatTheme = !chatTheme.showAsDefaultStub ? chatTheme.getChatTheme() : null;
+            TLGen_ChatTheme tlChatTheme = !chatTheme.showAsDefaultStub ? chatTheme.getChatTheme() : null;
             final long isBusyByUserId = chatTheme.getBusyByUserId();
             final TL_stars.TL_starGiftUnique gift = chatTheme.getThemeGift();
             if (isBusyByUserId != 0 && gift != null && !ignoreGiftReplace) {
@@ -1149,7 +1150,7 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
             }
             ChatThemeController.getInstance(currentAccount).clearWallpaper(chatActivity.getDialogId(), false);
             ChatThemeController.getInstance(currentAccount).setDialogTheme(chatActivity.getDialogId(), tlChatTheme, true);
-            TLRPC.WallPaper wallpaper = hasChanges() ? null : themeDelegate.getCurrentWallpaper();
+            TLGen_WallPaper wallpaper = hasChanges() ? null : themeDelegate.getCurrentWallpaper();
             final ThemeRevealView reveal = forceDark != originalIsDark ? captureChatForReveal() : null;
             if (!chatTheme.showAsDefaultStub) {
                 app.exteraless.appearance.AppearanceConfig.customThemes.setConfigBool(true);
@@ -1160,7 +1161,7 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
             startChatReveal(reveal);
             isApplyClicked = true;
 
-            TLRPC.User user = chatActivity.getCurrentUser();
+            TLGen_User user = chatActivity.getCurrentUser();
             if (user != null && !user.self) {
                 final boolean themeDisabled = chatTheme.showAsDefaultStub;
                 TLRPC.Document document = chatTheme.getEmojiAnimatedSticker();
@@ -1383,13 +1384,13 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
                 if (!file.exists()) {
                     if (!loadingWallpapers.containsKey(themeInfo)) {
                         loadingWallpapers.put(themeInfo, themeInfo.slug);
-                        TL_account.getWallPaper req = new TL_account.getWallPaper();
-                        TLRPC.TL_inputWallPaperSlug inputWallPaperSlug = new TLRPC.TL_inputWallPaperSlug();
+                        TLMethod_account_getWallPaper req = new TLMethod_account_getWallPaper();
+                        TLGen_InputWallPaper_inputWallPaperSlug inputWallPaperSlug = new TLGen_InputWallPaper_inputWallPaperSlug();
                         inputWallPaperSlug.slug = themeInfo.slug;
                         req.wallpaper = inputWallPaperSlug;
                         ConnectionsManager.getInstance(themeInfo.account).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
-                            if (response instanceof TLRPC.TL_wallPaper) {
-                                TLRPC.WallPaper wallPaper = (TLRPC.WallPaper) response;
+                            if (response instanceof TLGen_WallPaper_wallPaper) {
+                                TLGen_WallPaper wallPaper = (TLGen_WallPaper) response;
                                 String name = FileLoader.getAttachFileName(wallPaper.document);
                                 if (!loadingThemes.containsKey(name)) {
                                     loadingThemes.put(name, themeInfo);
@@ -1443,9 +1444,9 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
             BaseFragment fragment,
             long dialogId,
             Theme.ResourcesProvider resourcesProvider,
-            Utilities.Callback<TLRPC.WallPaper> onSet,
+            Utilities.Callback<TLGen_WallPaper> onSet,
             ThemePreviewActivity.DayNightSwitchDelegate toggleTheme,
-            TL_stories.TL_premium_boostsStatus cachedBoostsStatus
+            TLGen_premium_BoostsStatus cachedBoostsStatus
     ) {
         ChatAttachAlert chatAttachAlert = new ChatAttachAlert(activity, fragment, false, false, false, resourcesProvider);
         chatAttachAlert.setupPhotoPicker(LocaleController.getString(R.string.ChooseBackground));
@@ -1657,7 +1658,7 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
             return;
         }
         Theme.disallowChangeServiceMessageColor = false;
-        TLRPC.WallPaper wallpaper = hasChanges() ? null : themeDelegate.getCurrentWallpaper();
+        TLGen_WallPaper wallpaper = hasChanges() ? null : themeDelegate.getCurrentWallpaper();
         if (selectedItem.chatTheme.showAsDefaultStub) {
             themeDelegate.setCurrentTheme(null, wallpaper, false, forceDark, true);
         } else {
@@ -1722,7 +1723,7 @@ public class ChatThemeBottomSheet extends BottomSheet implements NotificationCen
                 if (selectedItem != null) {
                     isLightDarkChangeAnimation = true;
                     chatActivity.forceDisallowRedrawThemeDescriptions = true;
-                    TLRPC.WallPaper wallpaper = hasChanges() ? null : themeDelegate.getCurrentWallpaper();
+                    TLGen_WallPaper wallpaper = hasChanges() ? null : themeDelegate.getCurrentWallpaper();
                     if (selectedItem.chatTheme.showAsDefaultStub) {
                         themeDelegate.setCurrentTheme(null, wallpaper, animated, forceDark);
                     } else {

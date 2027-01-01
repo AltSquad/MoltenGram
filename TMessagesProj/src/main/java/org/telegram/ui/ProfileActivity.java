@@ -271,7 +271,6 @@ import org.telegram.ui.Components.MediaActivity;
 import org.telegram.ui.Components.MessageContainsEmojiButton;
 import org.telegram.ui.Components.MessagePrivateSeenView;
 import org.telegram.ui.Components.Premium.LimitReachedBottomSheet;
-import org.telegram.ui.Components.ProfileBackdrop;
 import org.telegram.ui.Components.ProfileActionsView;
 import org.telegram.ui.Components.ProfileButtonsGlass;
 import org.telegram.ui.Components.ProfileGalleryBlurView;
@@ -2203,13 +2202,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 return position == 0;
             }
             if (chatId != 0) {
-                TLRPC.Chat chat = getMessagesController().getChat(chatId);
+                TLGen_Chat chat = getMessagesController().getChat(chatId);
                 if (chat != null && chat.photo != null && chat.photo.photo_id != 0) {
                     return photo.id == chat.photo.photo_id;
                 }
                 return position == 0;
             }
-            TLRPC.User user = getMessagesController().getUser(userId != 0 ? userId : getUserConfig().getClientUserId());
+            TLGen_User user = getMessagesController().getUser(userId != 0 ? userId : getUserConfig().getClientUserId());
             if (user != null && user.photo != null && user.photo.photo_id != 0) {
                 return photo.id == user.photo.photo_id;
             }
@@ -4900,7 +4899,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             } else if (position == languageRow) {
                 presentFragment(new LanguageSelectActivity());
             } else if (position == setUsernameRow) {
-                TLRPC.User user = UserConfig.getInstance(currentAccount).getCurrentUser();
+                TLGen_User user = UserConfig.getInstance(currentAccount).getCurrentUser();
                 if (user == null || TextUtils.isEmpty(user.username)) {
                     presentFragment(new ChangeUsernameActivity());
                     return;
@@ -4933,7 +4932,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             } else if (position == bioRow) {
                 presentFragment(new UserInfoActivity());
             } else if (position == numberRow) {
-                TLRPC.User user = UserConfig.getInstance(currentAccount).getCurrentUser();
+                TLGen_User user = UserConfig.getInstance(currentAccount).getCurrentUser();
                 if (user == null || TextUtils.isEmpty(user.phone)) {
                     return;
                 }
@@ -4970,7 +4969,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 });
                 showDialog(builder.create());
             } else if (position == phoneRow) {
-                final TLRPC.User user = getMessagesController().getUser(userId);
+                final TLGen_User user = getMessagesController().getUser(userId);
                 if (user == null || TextUtils.isEmpty(user.phone)) {
                     return;
                 }
@@ -8209,7 +8208,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             builder.addItem(getString(R.string.ShareSendTo), R.drawable.msg_share, __ -> {
                 ShareAlert shareAlert = new ShareAlert(getParentActivity(), null, link, false, link, false) {
                     @Override
-                    protected void onSend(LongSparseArray<TLRPC.Dialog> dids, int count, TLRPC.TL_forumTopic topic, boolean showToast) {
+                    protected void onSend(LongSparseArray<TLGen_Dialog> dids, int count, TLRPC.TL_forumTopic topic, boolean showToast) {
                         AndroidUtilities.runOnUIThread(() -> {
                             BulletinFactory.createInviteSentBulletin(getParentActivity(), contentView, dids.size(), dids.size() == 1 ? dids.valueAt(0).id : 0, count, getThemedColor(Theme.key_undo_background), getThemedColor(Theme.key_undo_infoColor)).show();
                         }, 250);
@@ -12191,7 +12190,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 }
             }
 
-            if (chatInfo != null && (!TextUtils.isEmpty(chatInfo.about) || chatInfo.location instanceof TLRPC.TL_channelLocation) || ChatObject.isPublic(currentChat)) {
+            if (chatInfo != null && (!TextUtils.isEmpty(chatInfo.about) || chatInfo.location instanceof TLGen_ChannelLocation_channelLocation) || ChatObject.isPublic(currentChat)) {
                 if (actionsView == null) {
                     infoHeaderRow = rowCount++;
                 }
@@ -12907,7 +12906,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     if (isMoltenLeftBadge) {
                         leftIcon = getMoltenLeftBadgeDrawable(userBotVerifIcon, false);
                         nameTextView.setLeftDrawableTopPadding(0);
-                        final TLRPC.User badgeUser = user;
+                        final TLGen_User badgeUser = user;
                         nameTextView.setLeftDrawableOnClick(v -> {
                             BadgeDTO leftBadge = BadgesController.INSTANCE.getVerificationBadge(badgeUser);
                             if (leftBadge != null) {
@@ -13167,7 +13166,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     nameTextViewRightDrawableContentDescription = LocaleController.getString(R.string.AccDescrVerified);
                 } else if (chatBadge != null) {
                     nameTextView.setRightDrawable2(getBadgeDrawable(chatBadge, true));
-                    final TLRPC.Chat badgeChat = chat;
+                    final TLGen_Chat badgeChat = chat;
                     nameTextView.setRightDrawable2OnClick(v -> BadgesController.INSTANCE.showBadgeBulletin(this, chatBadge, badgeChat, resourcesProvider, currentAccount, v));
                     nameTextViewRightDrawableContentDescription = chatBadge.getText();
                 } else {
@@ -13204,7 +13203,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     if (isMoltenLeftBadge) {
                         nameTextView.setLeftDrawableTopPadding(0);
                         nameTextView.setLeftDrawable(getMoltenLeftBadgeDrawable(chatBotVerifIcon, false));
-                        final TLRPC.Chat badgeChatLeft = chat;
+                        final TLGen_Chat badgeChatLeft = chat;
                         nameTextView.setLeftDrawableOnClick(v -> {
                             BadgeDTO leftBadge = BadgesController.INSTANCE.getVerificationBadge(badgeChatLeft);
                             if (leftBadge != null) {
@@ -14244,17 +14243,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 TLMethod_photos_uploadProfilePhoto req = new TLMethod_photos_uploadProfilePhoto();
                 if (photo != null) {
                     req.file = photo;
-                    req.flags |= 1;
                 }
                 if (video != null) {
                     req.video = video;
-                    req.flags |= 2;
                     req.video_start_ts = videoStartTimestamp;
-                    req.flags |= 4;
                 }
                 if (emojiMarkup != null) {
                     req.video_emoji_markup = emojiMarkup;
-                    req.flags |= 16;
                 }
                 avatarUploadingRequest = getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
                     if (error == null) {
@@ -15054,18 +15049,18 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         boolean isUserSelf = userId == UserConfig.getInstance(currentAccount).getClientUserId();
                         detailCell.setTextAndValue(id + "", dc != 0 ? String.format(Locale.US, "DC%d %s, %s", dc, getDCName(dc), getDCLocation(dc)) : "DC " + getString(R.string.NumberUnknown), isUserSelf);
                     } else if (position == restrictionReasonRow) {
-                        ArrayList<TLRPC.RestrictionReason> reasons = new ArrayList<>();
+                        ArrayList<TLGen_RestrictionReason> reasons = new ArrayList<>();
                         if (userId != 0) {
-                            final TLRPC.User user = getMessagesController().getUser(userId);
+                            final TLGen_User user = getMessagesController().getUser(userId);
                             if (user != null) {
                                 reasons = user.restriction_reason;
                             }
                         } else if (currentChat != null) {
-                            TLRPC.Chat chat = getMessagesController().getChat(chatId);
+                            TLGen_Chat chat = getMessagesController().getChat(chatId);
                             reasons = chat.restriction_reason;
                         }
                         StringBuilder value = new StringBuilder();
-                        for (TLRPC.RestrictionReason reason : reasons) {
+                        for (TLGen_RestrictionReason reason : reasons) {
                             value.append(reason.reason);
                             value.append("-");
                             value.append(reason.platform);
@@ -15165,7 +15160,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 case VIEW_TYPE_ABOUT_LINK:
                     AboutLinkCell aboutLinkCell = (AboutLinkCell) holder.itemView;
                     if (position == userInfoRow) {
-                        // TLRPC.User user = userInfo.user != null ? userInfo.user : getMessagesController().getUser(userInfo.id);
+                        // TLGen_User user = userInfo.user != null ? userInfo.user : getMessagesController().getUser(userInfo.id);
                         // boolean addlinks = isBot || (user != null && user.premium && userInfo.about != null);
                         aboutLinkCell.setTextAndValue(MessageHelper.zalgoFilter(app.exteraless.chats.CustomEmojiStatusHelper.cleanBioDisplay(userInfo.about)), LocaleController.getString(R.string.UserBio), true);
                     } else if (position == channelInfoRow) {
@@ -15747,7 +15742,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 }
                 case VIEW_TYPE_MUSIC:
                     if (userInfo != null && userInfo.saved_music != null) {
-                        TLRPC.User musicUser = getMessagesController().getUser(userId);
+                        TLGen_User musicUser = getMessagesController().getUser(userId);
                         long emojiId = musicUser != null && musicUser.profile_color != null ? musicUser.profile_color.background_emoji_id : 0;
                         ((ProfileMusicCard) holder.itemView).set(userInfo.saved_music, emojiId);
                     }
@@ -16918,9 +16913,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             }
         });
 
-        final ArrayList<TLRPC.InputStickerSet> sets = new ArrayList<>();
-        final TLRPC.User user = userId != 0 ? getMessagesController().getUser(userId) : null;
-        final TLRPC.Chat chat = chatId != 0 ? getMessagesController().getChat(chatId) : null;
+        final ArrayList<TLGen_InputStickerSet> sets = new ArrayList<>();
+        final TLGen_User user = userId != 0 ? getMessagesController().getUser(userId) : null;
+        final TLGen_Chat chat = chatId != 0 ? getMessagesController().getChat(chatId) : null;
         addNameStickerSet(sets, chat != null ? ChatObject.getProfileEmojiId(chat) : UserObject.getProfileEmojiId(user));
         addNameStickerSet(sets, DialogObject.getEmojiStatusDocumentId(
                 chat != null ? chat.emoji_status : user != null ? user.emoji_status : null));
@@ -16943,16 +16938,16 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         return true;
     }
 
-    private void addNameStickerSet(ArrayList<TLRPC.InputStickerSet> sets, long documentId) {
+    private void addNameStickerSet(ArrayList<TLGen_InputStickerSet> sets, long documentId) {
         if (documentId == 0) {
             return;
         }
-        final TLRPC.InputStickerSet set = AnimatedEmojiDrawable.findStickerSet(currentAccount, documentId);
+        final TLGen_InputStickerSet set = AnimatedEmojiDrawable.findStickerSet(currentAccount, documentId);
         if (set == null) {
             return;
         }
         for (int a = 0; a < sets.size(); a++) {
-            final TLRPC.InputStickerSet existing = sets.get(a);
+            final TLGen_InputStickerSet existing = sets.get(a);
             if (existing != null && existing.id != 0 && existing.id == set.id) {
                 return;
             }
@@ -17206,12 +17201,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             return;
         }
         if (userId != 0) {
-            final TLRPC.User user = getMessagesController().getUser(userId);
+            final TLGen_User user = getMessagesController().getUser(userId);
             final String name = user != null ? UserObject.getFirstName(user) : String.valueOf(userId);
             showIdDateHint(anchor, LocaleController.formatString(R.string.OEProfileAccountCreated, name, ProfileDateHelper.getUserTime(userId, userInfo)));
             return;
         }
-        final TLRPC.Chat chat = getMessagesController().getChat(chatId);
+        final TLGen_Chat chat = getMessagesController().getChat(chatId);
         if (chat == null) {
             return;
         }
@@ -17228,13 +17223,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             showJoinedHint(anchor, chat, date);
             return;
         }
-        final TLRPC.TL_channels_getParticipant req = new TLRPC.TL_channels_getParticipant();
+        final TLMethod_channels_getParticipant req = new TLMethod_channels_getParticipant();
         req.channel = getMessagesController().getInputChannel(chatId);
         req.participant = getMessagesController().getInputPeer(getUserConfig().getClientUserId());
         final int reqId = getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             int joined = 0;
-            if (response instanceof TLRPC.TL_channels_channelParticipant && ((TLRPC.TL_channels_channelParticipant) response).participant != null) {
-                joined = ((TLRPC.TL_channels_channelParticipant) response).participant.date;
+            if (response instanceof TLGen_channels_ChannelParticipant && ((TLGen_channels_ChannelParticipant) response).participant != null) {
+                joined = ((TLGen_channels_ChannelParticipant) response).participant.date;
             }
             if (anchor.isAttachedToWindow()) {
                 showJoinedHint(anchor, chat, joined);
@@ -17243,7 +17238,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         getConnectionsManager().bindRequestToGuid(reqId, classGuid);
     }
 
-    private int selfJoinDate(TLRPC.Chat chat) {
+    private int selfJoinDate(TLGen_Chat chat) {
         if (ChatObject.isChannel(chat)) {
             return chat.date;
         }
@@ -17258,7 +17253,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         return 0;
     }
 
-    private void showJoinedHint(View anchor, TLRPC.Chat chat, int date) {
+    private void showJoinedHint(View anchor, TLGen_Chat chat, int date) {
         if (date == 0) {
             showIdDateHint(anchor, LocaleController.getString(R.string.OEProfileJoinDateUnknown));
         } else {
@@ -19043,8 +19038,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     private int getDc() {
         int dc = 0;
-        TLRPC.User user;
-        TLRPC.Chat chat;
+        TLGen_User user;
+        TLGen_Chat chat;
         if (userId != 0 || userInfo != null) {
             user = userInfo != null && userInfo.user != null ? userInfo.user : getMessagesController().getUser(userId);
             if (user != null) {
@@ -19111,7 +19106,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void setUserAlias() {
-        TLRPC.User user = getMessagesController().getUser(userId);
+        TLGen_User user = getMessagesController().getUser(userId);
         if (user == null) {
             return;
         }
@@ -19243,7 +19238,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void onShadowBanClicked() {
-        TLRPC.Chat chat = getMessagesController().getChat(chatId);
+        TLGen_Chat chat = getMessagesController().getChat(chatId);
         if (chat != null && ChatObject.isChannelAndNotMegaGroup(chat)) {
             boolean added = !channelBlocked;
             if (added) {
@@ -19267,7 +19262,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (userId == 0L) {
             return;
         }
-        TLRPC.User user = getMessagesController().getUser(userId);
+        TLGen_User user = getMessagesController().getUser(userId);
         if (user == null || UserObject.isUserSelf(user)) {
             return;
         }
