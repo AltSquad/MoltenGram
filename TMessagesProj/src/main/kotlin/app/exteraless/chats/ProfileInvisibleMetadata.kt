@@ -996,14 +996,10 @@ object ProfileInvisibleMetadata {
         }
 
         val req = TLMethod_account_updateProfile()
-        var flags = 0
         if (newFirst != oldFirst) {
-            flags = flags or 1
             req.first_name = newFirst
         }
-        flags = flags or 2
         req.last_name = newLast
-        req.flags = flags
 
         user.first_name = newFirst
         user.last_name = newLast

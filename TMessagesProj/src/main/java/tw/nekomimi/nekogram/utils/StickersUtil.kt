@@ -10,7 +10,7 @@ import org.telegram.messenger.NotificationCenter
 import org.telegram.messenger.R
 import org.telegram.tgnet.ConnectionsManager
 import org.telegram.tgnet.TLRPC.StickerSet
-import org.telegram.tlgen.TLGen_TLGen_StickerSetCovered
+import org.telegram.tlgen.TLGen_StickerSetCovered
 import org.telegram.tlgen.TLGen_InputStickerSet_inputStickerSetShortName
 import org.telegram.tlgen.TLGen_messages_ArchivedStickers
 import org.telegram.tlgen.TLMethod_messages_getArchivedStickers

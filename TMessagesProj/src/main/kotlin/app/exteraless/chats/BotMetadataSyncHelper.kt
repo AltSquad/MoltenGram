@@ -395,7 +395,6 @@ object BotMetadataSyncHelper {
         req.lang_code = ""
         req.about = payload
         req.description = payload
-        req.flags = 4 or 1 or 2
 
         ConnectionsManager.getInstance(account).sendRequest(req) { response, error ->
             if (error != null) {
@@ -403,7 +402,7 @@ object BotMetadataSyncHelper {
                 callback?.invoke(false, error)
                 return@sendRequest
             }
-            val ok = response is TLGen_Bool_boolTrue
+            val ok = response == TLGen_Bool.boolTrue
             if (ok) {
                 val seed = parseSeedFromUsername(ownerUserId, botUser.username)
                     ?: getSavedSelfBotSeed(ownerUserId) ?: 0

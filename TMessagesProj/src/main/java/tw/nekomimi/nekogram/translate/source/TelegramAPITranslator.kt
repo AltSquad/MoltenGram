@@ -8,7 +8,7 @@ import org.telegram.tgnet.ConnectionsManager
 import org.telegram.tgnet.TLObject
 import org.telegram.tgnet.TLRPC
 import org.telegram.tgnet.TLRPC.TL_error
-import org.telegram.tlgen.TLGen_messages_TranslateResult
+import org.telegram.tlgen.TLGen_messages_TranslatedText
 import org.telegram.tlgen.TLMethod_messages_translateText
 import org.telegram.ui.Components.TranslateAlert2
 import tw.nekomimi.nekogram.translate.HTMLKeeper
@@ -45,7 +45,7 @@ object TelegramAPITranslator : Translator {
             try {
                 ConnectionsManager.getInstance(UserConfig.selectedAccount)
                     .sendRequest(req) { res: TLObject?, err: TL_error? ->
-                        if (res is TLGen_messages_TranslateResult && res.result.isNotEmpty()) {
+                        if (res is TLGen_messages_TranslatedText && res.result.isNotEmpty()) {
                             val apiResult = res.result[0]
 
                             var finalText = TLRPC.TL_textWithEntities()
