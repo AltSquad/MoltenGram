@@ -192,6 +192,7 @@ private:
     int32_t lastPingProxyId = 2000000;
 
     pthread_t networkThread;
+    bool networkThreadStarted = false;
     pthread_mutex_t mutex;
     std::queue<std::function<void()>> pendingTasks;
     struct epoll_event *epollEvents;
