@@ -244,6 +244,30 @@ jint getConnectionState(JNIEnv *env, jclass c, jint instanceNum) {
     return ConnectionsManager::getInstance(instanceNum).getConnectionState();
 }
 
+jint getAccountCapacity(JNIEnv *env, jclass c) {
+    return MAX_ACCOUNT_COUNT;
+}
+
+void moveToDatacenter(JNIEnv *env, jclass c, jint instanceNum, jint datacenterId) {
+    ConnectionsManager::getInstance(instanceNum).moveToDatacenter((uint32_t) datacenterId);
+}
+
+void setAppId(JNIEnv *env, jclass c, jint instanceNum, jint appId) {
+    // stub: compat with 13.5.0 ConnectionsManager Java declaration
+}
+
+void setDeviceInfo(JNIEnv *env, jclass c, jint instanceNum, jstring deviceModel, jstring systemVersion) {
+    // stub: compat with 13.5.0 ConnectionsManager Java declaration
+}
+
+void onHostNameResolved(JNIEnv *env, jclass c, jstring host, jlong address, jstring ip, jboolean ipv6) {
+    // stub: compat with 13.5.0 ConnectionsManager Java declaration
+}
+
+void discardConnection(JNIEnv *env, jclass c, jint instanceNum, jint datacenterId, jint connectionType) {
+    // stub: compat with 13.5.0 ConnectionsManager Java declaration
+}
+
 void setUserId(JNIEnv *env, jclass c, jint instanceNum, int64_t id) {
     ConnectionsManager::getInstance(instanceNum).setUserId(id);
 }
@@ -518,6 +542,12 @@ static JNINativeMethod ConnectionsManagerMethods[] = {
         {"native_applyDatacenterAddress", "(IILjava/lang/String;I)V", (void *) applyDatacenterAddress},
         {"native_setProxySettings", "(ILjava/lang/String;ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V", (void *) setProxySettings},
         {"native_getConnectionState", "(I)I", (void *) getConnectionState},
+        {"native_getAccountCapacity", "()I", (void *) getAccountCapacity},
+        {"native_moveToDatacenter", "(II)V", (void *) moveToDatacenter},
+        {"native_setAppId", "(II)V", (void *) setAppId},
+        {"native_setDeviceInfo", "(ILjava/lang/String;Ljava/lang/String;)V", (void *) setDeviceInfo},
+        {"native_onHostNameResolved", "(Ljava/lang/String;JLjava/lang/String;Z)V", (void *) onHostNameResolved},
+        {"native_discardConnection", "(III)V", (void *) discardConnection},
         {"native_setUserId", "(IJ)V", (void *) setUserId},
         {"native_setDownloadSpeedBoost", "(II)V", (void *) setDownloadSpeedBoost},
         {"native_setSimBindFrozen", "(IZ)V", (void *) setSimBindFrozen},
