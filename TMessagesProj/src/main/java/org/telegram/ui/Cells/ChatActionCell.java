@@ -96,7 +96,6 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
     public boolean canSwipeGramTransferReply(float x, float y) { return false; }
     public void animateWalletActionHighlight() {}
     public boolean playWalletReceiveAnimation(float startOffset, int color, Runnable onEnd) {
-        if (onEnd != null) onEnd.run();
         return false;
     }
 

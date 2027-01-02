@@ -135,9 +135,19 @@ jobs:
           path: |
             TMessagesProj/build/outputs/apk/staging/*.apk
 
+      - name: Check publish guard
+        id: publish_guard
+        run: |
+          MSG="$(git log -1 --pretty=%B)"
+          if printf '%s' "$MSG" | grep -q '\[skip publish\]'; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Prepare Canary Release Metadata
         id: release_meta
-        if: ${{ success() && !contains(github.event.head_commit.message, '[skip publish]') }}
+        if: ${{ success() && github.event_name == 'push' && github.ref == 'refs/heads/canary' && inputs.upload != 'y' && steps.publish_guard.outputs.skip != 'true' }}
         run: |
           SHORT_SHA="${GITHUB_SHA::7}"
           APP_VER=$(sed -n 's/^APP_VERSION_NAME=//p' gradle.properties | tr -d '\r\n')
@@ -148,7 +158,7 @@ jobs:
 
       - name: Create Canary Pre-Release
         uses: softprops/action-gh-release@v2
-        if: ${{ success() && !contains(github.event.head_commit.message, '[skip publish]') }}
+        if: ${{ success() && github.event_name == 'push' && github.ref == 'refs/heads/canary' && inputs.upload != 'y' && steps.publish_guard.outputs.skip != 'true' }}
         with:
           tag_name: ${{ steps.release_meta.outputs.tag }}
           name: MoltenGram ${{ steps.release_meta.outputs.version }} «Cinnamon» · Canary #${{ github.run_number }} (${{ steps.release_meta.outputs.short_sha }})
@@ -172,7 +182,7 @@ jobs:
 
       - name: Send APK to Telegram
         continue-on-error: true
-        if: ${{ (github.event_name != 'workflow_dispatch' || inputs.upload != 'y') && !contains(github.event.head_commit.message, '[skip publish]') }}
+        if: ${{ success() && github.event_name == 'push' && github.ref == 'refs/heads/canary' && inputs.upload != 'y' && steps.publish_guard.outputs.skip != 'true' }}
         env:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_API_ID: ${{ secrets.TG_API_ID }}
@@ -194,7 +204,7 @@ jobs:
 
       - name: Send Private Test APK to Admin
         continue-on-error: true
-        if: ${{ contains(github.event.head_commit.message, '[skip publish]') }}
+        if: ${{ success() && steps.publish_guard.outputs.skip == 'true' }}
         env:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT_ID: "8451302032, 8673163423"
