@@ -425,7 +425,7 @@ public class PythonPluginsEngine extends com.exteragram.messenger.plugins.Python
             return;
         }
         final String targetId = plugin.id;
-        final PluginInfo finalPlugin = plugin;
+        final Plugin finalPlugin = plugin;
         final PyObject loaderRef = loader;
         if (loaderRef == null) {
             plugin.loaded = false;
