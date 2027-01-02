@@ -2944,7 +2944,6 @@ public class AlertsCreator {
                     return;
                 }
                 if (ChatObject.isChannel(chat) && chat.creator && !deleteForAll[0]) {
-                    final int account = fragment.getCurrentAccount();
                     final Browser.Progress progress = dialogInterface instanceof AlertDialog
                             ? ((AlertDialog) dialogInterface).makeButtonLoading(AlertDialog.BUTTON_POSITIVE)
                             : null;
