@@ -23,6 +23,7 @@ import android.view.View;
 import android.view.ViewConfiguration;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.core.graphics.ColorUtils;
 import org.telegram.ui.recyclerview.ChatListItemAnimator;
 
@@ -47,6 +48,8 @@ import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tlgen.*;
 import org.telegram.ui.ActionBar.MessageDrawable;
+import org.telegram.ui.ActionBar.ServiceFill;
+import org.telegram.ui.ActionBar.ServiceType;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ChatActionCell;
 import org.telegram.ui.Cells.ChatMessageCell;
@@ -149,8 +152,16 @@ public class ReactionsLayoutInBubble {
     }
 
     public boolean tags;
+    /** The service fill of the parent view: reactions over the wallpaper fill with it at the parent's place. */
+    private final @Nullable ServiceFill serviceFill;
+
     public ReactionsLayoutInBubble(View parentView) {
+        this(parentView, null);
+    }
+
+    public ReactionsLayoutInBubble(View parentView, @Nullable ServiceFill serviceFill) {
         this.parentView = parentView;
+        this.serviceFill = serviceFill;
         currentAccount = UserConfig.selectedAccount;
         initPaints(resourcesProvider);
         touchSlop = ViewConfiguration.get(ApplicationLoader.applicationContext).getScaledTouchSlop();
@@ -771,6 +782,11 @@ public class ReactionsLayoutInBubble {
         }
 
         @Override
+        protected @Nullable ServiceFill getServiceFill() {
+            return serviceFill;
+        }
+
+        @Override
         protected boolean supportsImageReceiverCache() {
             return true;
         }
@@ -1159,19 +1175,9 @@ public class ReactionsLayoutInBubble {
                 canvas.scale(bounceScale, bounceScale, x + w / 2f, y + height / 2f);
             }
             float rad = app.exteraless.appearance.AppearanceConfig.getAvatarCorners((float) height);
-            if (getDrawServiceShaderBackground() > 0 && !drawBgOnlyIfChosen) {
-                Paint paint1 = Theme.getThemePaint(Theme.key_paint_chatActionBackground, resourcesProvider);
-                Paint paint2 = Theme.getThemePaint(Theme.key_paint_chatActionBackgroundDarken, resourcesProvider);
-                int oldAlpha = paint1.getAlpha();
-                int oldAlpha2 = paint2.getAlpha();
-                paint1.setAlpha((int) (oldAlpha * alpha * getDrawServiceShaderBackground()));
-                paint2.setAlpha((int) (oldAlpha2 * alpha * getDrawServiceShaderBackground()));
-                drawRoundRect(canvas, AndroidUtilities.rectTmp, rad, paint1);
-                if (resourcesProvider != null ? resourcesProvider.hasGradientService() : Theme.hasGradientService()) {
-                    drawRoundRect(canvas, AndroidUtilities.rectTmp, rad, paint2);
-                }
-                paint1.setAlpha(oldAlpha);
-                paint2.setAlpha(oldAlpha2);
+            final ServiceFill serviceFill = getServiceFill();
+            if (getDrawServiceShaderBackground() > 0 && serviceFill != null && !drawBgOnlyIfChosen) {
+                drawRoundRect(canvas, AndroidUtilities.rectTmp, rad, serviceFill.getPaint(ServiceType.ACTION, alpha * getDrawServiceShaderBackground()));
             }
             if (drawOverlayScrim && getDrawServiceShaderBackground() < 1 && parentView instanceof ChatMessageCell) {
                 MessageDrawable messageBackground = ((ChatMessageCell) parentView).getCurrentBackgroundDrawable(false);
@@ -1287,6 +1293,11 @@ public class ReactionsLayoutInBubble {
 
         protected float getDrawServiceShaderBackground() {
             return 0;
+        }
+
+        /** The fill of the service background under the button; null: the button has none. */
+        protected @Nullable ServiceFill getServiceFill() {
+            return null;
         }
 
         protected boolean drawTagDot() {

@@ -174,6 +174,8 @@ import org.telegram.tgnet.tl.TL_iv;
 import org.telegram.tgnet.tl.TL_stars;
 import org.telegram.tgnet.tl.TL_stories;
 import org.telegram.ui.ActionBar.MessageDrawable;
+import org.telegram.ui.ActionBar.ServiceFill;
+import org.telegram.ui.ActionBar.ServiceType;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.AvatarSpan;
 import org.telegram.ui.ChatActivity;
@@ -332,11 +334,6 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     public int getCompactAvatarColumnDp() { return 0; }
     public int getCompactAvatarColumnWidth() { return 0; }
     public int getVoiceRowBackgroundWidth(int seekBarX) { return backgroundWidth; }
-    public void setServicePosition() {}
-    public void setServicePosition(int a, int b, int c, int d) {}
-    public Paint getServicePaint(org.telegram.ui.ActionBar.ServiceType type, float alpha) {
-        return getThemedPaint(Theme.key_paint_chatActionBackground);
-    }
 
 
     public void onRecycled() {
@@ -1269,7 +1266,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         }
     }
 
-    public final ReactionsLayoutInBubble reactionsLayoutInBubble = new ReactionsLayoutInBubble(this);
+    /** Created before the parts that fill with it; the provider is set in the constructor. */
+    private final ServiceFill serviceFill = new ServiceFill(null);
+    public final ReactionsLayoutInBubble reactionsLayoutInBubble = new ReactionsLayoutInBubble(this, serviceFill);
     public final GiveawayMessageCell giveawayMessageCell = new GiveawayMessageCell(this);
     public final GiveawayResultsMessageCell giveawayResultsMessageCell = new GiveawayResultsMessageCell(this);
 
@@ -2324,6 +2323,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         super(context);
         this.currentAccount = currentAccount;
         this.resourcesProvider = resourcesProvider;
+        serviceFill.setResourcesProvider(resourcesProvider);
         this.canDrawBackgroundInParent = canDrawBackgroundInParent;
         this.sharedResources = sharedResources;
         if (this.sharedResources == null) {
@@ -2467,6 +2467,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
     public void setResourcesProvider(Theme.ResourcesProvider resourcesProvider) {
         this.resourcesProvider = resourcesProvider;
+        serviceFill.setResourcesProvider(resourcesProvider);
         if (resourcesProvider instanceof org.telegram.ui.ChatActivity.ThemeDelegate) {
             GlassSource src = ((org.telegram.ui.ChatActivity.ThemeDelegate) resourcesProvider).getWallpaperBlurSource();
             if (src != null) {
@@ -5822,6 +5823,18 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     public int visibleParent;
     public float visibleParentOffset;
     public float visibleTop;
+    /** Only the place of the wallpaper, for a cell that is out of the visible part but still drawn. */
+    public void setServicePosition(float visibleTop, int parentH) {
+        backgroundHeight = parentH;
+        if (viewTop == visibleTop) {
+            return;
+        }
+        viewTop = visibleTop;
+        if (!botButtons.isEmpty() || hasGradientService() && currentMessageObject != null && currentMessageObject.shouldDrawWithoutBackground()) {
+            invalidate();
+        }
+    }
+
     public void setVisiblePart(
         int position,
         int height,
@@ -11344,14 +11357,14 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             suggestionOffer = null;
             suggestionOfferTopPadding = 0;
             if (currentMessageObject != null && currentMessageObject.messageOwner != null && currentMessageObject.messageOwner.suggested_post != null && (currentPosition == null || (currentPosition.flags & MessageObject.POSITION_FLAG_TOP) != 0)) {
-                suggestionOffer = new SuggestionOffer(currentAccount, this, resourcesProvider, new org.telegram.ui.ActionBar.ServiceFill(resourcesProvider));
+                suggestionOffer = new SuggestionOffer(currentAccount, this, resourcesProvider, serviceFill);
                 suggestionOffer.update(currentMessageObject);
                 suggestionOfferTopPadding = suggestionOffer.getHeight() + dp(8);
             }
 
             //if (lastInChatList && lastSendState == 0 && isAllChats && isBotForum && !isPinnedChat && (currentPosition == null /*|| (currentPosition.flags & MessageObject.POSITION_FLAG_BOTTOM) != 0*/)) {
             //    if (askBotForumSeparator == null) {
-            //        askBotForumSeparator = new TopicSeparator(currentAccount, this, resourcesProvider, true);
+            //        askBotForumSeparator = new TopicSeparator(currentAccount, this, resourcesProvider, serviceFill, true);
             //    }
             //    askBotForumSeparator.setText("");
             //
@@ -11369,7 +11382,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             if (firstInChat && isAllChats && isSideMenued && (isForum || isMonoForum) && (currentPosition == null || (currentPosition.flags & MessageObject.POSITION_FLAG_TOP) != 0)) {
                 topicSeparatorTopPadding = dp(33);
                 if (topicSeparator == null) {
-                    topicSeparator = new TopicSeparator(currentAccount, this, resourcesProvider, new org.telegram.ui.ActionBar.ServiceFill(resourcesProvider), true);
+                    topicSeparator = new TopicSeparator(currentAccount, this, resourcesProvider, serviceFill, true);
                     topicSeparator.setOnClickListener(() -> {
                         if (delegate != null) {
                             delegate.didPressSideButton(this);
@@ -19809,47 +19822,13 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     public void drawServiceBackground(Canvas canvas, RectF rect, float radius, float alpha) {
-        applyServiceShaderMatrix();
-        if (alpha != 1f) {
-            int oldAlpha = getThemedPaint(Theme.key_paint_chatActionBackground).getAlpha();
-            getThemedPaint(Theme.key_paint_chatActionBackground).setAlpha((int) (alpha * oldAlpha));
-            canvas.drawRoundRect(rect, radius, radius, getThemedPaint(Theme.key_paint_chatActionBackground));
-            getThemedPaint(Theme.key_paint_chatActionBackground).setAlpha(oldAlpha);
-        } else {
-            canvas.drawRoundRect(rect, radius, radius, getThemedPaint(sideButtonPressed ? Theme.key_paint_chatActionBackgroundSelected : Theme.key_paint_chatActionBackground));
-        }
-        if (hasGradientService()) {
-            if (alpha != 1f) {
-                int oldAlpha = Theme.chat_actionBackgroundGradientDarkenPaint.getAlpha();
-                Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha((int) (alpha * oldAlpha));
-                canvas.drawRoundRect(rect, radius, radius, Theme.chat_actionBackgroundGradientDarkenPaint);
-                Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha(oldAlpha);
-            } else {
-                canvas.drawRoundRect(rect, radius, radius, Theme.chat_actionBackgroundGradientDarkenPaint);
-            }
-        }
+        setServicePosition();
+        canvas.drawRoundRect(rect, radius, radius, getServicePaint(alpha == 1f && sideButtonPressed ? ServiceType.ACTION_SELECTED : ServiceType.ACTION, alpha));
     }
 
     public void drawServiceBackground(Canvas canvas, Path path, float alpha) {
-        applyServiceShaderMatrix();
-        if (alpha != 1f) {
-            int oldAlpha = getThemedPaint(Theme.key_paint_chatActionBackground).getAlpha();
-            getThemedPaint(Theme.key_paint_chatActionBackground).setAlpha((int) (alpha * oldAlpha));
-            canvas.drawPath(path, getThemedPaint(Theme.key_paint_chatActionBackground));
-            getThemedPaint(Theme.key_paint_chatActionBackground).setAlpha(oldAlpha);
-        } else {
-            canvas.drawPath(path, getThemedPaint(sideButtonPressed ? Theme.key_paint_chatActionBackgroundSelected : Theme.key_paint_chatActionBackground));
-        }
-        if (hasGradientService()) {
-            if (alpha != 1f) {
-                int oldAlpha = Theme.chat_actionBackgroundGradientDarkenPaint.getAlpha();
-                Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha((int) (alpha * oldAlpha));
-                canvas.drawPath(path, Theme.chat_actionBackgroundGradientDarkenPaint);
-                Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha(oldAlpha);
-            } else {
-                canvas.drawPath(path, Theme.chat_actionBackgroundGradientDarkenPaint);
-            }
-        }
+        setServicePosition();
+        canvas.drawPath(path, getServicePaint(alpha == 1f && sideButtonPressed ? ServiceType.ACTION_SELECTED : ServiceType.ACTION, alpha));
     }
 
     private Drawable compactSideCommentDrawable;
@@ -19865,25 +19844,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         }
 
         rect.set(sideStartX, sideStartY, sideStartX + dp(32), sideStartY + height);
-        applyServiceShaderMatrix();
-        if (alpha != 1f) {
-            int oldAlpha = getThemedPaint(Theme.key_paint_chatActionBackground).getAlpha();
-            getThemedPaint(Theme.key_paint_chatActionBackground).setAlpha((int) (alpha * oldAlpha));
-            canvas.drawRoundRect(rect, dp(16), dp(16), getThemedPaint(Theme.key_paint_chatActionBackground));
-            getThemedPaint(Theme.key_paint_chatActionBackground).setAlpha(oldAlpha);
-        } else {
-            canvas.drawRoundRect(rect, dp(16), dp(16), getThemedPaint(sideButtonPressed ? Theme.key_paint_chatActionBackgroundSelected : Theme.key_paint_chatActionBackground));
-        }
-        if (hasGradientService()) {
-            if (alpha != 1f) {
-                int oldAlpha = Theme.chat_actionBackgroundGradientDarkenPaint.getAlpha();
-                Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha((int) (alpha * oldAlpha));
-                canvas.drawRoundRect(rect, dp(16), dp(16), Theme.chat_actionBackgroundGradientDarkenPaint);
-                Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha(oldAlpha);
-            } else {
-                canvas.drawRoundRect(rect, dp(16), dp(16), Theme.chat_actionBackgroundGradientDarkenPaint);
-            }
-        }
+        setServicePosition();
+        canvas.drawRoundRect(rect, dp(16), dp(16), getServicePaint(alpha == 1f && sideButtonPressed ? ServiceType.ACTION_SELECTED : ServiceType.ACTION, alpha));
 
         Drawable commentStickerDrawable = Theme.getThemeDrawable(Theme.key_drawable_commentSticker);
         if (isCompactLayout()) {
@@ -19922,16 +19884,12 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         }
     }
 
-    public void applyServiceShaderMatrix() {
-        applyServiceShaderMatrix(getMeasuredWidth(), backgroundHeight, getX(), viewTop);
+    public void setServicePosition() {
+        setServicePosition(getMeasuredWidth(), backgroundHeight, getX(), viewTop);
     }
 
-    public void applyServiceShaderMatrix(int measuredWidth, int backgroundHeight, float x, float viewTop) {
-        if (resourcesProvider != null) {
-            resourcesProvider.applyServiceShaderMatrix(measuredWidth, backgroundHeight, x, viewTop + starsPriceTopPadding + topicSeparatorTopPadding + suggestionOfferTopPadding);
-        } else {
-            Theme.applyServiceShaderMatrix(measuredWidth, backgroundHeight, x, viewTop + starsPriceTopPadding + topicSeparatorTopPadding + suggestionOfferTopPadding);
-        }
+    public void setServicePosition(int measuredWidth, int backgroundHeight, float x, float viewTop) {
+        serviceFill.setPosition(measuredWidth, backgroundHeight, x, viewTop + starsPriceTopPadding + topicSeparatorTopPadding + suggestionOfferTopPadding);
     }
 
     public boolean hasOutboundsContent() {
@@ -20038,23 +19996,15 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             canvas.save();
             canvas.translate((getParentWidth() - starsPriceText.getWidth()) / 2.0f, -getStarsPriceTopPadding() + dp(4.5f) + dp(3.33f));
             canvas.scale(scale, scale, getParentWidth() / 2.0f, dp(6.83f) - dp(4.5f) - dp(3.33f));
-            applyServiceShaderMatrix(getMeasuredWidth(), backgroundHeight, getX(), viewTop - getStarsPriceTopPadding() + dp(4.5f) + dp(3.33f));
-            final Paint backgroundPaint = getThemedPaint(Theme.key_paint_chatActionBackground);
+            // from where the canvas is moved to: the pill is drawn centred
+            setServicePosition(getMeasuredWidth(), backgroundHeight, getX() + (getParentWidth() - starsPriceText.getWidth()) / 2.0f, viewTop - getStarsPriceTopPadding() + dp(4.5f) + dp(3.33f));
+            final Paint backgroundPaint = getServicePaint(ServiceType.ACTION, 1f);
             int oldAlpha = backgroundPaint.getAlpha();
             backgroundPaint.setPathEffect(starsPriceTextPathEffect);
             backgroundPaint.setAlpha((int) (oldAlpha * alpha));
             canvas.drawPath(starsPriceTextPath, backgroundPaint);
             backgroundPaint.setPathEffect(null);
             backgroundPaint.setAlpha(oldAlpha);
-            if (hasGradientService()) {
-                final Paint darkenPaint = getThemedPaint(Theme.key_paint_chatActionBackgroundDarken);
-                oldAlpha = darkenPaint.getAlpha();
-                darkenPaint.setPathEffect(starsPriceTextPathEffect);
-                darkenPaint.setAlpha((int) (oldAlpha * alpha));
-                canvas.drawPath(starsPriceTextPath, darkenPaint);
-                darkenPaint.setPathEffect(null);
-                darkenPaint.setAlpha(oldAlpha);
-            }
             canvas.restore();
             canvas.save();
             canvas.scale(scale, scale, getParentWidth() / 2.0f, -getStarsPriceTopPadding() + dp(6.83f));
@@ -20069,23 +20019,14 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             canvas.save();
             canvas.translate((getParentWidth() - bottomActionText.getWidth()) / 2.0f, y + dp(4.5f) + dp(3.33f));
             canvas.scale(scale, scale, getParentWidth() / 2.0f, dp(6.83f) - dp(4.5f) - dp(3.33f));
-            applyServiceShaderMatrix(getMeasuredWidth(), backgroundHeight, getX(), viewTop + y + dp(4.5f) + dp(3.33f));
-            final Paint backgroundPaint = getThemedPaint(Theme.key_paint_chatActionBackground);
+            setServicePosition(getMeasuredWidth(), backgroundHeight, getX() + (getParentWidth() - bottomActionText.getWidth()) / 2.0f, viewTop + y + dp(4.5f) + dp(3.33f));
+            final Paint backgroundPaint = getServicePaint(ServiceType.ACTION, 1f);
             int oldAlpha = backgroundPaint.getAlpha();
             backgroundPaint.setPathEffect(bottomActionTextPathEffect);
             backgroundPaint.setAlpha((int) (oldAlpha * alpha));
             canvas.drawPath(bottomActionTextPath, backgroundPaint);
             backgroundPaint.setPathEffect(null);
             backgroundPaint.setAlpha(oldAlpha);
-            if (hasGradientService()) {
-                final Paint darkenPaint = getThemedPaint(Theme.key_paint_chatActionBackgroundDarken);
-                oldAlpha = darkenPaint.getAlpha();
-                darkenPaint.setPathEffect(bottomActionTextPathEffect);
-                darkenPaint.setAlpha((int) (oldAlpha * alpha));
-                canvas.drawPath(bottomActionTextPath, darkenPaint);
-                darkenPaint.setPathEffect(null);
-                darkenPaint.setAlpha(oldAlpha);
-            }
             canvas.restore();
             canvas.save();
             canvas.scale(scale, scale, getParentWidth() / 2.0f, y + dp(6.83f));
@@ -20101,14 +20042,14 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             final float top = -starsPriceTopPadding - topicSeparatorTopPadding - suggestionOfferTopPadding;
             // a compact cell is moved past the side menu, the separator stays where it is
             final int separatorSideMenuWidth = sideMenuWidth - (int) getCompactSideMenuShift();
-            applyServiceShaderMatrix(getMeasuredWidth(), backgroundHeight, separatorSideMenuWidth / 2f + getX(), viewTop + top);
+            setServicePosition(getMeasuredWidth(), backgroundHeight, separatorSideMenuWidth / 2f + getX(), viewTop + top);
             topicSeparator.draw(canvas, getMeasuredWidth(), separatorSideMenuWidth, top, 1.0f, alpha, showTopicSeparator);
         }
 
         if (suggestionOffer != null && (currentPosition == null || (currentPosition.flags & MessageObject.POSITION_FLAG_TOP) != 0 && (currentPosition.flags & MessageObject.POSITION_FLAG_LEFT) != 0)) {
             float alpha = transitionParams.ignoreAlpha ? timeAlpha : getAlpha();
             final float top = -starsPriceTopPadding - suggestionOfferTopPadding + dp(4);
-            applyServiceShaderMatrix(getMeasuredWidth(), backgroundHeight, sideMenuWidth / 2f + getX(),
+            setServicePosition(getMeasuredWidth(), backgroundHeight, sideMenuWidth / 2f + getX(),
                     viewTop + top);
 
             final int x = (getParentWidth() - suggestionOffer.getWidth()) / 2;
@@ -20355,12 +20296,12 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             }
 
             final int separatorSideMenuWidth = sideMenuWidth - (int) getCompactSideMenuShift();
-            applyServiceShaderMatrix(getMeasuredWidth(), backgroundHeight, separatorSideMenuWidth / 2f + getX(), viewTop + top);
+            setServicePosition(getMeasuredWidth(), backgroundHeight, separatorSideMenuWidth / 2f + getX(), viewTop + top);
 
             askBotForumSeparator.draw(canvas, getParentWidth(), separatorSideMenuWidth, top, 1.0f, alpha, false);
 
             if (askBotForumBubble != null) {
-                applyServiceShaderMatrix(getMeasuredWidth(), backgroundHeight, 0 + getX(), viewTop);
+                setServicePosition(getMeasuredWidth(), backgroundHeight, 0 + getX(), viewTop);
 
                 int bx = (getMeasuredWidth() - askBotForumBubble.getBubbleWidth() + sideMenuWidth) / 2 - (int) getCompactSideMenuShift();
                 int by = (int) top + dp(34);
@@ -20649,7 +20590,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 restoreToSponosoredAlpha = canvas.saveLayerAlpha(sideStartX, sideStartY, sideStartX + dp(32), sideStartY + dp(64), sponosoredAlpha);
             }
 
-            applyServiceShaderMatrix();
+            setServicePosition();
             if (drawSideButton == SIDE_BUTTON_SPONSORED_CLOSE && drawSideButton2 == SIDE_BUTTON_SPONSORED_MORE && sideButtonPressed) {
                 if (sideButtonPath1 == null) {
                     sideButtonPath1 = new Path();
@@ -20675,17 +20616,14 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 AndroidUtilities.rectTmp.set(sideStartX, sideStartY + dp(32), sideStartX + dp(32), sideStartY + dp(64));
                 sideButtonPath2.addRoundRect(AndroidUtilities.rectTmp, sideButtonPathCorners2, Path.Direction.CW);
                 if (pressedSideButton == SIDE_BUTTON_SPONSORED_CLOSE) {
-                    canvas.drawPath(sideButtonPath1, getThemedPaint(Theme.key_paint_chatActionBackgroundSelected));
-                    canvas.drawPath(sideButtonPath2, getThemedPaint(Theme.key_paint_chatActionBackground));
+                    canvas.drawPath(sideButtonPath1, getServicePaint(ServiceType.ACTION_SELECTED, 1f));
+                    canvas.drawPath(sideButtonPath2, getServicePaint(ServiceType.ACTION, 1f));
                 } else {
-                    canvas.drawPath(sideButtonPath1, getThemedPaint(Theme.key_paint_chatActionBackground));
-                    canvas.drawPath(sideButtonPath2, getThemedPaint(Theme.key_paint_chatActionBackgroundSelected));
+                    canvas.drawPath(sideButtonPath1, getServicePaint(ServiceType.ACTION, 1f));
+                    canvas.drawPath(sideButtonPath2, getServicePaint(ServiceType.ACTION_SELECTED, 1f));
                 }
             } else {
-                canvas.drawRoundRect(rect, dp(16), dp(16), getThemedPaint(sideButtonPressed ? Theme.key_paint_chatActionBackgroundSelected : Theme.key_paint_chatActionBackground));
-            }
-            if (hasGradientService()) {
-                canvas.drawRoundRect(rect, dp(16), dp(16), Theme.chat_actionBackgroundGradientDarkenPaint);
+                canvas.drawRoundRect(rect, dp(16), dp(16), getServicePaint(sideButtonPressed ? ServiceType.ACTION_SELECTED : ServiceType.ACTION, 1f));
             }
 
             if (drawSideButton == 2) {
@@ -20736,11 +20674,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         if (drawSummarizeButton && sideButtonVisible) {
             rect.set(summarizeButtonX, summarizeButtonY, summarizeButtonX + dp(32), summarizeButtonY + dp(32));
 
-            applyServiceShaderMatrix();
-            canvas.drawRoundRect(rect, dp(16), dp(16), getThemedPaint(sideButtonPressed ? Theme.key_paint_chatActionBackgroundSelected : Theme.key_paint_chatActionBackground));
-            if (hasGradientService()) {
-                canvas.drawRoundRect(rect, dp(16), dp(16), Theme.chat_actionBackgroundGradientDarkenPaint);
-            }
+            setServicePosition();
+            canvas.drawRoundRect(rect, dp(16), dp(16), getServicePaint(summarizeButtonPressed ? ServiceType.ACTION_SELECTED : ServiceType.ACTION, 1f));
 
             if (summarizeIcon == null) {
                 summarizeIcon = new SummaryIcon(this);
@@ -21382,16 +21317,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 float alphaProgress = currentMessageObject.isOut() && (checkBoxVisible || checkBoxAnimationInProgress) ? (1.0f - checkBoxAnimationProgress) : 1.0f;
 
                 rect.set((int) nameX - dp(12), (int) nameY - dp(5), (int) nameX + dp(12) + nameWidth, (int) nameY + dp(22));
-                applyServiceShaderMatrix();
-                oldAlpha = getThemedPaint(Theme.key_paint_chatActionBackground).getAlpha();
-                getThemedPaint(Theme.key_paint_chatActionBackground).setAlpha((int) (alphaProgress * oldAlpha * replyForwardAlpha));
-                canvas.drawRoundRect(rect, dp(6), dp(6), getThemedPaint(Theme.key_paint_chatActionBackground));
-                if (hasGradientService()) {
-                    int oldAlpha2 = Theme.chat_actionBackgroundGradientDarkenPaint.getAlpha();
-                    Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha((int) (oldAlpha2 * timeAlpha * replyForwardAlpha));
-                    canvas.drawRoundRect(rect, dp(6), dp(6), Theme.chat_actionBackgroundGradientDarkenPaint);
-                    Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha(oldAlpha2);
-                }
+                setServicePosition();
+                canvas.drawRoundRect(rect, dp(6), dp(6), getServicePaint(ServiceType.ACTION, alphaProgress * replyForwardAlpha));
 
                 if (viaSpan1 != null || viaSpan2 != null) {
                     int color = getThemedColor(Theme.key_chat_stickerViaBotNameText);
@@ -21404,7 +21331,6 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     }
                 }
                 nameX -= nameOffsetX;
-                getThemedPaint(Theme.key_paint_chatActionBackground).setAlpha(oldAlpha);
             } else {
                 if (mediaBackground || currentMessageObject.isOutOwner()) {
                     nameX = backgroundDrawableLeft + transitionParams.deltaLeft + dp(isSideMenuEnabled && currentPosition != null && !currentMessageObject.isOutOwner() && currentMessagesGroup != null && !currentMessagesGroup.isDocuments ? -4 : 11) - nameOffsetX + getExtraTextX();
@@ -21759,17 +21685,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             AndroidUtilities.rectTmp.offset(ax, ay);
 
             if (currentMessageObject.shouldDrawWithoutBackground()) {
-                applyServiceShaderMatrix();
-                int oldAlpha = getThemedPaint(Theme.key_paint_chatActionBackground).getAlpha();
-                getThemedPaint(Theme.key_paint_chatActionBackground).setAlpha((int) (oldAlpha * timeAlpha * replyForwardAlpha));
-                canvas.drawRoundRect(AndroidUtilities.rectTmp, dp(8.66f), dp(8.66f), getThemedPaint(Theme.key_paint_chatActionBackground));
-                getThemedPaint(Theme.key_paint_chatActionBackground).setAlpha(oldAlpha);
-                if (hasGradientService()) {
-                    oldAlpha = Theme.chat_actionBackgroundGradientDarkenPaint.getAlpha();
-                    Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha((int) (oldAlpha * timeAlpha * replyForwardAlpha));
-                    canvas.drawRoundRect(AndroidUtilities.rectTmp, dp(8.66f), dp(8.66f), Theme.chat_actionBackgroundGradientDarkenPaint);
-                    Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha(oldAlpha);
-                }
+                setServicePosition();
+                canvas.drawRoundRect(AndroidUtilities.rectTmp, dp(8.66f), dp(8.66f), getServicePaint(ServiceType.ACTION, timeAlpha * replyForwardAlpha));
             } else {
                 final int wasAlpha = Theme.chat_ephemeralPaint.getAlpha();
                 Theme.chat_ephemeralPaint.setAlpha((int) (wasAlpha * 0.12f));
@@ -21846,46 +21763,17 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 } else {
                     rect.set((int) forwardNameXLocal - dp(7), forwardNameY - dp(6), (int) forwardNameXLocal - dp(7) + backWidth, forwardNameY + forwardHeight + dp(6));
                 }
-                int oldAlpha1 = -1, oldAlpha2 = -1;
                 if (hasReply || forwardBg == null) {
-                    applyServiceShaderMatrix(getMeasuredWidth(), backgroundHeight, getX(), viewTop);
-                    if (animatingAlpha != 1f || replyForwardAlpha != 1f) {
-                        oldAlpha1 = getThemedPaint(Theme.key_paint_chatActionBackground).getAlpha();
-                        getThemedPaint(Theme.key_paint_chatActionBackground).setAlpha((int) (oldAlpha1 * animatingAlpha * replyForwardAlpha));
-                    }
-                    canvas.drawRoundRect(rect, dp(6), dp(6), getThemedPaint(Theme.key_paint_chatActionBackground));
-                    if (hasGradientService()) {
-                        if (animatingAlpha != 1f || replyForwardAlpha != 1f) {
-                            oldAlpha2 = Theme.chat_actionBackgroundGradientDarkenPaint.getAlpha();
-                            Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha((int) (oldAlpha2 * animatingAlpha * replyForwardAlpha));
-                        }
-                        canvas.drawRoundRect(rect, dp(6), dp(6), Theme.chat_actionBackgroundGradientDarkenPaint);
-                    }
+                    setServicePosition(getMeasuredWidth(), backgroundHeight, getX(), viewTop);
+                    canvas.drawRoundRect(rect, dp(6), dp(6), getServicePaint(ServiceType.ACTION, animatingAlpha * replyForwardAlpha));
                 } else {
-                    applyServiceShaderMatrix(getMeasuredWidth(), backgroundHeight, getX() + forwardNameXLocal, viewTop + forwardNameY);
+                    setServicePosition(getMeasuredWidth(), backgroundHeight, getX() + forwardNameXLocal, viewTop + forwardNameY);
                     canvas.save();
                     canvas.translate(forwardNameXLocal, forwardNameY);
                     final float s = forwardBg.bounce.getScale(.02f);
                     canvas.scale(s, s, forwardBg.bounds.centerX(), forwardBg.bounds.centerY());
-                    if (animatingAlpha != 1f || replyForwardAlpha != 1f) {
-                        oldAlpha1 = getThemedPaint(Theme.key_paint_chatActionBackground).getAlpha();
-                        getThemedPaint(Theme.key_paint_chatActionBackground).setAlpha((int) (oldAlpha1 * animatingAlpha * replyForwardAlpha));
-                    }
-                    canvas.drawPath(forwardBg.path, getThemedPaint(Theme.key_paint_chatActionBackground));
-                    if (hasGradientService()) {
-                        if (animatingAlpha != 1f || replyForwardAlpha != 1f) {
-                            oldAlpha2 = Theme.chat_actionBackgroundGradientDarkenPaint.getAlpha();
-                            Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha((int) (oldAlpha2 * animatingAlpha * replyForwardAlpha));
-                        }
-                        canvas.drawPath(forwardBg.path, Theme.chat_actionBackgroundGradientDarkenPaint);
-                    }
+                    canvas.drawPath(forwardBg.path, getServicePaint(ServiceType.ACTION, animatingAlpha * replyForwardAlpha));
                     canvas.restore();
-                }
-                if (oldAlpha1 >= 0) {
-                    getThemedPaint(Theme.key_paint_chatActionBackground).setAlpha(oldAlpha1);
-                }
-                if (oldAlpha2 >= 0) {
-                    Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha(oldAlpha2);
                 }
             } else {
                 forwardNameY = dp(7) + (int) (drawNameLayout ? getNameHeightAnimated() + dp(1) : 0);
@@ -22081,17 +21969,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     int backWidth = Math.max(replyNameWidth, replyTextWidth);
                     rect.set((int) replyStartX - dp(7), replyStartY - dp(3), (int) replyStartX - dp(4) + backWidth, replyStartY + dp(3) + replyHeight);
                     canvas.scale(s, s, Utilities.clamp(replyBounceX, rect.right, rect.left), Utilities.clamp(replyBounceY, rect.bottom, rect.top));
-                    applyServiceShaderMatrix();
-                    oldAlpha = getThemedPaint(Theme.key_paint_chatActionBackground).getAlpha();
-                    getThemedPaint(Theme.key_paint_chatActionBackground).setAlpha((int) (oldAlpha * timeAlpha * replyForwardAlpha));
-                    canvas.drawRoundRect(rect, dp(4), dp(4), getThemedPaint(Theme.key_paint_chatActionBackground));
-                    getThemedPaint(Theme.key_paint_chatActionBackground).setAlpha(oldAlpha);
-                    if (hasGradientService()) {
-                        oldAlpha = Theme.chat_actionBackgroundGradientDarkenPaint.getAlpha();
-                        Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha((int) (oldAlpha * timeAlpha * replyForwardAlpha));
-                        canvas.drawRoundRect(rect, dp(4), dp(4), Theme.chat_actionBackgroundGradientDarkenPaint);
-                        Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha(oldAlpha);
-                    }
+                    setServicePosition();
+                    canvas.drawRoundRect(rect, dp(4), dp(4), getServicePaint(ServiceType.ACTION, timeAlpha * replyForwardAlpha));
                     canvas.restore();
                 }
             } else {
@@ -23114,7 +22993,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         }
         if (reactionsVisible && hasReactionsToDraw()) {
             if (reactionsLayoutInBubble.drawServiceShaderBackground > 0) {
-                applyServiceShaderMatrix();
+                setServicePosition();
             }
             boolean restore = false;
             if (alpha * getAlpha() != 1f) {
@@ -23162,7 +23041,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         }
         if (hasReactionsToDraw()) {
             if (reactionsLayoutInBubble.drawServiceShaderBackground > 0) {
-                applyServiceShaderMatrix();
+                setServicePosition();
             }
             boolean restore = false;
             if (alpha * getAlpha() != 1f) {
@@ -23833,7 +23712,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             timeYOffset = -(drawCommentButton ? (isCompactLayout() ? getCommentButtonHeight() : dp(41.3f)) : 0);
             Paint paint;
             if (currentMessageObject.shouldDrawWithoutBackground()) {
-                paint = getThemedPaint(Theme.key_paint_chatActionBackground);
+                setServicePosition();
+                paint = getServicePaint(ServiceType.ACTION, 1f);
             } else {
                 paint = getThemedPaint(Theme.key_paint_chatTimeBackground);
             }
@@ -23914,14 +23794,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     canvas.drawRoundRect(rect, r, r, dimPaint);
                     dimPaint.setAlpha(oldAlpha2);
                 } else {
-                    applyServiceShaderMatrix();
+                    setServicePosition();
                     canvas.drawRoundRect(rect, r, r, paint);
-                    if (paint == getThemedPaint(Theme.key_paint_chatActionBackground) && hasGradientService()) {
-                        int oldAlpha2 = Theme.chat_actionBackgroundGradientDarkenPaint.getAlpha();
-                        Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha((int) (oldAlpha2 * timeAlpha * alpha));
-                        canvas.drawRoundRect(rect, r, r, Theme.chat_actionBackgroundGradientDarkenPaint);
-                        Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha(oldAlpha2);
-                    }
                 }
             }
             paint.setAlpha(oldAlpha);
@@ -25218,25 +25092,13 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
                 rect.set(x1, y1, x1 + timeWidthAudio + dp(8 + 12 + 2), y1 + dp(17));
 
-                applyServiceShaderMatrix();
-                Paint bgPaint = getThemedPaint(Theme.key_paint_chatActionBackground);
-                int oldAlpha = bgPaint.getAlpha();
-                bgPaint.setAlpha((int) (oldAlpha * timeAlpha * 0.5f * (1f - getVideoTranscriptionProgress())));
+                setServicePosition();
                 if (isCompactLayout()) {
                     // compact: the action pill at full strength, half of it would vanish on the plain background
-                    bgPaint.setAlpha((int) (oldAlpha * timeAlpha * (1f - getVideoTranscriptionProgress())));
-                    canvas.drawRoundRect(rect, rect.height() / 2f, rect.height() / 2f, bgPaint);
+                    canvas.drawRoundRect(rect, rect.height() / 2f, rect.height() / 2f, getServicePaint(ServiceType.ACTION, timeAlpha * (1f - getVideoTranscriptionProgress())));
                 } else {
-                    canvas.drawRoundRect(rect, dp(6), dp(6), bgPaint);
+                    canvas.drawRoundRect(rect, dp(6), dp(6), getServicePaint(ServiceType.ACTION, timeAlpha * 0.5f * (1f - getVideoTranscriptionProgress())));
                 }
-                if (hasGradientService() && !isCompactLayout()) {
-                    Paint darkenPaint = getThemedPaint(Theme.key_paint_chatActionBackgroundDarken);
-                    int oldAlpha2 = darkenPaint.getAlpha();
-                    darkenPaint.setAlpha((int) (oldAlpha2 * timeAlpha * (1f - getVideoTranscriptionProgress())));
-                    canvas.drawRoundRect(rect, dp(6), dp(6), darkenPaint);
-                    darkenPaint.setAlpha(oldAlpha2);
-                }
-                bgPaint.setAlpha(oldAlpha);
 
                 boolean showPlayingDrawable = playing || !currentMessageObject.isContentUnread();
 
@@ -26316,6 +26178,16 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
     public boolean hasGradientService() {
         return resourcesProvider != null ? resourcesProvider.hasGradientService() : Theme.hasGradientService();
+    }
+
+    /** The fill of this cell's service elements, at the place set by {@link #setServicePosition}. */
+    public ServiceFill getServiceFill() {
+        return serviceFill;
+    }
+
+    /** A paint to fill a service background with right away; subclasses may fill with their own, e.g. a blur. */
+    public Paint getServicePaint(ServiceType type, float alpha) {
+        return serviceFill.getPaint(type, alpha);
     }
 
     private ColorMatrixColorFilter getFancyBlurFilter() {

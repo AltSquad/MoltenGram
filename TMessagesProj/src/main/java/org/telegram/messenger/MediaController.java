@@ -4704,9 +4704,6 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     }
 
     public static boolean shouldUseAudioRecorderV2(int account) {
-        if (app.exteraless.voice.VoiceChangerController.getInstance().isEnabled()) {
-            return false;
-        }
         return true;
     }
 

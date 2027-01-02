@@ -211,12 +211,14 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private View materialGlassPopupAnchor;
     private BlurredBackgroundDrawable tabsViewBackground;
     private View fadeView;
+    private ViewPositionWatcher viewPositionWatcher;
     private boolean lastHideContacts = NaConfig.INSTANCE.getMainTabsHideContacts().Bool();
     private boolean lastHideCalls = MainTabsHelper.isCallsTabHidden();
     private boolean lastHideProfile = MainTabsHelper.isProfileTabHidden();
 
     public MainTabsActivity() {
         super();
+        iBlur3SourceColor = new GlassSourceColor();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             iBlur3SourceTabGlass = createTabSource(false);
             iBlur3SourceTabFrosted = createTabSource(true);
@@ -224,8 +226,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             iBlur3SourceTabGlass = null;
             iBlur3SourceTabFrosted = null;
         }
-
-        iBlur3SourceColor = new GlassSourceColor();
 
         // the pages are made by these two, and checkOptionalTabs() keeps them, the tabs and the pages together
         newsTabShown = getMessagesController().newsFeedAllowed() && !isFeedTabEnabled() && !MainTabsHelper.isContactsTabHidden();
@@ -247,7 +247,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     /** The pages under the tabs: an intermediate node over one or two of them, their glass or their frosted glass. */
     @RequiresApi(api = Build.VERSION_CODES.S)
     private GlassSourceRenderNode createTabSource(boolean frosted) {
-        final GlassSourceRenderNode source = new GlassSourceRenderNode(null);
+        final GlassSourceRenderNode source = new GlassSourceRenderNode(iBlur3SourceColor);
         source.setupRenderer(new RenderNodeWithHash.Renderer() {
             @Override
             public void renderNodeCalculateHash(IBlur3Hash hash) {
@@ -406,6 +406,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         blur3_updateColors();
         syncMaterialGlassTabs();
         checkUi_tabsPosition();
+        checkUi_fadeView();
         checkContactsTabBadge();
         checkUnreadCount(true);
         checkOptionalTabs();
@@ -443,6 +444,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     @Override
     public View createView(Context context) {
+        // fix official memory leak: contentView may reinitialize so old instance may stay in delegates
+        if (contentView != null) {
+            Bulletin.removeDelegate(contentView);
+        }
         super.createView(context);
         Bulletin.addDelegate(contentView, getBulletinDelegate());
         tabletLayout = false;
@@ -520,7 +525,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         iBlur3SourceColor.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
 
-        final ViewPositionWatcher viewPositionWatcher = new ViewPositionWatcher(contentView);
+        if (viewPositionWatcher != null) {
+            viewPositionWatcher.shutdown();
+        }
+        viewPositionWatcher = new ViewPositionWatcher(contentView);
 
         BlurredBackgroundDrawableViewFactory iBlur3FactoryGlass = new BlurredBackgroundDrawableViewFactory(
             iBlur3SourceTabGlass != null ? iBlur3SourceTabGlass : iBlur3SourceColor,
@@ -1503,6 +1511,49 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     }
 
 
+    @Override
+    public void setInPreviewMode(boolean value) {
+        super.setInPreviewMode(value);
+        for (int a = 0, N = fragmentsArr.size(); a < N; a++) {
+            FragmentState state = fragmentsArr.valueAt(a);
+            if (state != null) {
+                state.fragment.setInPreviewMode(value);
+            }
+        }
+    }
+
+    @Override
+    public void onTransitionAnimationStart(boolean isOpen, boolean backward) {
+        BaseFragment fragment = getCurrentVisibleFragment();
+        if (fragment != null) {
+            fragment.onTransitionAnimationStart(isOpen, backward);
+        }
+    }
+
+    @Override
+    public void onTransitionAnimationProgress(boolean isOpen, float progress) {
+        BaseFragment fragment = getCurrentVisibleFragment();
+        if (fragment != null) {
+            fragment.onTransitionAnimationProgress(isOpen, progress);
+        }
+    }
+
+    @Override
+    public void onTransitionAnimationEnd(boolean isOpen, boolean backward) {
+        BaseFragment fragment = getCurrentVisibleFragment();
+        if (fragment != null) {
+            fragment.onTransitionAnimationEnd(isOpen, backward);
+        }
+    }
+
+    @Override
+    public void onPreviewOpenAnimationEnd() {
+        BaseFragment fragment = getCurrentVisibleFragment();
+        if (fragment != null) {
+            fragment.onPreviewOpenAnimationEnd();
+        }
+    }
+
     /* * */
 
     public interface TabFragmentDelegate {
@@ -1604,6 +1655,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     @NonNull
     @Override
     protected WindowInsetsCompat onApplyWindowInsets(@NonNull View v, @NonNull WindowInsetsCompat insets) {
+        if (updateLayoutWrapper == null || fadeView == null || viewPager == null || tabsViewWrapper == null) {
+            return super.onApplyWindowInsets(v, insets);
+        }
         final Insets systemInsets = AndroidUtilities.getDefaultWindowInsets(insets, false);
 
         insetLeft = systemInsets.left;
@@ -1654,8 +1708,16 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
-        if (id == NotificationCenter.notificationsCountUpdated || id == NotificationCenter.updateInterfaces) {
+        if (id == NotificationCenter.notificationsCountUpdated || id == NotificationCenter.dialogsNeedReload) {
             checkUnreadCount(fragmentView != null && fragmentView.isAttachedToWindow());
+        } else if (id == NotificationCenter.updateInterfaces) {
+            int mask = args.length > 0 && args[0] instanceof Integer ? (Integer) args[0] : 0;
+            if ((mask & (MessagesController.UPDATE_MASK_READ_DIALOG_MESSAGE
+                    | MessagesController.UPDATE_MASK_NEW_MESSAGE
+                    | MessagesController.UPDATE_MASK_MESSAGE_TEXT
+                    | MessagesController.UPDATE_MASK_SELECT_DIALOG)) != 0) {
+                checkUnreadCount(fragmentView != null && fragmentView.isAttachedToWindow());
+            }
         } else if (id == NotificationCenter.appUpdateLoading) {
             if (updateLayout != null) {
                 updateLayout.updateFileProgress(null);
@@ -1811,6 +1873,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             .add(NotificationCenter.fileLoadFailed)
             .add(NotificationCenter.notificationsCountUpdated)
             .add(NotificationCenter.updateInterfaces)
+            .add(NotificationCenter.dialogsNeedReload)
             .add(NotificationCenter.feedTabVisibleToggled)
             .add(NotificationCenter.mainUserInfoChanged)
             .add(NotificationCenter.contactsPermissionBadgeCheck)
@@ -1840,6 +1903,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         Bulletin.removeDelegate(this);
         Bulletin.removeDelegate(contentView);
 
+        if (viewPositionWatcher != null) {
+            viewPositionWatcher.shutdown();
+            viewPositionWatcher = null;
+        }
         if (observersGroup != null) {
             observersGroup.removeAllObservers();
             observersGroup = null;
@@ -1856,6 +1923,11 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         if (id == ANIMATOR_ID_TABS_VISIBLE) {
             checkUi_tabsPosition();
             checkUi_fadeView();
+
+            Bulletin bulletin = Bulletin.getVisibleBulletin();
+            if (bulletin != null) {
+                bulletin.updatePosition();
+            }
         }
     }
 
@@ -2080,8 +2152,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
             tabsView.setVisibility(View.INVISIBLE);
         } else {
             tabsViewWrapper.setClickable(!MainTabsUiHelper.isExpressiveToolbar());
-            tabsView.setClickable(factor > 0f);
-            tabsView.setEnabled(factor > 0f);
+            tabsView.setClickable(factor > 0.5f);
+            tabsView.setEnabled(factor > 0.5f);
             tabsView.setAlpha(factor);
             tabsView.setVisibility(factor > 0f ? View.VISIBLE : View.GONE);
         }
@@ -2215,7 +2287,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private boolean accountSwitchHintShown;
 
     private void showAccountChangeHint() {
-        if (accountSwitchHintShown || NaConfig.INSTANCE.getHideBottomNavigationBar().Bool()) return;
+        if (accountSwitchHintShown || UserConfig.getActivatedAccountsCount() < 2 || NaConfig.INSTANCE.getHideBottomNavigationBar().Bool()) return;
 
         if (accountSwitchHint == null && HintsController.Hint.AccountSwitchHint.show()) {
             AndroidUtilities.runOnUIThread(() -> {
@@ -2231,7 +2303,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 accountSwitchHint.setCloseButton(true);
                 accountSwitchHint.setText(getString(R.string.SwitchAccountHint));
                 accountSwitchHint.setJoint(1, -translate + 7.33f);
-                contentView.addView(accountSwitchHint, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 100, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL, 0, 0, 0, DialogsActivity.MAIN_TABS_HEIGHT_WITH_MARGINS));
+                contentView.addView(accountSwitchHint, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 100, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL, 0, 0, 0, MainTabsUiHelper.getTabsViewHeightDp()));
                 accountSwitchHint.setOnHiddenListener(() -> AndroidUtilities.removeFromParent(accountSwitchHint));
                 accountSwitchHint.setDuration(8000);
                 accountSwitchHint.show();

@@ -28,7 +28,6 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
 import org.telegram.ui.Components.LoadingDrawable;
 import org.telegram.ui.Components.Text;
-import org.telegram.ui.LinkManager;
 
 import java.util.Arrays;
 
@@ -102,7 +101,12 @@ public class BotButton {
 
         path.rewind();
         path.addRoundRect(rect, radii, Path.Direction.CW);
-        canvas.drawPath(path, serviceFill.getPaint(ServiceType.ACTION, 1f));
+        final Paint backgroundPaint = serviceFill != null
+            ? serviceFill.getPaint(ServiceType.ACTION, 1f)
+            : Theme.getThemePaint(Theme.key_paint_chatActionBackground, resourcesProvider);
+        if (backgroundPaint != null) {
+            canvas.drawPath(path, backgroundPaint);
+        }
 
         final BotInlineKeyboard.BackgroundColor bgColor =
             buttonImpl != null ? buttonImpl.getColor() :
@@ -191,6 +195,7 @@ public class BotButton {
 
         canvas.save();
         int iconWithMarginPx = iconDrawable != null || animatedEmojiDrawable != null ? dp(24 + 2) : 0;
+        title.ellipsize(Math.max(1, rect.width() - dp(15) - iconWithMarginPx));
         float titleX = rect.left + (rect.width() - (title.getWidth() + (iconDrawable != null ? dp(4): 0)) - iconWithMarginPx) / 2f;
         if (animatedEmojiDrawable != null) {
             final int top = (int) (rect.centerY() - dp(20) / 2f);
@@ -215,7 +220,6 @@ public class BotButton {
             iconDrawable.draw(canvas);
             titleX += iconWithMarginPx;
         }
-        title.ellipsize(Math.max(1, rect.width() - dp(15) - iconWithMarginPx));
         title.draw(canvas, titleX, rect.centerY(), isLocked ? 0.5f: 1f);
         canvas.restore();
 
@@ -237,7 +241,7 @@ public class BotButton {
             drawable.draw(canvas);
         } else if (buttonTypeUrl != null) {
             final Drawable drawable;
-            if (LinkManager.isWebAppLink(buttonTypeUrl.url)) {
+            if (isWebAppLink) {
                 drawable = Theme.getThemeDrawable(Theme.key_drawable_botWebView, resourcesProvider);
             } else if (isInviteButton) {
                 drawable = Theme.getThemeDrawable(Theme.key_drawable_botInvite, resourcesProvider);

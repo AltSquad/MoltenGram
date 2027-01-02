@@ -8737,8 +8737,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     long targetId = target.numericId;
                     if (targetId < 0) {
                         TLGen_Chat chat = getMessagesController().getChat(-targetId);
-                        if (chat == null) {
-                            chat = getMessagesController().getChat(-targetId);
+                        if (chat == null && targetId < -1000000000000L) {
+                            chat = getMessagesController().getChat(-targetId - 1000000000000L);
                         }
                         if (chat != null) {
                             didSelectResult(-chat.id, 0, false, false);

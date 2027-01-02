@@ -3245,7 +3245,7 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
         floatingDateView = new ChatActionCell(context);
         floatingDateView.setCustomDate((int) (System.currentTimeMillis() / 1000), false, false);
         floatingDateView.setAlpha(0.0f);
-        // setOverrideBackgroundColor removed from ChatActionCell in 13.5.0
+        floatingDateView.setOverrideBackgroundColor(Theme.key_chat_mediaTimeBackground);
         floatingDateView.setTranslationY(-dp(48));
         addView(floatingDateView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 48 + 4, 0, 0));
 

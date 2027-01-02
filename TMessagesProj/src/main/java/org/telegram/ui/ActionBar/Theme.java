@@ -3356,6 +3356,9 @@ public class Theme {
     public static final String key_paint_chatActionBackgroundDarken = "paintChatActionBackgroundDarken";
     public static final String key_paint_chatActionBackgroundSelected = "paintChatActionBackgroundSelected";
     public static final Paint chat_actionBackgroundGradientDarkenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    static {
+        chat_actionBackgroundGradientDarkenPaint.setColor(0);
+    }
     public static final String key_paint_chatMessageBackgroundSelected = "paintChatMessageBackgroundSelected";
     public static final String key_paint_chatActionText = "paintChatActionText";
     public static final String key_paint_chatActionText2 = "paintChatActionText2";
@@ -10334,6 +10337,9 @@ public class Theme {
     public static Paint getThemePaint(String paintKey) {
         if (Objects.equals(paintKey, Theme.key_paint_divider)) {
             return dividerPaint;
+        }
+        if (Objects.equals(paintKey, Theme.key_paint_chatActionBackgroundDarken)) {
+            return chat_actionBackgroundGradientDarkenPaint;
         }
         final ServiceType serviceType = getServiceType(paintKey);
         if (serviceType != null) {

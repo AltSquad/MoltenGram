@@ -1323,7 +1323,7 @@ public class DeleteMessagesBottomSheet extends BottomSheetWithRecyclerListView {
             if (isReactionOnlyMode && participant instanceof TLGen_User && ids.size() == 1) {
                 TLMethod_messages_reportReaction req = new TLMethod_messages_reportReaction();
                 req.peer = MessagesController.getInputPeer(inChat);
-                // req.reaction_author removed in layer 239
+                req.reaction_peer = MessagesController.getInputPeer((TLGen_User) participant);
                 req.id = ids.get(0);
                 ConnectionsManager.getInstance(currentAccount).sendRequest(req, null);
             } else {

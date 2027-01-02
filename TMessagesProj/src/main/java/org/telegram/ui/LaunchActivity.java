@@ -6056,7 +6056,10 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 }
                 if (response instanceof TLGen_LangPackLanguage) {
                     TLGen_LangPackLanguage res = (TLGen_LangPackLanguage) response;
-                    AlertsCreator.createLanguageAlert(LaunchActivity.this, res).show();
+                    AlertDialog.Builder languageBuilder = AlertsCreator.createLanguageAlert(LaunchActivity.this, res, null);
+                    if (languageBuilder != null) {
+                        showAlertDialog(languageBuilder);
+                    }
                 } else if (error != null) {
                     if ("LANG_CODE_NOT_SUPPORTED".equals(error.text)) {
                         showAlertDialog(AlertsCreator.createSimpleAlert(LaunchActivity.this, LocaleController.getString(R.string.LanguageUnsupportedError)));

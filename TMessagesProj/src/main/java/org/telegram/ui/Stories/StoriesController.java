@@ -401,7 +401,7 @@ public class StoriesController {
         if (hasMore && !TextUtils.isEmpty(state)) {
             isNext = req.next = true;
         }
-        // include_hidden removed in layer 239
+        req.hidden = hidden;
         boolean finalIsNext = isNext;
         ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             if (hidden) {

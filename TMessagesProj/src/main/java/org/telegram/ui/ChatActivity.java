@@ -279,6 +279,9 @@ import org.telegram.ui.ActionBar.EdgeToEdgeSupportMode;
 import org.telegram.ui.ActionBar.EmojiThemes;
 import org.telegram.ui.ActionBar.INavigationLayout;
 import org.telegram.ui.ActionBar.MessageDrawable;
+import org.telegram.ui.ActionBar.ServiceBackground;
+import org.telegram.ui.ActionBar.ServiceFill;
+import org.telegram.ui.ActionBar.ServiceType;
 import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.SimpleActionBarMenuOverlay;
 import org.telegram.ui.ActionBar.Theme;
@@ -478,10 +481,6 @@ public class ChatActivity extends BaseFragment implements
         InstantCameraViewBase.Delegate,
         FactorAnimator.Target
 {
-    public void showAgentMenu(org.telegram.ui.bots.AgentModelBar.Pill pill) {}
-    public void updateAgentMenus() {}
-
-
     private static final int MAX_SELECTED_MESSAGES = 1000;
 
     private MessageMenuStatus lastMessageMenuStatus = new MessageMenuStatus(false, false, false, false, false, false, false, false, false);
@@ -5702,6 +5701,7 @@ public class ChatActivity extends BaseFragment implements
         }
 
         chatListView = new ChatListRecyclerView(context, themeDelegate) {
+            private final ServiceFill serviceFill = new ServiceFill(themeDelegate);
             private int lastWidth;
 
             private final ArrayList<ChatMessageCell> drawTimeAfter = new ArrayList<>();
@@ -5929,23 +5929,7 @@ public class ChatActivity extends BaseFragment implements
                 if (slidingView == null || Thread.currentThread() != Looper.getMainLooper().getThread()) {
                     return;
                 }
-                Paint chatActionBackgroundPaint = getThemedPaint(Theme.key_paint_chatActionBackground);
-                Paint chatActionBackgroundDarkenPaint = Theme.chat_actionBackgroundGradientDarkenPaint;
-                if (outlineActionBackgroundPaint.getColor() != chatActionBackgroundPaint.getColor()) {
-                    outlineActionBackgroundPaint.setColor(chatActionBackgroundPaint.getColor());
-                }
-                if (outlineActionBackgroundDarkenPaint.getColor() != chatActionBackgroundDarkenPaint.getColor()) {
-                    outlineActionBackgroundDarkenPaint.setColor(chatActionBackgroundDarkenPaint.getColor());
-                }
-                if (outlineActionBackgroundPaint.getShader() != chatActionBackgroundPaint.getShader()) {
-                    outlineActionBackgroundPaint.setShader(chatActionBackgroundPaint.getShader());
-                }
-                if (outlineActionBackgroundDarkenPaint.getShader() != chatActionBackgroundDarkenPaint.getShader()) {
-                    outlineActionBackgroundDarkenPaint.setShader(chatActionBackgroundDarkenPaint.getShader());
-                }
-
                 float fillProgress = slidingFillProgress.getValue() / springMultiplier;
-                int wasDarkenColor = outlineActionBackgroundDarkenPaint.getColor();
 
                 if (fillProgress > 1) {
                     slidingBeyondMax = true;
@@ -5993,7 +5977,18 @@ public class ChatActivity extends BaseFragment implements
 
                 float clearScale = slidingBeyondMax ? 0f : 1f - fillProgress;
 
-                boolean isDark = ColorUtils.calculateLuminance(getThemedColor(Theme.key_windowBackgroundWhite)) <= 0.5f;
+                serviceFill.setPosition(getMeasuredWidth(), ChatActivity.this.getServiceHeight(this), 0, ChatActivity.this.getServiceTop(0f));
+                Paint actionBasePaint = serviceFill.getPaint(ServiceType.ACTION, 1f);
+                if (outlineActionBackgroundPaint.getColor() != actionBasePaint.getColor()) {
+                    outlineActionBackgroundPaint.setColor(actionBasePaint.getColor());
+                }
+                if (outlineActionBackgroundPaint.getShader() != actionBasePaint.getShader()) {
+                    outlineActionBackgroundPaint.setShader(actionBasePaint.getShader());
+                }
+                if (outlineActionBackgroundPaint.getColorFilter() != actionBasePaint.getColorFilter()) {
+                    outlineActionBackgroundPaint.setColorFilter(actionBasePaint.getColorFilter());
+                }
+
                 final boolean liquidReplyGlass = app.exteraless.glass.LiquidGlassConfig.isLiquidGlassEnabled() && glassBackgroundDrawableFactory != null;
                 if (liquidReplyGlass) {
                     if (iconProgress != 0) {
@@ -6021,42 +6016,17 @@ public class ChatActivity extends BaseFragment implements
                 } else {
                     if (iconProgress != 0) {
                         AndroidUtilities.rectTmp.set((int) (x - AndroidUtilities.dp(16) * scale + outlineActionBackgroundPaint.getStrokeWidth() / 2f), (int) (y - AndroidUtilities.dp(16) * scale + outlineActionBackgroundPaint.getStrokeWidth() / 2f), (int) (x + AndroidUtilities.dp(16) * scale - outlineActionBackgroundPaint.getStrokeWidth() / 2f), (int) (y + AndroidUtilities.dp(16) * scale - outlineActionBackgroundPaint.getStrokeWidth() / 2f));
-                        Theme.applyServiceShaderMatrix(getMeasuredWidth(), AndroidUtilities.displaySize.y, 0, getY() + AndroidUtilities.rectTmp.top);
                         if (fillProgress == 0) {
                             int outlineAlpha = outlineActionBackgroundPaint.getAlpha();
                             outlineActionBackgroundPaint.setAlpha((int) (outlineAlpha * iconProgress));
                             canvas.drawArc(AndroidUtilities.rectTmp, -90, 360 * progress, false, outlineActionBackgroundPaint);
                             outlineActionBackgroundPaint.setAlpha(outlineAlpha);
-
-                            if (themeDelegate.hasGradientService()) {
-                                outlineAlpha = outlineActionBackgroundDarkenPaint.getAlpha();
-                                if (isDark) {
-                                    outlineActionBackgroundDarkenPaint.setColor(Color.WHITE);
-                                }
-                                outlineActionBackgroundDarkenPaint.setAlpha((int) (outlineAlpha * iconProgress));
-                                canvas.drawArc(AndroidUtilities.rectTmp, -90, 360 * progress, false, outlineActionBackgroundDarkenPaint);
-                            }
                         }
                     }
                     AndroidUtilities.rectTmp.set((int) (x - AndroidUtilities.dp(16) * scale), (int) (y - AndroidUtilities.dp(16) * scale), (int) (x + AndroidUtilities.dp(16) * scale), (int) (y + AndroidUtilities.dp(16) * scale));
-                    Theme.applyServiceShaderMatrix(getMeasuredWidth(), AndroidUtilities.displaySize.y, 0, getY() + AndroidUtilities.rectTmp.top);
                     path.rewind();
                     path.addRoundRect(AndroidUtilities.rectTmp, AndroidUtilities.dp(16) * scale, AndroidUtilities.dp(16) * scale, Path.Direction.CW);
-
-                    int wasAlpha = chatActionBackgroundPaint.getAlpha();
-                    chatActionBackgroundPaint.setAlpha((int) (iconProgress * 0.6f * progress * wasAlpha));
-                    canvas.drawPath(path, chatActionBackgroundPaint);
-                    chatActionBackgroundPaint.setAlpha(wasAlpha);
-
-                    if (themeDelegate.hasGradientService()) {
-                        wasAlpha = Theme.chat_actionBackgroundGradientDarkenPaint.getAlpha();
-                        if (isDark) {
-                            Theme.chat_actionBackgroundGradientDarkenPaint.setColor(Color.WHITE);
-                        }
-                        Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha((int) (iconProgress * 0.6f * progress * wasAlpha));
-                        canvas.drawPath(path, Theme.chat_actionBackgroundGradientDarkenPaint);
-                        Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha(wasAlpha);
-                    }
+                    canvas.drawPath(path, serviceFill.getPaint(ServiceType.ACTION, iconProgress * 0.6f * progress));
 
                     if (clearScale != 0f) {
                         AndroidUtilities.rectTmp.set((int) (x - AndroidUtilities.dp(16) * clearScale), (int) (y - AndroidUtilities.dp(16) * clearScale), (int) (x + AndroidUtilities.dp(16) * clearScale), (int) (y + AndroidUtilities.dp(16) * clearScale));
@@ -6068,24 +6038,10 @@ public class ChatActivity extends BaseFragment implements
                     }
 
                     AndroidUtilities.rectTmp.set((int) (x - AndroidUtilities.dp(16) * scale), (int) (y - AndroidUtilities.dp(16) * scale), (int) (x + AndroidUtilities.dp(16) * scale), (int) (y + AndroidUtilities.dp(16) * scale));
-                    Theme.applyServiceShaderMatrix(getMeasuredWidth(), AndroidUtilities.displaySize.y, 0, getY() + AndroidUtilities.rectTmp.top);
                     path.rewind();
                     path.addRoundRect(AndroidUtilities.rectTmp, AndroidUtilities.dp(16) * scale, AndroidUtilities.dp(16) * scale, Path.Direction.CW);
+                    canvas.drawPath(path, serviceFill.getPaint(ServiceType.ACTION, iconProgress * 0.4f));
 
-                    wasAlpha = chatActionBackgroundPaint.getAlpha();
-                    chatActionBackgroundPaint.setAlpha((int) (iconProgress * 0.4f * wasAlpha));
-                    canvas.drawPath(path, chatActionBackgroundPaint);
-                    chatActionBackgroundPaint.setAlpha(wasAlpha);
-
-                    if (themeDelegate.hasGradientService()) {
-                        wasAlpha = Theme.chat_actionBackgroundGradientDarkenPaint.getAlpha();
-                        if (isDark) {
-                            Theme.chat_actionBackgroundGradientDarkenPaint.setColor(Color.WHITE);
-                        }
-                        Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha((int) (iconProgress * 0.4f * wasAlpha));
-                        canvas.drawPath(path, Theme.chat_actionBackgroundGradientDarkenPaint);
-                        Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha(wasAlpha);
-                    }
                     if (clearScale != 0f) {
                         canvas.restore();
                     }
@@ -6099,7 +6055,6 @@ public class ChatActivity extends BaseFragment implements
                     float width = (1f - outerRingProgress) * wasWidth;
                     if (width != 0f) {
                         AndroidUtilities.rectTmp.set((int) (x - AndroidUtilities.dp(16) * outScale + width), (int) (y - AndroidUtilities.dp(16) * outScale + width), (int) (x + AndroidUtilities.dp(16) * outScale - width), (int) (y + AndroidUtilities.dp(16) * outScale - width));
-                        Theme.applyServiceShaderMatrix(getMeasuredWidth(), AndroidUtilities.displaySize.y, 0, getY() + AndroidUtilities.rectTmp.top);
 
                         int wasAlpha = outlineActionBackgroundPaint.getAlpha();
                         outlineActionBackgroundPaint.setAlpha((int) (wasAlpha * iconProgress));
@@ -6109,18 +6064,6 @@ public class ChatActivity extends BaseFragment implements
                         outlineActionBackgroundPaint.setStrokeWidth(wasWidth);
 
                         outlineActionBackgroundPaint.setAlpha(wasAlpha);
-
-                        if (themeDelegate.hasGradientService()) {
-                            wasAlpha = outlineActionBackgroundDarkenPaint.getAlpha();
-                            if (isDark) {
-                                outlineActionBackgroundDarkenPaint.setColor(Color.WHITE);
-                            }
-                            outlineActionBackgroundDarkenPaint.setAlpha((int) (wasAlpha * iconProgress));
-
-                            outlineActionBackgroundDarkenPaint.setStrokeWidth(width);
-                            canvas.drawRoundRect(AndroidUtilities.rectTmp, AndroidUtilities.dp(16) * outScale, AndroidUtilities.dp(16) * outScale, outlineActionBackgroundDarkenPaint);
-                            outlineActionBackgroundDarkenPaint.setStrokeWidth(wasWidth);
-                        }
                     }
                 }
 
@@ -6130,9 +6073,6 @@ public class ChatActivity extends BaseFragment implements
                 replyIconDrawable.setBounds((int) (x - replyIconDrawable.getIntrinsicWidth() / 2 * scale), (int) (y - replyIconDrawable.getIntrinsicHeight() / 2 * scale), (int) (x + replyIconDrawable.getIntrinsicWidth() / 2 * scale), (int) (y + replyIconDrawable.getIntrinsicHeight() / 2 * scale));
                 replyIconDrawable.draw(canvas);
                 replyIconDrawable.setAlpha(255);
-
-                outlineActionBackgroundDarkenPaint.setColor(wasDarkenColor);
-                chatActionBackgroundDarkenPaint.setColor(wasDarkenColor);
             }
 
             // with the topics in a panel a swipe to the left from the right edge pulls the panel in, elsewhere it replies
@@ -6549,16 +6489,6 @@ public class ChatActivity extends BaseFragment implements
                         checkDispatchHideSkeletons(fragmentBeginToShow);
                     }
 
-                    Paint servicePaint = getThemedPaint(Theme.key_paint_chatActionBackground);
-                    if (skeletonServicePaint.getColor() != servicePaint.getColor()) {
-                        skeletonServicePaint.setColor(servicePaint.getColor());
-                    }
-                    if (skeletonServicePaint.getShader() != servicePaint.getShader()) {
-                        skeletonServicePaint.setShader(servicePaint.getShader());
-                        skeletonColorMatrix.setSaturation(SKELETON_SATURATION);
-                        skeletonServicePaint.setColorFilter(new ColorMatrixColorFilter(skeletonColorMatrix));
-                    }
-
                     for (int i = 0; i < getChildCount(); i++) {
                         View v = getChildAt(i);
 //                        if (v instanceof ChatMessageCell) {
@@ -6629,14 +6559,14 @@ public class ChatActivity extends BaseFragment implements
 
                     if (isSkeletonVisible()) {
                         boolean drawService = SharedConfig.getDevicePerformanceClass() != SharedConfig.PERFORMANCE_CLASS_LOW && Theme.hasGradientService();
-                        boolean darkOverlay = ColorUtils.calculateLuminance(getThemedColor(Theme.key_windowBackgroundWhite)) <= 0.7f && Theme.hasGradientService();
-                        boolean blackOverlay = ColorUtils.calculateLuminance(getThemedColor(Theme.key_windowBackgroundWhite)) <= 0.01f && Theme.hasGradientService();
                         if (drawService) {
-                            Theme.applyServiceShaderMatrix(getMeasuredWidth(), AndroidUtilities.displaySize.y, 0, getY() - contentPanTranslation);
-                        }
-                        int wasDarkenAlpha = Theme.chat_actionBackgroundGradientDarkenPaint.getAlpha();
-                        if (blackOverlay) {
-                            Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha((int) (wasDarkenAlpha * 4f));
+                            serviceFill.setPosition(getMeasuredWidth(), ChatActivity.this.getServiceHeight(this), 0, ChatActivity.this.getServiceTop(0f));
+                            // the wallpaper itself with the skeleton's own saturation, not the service matrix
+                            serviceFill.applyRaw(ServiceType.ACTION, skeletonServicePaint, 1f);
+                            if (skeletonServicePaint.getColorFilter() == null) {
+                                skeletonColorMatrix.setSaturation(SKELETON_SATURATION);
+                                skeletonServicePaint.setColorFilter(new ColorMatrixColorFilter(skeletonColorMatrix));
+                            }
                         }
 
                         float topSkeletonAlpha = startMessageAppearTransitionMs != 0 ? 1f - (System.currentTimeMillis() - startMessageAppearTransitionMs) / (float) SKELETON_DISAPPEAR_MS : 1f;
@@ -6683,9 +6613,6 @@ public class ChatActivity extends BaseFragment implements
                                 skeletonBackgroundDrawable.drawCached(canvas, skeletonBackgroundCacheParams, skeletonServicePaint);
                             }
                             skeletonBackgroundDrawable.drawCached(canvas, skeletonBackgroundCacheParams, skeletonPaint);
-                            if (darkOverlay) {
-                                skeletonBackgroundDrawable.drawCached(canvas, skeletonBackgroundCacheParams, Theme.chat_actionBackgroundGradientDarkenPaint);
-                            }
                             skeletonBackgroundDrawable.drawCached(canvas, skeletonBackgroundCacheParams, skeletonOutlinePaint);
 
                             if (!noAvatar) {
@@ -6693,9 +6620,6 @@ public class ChatActivity extends BaseFragment implements
                                     canvas.drawCircle(dp(48 - 21), bottom - dp(21), dp(21), skeletonServicePaint);
                                 }
                                 canvas.drawCircle(dp(48 - 21), bottom - dp(21), dp(21), skeletonPaint);
-                                if (darkOverlay) {
-                                    canvas.drawCircle(dp(48 - 21), bottom - dp(21), dp(21), Theme.chat_actionBackgroundGradientDarkenPaint);
-                                }
                                 canvas.drawCircle(dp(48 - 21), bottom - dp(21), dp(21), skeletonOutlinePaint);
                             }
 
@@ -6705,7 +6629,6 @@ public class ChatActivity extends BaseFragment implements
                         skeletonServicePaint.setAlpha(wasServiceAlpha);
                         skeletonPaint.setAlpha(alpha);
                         skeletonOutlinePaint.setAlpha(wasOutlineAlpha);
-                        Theme.chat_actionBackgroundGradientDarkenPaint.setAlpha(wasDarkenAlpha);
                         invalidated = false;
                         invalidate();
                     } else if (System.currentTimeMillis() - startMessageAppearTransitionMs > SKELETON_DISAPPEAR_MS) {
@@ -6961,24 +6884,24 @@ public class ChatActivity extends BaseFragment implements
                                 if (cell.isHighlighted() || cell.isHighlightedAnimated()) {
                                     if (position == null) {
                                         Paint backgroundPaint = getThemedPaint(Theme.key_paint_chatMessageBackgroundSelected);
-                                        if (themeDelegate != null && themeDelegate.isDark || backgroundPaint == null) {
+                                        final boolean drawService = !(themeDelegate != null && themeDelegate.isDark || backgroundPaint == null || isCompactMode());
+                                        if (!drawService) {
                                             backgroundPaint = Theme.chat_replyLinePaint;
-                                            backgroundPaint.setColor(getThemedColor(Theme.key_chat_selectedBackground));
+                                            backgroundPaint.setColor(isCompactMode() ? Theme.getCompactSelectionColor(themeDelegate) : getThemedColor(Theme.key_chat_selectedBackground));
                                         } else {
-                                            float viewTop = (isKeyboardVisible() ? chatListView.getTop() : actionBar.getMeasuredHeight()) - contentView.getBackgroundTranslationY();
-                                            int backgroundHeight = contentView.getBackgroundSizeY();
-                                            if (themeDelegate != null) {
-                                                themeDelegate.applyServiceShaderMatrix(getMeasuredWidth(), backgroundHeight, cell.getX(), viewTop);
-                                            } else {
-                                                Theme.applyServiceShaderMatrix(getMeasuredWidth(), backgroundHeight, cell.getX(), viewTop);
-                                            }
+                                            serviceFill.setPosition(getMeasuredWidth(), ChatActivity.this.getServiceHeight(this), 0, ChatActivity.this.getServiceTop(cell.getTranslationY()));
                                         }
                                         canvas.save();
                                         canvas.translate(0, cell.getTranslationY());
-                                        int wasAlpha = backgroundPaint.getAlpha();
-                                        backgroundPaint.setAlpha((int) (wasAlpha * cell.getHighlightAlpha() * cell.getAlpha()));
-                                        canvas.drawRect(0, cell.getTop(), getMeasuredWidth(), cell.getBottom(), backgroundPaint);
-                                        backgroundPaint.setAlpha(wasAlpha);
+                                        if (drawService) {
+                                            AndroidUtilities.rectTmp.set(0, cell.getTop(), getMeasuredWidth(), cell.getBottom());
+                                            canvas.drawRect(AndroidUtilities.rectTmp, serviceFill.getPaint(ServiceType.MESSAGE_SELECTED, cell.getHighlightAlpha() * cell.getAlpha()));
+                                        } else {
+                                            int wasAlpha = backgroundPaint.getAlpha();
+                                            backgroundPaint.setAlpha((int) (wasAlpha * cell.getHighlightAlpha() * cell.getAlpha()));
+                                            canvas.drawRect(0, cell.getTop(), getMeasuredWidth(), cell.getBottom(), backgroundPaint);
+                                            backgroundPaint.setAlpha(wasAlpha);
+                                        }
                                         canvas.restore();
                                     }
                                 } else {
@@ -7015,18 +6938,12 @@ public class ChatActivity extends BaseFragment implements
                                     }
                                     canvas.clipRect(0, y, getMeasuredWidth(), y + height);
                                     Paint selectedBackgroundPaint = getThemedPaint(Theme.key_paint_chatMessageBackgroundSelected);
-                                    if (themeDelegate != null && !themeDelegate.isDark && selectedBackgroundPaint != null) {
-                                        backgroundDrawable.setCustomPaint(selectedBackgroundPaint);
-                                        float viewTop = (isKeyboardVisible() ? chatListView.getTop() : actionBar.getMeasuredHeight()) - contentView.getBackgroundTranslationY();
-                                        int backgroundHeight = contentView.getBackgroundSizeY();
-                                        if (themeDelegate != null) {
-                                            themeDelegate.applyServiceShaderMatrix(getMeasuredWidth(), backgroundHeight, cell.getX(), viewTop);
-                                        } else {
-                                            Theme.applyServiceShaderMatrix(getMeasuredWidth(), backgroundHeight, cell.getX(), viewTop);
-                                        }
+                                    if (themeDelegate != null && !themeDelegate.isDark && selectedBackgroundPaint != null && !isCompactMode()) {
+                                        serviceFill.setPosition(getMeasuredWidth(), ChatActivity.this.getServiceHeight(this), 0, ChatActivity.this.getServiceTop(0f));
+                                        backgroundDrawable.setCustomPaint(serviceFill.getPaint(ServiceType.MESSAGE_SELECTED, 1f));
                                     } else {
                                         backgroundDrawable.setCustomPaint(null);
-                                        backgroundDrawable.setColor(getThemedColor(Theme.key_chat_selectedBackground));
+                                        backgroundDrawable.setColor(isCompactMode() ? Theme.getCompactSelectionColor(themeDelegate) : getThemedColor(Theme.key_chat_selectedBackground));
                                     }
                                     backgroundDrawable.setBounds(0, y, getMeasuredWidth(), y + height);
                                     backgroundDrawable.draw(canvas);
@@ -8338,25 +8255,13 @@ public class ChatActivity extends BaseFragment implements
 
         progressView2 = new View(context) {
             private final RectF rect = new RectF();
+            private final ServiceFill serviceFill = new ServiceFill(themeDelegate);
             @Override
             protected void dispatchDraw(Canvas canvas) {
                 rect.set(0, 0, getWidth(), getHeight());
-                applyServiceShaderMatrix();
-                canvas.drawRoundRect(rect, dp(18), dp(18), getThemedPaint(Theme.key_paint_chatActionBackground));
-                if (themeDelegate != null ? themeDelegate.hasGradientService() : Theme.hasGradientService()) {
-                    canvas.drawRoundRect(rect, dp(18), dp(18), getThemedPaint(Theme.key_paint_chatActionBackgroundDarken));
-                }
+                Theme.setServicePositionForView(this, contentView, serviceFill);
+                canvas.drawRoundRect(rect, dp(18), dp(18), serviceFill.getPaint(ServiceType.ACTION, 1f));
                 super.dispatchDraw(canvas);
-            }
-            public void applyServiceShaderMatrix() {
-                applyServiceShaderMatrix(getMeasuredWidth(), getServiceHeight(this), getX(), getServiceTop(this));
-            }
-            private void applyServiceShaderMatrix(int measuredWidth, int backgroundHeight, float x, float viewTop) {
-                if (themeDelegate != null) {
-                    themeDelegate.applyServiceShaderMatrix(measuredWidth, backgroundHeight, x, viewTop);
-                } else {
-                    Theme.applyServiceShaderMatrix(measuredWidth, backgroundHeight, x, viewTop);
-                }
             }
         };
         progressView.addView(progressView2, LayoutHelper.createFrame(36, 36, Gravity.CENTER));
@@ -8389,6 +8294,7 @@ public class ChatActivity extends BaseFragment implements
             }
         });
         floatingTopicSeparator.setVisibility(View.INVISIBLE);
+        floatingTopicSeparator.setServiceBackground(contentView);
         contentView.addView(floatingTopicSeparator, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 0, 4, 0, 0));
 
         floatingDateView = new ChatActionCell(context, false, themeDelegate) {
@@ -10108,7 +10014,8 @@ public class ChatActivity extends BaseFragment implements
 
         flagSecure = new FlagSecureReason(getParentActivity().getWindow(), () ->
             currentEncryptedChat != null ||
-            isPeerNoForwards()
+            isPeerNoForwards() ||
+            SecurityCodeChatHiddenActivity.isSecurityCodeChat(getDialogId())
         );
 
         if (oldMessage != null) {
@@ -14317,6 +14224,7 @@ public class ChatActivity extends BaseFragment implements
 
         if (floatingDateView != null) {
             floatingDateView.setTranslationY(chatListView.getTranslationY() - searchExpandOffset + chatListViewPaddingTop + floatingDateViewOffset - dp(4));
+            updateFloatingDateServicePosition();
         }
         updateFloatingTopicView();
 
@@ -18822,9 +18730,7 @@ public class ChatActivity extends BaseFragment implements
 
             if (view instanceof ChatMessageUnsupportedCell) {
                 ChatMessageUnsupportedCell unsupportedCell = (ChatMessageUnsupportedCell) view;
-                unsupportedCell.setVisiblePart(
-                    view.getY() + (isKeyboardVisible() ? chatListView.getTop() : actionBar.getMeasuredHeight()) - contentView.getBackgroundTranslationY() - (1f - contentPanTranslationT) * chatListViewPaddingTop,
-                    contentView.getBackgroundSizeY());
+                unsupportedCell.setVisiblePart(getServiceTop(view), getServiceHeight(view));
             }
 
             ChatMessageCell messageCell = null;
@@ -18832,6 +18738,8 @@ public class ChatActivity extends BaseFragment implements
                 messageCell = (ChatMessageCell) view;
             }
             if (bottom <= clipTopFinal || top > clipBottomFinal) {
+                // still drawn under the header and into its glass: their service fills need the place too
+                setServicePosition(view, getServiceTop(view), getServiceHeight(view));
                 if (messageCell != null) {
                     if (blurEnabled) {
                         messageCell.setVisibleOnScreen(false, 0, 0);
@@ -18884,9 +18792,9 @@ public class ChatActivity extends BaseFragment implements
                     viewBottom - viewTop,
                     recyclerChatViewHeight,
                     0,
-                    view.getY() + (isKeyboardVisible() ? chatListView.getTop() : actionBar.getMeasuredHeight()) - contentView.getBackgroundTranslationY() - (1f - contentPanTranslationT) * chatListViewPaddingTop,
+                    visibleTop,
                     chatListView.getMeasuredWidth(),
-                    contentView.getBackgroundSizeY(),
+                    visibleBackgroundHeight,
                     blurredViewTopOffset,
                     blurredViewBottomOffset,
                     top - (int) chatListViewPaddingTop
@@ -19411,6 +19319,7 @@ public class ChatActivity extends BaseFragment implements
         if (floatingDateView != null) {
             floatingDateView.setTranslationX(getSideMenuWidth() / 2f);
             floatingDateView.setTranslationY(chatListView.getTranslationY() + chatListViewPaddingTop + floatingDateViewOffset - dp(4));
+            updateFloatingDateServicePosition();
         }
         updateFloatingTopicView();
         invalidateChatListViewTopPadding();
@@ -19489,8 +19398,37 @@ public class ChatActivity extends BaseFragment implements
         }
     }
 
+    private static void setServicePosition(View view, float visibleTop, int height) {
+        if (view instanceof ChatMessageCell) {
+            ((ChatMessageCell) view).setServicePosition(visibleTop, height);
+        } else if (view instanceof ChatActionCell) {
+            ((ChatActionCell) view).setVisiblePart(visibleTop, height);
+        } else if (view instanceof ChatLoadingCell) {
+            ((ChatLoadingCell) view).setVisiblePart(visibleTop, height);
+        } else if (view instanceof UserInfoCell) {
+            ((UserInfoCell) view).setVisiblePart(visibleTop, height);
+        } else if (view instanceof BotAskCell) {
+            ((BotAskCell) view).setVisiblePart(visibleTop, height);
+        }
+    }
+
+    /** The floating date fills from the place a list cell at its height fills from, so the swap with the list's date keeps the colour. */
+    private void updateFloatingDateServicePosition() {
+        final float visibleTop = getServiceTop(floatingDateView) - chatListView.getY();
+        final int height = getServiceHeight(floatingDateView);
+        if (floatingDateView.isVisiblePart(visibleTop, floatingDateView.getTranslationX(), height)) {
+            return;
+        }
+        floatingDateView.setVisiblePart(visibleTop, floatingDateView.getTranslationX(), height, 0);
+    }
+
     private float getServiceTop(View view) {
-        return view.getY() + (actionBar.getMeasuredHeight()) - contentView.getBackgroundTranslationY() - (1f - contentPanTranslationT) * chatListViewPaddingTop;
+        return getServiceTop(view.getY());
+    }
+
+    /** Where y of the chat list lies on the wallpaper, as service fills take it: the wallpaper starts at the content's top. */
+    private float getServiceTop(float listY) {
+        return chatListView.getY() + listY - contentView.getBackgroundTranslationY();
     }
 
     public int getServiceHeight(View view) {
@@ -19581,6 +19519,46 @@ public class ChatActivity extends BaseFragment implements
             text.setSpan(arrow, text.length() - 1, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         return text;
+    }
+
+    private org.telegram.ui.bots.AgentChipMenu agentModelMenu;
+    private org.telegram.ui.bots.AgentChipMenu.Glass agentMenuGlass;
+
+    /** Agent bot chats: the model and effort menu, growing up out of the model pill under the message field. */
+    public void showAgentMenu(View chip) {
+        if (getParentActivity() == null || chatActivityEnterView == null) return;
+        if (agentModelMenu != null && agentModelMenu.isShowing()) return;
+        if (agentMenuGlass == null) {
+            final SimpleActionBarMenuOverlay overlay = getSimpleMenuOverlay();
+            if (overlay == null) return;
+            // the menus' glass: the input island's going over to the frosted one as a menu opens (as the channel pill's menu)
+            GlassSourceCrossfade menuSource = null;
+            final BlurredBackgroundDrawableViewFactory menuFactory;
+            if (glassBackgroundSourceFrostedRenderNode != null) {
+                menuSource = new GlassSourceCrossfade(
+                    glassBackgroundSourceRenderNode != null ? glassBackgroundSourceRenderNode : glassBackgroundSourceFrostedRenderNode,
+                    glassBackgroundSourceFrostedRenderNode);
+                menuFactory = new BlurredBackgroundDrawableViewFactory(menuSource);
+                menuFactory.setLiquidGlassEffectAllowed(true);
+                menuFactory.setGlassEngine(getGlassEngine());
+                menuFactory.setSourceRootView(viewPositionWatcher, parentChatActivity != null ? parentChatActivity.contentView : contentView);
+                menuFactory.setLinkedViewsRef(glassAttachedViews);
+            } else {
+                menuFactory = glassBackgroundDrawableFactoryFrosted;
+            }
+            if (menuFactory == null) return;
+            final BlurredBackgroundColorProvider menuColors = actionBar != null && actionBar.getMenuGlassColorProvider() != null
+                ? actionBar.getMenuGlassColorProvider() : BlurredBackgroundProviderImpl.scrimMenuBackground(themeDelegate);
+            agentMenuGlass = new org.telegram.ui.bots.AgentChipMenu.Glass(overlay, menuFactory, menuSource, menuColors, blurredBackgroundColorProvider);
+        }
+        if (agentModelMenu == null || agentModelMenu.getMenuView() != chip) {
+            agentModelMenu = new org.telegram.ui.bots.AgentModelMenu(currentAccount, chip, agentMenuGlass, themeDelegate);
+        }
+        agentModelMenu.show();
+    }
+
+    public void updateAgentMenus() {
+        if (agentModelMenu != null) agentModelMenu.update();
     }
 
     /** [VOICE-LIVE-AI] a menu growing out of any pill, with the chat's ⋮ menu glass / morph (see PillMenu); null if
@@ -37500,33 +37478,26 @@ public class ChatActivity extends BaseFragment implements
             emptyView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
             emptyView.setGravity(Gravity.CENTER);
             ThemeBind.textColor(emptyView, Theme.key_chat_serviceText, getResourceProvider());
-            emptyView.setBackground(Theme.createServiceDrawable(AndroidUtilities.dp(6), emptyView, contentView, getResourceProvider()));
+            setEmptyViewServiceBackground(emptyView, AndroidUtilities.dp(6));
             emptyView.setTypeface(AndroidUtilities.bold());
             emptyView.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(2), AndroidUtilities.dp(10), AndroidUtilities.dp(3));
             emptyViewContainer.addView(emptyView, new FrameLayout.LayoutParams(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER));
         } else if (isQuickRepliesOrWelcomeMessagesMode()) {
             quickRepliesEmptyView = new QuickRepliesEmptyView(getContext(), chatMode, dialog_id, threadMessageId, quickReplyShortcut, getResourceProvider());
-            quickRepliesEmptyView.setBackground(Theme.createServiceDrawable(AndroidUtilities.dp(24), quickRepliesEmptyView, contentView, getResourceProvider()));
+            setEmptyViewServiceBackground(quickRepliesEmptyView, AndroidUtilities.dp(24));
             emptyViewContainer.addView(quickRepliesEmptyView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER));
-            viewPositionWatcher.subscribe(quickRepliesEmptyView, contentView, (v, r) -> v.invalidate());
         } else if (chatMode == MODE_EDIT_BUSINESS_LINK) {
             businessLinksEmptyView = new BusinessLinksEmptyView(getContext(), this, businessLink, getResourceProvider());
-            businessLinksEmptyView.setBackground(Theme.createServiceDrawable(AndroidUtilities.dp(24), businessLinksEmptyView, contentView, getResourceProvider()));
+            setEmptyViewServiceBackground(businessLinksEmptyView, AndroidUtilities.dp(24));
             emptyViewContainer.addView(businessLinksEmptyView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER));
         } else if (preloadedGreetingsSticker != null && currentUser != null && !userBlocked || userInfo != null && getDialogId() != getUserConfig().getClientUserId() && (userInfo.contact_require_premium && !getUserConfig().isPremium() || userInfo.send_paid_messages_stars > StarsController.getInstance(currentAccount).getBalance().amount)) {
-            greetingsViewContainer = new ChatGreetingsView(getContext(), currentUser, currentAccount, preloadedGreetingsSticker, themeDelegate) {
-                @Override
-                protected void onLayout(boolean changed, int l, int t, int r, int b) {
-                    super.onLayout(changed, l, t, r, b);
-                    // setVisiblePart handled by ServiceFill
-                }
-            };
+            greetingsViewContainer = new ChatGreetingsView(getContext(), currentUser, currentAccount, preloadedGreetingsSticker, themeDelegate);
+            setEmptyViewServiceBackground(greetingsViewContainer, dp(16));
             updateGreetingLock();
             greetingsViewContainer.setListener((sticker) -> {
                 animatingDocuments.put(sticker, 0);
                 SendMessagesHelper.getInstance(currentAccount).sendSticker(sticker, null, dialog_id, null, null, null, replyingQuote, null, true, 0, 0, false, null, getMessageChatSendParams(), 0, getSendMonoForumPeerId(), getSendMessageSuggestionParams());
             });
-//            greetingsViewContainer.setBackground(Theme.createServiceDrawable(AndroidUtilities.dp(16), greetingsViewContainer, contentView, getThemedPaint(Theme.key_paint_chatActionBackground)));
             emptyViewContent = new LinearLayout(getContext());
             emptyViewContent.setOrientation(LinearLayout.VERTICAL);
             emptyViewContent.setGravity(Gravity.CENTER);
@@ -37563,19 +37534,13 @@ public class ChatActivity extends BaseFragment implements
                     emptyMessage = LocaleController.getString(R.string.NoMessages);
                 }
                 if (emptyMessage == null) {
-                    greetingsViewContainer = new ChatGreetingsView(getContext(), currentUser, currentAccount, preloadedGreetingsSticker, themeDelegate) {
-                        @Override
-                        protected void onLayout(boolean changed, int l, int t, int r, int b) {
-                            super.onLayout(changed, l, t, r, b);
-                            // setVisiblePart handled by ServiceFill
-                        }
-                    };
+                    greetingsViewContainer = new ChatGreetingsView(getContext(), currentUser, currentAccount, preloadedGreetingsSticker, themeDelegate);
+                    setEmptyViewServiceBackground(greetingsViewContainer, dp(16));
                     updateGreetingLock();
                     greetingsViewContainer.setListener((sticker) -> {
                         animatingDocuments.put(sticker, 0);
                         SendMessagesHelper.getInstance(currentAccount).sendSticker(sticker, null, dialog_id, null, null, null, replyingQuote, null, true, 0, 0, false, null, getMessageChatSendParams(), 0, getSendMonoForumPeerId(), getSendMessageSuggestionParams());
                     });
-//                    greetingsViewContainer.setBackground(Theme.createServiceDrawable(AndroidUtilities.dp(16), greetingsViewContainer, contentView, getThemedPaint(Theme.key_paint_chatActionBackground)));
                     if (userInfo != null && userInfo.business_intro != null) {
                         greetingsViewContainer.setPreview(userInfo.business_intro.title, userInfo.business_intro.description);
                         greetingsViewContainer.setSticker(userInfo.business_intro.sticker);
@@ -37592,7 +37557,7 @@ public class ChatActivity extends BaseFragment implements
                     emptyView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
                     emptyView.setGravity(Gravity.CENTER);
                     ThemeBind.textColor(emptyView, Theme.key_chat_serviceText, getResourceProvider());
-                    emptyView.setBackground(Theme.createServiceDrawable(AndroidUtilities.dp(30), emptyView, contentView, getResourceProvider()));
+                    setEmptyViewServiceBackground(emptyView, AndroidUtilities.dp(30));
                     emptyView.setTypeface(AndroidUtilities.bold());
                     emptyView.setPadding(AndroidUtilities.dp(9), AndroidUtilities.dp(2), AndroidUtilities.dp(9), AndroidUtilities.dp(3));
                     emptyViewContainer.addView(emptyView, new FrameLayout.LayoutParams(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER));
@@ -37698,16 +37663,21 @@ public class ChatActivity extends BaseFragment implements
         );
     }
 
+    /**
+     * Fills a view of the empty view with the service background at the place of the wallpaper under it. The view
+     * moves without a layout of its own (the container pans with the keyboard), so it is drawn again on every move.
+     */
+    private void setEmptyViewServiceBackground(View view, int radius) {
+        view.setBackground(Theme.createServiceDrawable(radius, view, contentView, themeDelegate));
+        viewPositionWatcher.subscribe(view, contentView, (v, r) -> v.invalidate());
+    }
+
     private void showGreetInfo(boolean show) {
         if (emptyViewContent == null) return;
         if (show && greetingsInfo == null) {
-            greetingsInfo = new ChatActionCell(getContext(), false, getResourceProvider()) {
-                @Override
-                protected void onLayout(boolean changed, int l, int t, int r, int b) {
-                    super.onLayout(changed, l, t, r, b);
-                    // setVisiblePart handled by ServiceFill
-                }
-            };
+            greetingsInfo = new ChatActionCell(getContext(), false, getResourceProvider());
+            viewPositionWatcher.subscribe(greetingsInfo, contentView, (v, r) ->
+                greetingsInfo.setVisiblePart(r.top - contentView.getBackgroundTranslationY(), r.left, getServiceHeight(v), 0f));
             ScaleStateListAnimator.apply(greetingsInfo, .02f, 1.2f);
             greetingsInfo.setOnClickListener(v -> {
                 showDialog(new PremiumFeatureBottomSheet(this, PremiumPreviewFragment.PREMIUM_FEATURE_BUSINESS, true));
@@ -40129,6 +40099,10 @@ public class ChatActivity extends BaseFragment implements
         }
         if (topicsPanel != null && topicsPanel.isOpen()) {
             if (invoked) topicsPanel.close();
+            return false;
+        }
+        if (agentModelMenu != null && agentModelMenu.isShowing()) {
+            if (invoked) agentModelMenu.dismiss();
             return false;
         }
         if (channelMembershipMenu != null && channelMembershipMenu.isShowing()) {
@@ -49891,7 +49865,7 @@ public class ChatActivity extends BaseFragment implements
 
         private final HashMap<String, Drawable> currentDrawables = new HashMap<>();
         private final HashMap<String, Paint> currentPaints = new HashMap<>();
-        private final Matrix actionMatrix = new Matrix();
+        private final ServiceBackground serviceBackground = new ServiceBackground();
 
         private SparseIntArray currentColors = new SparseIntArray();
         private SparseIntArray animatingColors;
@@ -49899,15 +49873,9 @@ public class ChatActivity extends BaseFragment implements
         private TLGen_WallPaper wallpaper;
         private Drawable backgroundDrawable;
         private ValueAnimator patternIntensityAnimator;
-        private Bitmap serviceBitmap;
-        private Bitmap serviceBitmapSource;
-        private Paint paint = new Paint();
-        private Canvas serviceCanvas;
-        private BitmapShader serviceShader;
-        private BitmapShader serviceShaderSource;
-        private boolean useSourceShader;
         private int currentColor;
         private boolean isDark;
+        private boolean animationResources;
         private AnimatorSet patternAlphaAnimator;
 
         /**
@@ -50034,16 +50002,8 @@ public class ChatActivity extends BaseFragment implements
         }
 
         @Override
-        public void applyServiceShaderMatrix(int w, int h, float translationX, float translationY) {
-            if (backgroundDrawable == null || serviceBitmap == null || serviceShader == null) {
-                ChatActionCell.ThemeDelegate.super.applyServiceShaderMatrix(w, h, translationX, translationY);
-            } else {
-                if (useSourceShader) {
-                    Theme.applyServiceShaderMatrix(serviceBitmapSource, serviceShaderSource, actionMatrix, w, h, translationX, translationY);
-                } else {
-                    Theme.applyServiceShaderMatrix(serviceBitmap, serviceShader, actionMatrix, w, h, translationX, translationY);
-                }
-            }
+        public ServiceBackground getServiceBackground() {
+            return chatTheme != null || backgroundDrawable != null || ownCompactResources ? serviceBackground : Theme.getServiceBackground();
         }
 
         @Override
@@ -50058,7 +50018,7 @@ public class ChatActivity extends BaseFragment implements
 
         @Override
         public boolean hasGradientService() {
-            return backgroundDrawable != null || ownCompactResources ? serviceShader != null : Theme.hasGradientService();
+            return backgroundDrawable != null || ownCompactResources ? serviceBackground.hasGradient() : Theme.hasGradientService();
         }
 
         @Override
@@ -50068,7 +50028,14 @@ public class ChatActivity extends BaseFragment implements
 
         @Override
         public Paint getPaint(String paintKey) {
-            return chatTheme != null || backgroundDrawable != null || ownCompactResources ? currentPaints.get(paintKey) : null;
+            if (Theme.key_paint_chatActionBackgroundDarken.equals(paintKey)) {
+                return Theme.chat_actionBackgroundGradientDarkenPaint;
+            }
+            if (!(chatTheme != null || backgroundDrawable != null || ownCompactResources)) {
+                return animationResources && Theme.getServiceType(paintKey) == null ? currentPaints.get(paintKey) : null;
+            }
+            final ServiceType serviceType = Theme.getServiceType(paintKey);
+            return serviceType != null ? serviceBackground.getKeyPaint(serviceType) : currentPaints.get(paintKey);
         }
 
         public boolean isThemeChangeAvailable(boolean canEdit) {
@@ -50117,10 +50084,6 @@ public class ChatActivity extends BaseFragment implements
                 Drawable background = Theme.getCachedWallpaperNonBlocking();
                 drawServiceGradient = background instanceof MotionBackgroundDrawable;
                 initServiceMessageColors(background);
-                startServiceTextColor = drawServiceGradient ? 0xffffffff : Theme.getColor(Theme.key_chat_serviceText);
-                startServiceLinkColor = drawServiceGradient ? 0xffffffff : Theme.getColor(Theme.key_chat_serviceLink);
-                startServiceButtonColor = drawServiceGradient ? 0xffffffff : Theme.getColor(Theme.key_chat_serviceLink);
-                startServiceIconColor = drawServiceGradient ? 0xffffffff : Theme.getColor(Theme.key_chat_serviceIcon);
             } else if (drawServiceGradient && backgroundDrawable instanceof MotionBackgroundDrawable) {
                 startServiceBitmap = ((MotionBackgroundDrawable) backgroundDrawable).getBitmap();
                 final boolean forceRecolorServiceMessages = isGiftTheme() && isDark;
@@ -50133,14 +50096,15 @@ public class ChatActivity extends BaseFragment implements
                 initServiceMessageColors(backgroundDrawable);
             }
             startServiceColor = currentServiceColor;
-            startServiceTextColor = drawServiceGradient ? 0xffffffff : getCurrentColor(Theme.key_chat_serviceText, true);
-            startServiceLinkColor = drawServiceGradient ? 0xffffffff : getCurrentColor(Theme.key_chat_serviceLink, true);
-            startServiceButtonColor = drawServiceGradient ? 0xffffffff : getCurrentColor(Theme.key_chat_serviceLink, true);
-            startServiceIconColor = drawServiceGradient ? 0xffffffff : getCurrentColor(Theme.key_chat_serviceIcon, true);
+            startServiceTextColor = getServiceColor(Theme.key_chat_compact_actionText, Theme.key_chat_serviceText);
+            startServiceLinkColor = getServiceColor(Theme.key_chat_compact_actionText, Theme.key_chat_serviceLink);
+            startServiceButtonColor = getServiceColor(Theme.key_chat_compact_botButtonText, Theme.key_chat_serviceLink);
+            startServiceIconColor = getServiceColor(Theme.key_chat_compact_actionIcon, Theme.key_chat_serviceIcon);
 
             if (chatTheme != null || newWallpaper != null) {
                 int[] colors = AndroidUtilities.calcDrawableColor(backgroundDrawable);
                 currentColor = colors[0];
+                animationResources = false;
                 initDrawables();
                 initPaints();
             }
@@ -50168,6 +50132,11 @@ public class ChatActivity extends BaseFragment implements
                 };
                 animationSettings.beforeAnimationRunnable = () -> {
                     animatingColors = new SparseIntArray();
+                    if (currentDrawables.isEmpty()) {
+                        animationResources = true;
+                        initDrawables();
+                        initPaints();
+                    }
                     animatingMessageDrawable = (MessageDrawable) getThemedDrawable(Theme.key_drawable_msgOut);
                     animatingMessageDrawable.crossfadeFromDrawable = parentLayout.getMessageDrawableOutStart();
                     animatingMessageMediaDrawable = (MessageDrawable) getThemedDrawable(Theme.key_drawable_msgOutMedia);
@@ -50181,6 +50150,11 @@ public class ChatActivity extends BaseFragment implements
                     animatingMessageDrawable.crossfadeFromDrawable = null;
                     animatingMessageMediaDrawable.crossfadeFromDrawable = null;
                     animatingColors = null;
+                    if (animationResources) {
+                        animationResources = false;
+                        currentDrawables.clear();
+                        currentPaints.clear();
+                    }
                     updateServiceMessageColor(1f);
                 };
             } else {
@@ -50421,7 +50395,6 @@ public class ChatActivity extends BaseFragment implements
 
             int serviceColor = getCurrentColor(Theme.key_chat_serviceBackground);
             int selectedBackgroundColor = getCurrentColor(Theme.key_chat_selectedBackground);
-            int serviceColor2 = serviceColor;
             if (serviceColor == 0 || wallpaper != null) {
                 serviceColor = currentServiceMessageColor;
             }
@@ -50441,154 +50414,95 @@ public class ChatActivity extends BaseFragment implements
 
             drawSelectedGradient = drawServiceGradient;
 
+            Bitmap source = null;
+            GlassSourceBitmap.Placement placement = null;
             if (drawServiceGradient) {
                 if (backgroundDrawable instanceof BitmapDrawable) {
-                    Bitmap source = ((BitmapDrawable) backgroundDrawable).getBitmap();
+                    Bitmap picture = ((BitmapDrawable) backgroundDrawable).getBitmap();
                     int w, h;
-                    if (source.getWidth() > source.getHeight()) {
+                    if (picture.getWidth() > picture.getHeight()) {
                         w = 40;
-                        h = (int) ((float) w / source.getWidth() * source.getHeight());
+                        h = (int) ((float) w / picture.getWidth() * picture.getHeight());
                     } else {
                         h = 40;
-                        w = (int) ((float) h / source.getHeight() * source.getWidth());
+                        w = (int) ((float) h / picture.getHeight() * picture.getWidth());
                     }
-                    serviceBitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-                    serviceCanvas = new Canvas(serviceBitmap);
-                    src.set(0, 0, source.getWidth(), source.getHeight());
-                    dst.set(0, 0, serviceBitmap.getWidth(), serviceBitmap.getHeight());
-                    serviceCanvas.drawBitmap(source, src, dst, null);
-                    Utilities.blurBitmap(serviceBitmap, 3);
-                    serviceCanvas.drawColor(ColorUtils.setAlphaComponent(0xff000000, (int) (0xFF * dimAmount)));
-                    serviceShader = new BitmapShader(serviceBitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-                    serviceBitmapSource = Bitmap.createBitmap(serviceBitmap);
-                    serviceShaderSource = new BitmapShader(serviceBitmapSource, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        serviceShader.setFilterMode(BitmapShader.FILTER_MODE_LINEAR);
-                        serviceShaderSource.setFilterMode(BitmapShader.FILTER_MODE_LINEAR);
-                    }
-                    useSourceShader = true;
+                    source = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                    final Canvas canvas = new Canvas(source);
+                    src.set(0, 0, picture.getWidth(), picture.getHeight());
+                    dst.set(0, 0, w, h);
+                    canvas.drawBitmap(picture, src, dst, null);
+                    Utilities.blurBitmap(source, 3);
+                    canvas.drawColor(ColorUtils.setAlphaComponent(0xff000000, (int) (0xFF * dimAmount)));
                 } else {
-                    serviceBitmap = Bitmap.createBitmap(60, 80, Bitmap.Config.ARGB_8888);
-                    serviceBitmapSource = ((MotionBackgroundDrawable) backgroundDrawable).getBitmap();
-
+                    source = ((MotionBackgroundDrawable) backgroundDrawable).getBitmap();
+                    placement = SizeNotifierFrameLayout.servicePlacement((MotionBackgroundDrawable) backgroundDrawable);
                     if (forceRecolorServiceMessages) {
-                        serviceBitmapSource = Bitmap.createBitmap(serviceBitmapSource);
-                        Canvas tmpC = new Canvas(serviceBitmapSource);
-                        tmpC.drawColor(0xCC222222);
+                        source = Bitmap.createBitmap(source);
+                        new Canvas(source).drawColor(0xCC222222);
                     }
-
-                    serviceCanvas = new Canvas(serviceBitmap);
-                    src.set(0, 0, serviceBitmapSource.getWidth(), serviceBitmapSource.getHeight());
-                    dst.set(0, 0, serviceBitmap.getWidth(), serviceBitmap.getHeight());
-                    serviceCanvas.drawBitmap(serviceBitmapSource, src, dst, null);
-                    serviceCanvas.drawColor(ColorUtils.setAlphaComponent(0xff000000, (int) (0xFF * dimAmount)));
-                    if (forceRecolorServiceMessages) {
-                        serviceCanvas.drawColor(0xCC222222);
-                    }
-
-                    serviceShader = new BitmapShader(serviceBitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-                    serviceShaderSource = new BitmapShader(serviceBitmapSource, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        serviceShader.setFilterMode(BitmapShader.FILTER_MODE_LINEAR);
-                        serviceShaderSource.setFilterMode(BitmapShader.FILTER_MODE_LINEAR);
-                    }
-                    useSourceShader = true;
                 }
-            } else {
-                serviceBitmap = null;
-                serviceShader = null;
-                serviceBitmapSource = null;
-                serviceCanvas = null;
-                useSourceShader = false;
             }
+            serviceBackground.setSource(source, placement);
+            serviceBackground.setColor(ServiceType.ACTION, serviceColor);
+            serviceBackground.setColor(ServiceType.ACTION_SELECTED, serviceColor);
 
-            Paint actionBackgroundPaint = getPaint(Theme.key_paint_chatActionBackground);
-            Paint actionBackgroundSelectedPaint = getPaint(Theme.key_paint_chatActionBackgroundSelected);
-            Paint msgBackgroundSelectedPaint = getPaint(Theme.key_paint_chatMessageBackgroundSelected);
-
-            if (actionBackgroundPaint != null) {
-                Paint darkenPaint = currentPaints.get(Theme.key_paint_chatActionBackgroundDarken);
-                if (darkenPaint == null) {
-                    currentPaints.put(Theme.key_paint_chatActionBackgroundDarken, darkenPaint = new Paint(Paint.ANTI_ALIAS_FLAG));
-                    darkenPaint.setColor(0);
-                }
-                if (drawServiceGradient) {
-                    ColorMatrix colorMatrix = new ColorMatrix();
-                    if (backgroundDrawable instanceof MotionBackgroundDrawable) {
-                        float intensity = ((MotionBackgroundDrawable) backgroundDrawable).getIntensity();
-                        if (intensity >= 0) {
-                            colorMatrix.setSaturation(1.6f);
-                            AndroidUtilities.multiplyBrightnessColorMatrix(colorMatrix, isDark ? .97f : .92f);
-                            AndroidUtilities.adjustBrightnessColorMatrix(colorMatrix, isDark ? +.12f : -.06f);
-                        } else {
-                            colorMatrix.setSaturation(1.1f);
-                            AndroidUtilities.multiplyBrightnessColorMatrix(colorMatrix, isDark ? .4f : .8f);
-                            AndroidUtilities.adjustBrightnessColorMatrix(colorMatrix, isDark ? +.08f : -.06f);
-                        }
-                    } else {
+            if (drawServiceGradient) {
+                ColorMatrix colorMatrix = new ColorMatrix();
+                if (backgroundDrawable instanceof MotionBackgroundDrawable) {
+                    float intensity = ((MotionBackgroundDrawable) backgroundDrawable).getIntensity();
+                    if (intensity >= 0) {
                         colorMatrix.setSaturation(1.6f);
-                        AndroidUtilities.multiplyBrightnessColorMatrix(colorMatrix, isDark ? .9f : .84f);
-                        AndroidUtilities.adjustBrightnessColorMatrix(colorMatrix, isDark ? +.04f : +.06f);
+                        AndroidUtilities.multiplyBrightnessColorMatrix(colorMatrix, isDark ? .97f : .92f);
+                        AndroidUtilities.adjustBrightnessColorMatrix(colorMatrix, isDark ? +.12f : -.06f);
+                    } else {
+                        colorMatrix.setSaturation(1.1f);
+                        AndroidUtilities.multiplyBrightnessColorMatrix(colorMatrix, isDark ? .4f : .8f);
+                        AndroidUtilities.adjustBrightnessColorMatrix(colorMatrix, isDark ? +.08f : -.06f);
                     }
-
-                    actionBackgroundPaint.setAlpha(0xff);
-                    actionBackgroundPaint.setColorFilter(new ColorMatrixColorFilter(colorMatrix));
-                    actionBackgroundPaint.setShader(serviceShaderSource);
-                    actionBackgroundPaint.setFilterBitmap(true);
-
-                    actionBackgroundSelectedPaint.setAlpha(0xFF);
-                    colorMatrix = new ColorMatrix(colorMatrix);
-                    AndroidUtilities.adjustSaturationColorMatrix(colorMatrix, +.26f);
-                    AndroidUtilities.multiplyBrightnessColorMatrix(colorMatrix, .92f);
-                    actionBackgroundSelectedPaint.setColorFilter(new ColorMatrixColorFilter(colorMatrix));
-                    actionBackgroundSelectedPaint.setShader(serviceShaderSource);
-                    actionBackgroundSelectedPaint.setFilterBitmap(true);
-                    darkenPaint.setAlpha(0);
                 } else {
-                    actionBackgroundPaint.setColorFilter(null);
-                    actionBackgroundPaint.setShader(null);
-                    actionBackgroundSelectedPaint.setColorFilter(null);
-                    actionBackgroundSelectedPaint.setShader(null);
-                    darkenPaint.setAlpha(0x15);
+                    colorMatrix.setSaturation(1.6f);
+                    AndroidUtilities.multiplyBrightnessColorMatrix(colorMatrix, isDark ? .9f : .84f);
+                    AndroidUtilities.adjustBrightnessColorMatrix(colorMatrix, isDark ? +.04f : +.06f);
                 }
+                serviceBackground.setMatrix(ServiceType.ACTION, colorMatrix, 0xFF);
+
+                colorMatrix = new ColorMatrix(colorMatrix);
+                AndroidUtilities.adjustSaturationColorMatrix(colorMatrix, +.26f);
+                AndroidUtilities.multiplyBrightnessColorMatrix(colorMatrix, .92f);
+                serviceBackground.setMatrix(ServiceType.ACTION_SELECTED, colorMatrix, 0xFF);
+            } else {
+                serviceBackground.setMatrix(ServiceType.ACTION, null, 0xFF);
+                serviceBackground.setMatrix(ServiceType.ACTION_SELECTED, null, 0xFF);
             }
 
-            if (msgBackgroundSelectedPaint == null) {
-                msgBackgroundSelectedPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                currentPaints.put(Theme.key_paint_chatMessageBackgroundSelected, msgBackgroundSelectedPaint);
-            }
             if (drawSelectedGradient) {
-                ColorMatrix colorMatrix2 = new ColorMatrix();
-                AndroidUtilities.adjustSaturationColorMatrix(colorMatrix2, 2.5f);
-                AndroidUtilities.multiplyBrightnessColorMatrix(colorMatrix2, .75f);
-                msgBackgroundSelectedPaint.setAlpha(64);
-                msgBackgroundSelectedPaint.setColorFilter(new ColorMatrixColorFilter(colorMatrix2));
-                msgBackgroundSelectedPaint.setShader(serviceShaderSource);
-                msgBackgroundSelectedPaint.setFilterBitmap(true);
+                ColorMatrix colorMatrix = new ColorMatrix();
+                AndroidUtilities.adjustSaturationColorMatrix(colorMatrix, 2.5f);
+                AndroidUtilities.multiplyBrightnessColorMatrix(colorMatrix, .75f);
+                serviceBackground.setMatrix(ServiceType.MESSAGE_SELECTED, colorMatrix, 64);
             } else {
-                if (selectedBackgroundColor == 0) {
-                    selectedBackgroundColor = getColor(Theme.key_chat_selectedBackground);
-                }
-                msgBackgroundSelectedPaint.setColor(selectedBackgroundColor);
-                msgBackgroundSelectedPaint.setColorFilter(null);
-                msgBackgroundSelectedPaint.setShader(null);
+                serviceBackground.setMatrix(ServiceType.MESSAGE_SELECTED, null, 0xFF);
             }
+            if (selectedBackgroundColor == 0) {
+                selectedBackgroundColor = getColor(Theme.key_chat_selectedBackground);
+            }
+            serviceBackground.setColor(ServiceType.MESSAGE_SELECTED, selectedBackgroundColor);
+        }
+
+        private int getServiceColor(int compactKey, int key) {
+            return drawServiceGradient ? 0xffffffff : getCurrentColor(isCompactMode() ? compactKey : key, true);
         }
 
         private void updateServiceMessageColor(float progress) {
             if (currentPaints.isEmpty()) {
                 return;
             }
-            Paint actionBackgroundPaint = getPaint(Theme.key_paint_chatActionBackground);
-            Paint actionBackgroundSelectedPaint = getPaint(Theme.key_paint_chatActionBackgroundSelected);
-            Paint msgBackgroundSelectedPaint = getPaint(Theme.key_paint_chatMessageBackgroundSelected);
-
             int serviceColor = currentServiceColor;
-            final boolean compact = isCompactMode();
-            int serviceTextColor = drawServiceGradient ? 0xffffffff : getCurrentColor(compact ? Theme.key_chat_compact_actionText : Theme.key_chat_serviceText, true);
-            int serviceLinkColor = drawServiceGradient ? 0xffffffff : getCurrentColor(compact ? Theme.key_chat_compact_actionText : Theme.key_chat_serviceLink, true);
-            int serviceButtonColor = drawServiceGradient ? 0xffffffff : getCurrentColor(compact ? Theme.key_chat_compact_botButtonText : Theme.key_chat_serviceLink, true);
-            int serviceIconColor = drawServiceGradient ? 0xffffffff : getCurrentColor(compact ? Theme.key_chat_compact_actionIcon : Theme.key_chat_serviceIcon, true);
+            int serviceTextColor = getServiceColor(Theme.key_chat_compact_actionText, Theme.key_chat_serviceText);
+            int serviceLinkColor = getServiceColor(Theme.key_chat_compact_actionText, Theme.key_chat_serviceLink);
+            int serviceButtonColor = getServiceColor(Theme.key_chat_compact_botButtonText, Theme.key_chat_serviceLink);
+            int serviceIconColor = getServiceColor(Theme.key_chat_compact_actionIcon, Theme.key_chat_serviceIcon);
             if (progress != 1f) {
                 serviceColor = ColorUtils.blendARGB(startServiceColor, serviceColor, progress);
                 serviceTextColor = ColorUtils.blendARGB(startServiceTextColor, serviceTextColor, progress);
@@ -50596,9 +50510,9 @@ public class ChatActivity extends BaseFragment implements
                 serviceButtonColor = ColorUtils.blendARGB(startServiceButtonColor, serviceButtonColor, progress);
                 serviceIconColor = ColorUtils.blendARGB(startServiceIconColor, serviceIconColor, progress);
             }
-            if (actionBackgroundPaint != null && !drawServiceGradient) {
-                actionBackgroundPaint.setColor(serviceColor);
-                actionBackgroundSelectedPaint.setColor(serviceColor);
+            if (!drawServiceGradient) {
+                serviceBackground.setColor(ServiceType.ACTION, serviceColor);
+                serviceBackground.setColor(ServiceType.ACTION_SELECTED, serviceColor);
             }
 
             currentColor = serviceColor;
@@ -50626,37 +50540,7 @@ public class ChatActivity extends BaseFragment implements
             Theme.setDrawableColor(getDrawable(Theme.key_drawable_replyIcon), serviceIconColor);
             Theme.setDrawableColor(getDrawable(Theme.key_drawable_shareIcon), serviceIconColor);
 
-            if (serviceCanvas != null && serviceBitmapSource != null) {
-                if (progress != 1f && startServiceBitmap != null) {
-                    useSourceShader = false;
-                    src.set(0, 0, startServiceBitmap.getWidth(), startServiceBitmap.getHeight());
-                    dst.set(0, 0, serviceBitmap.getWidth(), serviceBitmap.getHeight());
-                    serviceCanvas.drawBitmap(startServiceBitmap, src, dst, null);
-                    paint.setAlpha((int) (255 * progress));
-                    src.set(0, 0, serviceBitmapSource.getWidth(), serviceBitmapSource.getHeight());
-                    dst.set(0, 0, serviceBitmap.getWidth(), serviceBitmap.getHeight());
-                    serviceCanvas.drawBitmap(serviceBitmapSource, src, dst, paint);
-                    if (actionBackgroundPaint != null) {
-                        actionBackgroundPaint.setShader(serviceShader);
-                        actionBackgroundSelectedPaint.setShader(serviceShader);
-                    }
-                    if (msgBackgroundSelectedPaint != null) {
-                        msgBackgroundSelectedPaint.setShader(serviceShader);
-                    }
-                } else {
-                    useSourceShader = true;
-                    src.set(0, 0, serviceBitmapSource.getWidth(), serviceBitmapSource.getHeight());
-                    dst.set(0, 0, serviceBitmap.getWidth(), serviceBitmap.getHeight());
-                    serviceCanvas.drawBitmap(serviceBitmapSource, src, dst, null);
-                    if (actionBackgroundPaint != null) {
-                        actionBackgroundPaint.setShader(serviceShaderSource);
-                        actionBackgroundSelectedPaint.setShader(serviceShaderSource);
-                    }
-                    if (msgBackgroundSelectedPaint != null) {
-                        msgBackgroundSelectedPaint.setShader(serviceShaderSource);
-                    }
-                }
-            }
+            serviceBackground.setTransition(progress != 1f ? startServiceBitmap : null, progress);
         }
 
         private Drawable getBackgroundDrawableFromTheme(EmojiThemes chatTheme, int prevPhase) {

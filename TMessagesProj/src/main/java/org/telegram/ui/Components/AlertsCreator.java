@@ -2944,10 +2944,44 @@ public class AlertsCreator {
                     return;
                 }
                 if (ChatObject.isChannel(chat) && chat.creator && !deleteForAll[0]) {
-                    // TL_channels_getFutureCreatorAfterLeave removed in layer 239
-                    if (onProcessRunnable != null) {
-                        onProcessRunnable.run(second || deleteForAll[0]);
+                    final int account = fragment.getCurrentAccount();
+                    final Browser.Progress progress = dialogInterface instanceof AlertDialog
+                            ? ((AlertDialog) dialogInterface).makeButtonLoading(AlertDialog.BUTTON_POSITIVE)
+                            : null;
+                    if (progress != null) {
+                        progress.init();
                     }
+                    final TLMethod_messages_getFutureChatCreatorAfterLeave req = new TLMethod_messages_getFutureChatCreatorAfterLeave();
+                    req.peer = MessagesController.getInputPeer(chat);
+                    ConnectionsManager.getInstance(account).sendRequestTyped(req, AndroidUtilities::runOnUIThread, (futureCreatorAfterLeave, err) -> {
+                        if (progress != null) {
+                            progress.end();
+                        }
+                        if (futureCreatorAfterLeave instanceof TLGen_User_userEmpty) {
+                            futureCreatorAfterLeave = null;
+                        }
+                        if (futureCreatorAfterLeave == null) {
+                            if (onProcessRunnable != null) {
+                                onProcessRunnable.run(second || deleteForAll[0]);
+                            }
+                            return;
+                        }
+                        final TLGen_User finalFutureCreator = futureCreatorAfterLeave;
+                        showLeaveGroupWithFutureOwner(fragment, chat, finalFutureCreator, () -> {
+                            new SelectChatUserSheet(fragment.getContext(), chat, finalFutureCreator, () -> {
+                                NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.closeChats);
+                                AndroidUtilities.runOnUIThread(() -> {
+                                    if (onProcessRunnable != null) {
+                                        onProcessRunnable.run(false);
+                                    }
+                                }, 250);
+                            }, resourcesProvider).show();
+                        }, () -> {
+                            if (onProcessRunnable != null) {
+                                onProcessRunnable.run(false);
+                            }
+                        });
+                    });
                     return;
                 }
             }

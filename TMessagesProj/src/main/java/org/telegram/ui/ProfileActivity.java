@@ -1605,16 +1605,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 }
                 if (previousTransitionFragment != null) {
                     ActionBar actionBar = previousTransitionFragment.getActionBar();
-                    ActionBarMenu menu = actionBar.menu;
                     // where the chat shows its menu: the menu is deeper in its header than a child of the action bar
                     final View previousHeaderParent = actionBar != null ? (View) actionBar.getParent() : null;
-                    if (menu != null && previousHeaderParent != null
-                            && ViewPositionWatcher.computeRectInParent(menu, previousHeaderParent, previousMenuRect)) {
-                        int restoreCount = canvas.save();
-                        canvas.translate(previousMenuRect.left, previousMenuRect.top);
-                        canvas.saveLayerAlpha(0, 0, menu.getMeasuredWidth(), menu.getMeasuredHeight(), (int) (255 * (1f - avatarAnimationProgress)), Canvas.ALL_SAVE_FLAG);
-                        menu.draw(canvas);
-                        canvas.restoreToCount(restoreCount);
+                    if (previousHeaderParent != null) {
+                        drawPreviousHeaderView(canvas, actionBar.getBackButton(), previousHeaderParent);
+                        drawPreviousHeaderView(canvas, actionBar.menu, previousHeaderParent);
                     }
                 }
             }
@@ -1635,6 +1630,18 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
         private final Paint gapPaint = new Paint();
         private final RectF previousMenuRect = new RectF();
+
+        private void drawPreviousHeaderView(Canvas canvas, View view, View previousHeaderParent) {
+            if (view == null || view.getVisibility() != View.VISIBLE
+                    || !ViewPositionWatcher.computeRectInParent(view, previousHeaderParent, previousMenuRect)) {
+                return;
+            }
+            final int restoreCount = canvas.save();
+            canvas.translate(previousMenuRect.left, previousMenuRect.top);
+            canvas.saveLayerAlpha(0, 0, view.getMeasuredWidth(), view.getMeasuredHeight(), (int) (255 * (1f - avatarAnimationProgress)), Canvas.ALL_SAVE_FLAG);
+            view.draw(canvas);
+            canvas.restoreToCount(restoreCount);
+        }
 
         /** Drawn into the glass capture: without the pattern of the gift, it barely shows through the blur. */
         private boolean capturing;
@@ -2626,6 +2633,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public void onFragmentDestroy() {
+        if (viewPositionWatcher != null) {
+            viewPositionWatcher.shutdown();
+            viewPositionWatcher = null;
+        }
         super.onFragmentDestroy();
         app.exteraless.glass.LiquidGlassConfig.removeListener(miniPlayerGlassConfigListener);
         if (miniPlayer != null) {
@@ -2643,6 +2654,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (sharedMediaPreloader != null) {
             sharedMediaPreloader.removeDelegate(this);
         }
+
+        // fix official memory leak
+        Bulletin.removeDelegate(this);
 
         getNotificationCenter().removeObserver(this, NotificationCenter.updateInterfaces);
         getNotificationCenter().removeObserver(this, NotificationCenter.closeChats);
@@ -3536,16 +3550,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         listView.setBottomGlowOffset(0);
                     }
                     int currentPaddingTop = listView.getPaddingTop();
-                    View view = null;
-                    int pos = RecyclerView.NO_POSITION;
-                    for (int i = 0; i < listView.getChildCount(); i++) {
-                        int p = listView.getChildAdapterPosition(listView.getChildAt(i));
-                        if (p != RecyclerView.NO_POSITION) {
-                            view = listView.getChildAt(i);
-                            pos = p;
-                            break;
-                        }
-                    }
+                    View view = ProfileUiHelper.findTopChild(layoutManager);
+                    int pos = view != null ? listView.getChildAdapterPosition(view) : RecyclerView.NO_POSITION;
                     if (view == null) {
                         view = listView.getChildAt(0);
                         if (view != null) {
@@ -3569,7 +3575,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         if (savedScrollPosition >= 0) {
                             layoutManager.scrollToPositionWithOffset(savedScrollPosition, savedScrollOffset - paddingTop);
                         } else if ((!changed || !allowPullingDown) && view != null) {
-                            if (pos == 0 && !allowPullingDown && top > getHeaderExtraHeight()) {
+                            if (pos == 0 && !allowPullingDown && (top > getHeaderExtraHeight() || top == currentPaddingTop)) {
                                 top = getHeaderExtraHeight();
                             }
                             layoutManager.scrollToPositionWithOffset(pos, top - paddingTop);
@@ -3780,9 +3786,16 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 return super.drawChild(canvas, child, drawingTime);
             }
 
+            private final ViewTreeObserver.OnPreDrawListener headerBlurListener = () -> {
+                updateHeaderBlurHeight();
+                updateHeaderBlurViews();
+                return true;
+            };
+
             @Override
             protected void onAttachedToWindow() {
                 super.onAttachedToWindow();
+                getViewTreeObserver().addOnPreDrawListener(headerBlurListener);
                 fragmentViewAttached = true;
                 if (emojiStatusDrawable != null) {
                     emojiStatusDrawable.attach();
@@ -3800,6 +3813,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
             @Override
             protected void onDetachedFromWindow() {
+                getViewTreeObserver().removeOnPreDrawListener(headerBlurListener);
                 super.onDetachedFromWindow();
                 fragmentViewAttached = false;
                 if (emojiStatusDrawable != null) {
@@ -3817,6 +3831,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             }
         };
 
+        if (viewPositionWatcher != null) {
+            viewPositionWatcher.shutdown();
+        }
         viewPositionWatcher = new ViewPositionWatcher(fragmentView);
         scrimBlur3Factory.setSourceRootView(viewPositionWatcher, (ViewGroup) fragmentView);
 
@@ -4419,6 +4436,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             @Override
             protected void requestChildOnScreen(View child, View focused) {
 
+            }
+
+            @Override
+            public boolean requestChildRectangleOnScreen(View child, Rect rect, boolean immediate) {
+                return false;
             }
 
             @Override
@@ -6452,14 +6474,30 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 Blur3Utils.captureRelativeParent(listView::captureSectionsBackgrounds, c, p, listView, root);
                 listViewCapture.capture(c, p);
             }
-            if (mediaProgress > 0f) {
+            if (mediaProgress > 0f && mediaProgress < 1f) {
                 // going over to the media: the rows above them fade into the background of the pages
-                final float mediaTop = mediaProgress < 1f ? listView.getY() + sharedMediaLayout.getY() : Float.MAX_VALUE;
-                captureFillPaint.setColor(getThemedColor(Theme.key_windowBackgroundGray));
-                captureFillPaint.setAlpha((int) (255 * mediaProgress));
-                c.drawRect(p.left, p.top, p.right, Math.min(p.bottom, mediaTop), captureFillPaint);
+                final float mediaTop = Math.max(p.top, Math.min(p.bottom, listView.getY() + sharedMediaLayout.getY()));
+                c.save();
+                c.clipRect(p.left, mediaTop, p.right, p.bottom);
+                sharedMediaLayout.capturePages(c, p, root);
+                c.restore();
+                if (mediaTop > p.top) {
+                    c.saveLayerAlpha(p.left, p.top, p.right, mediaTop, (int) (255 * mediaProgress));
+                    c.clipRect(p.left, p.top, p.right, mediaTop);
+                    captureFillPaint.setColor(getThemedColor(Theme.key_windowBackgroundGray));
+                    captureFillPaint.setAlpha(255);
+                    c.drawRect(p.left, p.top, p.right, mediaTop, captureFillPaint);
+                    sharedMediaLayout.capturePages(c, p, root);
+                    c.restore();
+                }
+            } else {
+                if (mediaProgress >= 1f) {
+                    captureFillPaint.setColor(getThemedColor(Theme.key_windowBackgroundGray));
+                    captureFillPaint.setAlpha(255);
+                    c.drawRect(p.left, p.top, p.right, p.bottom, captureFillPaint);
+                }
+                sharedMediaLayout.capturePages(c, p, root);
             }
-            sharedMediaLayout.capturePages(c, p, root);
             captureHeaderImage(avatarGooey, c, p, root);
             captureHeaderImage(avatarsViewPager, c, p, root);
             // the blur at the bottom of the photo goes on under the action buttons
@@ -10210,10 +10248,18 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 }
                 if (imageUpdater != null) {
                     if (listAdapter != null && !TextUtils.equals(userInfo.about, currentBio)) {
-                        listAdapter.notifyItemChanged(bioRow);
+                        if (listView != null && listView.isComputingLayout()) {
+                            listView.post(() -> listAdapter.notifyItemChanged(bioRow));
+                        } else {
+                            listAdapter.notifyItemChanged(bioRow);
+                        }
                     }
                     if (myProfile) {
                         updateListAnimated(false);
+                        if (sharedMediaPreloader == null || sharedMediaPreloader.isMediaWasLoaded()) {
+                            resumeDelayedFragmentAnimation();
+                            needLayout(true);
+                        }
                     }
                 } else {
                     if (!openAnimationInProgress && !isCallAvailable) {
@@ -10822,6 +10868,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     public void onTransitionAnimationEnd(boolean isOpen, boolean backward) {
         if (isOpen && simpleActionBar != null) {
             simpleActionBar.setAlpha(1f);
+            simpleActionBar.setSideButtonsOffset(0);
         }
         if (isOpen) {
             if (!backward) {
@@ -10877,6 +10924,17 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         checkPhotoDescriptionAlpha();
         if (simpleActionBar != null) {
             simpleActionBar.setAlpha(progress);
+            final ActionBar previousActionBar = previousTransitionFragment != null ? previousTransitionFragment.getActionBar() : null;
+            final float previousOffset = previousActionBar != null ? previousActionBar.getSideButtonsOffset() : 0;
+            final float distance = getPreviousHeaderTranslationX(simpleActionBar.getBackButton(), PREVIOUS_HEADER_BACK, previousOffset) - previousOffset;
+            simpleActionBar.setSideButtonsOffset(distance * (1f - progress));
+            if (previousActionBar != null) {
+                previousActionBar.setSideButtonsOffset(-distance * progress);
+            }
+        }
+        if (actionBar != null) {
+            // the back button comes from where the previous header has it
+            actionBar.getBackButton().setTranslationX(lerp(getPreviousHeaderTranslationX(actionBar.getBackButton(), PREVIOUS_HEADER_BACK, dp(2)), dp(2), progress));
         }
         if (playProfileAnimation == 2) {
             avatarImage.setProgressToExpand(progress);
@@ -11324,6 +11382,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             public void onAnimationEnd(Animator animation) {
                 if (previousActionBar != null) {
                     previousActionBar.setSkipDrawChild(false);
+                    previousActionBar.setSideButtonsOffset(0);
                 }
                 if (finalPrevCallItem != null) {
                     finalPrevCallItem.setAlpha(1f);
@@ -11381,7 +11440,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
      * the chat's title and subtitle are measured too, or they would jump where they land.
      */
     private float getPreviousHeaderTranslationX(View view, int which, float fallback) {
-        if (previousTransitionFragment == null || previousTransitionFragment instanceof ChatActivity && which == PREVIOUS_HEADER_BACK || fragmentView == null || !(view.getParent() instanceof View)) {
+        if (previousTransitionFragment == null || fragmentView == null || !(view.getParent() instanceof View)) {
             return fallback;
         }
         final ChatAvatarContainer previousAvatarContainer = previousTransitionFragment.getAvatarContainer();
@@ -11394,7 +11453,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         } else {
             previousView = previousActionBar != null ? previousActionBar.getBackButton() : null;
         }
-        if (previousView == null || !ViewPositionWatcher.computeRectInParent(previousView, getPreviousTransitionRoot(), previousAvatarRect)) {
+        if (previousView == null || which == PREVIOUS_HEADER_BACK && previousView.getVisibility() != View.VISIBLE
+                || !ViewPositionWatcher.computeRectInParent(previousView, getPreviousTransitionRoot(), previousAvatarRect)) {
             return fallback;
         }
         final float previousX = previousAvatarRect.left;
@@ -11689,6 +11749,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     public void updateRowsIds() {
         updateNotifications(false);
+        final int oldHeaderExtraHeight = getHeaderExtraHeight();
 
         boolean hasJoinRow = false;
 
@@ -12392,6 +12453,47 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             balanceView.setVisibility(hasBalance ? View.VISIBLE : View.GONE);
             musicView.invalidate();
             balanceView.invalidate();
+            if (avatarsBlurView != null) {
+                avatarsBlurView.setSize(NaConfig.INSTANCE.getDisableAvatarBlur().Bool() ? 0 : getActionsExtraHeight());
+            }
+            if (avatarImage != null) {
+                avatarImage.createBlurEffect(getActionsExtraHeight());
+            }
+        }
+        final int newHeaderExtraHeight = getHeaderExtraHeight();
+        if (newHeaderExtraHeight != oldHeaderExtraHeight) {
+            if (!fragmentOpened) {
+                if (!isPulledDown) {
+                    if (listView != null && listView.getPaddingTop() == oldHeaderExtraHeight) {
+                        listView.setPadding(0, newHeaderExtraHeight, 0, listView.getPaddingBottom());
+                    }
+                    if (openAnimationInProgress && playProfileAnimation != 2 && initialAnimationExtraHeight == oldHeaderExtraHeight) {
+                        initialAnimationExtraHeight = newHeaderExtraHeight;
+                        extraHeight = initialAnimationExtraHeight * avatarAnimationProgress;
+                        needLayout(false);
+                    } else if (!openAnimationInProgress && extraHeight == oldHeaderExtraHeight) {
+                        extraHeight = newHeaderExtraHeight;
+                        needLayout(false);
+                    }
+                } else if (openAnimationInProgress && playProfileAnimation == 2 && listView != null) {
+                    final int delta = newHeaderExtraHeight - oldHeaderExtraHeight;
+                    listView.setPadding(0, listView.getPaddingTop() + delta, 0, listView.getPaddingBottom());
+                    initialAnimationExtraHeight += delta;
+                    extraHeight = initialAnimationExtraHeight * avatarAnimationProgress;
+                    if (layoutManager != null) {
+                        layoutManager.scrollToPositionWithOffset(0, (int) initialAnimationExtraHeight - listView.getPaddingTop());
+                    }
+                    needLayout(false);
+                }
+            }
+            if (layoutManager != null) {
+                final View firstRow = layoutManager.findViewByPosition(0);
+                if (firstRow != null && firstRow.getTop() == oldHeaderExtraHeight) {
+                    savedScrollPosition = 0;
+                    savedScrollOffset = newHeaderExtraHeight;
+                    layoutManager.scrollToPositionWithOffset(0, savedScrollOffset - listView.getPaddingTop());
+                }
+            }
         }
     }
 
@@ -17280,6 +17382,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         writeButtonSetBackground();
         fullyVisible = true;
         createBirthdayEffect();
+        // a main tab that appears without a transition (animations off, or a tab switch done in one frame)
+        // never gets onTransitionAnimationEnd, so the header is left without its pull-down padding
+        if (hasMainTabs && !fragmentOpened && fragmentView != null) {
+            fragmentOpened = true;
+            invalidateScroll = true;
+            fragmentView.requestLayout();
+        }
     }
 
     private View writeButtonBgFor;

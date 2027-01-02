@@ -237,7 +237,7 @@ public class ChatActionCell extends BaseCell implements NotificationCenter.Notif
 
     /** Created before the parts that fill with it; the provider is set in the constructor. */
     private final ServiceFill serviceFill = new ServiceFill(null);
-    public final ReactionsLayoutInBubble reactionsLayoutInBubble = new ReactionsLayoutInBubble(this);
+    public final ReactionsLayoutInBubble reactionsLayoutInBubble = new ReactionsLayoutInBubble(this, serviceFill);
     private boolean alwaysVisibleToUser;
     @Nullable
     private PaintsOverride paintsOverride;

@@ -30,6 +30,7 @@ import org.telegram.messenger.Utilities;
 import org.telegram.messenger.utils.tlutils.TLKeyboardHelper;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_keyboard;
+import org.telegram.ui.ActionBar.ServiceType;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.AnimatedEmojiDrawable;
@@ -387,14 +388,11 @@ class ChatMessageBotButtons {
                 final int separatorsCount = Math.round((totalWidth - blockWidth) / dp(8.66f));
                 final float partWidth = (totalWidth - blockWidth) / separatorsCount;
 
-                cell.applyServiceShaderMatrix();
+                cell.setServicePosition();
                 final float br = dp(1);
                 for (int n = 0; n < separatorsCount + 1; n++) {
                     cell.rect.set(x1 + partWidth * n, y, x1 + partWidth * n + blockWidth, y + button.height);
-                    canvas.drawRoundRect(cell.rect, br, br, cell.getThemedPaint(Theme.key_paint_chatActionBackground));
-                    if (cell.hasGradientService()) {
-                        canvas.drawRoundRect(cell.rect, br, br, Theme.chat_actionBackgroundGradientDarkenPaint);
-                    }
+                    canvas.drawRoundRect(cell.rect, br, br, cell.getServicePaint(ServiceType.ACTION, 1f));
                 }
 
                 continue;
@@ -406,7 +404,7 @@ class ChatMessageBotButtons {
                 button.x * widthForButtons + addX + button.width * widthForButtons,
                 y + button.height
             );
-            cell.applyServiceShaderMatrix();
+            cell.setServicePosition();
 
             final TL_keyboard.TL_inlineButtonTypeUrl buttonTypeUrl = TLKeyboardHelper.getType(button.button, TL_keyboard.TL_inlineButtonTypeUrl.class);
             boolean drawProgress = cell.drawButtonProgress(button.button);
@@ -418,7 +416,7 @@ class ChatMessageBotButtons {
                 }
             }
 
-            if (button.draw(canvas, cell.rect, drawProgress, cell.hasInvoicePreview && cell.hasInvoicePrice, cell.isCompactLayout(), cell.resourcesProvider, null)) {
+            if (button.draw(canvas, cell.rect, drawProgress, cell.hasInvoicePreview && cell.hasInvoicePrice, cell.isCompactLayout(), cell.resourcesProvider, cell.getServiceFill())) {
                 invalidate = true;
             }
         }
