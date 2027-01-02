@@ -885,7 +885,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
             presentFragment(new IconPacksActivity());
             return;
         } else if (position == customFontsRow) {
-            presentFragment(new FontSettingsActivity());
+            presentFragment(new com.exteragram.messenger.fonts.ui.FontsActivity());
             return;
         } else if (position == appIconRow) {
             presentFragment(new app.exteraless.appicons.AppIconsActivity());
@@ -2023,7 +2023,7 @@ public class OpenExteraAppearanceActivity extends BaseNekoSettingsActivity {
                     } else if (position == iconPacksRow) {
                         cell.setTextAndValueAndIcon(getString(R.string.OEAppearanceIconPacks), getString(R.string.OEAppearanceIconPacksInfo), R.drawable.msg_sticker, true);
                     } else if (position == customFontsRow) {
-                        cell.setTextAndValueAndIcon(getString(R.string.CustomFontsTitle), getString(R.string.CustomFontsInfo), R.drawable.msg_photo_text_regular, true);
+                        cell.setTextAndValueAndIcon(getString(R.string.Fonts), com.exteragram.messenger.fonts.ui.FontsActivity.currentFontName(), R.drawable.msg_photo_text_regular, true);
                     } else if (position == emojiSetsRow) {
                         cell.setTextAndValueAndIcon(getString(R.string.EmojiSets), getString(NekoConfig.useSystemEmoji.Bool()
                                 ? R.string.OEAppearanceUseSystemEmoji : R.string.OEAppearanceEmojiSetsInfo), R.drawable.msg_emoji_smiles, true);

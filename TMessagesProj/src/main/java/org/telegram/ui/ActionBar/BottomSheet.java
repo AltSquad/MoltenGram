@@ -84,6 +84,9 @@ import org.telegram.ui.LaunchActivity;
 import org.telegram.utils.glass.BaseFragmentSimpleGlass;
 import org.telegram.utils.glass.GlassEngine;
 
+import com.exteragram.messenger.utils.ui.predictiveback.PredictiveBackAnimationHelper;
+import com.exteragram.messenger.utils.ui.predictiveback.PredictiveBackSheetScale;
+
 import java.util.ArrayList;
 import java.util.HashSet;
 
@@ -2381,9 +2384,43 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     private boolean isBackCallbackRegistered;
     protected boolean predictiveBackAnimationInProgress;
     private boolean customBackAnimation;
+    private boolean predictiveBackNavBarHidden;
+    private int predictiveBackNavBarColor;
 
     /** Приоритет колбэка: выше системного, чтобы шторка перехватывала жест первой. */
     private static final int BACK_CALLBACK_PRIORITY = 1_000_000;
+
+    private void restorePredictiveBackNavBar() {
+        if (!predictiveBackNavBarHidden) {
+            return;
+        }
+        predictiveBackNavBarHidden = false;
+        if (getWindow() != null) {
+            getWindow().setNavigationBarColor(predictiveBackNavBarColor);
+        }
+    }
+
+    private void cancelPredictiveBackScale() {
+        if (containerView == null) {
+            restorePredictiveBackNavBar();
+            return;
+        }
+        final Animator animator = PredictiveBackSheetScale.createCancelAnimator(containerView);
+        animator.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                restorePredictiveBackNavBar();
+                if (container != null) {
+                    container.invalidate();
+                }
+                onContainerViewTranslation();
+                if (materialGlassSurface != null) {
+                    syncMaterialGlassSheet();
+                }
+            }
+        });
+        animator.start();
+    }
 
     protected boolean onCustomBackStarted(int swipeDirection) {
         return false;
@@ -2405,12 +2442,13 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         predictiveBackAnimationInProgress = true;
         if (container != null) {
             container.resetTouch();
+            container.cancelCurrentAnimation();
         }
         customBackAnimation = !dismissed && onCustomBackStarted(swipeDirection);
     }
 
     public void updateBackProgress(float progress) {
-        if (dismissed || container == null || containerView == null) {
+        if (dismissed || container == null || containerView == null || !predictiveBackAnimationInProgress) {
             return;
         }
         final float clamped = Math.max(0f, Math.min(1f, progress));
@@ -2418,16 +2456,20 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             onCustomBackProgressed(clamped);
             return;
         }
-        final float eased = CubicBezierInterpolator.EASE_OUT.getInterpolation(clamped);
-        containerView.setPivotX(containerView.getMeasuredWidth() * 0.5f);
-        containerView.setPivotY(containerView.getMeasuredHeight());
-        final float scale = 1.0f - 0.04f * eased;
-        containerView.setScaleX(scale);
-        containerView.setScaleY(scale);
-        containerView.setTranslationY(containerView.getMeasuredHeight() * 0.16f * eased);
+        if (!predictiveBackNavBarHidden && attachedFragment == null && getWindow() != null) {
+            predictiveBackNavBarHidden = true;
+            predictiveBackNavBarColor = getWindow().getNavigationBarColor();
+            getWindow().setNavigationBarColor(0);
+        }
+        PredictiveBackSheetScale.apply(
+                containerView,
+                backgroundPaddingLeft,
+                PredictiveBackAnimationHelper.getGestureProgress(clamped)
+        );
+        container.invalidate();
         onContainerViewTranslation();
-        if (backDrawable != null && dimBehind) {
-            backDrawable.setAlpha((int) (Math.max(0, dimBehindAlpha) * (1.0f - 0.65f * eased)));
+        if (materialGlassSurface != null) {
+            syncMaterialGlassSheet();
         }
     }
 
@@ -2435,6 +2477,7 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         predictiveBackAnimationInProgress = false;
         if (container == null || containerView == null) {
             customBackAnimation = false;
+            restorePredictiveBackNavBar();
             return;
         }
         container.resetTouch();
@@ -2443,22 +2486,9 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             onCustomBackCancelled();
             return;
         }
-        container.cancelCurrentAnimation();
-        final AnimatorSet set = new AnimatorSet();
-        final ObjectAnimator ty = ObjectAnimator.ofFloat(containerView, View.TRANSLATION_Y, 0.0f);
-        ty.addUpdateListener(a -> onContainerViewTranslation());
-        set.playTogether(
-                ty,
-                ObjectAnimator.ofFloat(containerView, View.SCALE_X, 1.0f),
-                ObjectAnimator.ofFloat(containerView, View.SCALE_Y, 1.0f));
-        if (backDrawable != null) {
-            set.playTogether(ObjectAnimator.ofInt(backDrawable,
-                    AnimationProperties.COLOR_DRAWABLE_ALPHA, dimBehind ? dimBehindAlpha : 0));
+        if (!dismissed) {
+            cancelPredictiveBackScale();
         }
-        set.setDuration(240L);
-        set.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
-        container.setCurrentAnimation(set);
-        set.start();
     }
 
     public void handleBackInvoked() {
@@ -2482,11 +2512,14 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             container.resetTouch();
         }
         dismiss();
+        if (!dismissed && containerView != null) {
+            cancelPredictiveBackScale();
+        }
     }
 
     @android.annotation.TargetApi(34)
     private void registerBackCallback() {
-        if (backAnimationCallback != null) {
+        if (backAnimationCallback != null || !PredictiveBackAnimationHelper.isEnabled()) {
             return;
         }
         if (container != null && container.isAttachedToWindow()) {
@@ -2741,6 +2774,8 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
     }
 
     public void dismissInternal() {
+        PredictiveBackSheetScale.reset(containerView);
+        restorePredictiveBackNavBar();
         releaseMaterialGlassSheet();
         org.telegram.ui.Wallet.WalletPluginFreeze.leave(this);
         if (attachedFragment != null) {

@@ -9,19 +9,25 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.LocaleController;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
+
+import java.util.ArrayList;
+import java.util.List;
 
 public class ChatScrimPopupContainerLayout extends LinearLayout {
 
     private ReactionsContainerLayout reactionsLayout;
     private ActionBarPopupWindow.ActionBarPopupWindowLayout popupWindowLayout;
-    private View bottomView;
+    private View topView;
+    private final List<View> bottomViews = new ArrayList<>();
     private int maxHeight;
     private float popupLayoutLeftOffset;
     private float progressToSwipeBack;
     private float bottomViewYOffset;
     private float expandSize;
     private float bottomViewReactionsOffset;
+    private float currentPopupAlpha = 1f;
 
     public ChatScrimPopupContainerLayout(Context context) {
         super(context);
@@ -130,17 +136,33 @@ public class ChatScrimPopupContainerLayout extends LinearLayout {
                 }
                 updatePopupTranslation();
             }
-            if (bottomView != null) {
+            if (topView != null) {
                 if (reactionsLayout.showCustomEmojiReaction()) {
-                    bottomView.getLayoutParams().width = menuMeasuredWidth + dp(16);
+                    topView.getLayoutParams().width = menuMeasuredWidth + dp(16);
                     updatePopupTranslation();
                 } else {
-                    bottomView.getLayoutParams().width = LayoutHelper.MATCH_PARENT;
+                    topView.getLayoutParams().width = LayoutHelper.MATCH_PARENT;
                 }
                 if (popupWindowLayout.getSwipeBack() != null) {
-                    ((LayoutParams) bottomView.getLayoutParams()).rightMargin = widthDiff + dp(36);
+                    ((LayoutParams) topView.getLayoutParams()).rightMargin = widthDiff + dp(36);
                 } else {
-                    ((LayoutParams) bottomView.getLayoutParams()).rightMargin = dp(36);
+                    ((LayoutParams) topView.getLayoutParams()).rightMargin = dp(36);
+                }
+            }
+            for (int i = 0; i < bottomViews.size(); i++) {
+                View bottomView = bottomViews.get(i);
+                if (bottomView != null) {
+                    if (reactionsLayout.showCustomEmojiReaction()) {
+                        bottomView.getLayoutParams().width = menuMeasuredWidth + dp(16);
+                        updatePopupTranslation();
+                    } else {
+                        bottomView.getLayoutParams().width = LayoutHelper.MATCH_PARENT;
+                    }
+                    if (popupWindowLayout.getSwipeBack() != null) {
+                        ((LayoutParams) bottomView.getLayoutParams()).rightMargin = widthDiff + dp(36);
+                    } else {
+                        ((LayoutParams) bottomView.getLayoutParams()).rightMargin = dp(36);
+                    }
                 }
             }
             super.onMeasure(widthMeasureSpec, heightMeasureSpec);
@@ -155,14 +177,28 @@ public class ChatScrimPopupContainerLayout extends LinearLayout {
 
     private void updatePopupTranslation() {
         float x = (1f - progressToSwipeBack) * popupLayoutLeftOffset;
-        popupWindowLayout.setTranslationX(x);
-        if (bottomView != null) {
-            bottomView.setTranslationX(x);
+        if (popupWindowLayout != null) {
+            popupWindowLayout.setTranslationX(x);
+        }
+        if (topView != null) {
+            topView.setTranslationX(x);
+        }
+        for (int i = 0; i < bottomViews.size(); i++) {
+            View bottomView = bottomViews.get(i);
+            if (bottomView != null) {
+                bottomView.setTranslationX(x);
+            }
         }
     }
 
+    public void applyViewTop(FrameLayout topView) {
+        this.topView = topView;
+    }
+
     public void applyViewBottom(FrameLayout bottomView) {
-        this.bottomView = bottomView;
+        if (bottomView != null && !bottomViews.contains(bottomView)) {
+            bottomViews.add(bottomView);
+        }
     }
 
     public void setReactionsLayout(ReactionsContainerLayout reactionsLayout) {
@@ -175,25 +211,49 @@ public class ChatScrimPopupContainerLayout extends LinearLayout {
     public void setPopupWindowLayout(ActionBarPopupWindow.ActionBarPopupWindowLayout popupWindowLayout) {
         this.popupWindowLayout = popupWindowLayout;
         popupWindowLayout.setOnSizeChangedListener(() -> {
-            if (bottomView != null) {
+            if (!bottomViews.isEmpty() || topView != null) {
                 bottomViewYOffset = popupWindowLayout.getVisibleHeight() - popupWindowLayout.getMeasuredHeight();
                 updateBottomViewPosition();
             }
         });
         if (popupWindowLayout.getSwipeBack() != null) {
             popupWindowLayout.getSwipeBack().addOnSwipeBackProgressListener((layout, toProgress, progress) -> {
-                if (bottomView != null) {
-                    bottomView.setAlpha(1f - progress);
-                }
                 progressToSwipeBack = progress;
+                float attachedAlpha = (1f - progress) * currentPopupAlpha;
+                if (topView != null) {
+                    topView.setAlpha(attachedAlpha);
+                    topView.setVisibility(progress < 0.99f ? VISIBLE : INVISIBLE);
+                }
+                for (int i = 0; i < bottomViews.size(); i++) {
+                    View bottomView = bottomViews.get(i);
+                    if (bottomView != null) {
+                        bottomView.setAlpha(attachedAlpha);
+                    }
+                }
                 updatePopupTranslation();
+                updateBottomViewPosition();
             });
         }
     }
 
     private void updateBottomViewPosition() {
-        if (bottomView != null) {
-            bottomView.setTranslationY(bottomViewYOffset + expandSize + bottomViewReactionsOffset - hiddenSwipeBackHeight());
+        float topSlotH = topView != null && topView.getMeasuredHeight() > 0
+                ? Math.max(0, topView.getMeasuredHeight() - dp(8))
+                : 0f;
+        float topSwipeShiftY = topSlotH > 0f && progressToSwipeBack > 0f ? -topSlotH * progressToSwipeBack : 0f;
+        float popupShiftY = expandSize + topSwipeShiftY;
+        if (popupWindowLayout != null) {
+            popupWindowLayout.setTranslationY(popupShiftY);
+        }
+        if (topView != null) {
+            topView.setTranslationY(expandSize);
+        }
+        int hiddenSwipeBack = hiddenSwipeBackHeight();
+        for (int i = 0; i < bottomViews.size(); i++) {
+            View bottomView = bottomViews.get(i);
+            if (bottomView != null) {
+                bottomView.setTranslationY(bottomViewYOffset + popupShiftY + bottomViewReactionsOffset - hiddenSwipeBack);
+            }
         }
     }
 
@@ -210,29 +270,56 @@ public class ChatScrimPopupContainerLayout extends LinearLayout {
     }
 
     public void setExpandSize(float expandSize) {
-        popupWindowLayout.setTranslationY(expandSize);
         this.expandSize = expandSize;
         updateBottomViewPosition();
     }
 
     public void setPopupAlpha(float alpha) {
-        popupWindowLayout.setAlpha(alpha);
-        if (bottomView != null) {
-            bottomView.setAlpha(alpha);
+        this.currentPopupAlpha = alpha;
+        if (popupWindowLayout != null) {
+            popupWindowLayout.setAlpha(alpha);
+        }
+        float attachedAlpha = alpha * (1f - progressToSwipeBack);
+        if (topView != null) {
+            topView.setAlpha(attachedAlpha);
+        }
+        for (int i = 0; i < bottomViews.size(); i++) {
+            View bottomView = bottomViews.get(i);
+            if (bottomView != null) {
+                bottomView.setAlpha(attachedAlpha);
+            }
         }
     }
 
     public void setReactionsTransitionProgress(float v) {
-        popupWindowLayout.setReactionsTransitionProgress(v);
-        if (bottomView != null) {
-            bottomView.setAlpha(v);
-            float scale = 0.5f + v * 0.5f;
-            bottomView.setPivotX(bottomView.getMeasuredWidth());
-            bottomView.setPivotY(0);
+        if (popupWindowLayout != null) {
+            popupWindowLayout.setReactionsTransitionProgress(v);
+        }
+        float scale = 0.5f + v * 0.5f;
+        if (topView != null) {
+            if (progressToSwipeBack == 0) {
+                topView.setAlpha(v);
+            }
+            topView.setPivotX(LocaleController.isRTL ? 0 : topView.getMeasuredWidth());
+            topView.setPivotY(dp(8));
+            topView.setScaleX(scale);
+            topView.setScaleY(scale);
+        }
+        if (!bottomViews.isEmpty() && popupWindowLayout != null) {
             bottomViewReactionsOffset = -popupWindowLayout.getMeasuredHeight() * (1f - v);
+            for (int i = 0; i < bottomViews.size(); i++) {
+                View bottomView = bottomViews.get(i);
+                if (bottomView != null) {
+                    if (progressToSwipeBack == 0) {
+                        bottomView.setAlpha(v);
+                    }
+                    bottomView.setPivotX(bottomView.getMeasuredWidth());
+                    bottomView.setPivotY(0);
+                    bottomView.setScaleX(scale);
+                    bottomView.setScaleY(scale);
+                }
+            }
             updateBottomViewPosition();
-            bottomView.setScaleX(scale);
-            bottomView.setScaleY(scale);
         }
     }
 }

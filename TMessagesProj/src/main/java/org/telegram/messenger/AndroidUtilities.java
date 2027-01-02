@@ -281,7 +281,8 @@ public class AndroidUtilities {
 
     public static Typeface bold() {
         if (mediumTypeface == null) {
-            if (app.exteraless.appearance.CustomFontManager.hasCustomBodyOrGsf()) {
+            if (com.exteragram.messenger.fonts.CustomFonts.isCustomFontMode()
+                    || app.exteraless.appearance.CustomFontManager.hasCustomBodyOrGsf()) {
                 mediumTypeface = getTypeface(TYPEFACE_ROBOTO_MEDIUM);
             } else if (SharedConfig.useSystemBoldFont && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 mediumTypeface = TypefaceHelper.createTypeface(500, false);
@@ -2603,6 +2604,12 @@ public class AndroidUtilities {
     public static Typeface getTypeface(String assetPath) {
         return typefaceCache.computeIfAbsent(assetPath, path -> {
             try {
+                if (com.exteragram.messenger.fonts.CustomFonts.isCustomFontMode()) {
+                    Typeface exteraFont = com.exteragram.messenger.fonts.CustomFonts.getTypeface(path);
+                    if (exteraFont != null) {
+                        return exteraFont;
+                    }
+                }
                 Typeface custom = app.exteraless.appearance.CustomFontManager.resolveBodyTypeface(path);
                 if (custom != null) {
                     return custom;

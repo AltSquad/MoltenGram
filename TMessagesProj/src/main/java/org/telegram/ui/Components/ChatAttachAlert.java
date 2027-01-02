@@ -186,6 +186,8 @@ import org.telegram.ui.bots.ChatAttachAlertBotWebViewLayout;
 import org.telegram.utils.glass.GlassEngine;
 import org.telegram.utils.glass.positions.GlassPositionsArray;
 
+import com.exteragram.messenger.utils.ui.predictiveback.PredictiveBackSheetHelper;
+
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -228,6 +230,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     public static final int LAYOUT_TYPE_REPLIES = 11;
     public static final int LAYOUT_TYPE_TODO = 12;
     public static final int LAYOUT_TYPE_STICKERS = 13;
+
+    private PredictiveBackSheetHelper predictiveBack;
+    private AnimatorSet predictiveBackReturnAnimator;
     public static final int LAYOUT_TYPE_EMOJI = 14;
     public static final int LAYOUT_TYPE_LINK = 15;
     public static final int LAYOUT_TYPE_RICH = 16;
@@ -2264,18 +2269,38 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             }
         });
         containerView = sizeNotifierFrameLayout;
+        predictiveBack = new PredictiveBackSheetHelper(
+            this,
+            this::isBackClosingSheet,
+            () -> containerView != null && containerView.getTop() + getSheetVisibleTop() <= 0,
+            () -> {
+                if (predictiveBackReturnAnimator != null) {
+                    predictiveBackReturnAnimator.cancel();
+                    predictiveBackReturnAnimator = null;
+                }
+                cancelSheetAnimation();
+                onSheetDragged();
+            },
+            this::animatePredictiveBackReturn
+        );
         // each window the sheet is shown in has its own tree observer
         containerView.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override
             public void onViewAttachedToWindow(@NonNull View v) {
                 v.getViewTreeObserver().addOnPreDrawListener(sheetMetricsPreDraw);
                 setAnchorHostListened(true);
+                predictiveBack.attach();
             }
 
             @Override
             public void onViewDetachedFromWindow(@NonNull View v) {
                 v.getViewTreeObserver().removeOnPreDrawListener(sheetMetricsPreDraw);
                 setAnchorHostListened(false);
+                if (predictiveBackReturnAnimator != null) {
+                    predictiveBackReturnAnimator.cancel();
+                    predictiveBackReturnAnimator = null;
+                }
+                predictiveBack.detach();
             }
         });
         containerView.setWillNotDraw(false);
@@ -4580,6 +4605,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     @Override
     public void show() {
         super.show();
+        if (predictiveBack != null) {
+            predictiveBack.reset();
+        }
         buttonPressed = false;
         updateDoneItemEnabled();
         openTransitionFinished = false;
@@ -5277,6 +5305,9 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     @Override
     protected void onWindowInsetsChanged(@NonNull SheetInsets old, @NonNull SheetInsets insets) {
+        if (predictiveBack != null) {
+            predictiveBack.update();
+        }
         if (insets.ime - insets.bottom > dp(50)) {
             if (isWindowLandscape()) {
                 lastKeyboardHeightLandscape = insets.ime - insets.bottom;
@@ -9182,6 +9213,13 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             layouts[a] = null;
         }
         updateActionBarVisibility(false, false);
+        if (predictiveBackReturnAnimator != null) {
+            predictiveBackReturnAnimator.cancel();
+            predictiveBackReturnAnimator = null;
+        }
+        if (predictiveBack != null) {
+            predictiveBack.reset();
+        }
         super.dismissInternal();
         if (gramSendDismissalInProgress) {
             gramSendDismissalInProgress = false;
@@ -9215,6 +9253,54 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             return;
         }
         super.onBackPressed();
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(@NonNull MotionEvent ev) {
+        if (predictiveBack != null && predictiveBack.isInProgress()) {
+            return false;
+        }
+        return super.dispatchTouchEvent(ev);
+    }
+
+    protected boolean isBackClosingSheet() {
+        return passcodeView.getVisibility() != View.VISIBLE && !photoLayout.cameraOpened && currentAttachLayout != photoPreviewLayout
+            && !(simpleHeader && simpleActionBar != null && simpleActionBar.hasBackAction()) && !actionBar.isSearchFieldVisible()
+            && !(getCommentView() != null && getCommentView().isPopupShowing());
+    }
+
+    private void animatePredictiveBackReturn() {
+        if (containerView == null) {
+            return;
+        }
+        if (predictiveBackReturnAnimator != null) {
+            predictiveBackReturnAnimator.cancel();
+            predictiveBackReturnAnimator = null;
+        }
+        final float translationY = containerView.getTranslationY();
+        if (translationY <= 0f) {
+            return;
+        }
+        final float threshold = AndroidUtilities.getPixelsInCM(0.8f, false);
+        final AnimatorSet set = new AnimatorSet();
+        final ValueAnimator invalidateContainer = ValueAnimator.ofFloat(0f, 1f);
+        invalidateContainer.addUpdateListener(a -> getContainer().invalidate());
+        set.playTogether(
+            ObjectAnimator.ofFloat(containerView, View.TRANSLATION_Y, 0f),
+            invalidateContainer
+        );
+        set.setDuration((int) (250 * Math.min(1f, Math.max(0f, translationY) / threshold)));
+        set.setInterpolator(CubicBezierInterpolator.DEFAULT);
+        set.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (predictiveBackReturnAnimator == animation) {
+                    predictiveBackReturnAnimator = null;
+                }
+            }
+        });
+        predictiveBackReturnAnimator = set;
+        set.start();
     }
 
     private int attachBackDirection = 0;

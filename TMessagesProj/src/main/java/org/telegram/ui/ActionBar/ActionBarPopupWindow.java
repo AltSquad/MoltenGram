@@ -45,6 +45,8 @@ import androidx.annotation.Keep;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import app.exteraless.appearance.AppearanceConfig;
+
 import com.exteragram.messenger.ExteraConfig;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -57,6 +59,7 @@ import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.PopupSwipeBackLayout;
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
+import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -152,6 +155,8 @@ public class ActionBarPopupWindow extends PopupWindow {
 
         public int subtractBackgroundHeight;
         Rect rect;
+
+        ViewTreeObserver.OnScrollChangedListener onScrollChangedListener;
 
         public Rect getPadding() {
             return bgPaddings;
@@ -311,6 +316,9 @@ public class ActionBarPopupWindow extends PopupWindow {
         @Override
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
+            if (onScrollChangedListener != null && scrollView != null) {
+                scrollView.getViewTreeObserver().addOnScrollChangedListener(onScrollChangedListener);
+            }
             if (!solegramManaged && backgroundDrawable != null) {
                 for (android.view.ViewParent p = getParent(); p instanceof View; p = p.getParent()) {
                     if (p instanceof ActionBarPopupWindowLayout) {
@@ -326,6 +334,14 @@ public class ActionBarPopupWindow extends PopupWindow {
                 } catch (Throwable e) {
                     FileLog.e(e);
                 }
+            }
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            super.onDetachedFromWindow();
+            if (onScrollChangedListener != null && scrollView != null && scrollView.getViewTreeObserver().isAlive()) {
+                scrollView.getViewTreeObserver().removeOnScrollChangedListener(onScrollChangedListener);
             }
         }
 
@@ -377,12 +393,12 @@ public class ActionBarPopupWindow extends PopupWindow {
             if ((flags & FLAG_DONT_USE_SCROLLVIEW) == 0) {
                 try {
                     scrollView = new ScrollView(context);
-                    scrollView.getViewTreeObserver().addOnScrollChangedListener(new ViewTreeObserver.OnScrollChangedListener() {
+                    onScrollChangedListener = new ViewTreeObserver.OnScrollChangedListener() {
                         @Override
                         public void onScrollChanged() {
                             invalidate();
                         }
-                    });
+                    };
                     scrollView.setVerticalScrollBarEnabled(false);
                     if (swipeBackLayout != null) {
                         swipeBackLayout.addView(scrollView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, shownFromBottom ? Gravity.BOTTOM : Gravity.TOP));
@@ -441,7 +457,7 @@ public class ActionBarPopupWindow extends PopupWindow {
 
                 @Override
                 protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
-                    if (child instanceof GapView && backgroundDrawable != null) {
+                    if (child instanceof GapView && backgroundDrawable != null && !isGlassBackground()) {
                         return false;
                     }
                     return super.drawChild(canvas, child, drawingTime);
@@ -455,7 +471,8 @@ public class ActionBarPopupWindow extends PopupWindow {
                     super.addView(child, index, params);
                     applyItemsOverrides(child);
 
-                    if (cascadeEnabled && child instanceof ActionBarMenuSubItem && ExteraConfig.getGroupMessageMenu()) {
+                    if (cascadeEnabled && child instanceof ActionBarMenuSubItem
+                            && (ExteraConfig.getGroupMessageMenu() || AppearanceConfig.glassMessageMenuActionRow() != AppearanceConfig.ACTION_ROW_HIDDEN)) {
                         int itemIndex = (int) IntStream.range(0, getChildCount())
                                 .mapToObj(this::getChildAt)
                                 .filter(childAt -> childAt instanceof ActionBarMenuSubItem && childAt.getVisibility() == View.VISIBLE)
@@ -610,7 +627,20 @@ public class ActionBarPopupWindow extends PopupWindow {
             }
         }
 
+        private boolean isGlassBackground() {
+            final boolean drawMaterialGlass = materialGlassSurface != null
+                    && materialGlassSurfaceAttached
+                    && materialGlassSurface.isAttached()
+                    && materialGlassSurface.hasPositiveSize();
+            return !drawMaterialGlass && backgroundDrawable instanceof BlurredBackgroundDrawable && gapStartY == -1000000;
+        }
+
         private void startChildAnimation(View child) {
+            if (child instanceof GapView) {
+                child.setAlpha(1f);
+                child.setTranslationY(0);
+                return;
+            }
             if (animationEnabled) {
                 AnimatorSet animatorSet = new AnimatorSet();
                 animatorSet.playTogether(
@@ -705,10 +735,12 @@ public class ActionBarPopupWindow extends PopupWindow {
                 int start = gapStartY - (scrollView == null ? 0 : scrollView.getScrollY());
                 int end = gapEndY - (scrollView == null ? 0 : scrollView.getScrollY());
                 boolean hasGap = false;
-                for (int i = 0; i < linearLayout.getChildCount(); i++) {
-                    if (linearLayout.getChildAt(i) instanceof GapView && linearLayout.getChildAt(i).getVisibility() == View.VISIBLE) {
-                        hasGap = true;
-                        break;
+                if (!isGlassBackground()) {
+                    for (int i = 0; i < linearLayout.getChildCount(); i++) {
+                        if (linearLayout.getChildAt(i) instanceof GapView && linearLayout.getChildAt(i).getVisibility() == View.VISIBLE) {
+                            hasGap = true;
+                            break;
+                        }
                     }
                 }
                 for (int a = 0; a < 2; a++) {
@@ -824,6 +856,11 @@ public class ActionBarPopupWindow extends PopupWindow {
                     canvas.restoreToCount(saveCount);
                 }
             }
+            final boolean clipGlass = isGlassBackground();
+            if (clipGlass) {
+                canvas.save();
+                canvas.clipPath(((BlurredBackgroundDrawable) backgroundDrawable).getPath());
+            }
             if (reactionsEnterProgress != 1f) {
                 canvas.saveLayerAlpha((float) AndroidUtilities.rectTmp2.left, (float) AndroidUtilities.rectTmp2.top, AndroidUtilities.rectTmp2.right, AndroidUtilities.rectTmp2.bottom, (int) (255 * reactionsEnterProgress), Canvas.ALL_SAVE_FLAG);
                 float scale = 0.5f + reactionsEnterProgress * 0.5f;
@@ -832,6 +869,9 @@ public class ActionBarPopupWindow extends PopupWindow {
                 canvas.restore();
             } else {
                 super.dispatchDraw(canvas);
+            }
+            if (clipGlass) {
+                canvas.restore();
             }
         }
 
@@ -949,7 +989,7 @@ public class ActionBarPopupWindow extends PopupWindow {
             itemsSelectorRadOverride = selectorRad;
             itemsSelectorPaddingOverride = basePadding;
             itemsExtraHeightOverride = extraHeight;
-            applyItemsSelectorOverride(linearLayout);
+            applyItemsSelectorOverride(this);
         }
 
         public void setGapColorOverride(@Nullable Integer color) {
@@ -958,7 +998,7 @@ public class ActionBarPopupWindow extends PopupWindow {
             }
             gapColorOverride = color;
             if (color != null) {
-                applyGapColorOverride(linearLayout);
+                applyGapColorOverride(this);
             }
         }
 
@@ -1480,9 +1520,13 @@ public class ActionBarPopupWindow extends PopupWindow {
             isClosingAnimated = true;
             ViewGroup viewGroup = (ViewGroup) getContentView();
             ActionBarPopupWindowLayout content = null;
-            for (int i = 0; i < viewGroup.getChildCount(); i++) {
-                if (viewGroup.getChildAt(i) instanceof ActionBarPopupWindowLayout) {
-                    content = (ActionBarPopupWindowLayout) viewGroup.getChildAt(i);
+            if (viewGroup instanceof ActionBarPopupWindowLayout) {
+                content = (ActionBarPopupWindowLayout) viewGroup;
+            } else {
+                for (int i = 0; i < viewGroup.getChildCount(); i++) {
+                    if (viewGroup.getChildAt(i) instanceof ActionBarPopupWindowLayout) {
+                        content = (ActionBarPopupWindowLayout) viewGroup.getChildAt(i);
+                    }
                 }
             }
             if (content != null) {
