@@ -5442,6 +5442,14 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
             if (BuildVars.LOGS_ENABLED) {
                 FileLog.d("stop recording internal filename " + (recordingAudioFile.getPath()));
             }
+            if (fileEncodingQueue == null) {
+                recordingAudio = null;
+                recordingAudioFile = null;
+                manualRecording = false;
+                raiseToEarRecord = false;
+                ignoreOnPause = false;
+                return;
+            }
             fileEncodingQueue.postRunnable(() -> {
                 final File recordingAudioFileToSend = recordingAudioFileToSend_;
                 if (recordingAudioFileToSend == null) {
@@ -5521,47 +5529,6 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
             stopRecordingV2(send, notify, scheduleDate, once, payStars);
             return;
         }
-        if (recordStartRunnable != null) {
-            recordQueue.cancelRunnable(recordStartRunnable);
-            recordStartRunnable = null;
-        }
-        recordQueue.postRunnable(() -> {
-            if (sendAfterDone == 3) {
-                sendAfterDone = 0;
-                stopRecordingInternal(send, notify, scheduleDate, once, payStars);
-                return;
-            }
-            if (true) {
-                recordingAudio = null;
-                manualRecording = false;
-                raiseToEarRecord = false;
-                ignoreOnPause = false;
-                return;
-            }
-            try {
-                sendAfterDone = send;
-                sendAfterDoneNotify = notify;
-                sendAfterDoneScheduleDate = scheduleDate;
-                sendAfterDoneOnce = once;
-                sendAfterDonePayStars = payStars;
-                setBluetoothScoOn(false);
-            } catch (Exception e) {
-                FileLog.e(e);
-                if (recordingAudioFile != null) {
-                    if (BuildVars.LOGS_ENABLED) {
-                        FileLog.e("delete voice file");
-                    }
-                    recordingAudioFile.delete();
-                }
-            }
-            if (send == 0) {
-                stopRecordingInternal(0, false, 0, false, 0);
-            }
-            try {
-                if (!NekoConfig.disableVibration.Bool()) feedbackView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING);
-            } catch (Exception ignore) {}
-            AndroidUtilities.runOnUIThread(() -> NotificationCenter.getInstance(recordingCurrentAccount).postNotificationName(NotificationCenter.recordStopped, recordingGuid, send == 2 ? 1 : 0));
-        });
         manualRecording = false;
         raiseToEarRecord = false;
         ignoreOnPause = false;
