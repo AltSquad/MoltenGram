@@ -2918,8 +2918,6 @@ public class ChatActivityEnterView extends FrameLayout implements
                 canvas.drawPath(floatPath, floatShadow);
                 canvas.restore();
             }
-            canvas.drawPath(floatPath, floatShadow);
-            canvas.restore();
             final boolean liquidGlass = app.exteraless.glass.LiquidGlassConfig.isLiquidGlassEnabled();
             if (!liquidGlass) {
                 // Material / non-glass surface: clean themed fill with soft shadow, no Liquid Glass rim
