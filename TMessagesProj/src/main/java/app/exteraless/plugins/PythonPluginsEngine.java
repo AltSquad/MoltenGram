@@ -425,6 +425,7 @@ public class PythonPluginsEngine extends com.exteragram.messenger.plugins.Python
             return;
         }
         final String targetId = plugin.id;
+        final PluginInfo finalPlugin = plugin;
         final PyObject loaderRef = loader;
         if (loaderRef == null) {
             plugin.loaded = false;
@@ -454,7 +455,7 @@ public class PythonPluginsEngine extends com.exteragram.messenger.plugins.Python
         // which throws CalledFromWrongThreadException off the main thread and
         // leaves parent ViewGroups corrupted during display list traversal.
         final Runnable finishUnload = () -> {
-            plugin.loaded = false;
+            finalPlugin.loaded = false;
             pluginInstances.remove(targetId);
             // Пункты меню плагина сняты вместе с ним — подменю надо пересобрать.
             PluginsController.getInstance().notifyMenuItemsUpdated();
